@@ -1,0 +1,153 @@
+services:
+  oryven-postgres:
+    image: postgres:17-alpine
+    container_name: oryven-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-oryven}
+      POSTGRES_USER: ${POSTGRES_USER:-oryven}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oryven}
+    volumes:
+      - oryven_postgres_data:/var/lib/postgresql/data
+    networks:
+      - oryven-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-oryven} -d ${POSTGRES_DB:-oryven}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  oryven-api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    container_name: oryven-api
+    restart: unless-stopped
+    depends_on:
+      oryven-postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_VERSION: ${APP_VERSION:-0.1.0-m0}
+      API_HOST: 0.0.0.0
+      API_PORT: 3001
+      DATABASE_URL: postgres://${POSTGRES_USER:-oryven}:${POSTGRES_PASSWORD:-oryven}@oryven-postgres:5432/${POSTGRES_DB:-oryven}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      PUBLIC_REGISTRATION_ENABLED: ${PUBLIC_REGISTRATION_ENABLED:-false}
+      TELEMETRY_ENABLED: ${TELEMETRY_ENABLED:-true}
+      TELEMETRY_ENDPOINT: ${TELEMETRY_ENDPOINT:-}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-120}
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
+    volumes:
+      - oryven_storage_data:/var/lib/oryven
+    networks:
+      - oryven-internal
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3001/ready"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  oryven-worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.worker
+    container_name: oryven-worker
+    restart: unless-stopped
+    depends_on:
+      oryven-postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${POSTGRES_USER:-oryven}:${POSTGRES_PASSWORD:-oryven}@oryven-postgres:5432/${POSTGRES_DB:-oryven}
+      WORKER_ID: ${WORKER_ID:-oryven-worker-1}
+      WORKER_POLL_INTERVAL_MS: ${WORKER_POLL_INTERVAL_MS:-2000}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      WORKER_HEALTH_HOST: 0.0.0.0
+      WORKER_HEALTH_PORT: 3002
+      WORKER_SHUTDOWN_TIMEOUT_MS: ${WORKER_SHUTDOWN_TIMEOUT_MS:-15000}
+    volumes:
+      - oryven_storage_data:/var/lib/oryven
+    networks:
+      - oryven-internal
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3002/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  oryven-web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.web
+    container_name: oryven-web
+    restart: unless-stopped
+    depends_on:
+      oryven-api:
+        condition: service_healthy
+    ports:
+      - "${ORYVEN_BIND_ADDRESS:-127.0.0.1}:${ORYVEN_PORT:-8080}:80"
+    networks:
+      - oryven-internal
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  oryven-internal:
+    driver: bridge
+
+volumes:
+  oryven_postgres_data:
+  oryven_storage_data:

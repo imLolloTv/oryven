@@ -1,0 +1,96 @@
+import { z } from "zod";
+
+const booleanStringSchema = z
+  .union([z.boolean(), z.enum(["true", "false", "1", "0", "yes", "no"])])
+  .transform((value) => {
+    if (typeof value === "boolean") {
+      return value;
+    }
+    return value === "true" || value === "1" || value === "yes";
+  });
+
+const postgresUrlSchema = z
+  .string()
+  .min(1, "DATABASE_URL is required")
+  .refine(
+    (value) => value.startsWith("postgres://") || value.startsWith("postgresql://"),
+    "DATABASE_URL must start with postgres:// or postgresql://",
+  );
+
+export const logLevelSchema = z.enum(["debug", "info", "warn", "error"]);
+export type LogLevel = z.infer<typeof logLevelSchema>;
+
+export const nodeEnvSchema = z.enum(["development", "test", "production"]);
+export type NodeEnv = z.infer<typeof nodeEnvSchema>;
+
+export const baseEnvSchema = z.object({
+  NODE_ENV: nodeEnvSchema.default("development"),
+  LOG_LEVEL: logLevelSchema.default("info"),
+});
+
+export const apiEnvSchema = baseEnvSchema.extend({
+  API_HOST: z.string().min(1).default("0.0.0.0"),
+  API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  DATABASE_URL: postgresUrlSchema,
+  CORS_ORIGIN: z.string().min(1).default("http://localhost:5173"),
+  APP_URL: z.string().url().default("http://localhost:8080"),
+  APP_VERSION: z.string().min(1).default("0.1.0-m0"),
+  PUBLIC_REGISTRATION_ENABLED: booleanStringSchema.default("false"),
+  TELEMETRY_ENABLED: booleanStringSchema.default("true"),
+  TELEMETRY_ENDPOINT: z
+    .union([z.literal(""), z.string().url()])
+    .optional()
+    .transform((value) => (value && value.length > 0 ? value : undefined)),
+  RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(120),
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
+});
+
+export type ApiEnv = z.infer<typeof apiEnvSchema>;
+
+export const workerEnvSchema = baseEnvSchema.extend({
+  DATABASE_URL: postgresUrlSchema,
+  WORKER_ID: z.string().min(1).default("oryven-worker-1"),
+  WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(100).default(2000),
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(2),
+  WORKER_HEALTH_HOST: z.string().min(1).default("0.0.0.0"),
+  WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(3002),
+  WORKER_SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).default(15_000),
+});
+
+export type WorkerEnv = z.infer<typeof workerEnvSchema>;
+
+/**
+ * Formats Zod validation failures into a concise, secret-free diagnostic string.
+ */
+export function formatEnvError(error: z.ZodError): string {
+  return error.issues
+    .map((issue) => {
+      const key = issue.path.join(".") || "ENV";
+      return `- ${key}: ${issue.message}`;
+    })
+    .join("\n");
+}
+
+/**
+ * Parses and validates environment variables required by `@oryven/api`.
+ */
+export function parseApiEnv(rawEnv: Record<string, string | undefined> = process.env): ApiEnv {
+  const result = apiEnvSchema.safeParse(rawEnv);
+  if (!result.success) {
+    throw new Error(`Invalid API environment configuration:\n${formatEnvError(result.error)}`);
+  }
+  return result.data;
+}
+
+/**
+ * Parses and validates environment variables required by `@oryven/worker`.
+ */
+export function parseWorkerEnv(
+  rawEnv: Record<string, string | undefined> = process.env,
+): WorkerEnv {
+  const result = workerEnvSchema.safeParse(rawEnv);
+  if (!result.success) {
+    throw new Error(`Invalid Worker environment configuration:\n${formatEnvError(result.error)}`);
+  }
+  return result.data;
+}

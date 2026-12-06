@@ -1,0 +1,19 @@
+{
+  "name": "@oryven/worker",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch ./src/index.ts",
+    "build": "bun build ./src/index.ts --outdir ./dist --target bun",
+    "start": "bun ./dist/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@oryven/config": "workspace:*",
+    "@oryven/database": "workspace:*",
+    "@oryven/shared": "workspace:*",
+    "drizzle-orm": "^0.41.0"
+  }
+}

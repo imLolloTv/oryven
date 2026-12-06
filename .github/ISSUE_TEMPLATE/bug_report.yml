@@ -1,0 +1,26 @@
+name: Bug Report
+description: Report a reproducible bug in Oryven
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps to reproduce the issue.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Deployment & Version
+      placeholder: "e.g. Docker Compose, v0.1.0-m0"
+    validations:
+      required: true

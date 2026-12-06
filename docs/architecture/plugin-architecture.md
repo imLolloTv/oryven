@@ -1,0 +1,78 @@
+# Plugin Architecture
+
+Extensibility is a first-class architectural pillar of Oryven. Third-party and first-party developers build plugins using `@oryven/plugin-sdk` against versioned `/api/v1` contracts—never by touching Oryven's database or internal source code.
+
+## 1. Execution Model & Isolation
+
+**Decision: Out-of-process isolated plugin runtime.**
+
+Arbitrary plugin code MUST NOT execute inside the `oryven-api` process.
+
+```text
+Oryven Core (API + Worker)
+   ├── Transactional Outbox (event_outbox) ──▶ Event Dispatcher
+   ├── Job Queue (job_queue) ──▶ Plugin Job Trigger
+   └── Plugin Host / Manager
+         └── Isolated Plugin Runtime (Subprocess or optional Docker container)
+               └── Calls Oryven via /api/v1 with scoped, revocable token
+```
+
+### Runtime Options Trade-off
+
+| Option | Pros | Cons | Recommendation |
+| --- | --- | --- | --- |
+| **Isolated child process** (Bun/Worker with restricted env & token) | Low memory footprint (~20–40 MB), works on small VPS & NAS without Docker socket access | OS-level isolation weaker than containers | **Default** for small self-hosted installs |
+| **Containerized plugin** (optional Docker runtime) | Strong filesystem/network/CPU cgroup isolation | Higher overhead, requires container orchestration | **Optional** for untrusted or heavy plugins |
+
+Plugins have **zero direct PostgreSQL access**. All reads and writes go through authenticated `/api/v1` endpoints subject to explicit scopes, rate limits, and audit logs.
+
+## 2. Plugin Manifest (`@oryven/plugin-sdk`)
+
+Validated via `validatePluginManifest()` (`packages/plugin-sdk/src/manifest.ts`) prior to install and upgrade:
+- `id` (lowercase slug), `name`, `description`, `version` (SemVer), `author`
+- `oryvenVersion` (`min`, optional `max`) & `sdkVersion`
+- `permissions`: explicit subset of `PLUGIN_PERMISSIONS` (`media.read`, `media.write`, `library.read`, `library.write`, `activity.read`, `activity.write`, `collections.read`, `collections.write`, `users.read`, `events.subscribe`, `jobs.schedule`, `ui.register`)
+- `configSchema`: typed settings fields (`string`, `number`, `boolean`, `secret`, `url`, `select`)
+- `events`: subscribed `CORE_EVENT_TYPES`
+- `jobs`: bounded scheduled jobs (`schedule`, `timeoutMs`, `maxRetries`)
+- `uiExtensions`: declarative registrations for official extension points only
+- `dependencies`: optional/required plugin dependencies
+
+## 3. Lifecycle
+
+1. **Discovery** (local path, Git repository, or future optional registry)
+2. **Installation** & **Manifest validation**
+3. **Permission approval** (explicit admin/user grant; official plugins are NOT auto-trusted)
+4. **Configuration** (encrypted server-side secrets)
+5. **Initialization** (`onInitialize`)
+6. **Activation** (`onActivate`, issues revocable scoped token)
+7. **Execution** (event delivery, scheduled jobs, API calls)
+8. **Update** (re-validates manifest & new permission diffs before activation)
+9. **Deactivation** (`onDeactivate`, revokes active token)
+10. **Uninstallation** (preserves all user-owned media/activity data already imported into Oryven)
+
+## 4. Events (Transactional Outbox)
+
+Core mutations write domain records and an `event_outbox` row inside the **same PostgreSQL transaction**. The worker dispatches unpublished outbox events with unique `id`, `version`, `timestamp`, and `idempotencyKey`, enabling at-least-once delivery with retries without losing events across commits.
+
+## 5. UI Extension Points
+
+Plugins cannot inject arbitrary DOM scripts into the frontend. Instead, they declare extensions targeting official slots:
+- `settings.page`
+- `media.detail.section`
+- `dashboard.widget`
+- `media.context.action`
+- `navigation.item`
+
+In Milestone 3–4, these slots will render either schema-driven declarative UI cards or sandboxed `iframe` views speaking a strict `postMessage` theme/context protocol aligned with Oryven's dark/violet design tokens.
+
+## 6. First-Party Reference Plugin: `oryven-plugin-streamvault`
+
+Planned for Milestone 5 to validate the SDK end-to-end:
+- Connects to a user-configured StreamVault instance using StreamVault's official authentication mechanism (to be verified against actual StreamVault API docs before coding).
+- Fetches watch events, resolves movies via `/api/v1` catalog endpoints, creates append-only watch activities with idempotency keys to avoid duplicates, supports manual & scheduled syncs, and operates independently of n8n.
+
+## 7. Future Registry & Scaffolding CLI
+
+- Future CLI: `bunx create-oryven-plugin` (generates manifest, TypeScript entry, config schema, and test harness).
+- Future optional registry: metadata directory (source repo, license, versions, permissions) with no marketplace, no payments, and full support for direct Git/local installs.

@@ -1,0 +1,98 @@
+import type { ModuleStatus } from "@oryven/shared";
+
+/**
+ * Authoritative registry of modular-monolith backend domains.
+ * Explicitly distinguishes Milestone 0 active capabilities from upcoming milestones.
+ */
+export const BACKEND_MODULES: readonly ModuleStatus[] = [
+  {
+    name: "health",
+    status: "implemented",
+    milestone: "M0",
+    description: "Liveness, PostgreSQL readiness, and system metadata endpoints",
+  },
+  {
+    name: "auth",
+    status: "planned",
+    milestone: "M1",
+    description: "OIDC authentication, secure sessions, and identity binding",
+  },
+  {
+    name: "authorization",
+    status: "planned",
+    milestone: "M1",
+    description: "Role-based access control (ADMIN/USER) and multi-user isolation",
+  },
+  {
+    name: "users",
+    status: "planned",
+    milestone: "M1",
+    description: "User profiles and account management",
+  },
+  {
+    name: "catalog",
+    status: "planned",
+    milestone: "M1",
+    description: "Global media catalog deduplication and external IDs",
+  },
+  {
+    name: "movies",
+    status: "planned",
+    milestone: "M2",
+    description: "TMDB movie search, metadata, cast, crew, and details",
+  },
+  {
+    name: "library",
+    status: "planned",
+    milestone: "M1",
+    description: "Personal library entries, watchlist, statuses, and ratings",
+  },
+  {
+    name: "activity",
+    status: "planned",
+    milestone: "M2",
+    description: "Append-only watch history and rewatch tracking",
+  },
+  {
+    name: "collections",
+    status: "planned",
+    milestone: "M3",
+    description: "Ordered personal media collections",
+  },
+  {
+    name: "reviews",
+    status: "planned",
+    milestone: "M2",
+    description: "Personal notes and written reviews",
+  },
+  {
+    name: "statistics",
+    status: "planned",
+    milestone: "M3",
+    description: "Consumption metrics and personal timelines",
+  },
+  {
+    name: "integrations",
+    status: "planned",
+    milestone: "M5",
+    description: "External media providers and first-party plugin integrations",
+  },
+  {
+    name: "imports",
+    status: "planned",
+    milestone: "M6",
+    description: "Idempotent external library importers including Ryot migration",
+  },
+  {
+    name: "exports",
+    status: "planned",
+    milestone: "M6",
+    description: "Full user-owned data export pipelines",
+  },
+  {
+    name: "plugins",
+    status: "planned",
+    milestone: "M4",
+    description: "Out-of-process plugin host, permissions, events, and job scheduling",
+  },
+];

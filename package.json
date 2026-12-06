@@ -1,0 +1,29 @@
+{
+  "name": "oryven",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "Self-hosted, open-source, multi-user media tracking platform",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev:api": "bun --filter @oryven/api dev",
+    "dev:worker": "bun --filter @oryven/worker dev",
+    "dev:web": "bun --filter @oryven/web dev",
+    "build": "bun --filter @oryven/shared build; bun --filter @oryven/config build; bun --filter @oryven/plugin-sdk build; bun --filter @oryven/database build; bun --filter @oryven/api-client build; bun --filter @oryven/ui build; bun --filter @oryven/api build; bun --filter @oryven/worker build; bun --filter @oryven/web build",
+    "build:api": "bun --filter @oryven/api build",
+    "build:worker": "bun --filter @oryven/worker build",
+    "build:web": "bun --filter @oryven/web build",
+    "typecheck": "bun --filter '*' typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "db:generate": "bun --filter @oryven/database db:generate",
+    "db:migrate": "bun --filter @oryven/database db:migrate"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4",
+    "@types/bun": "1.2.15",
+    "typescript": "5.8.3",
+    "vitest": "3.2.4"
+  }
+}

@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { validatePluginManifest } from "../manifest.ts";
+
+describe("validatePluginManifest", () => {
+  const validManifest = {
+    id: "oryven-plugin-streamvault",
+    name: "StreamVault Sync",
+    description: "Syncs movie watch events from a self-hosted StreamVault instance.",
+    version: "0.1.0",
+    author: { name: "Oryven Contributors" },
+    oryvenVersion: { min: "0.1.0" },
+    sdkVersion: "0.1.0",
+    permissions: ["media.read", "activity.write", "jobs.schedule"],
+    events: ["activity.created"],
+    jobs: [
+      {
+        id: "sync.watch-history",
+        description: "Incremental watch history sync",
+        schedule: "*/15 * * * *",
+        timeoutMs: 30000,
+        maxRetries: 3,
+      },
+    ],
+    uiExtensions: [
+      {
+        id: "streamvault.settings",
+        point: "settings.page",
+        title: "StreamVault",
+        route: "/settings/plugins/streamvault",
+      },
+    ],
+  };
+
+  it("accepts a valid manifest", () => {
+    const parsed = validatePluginManifest(validManifest);
+    expect(parsed.id).toBe("oryven-plugin-streamvault");
+    expect(parsed.permissions).toContain("activity.write");
+  });
+
+  it("rejects invalid plugin IDs and undeclared permissions", () => {
+    expect(() => validatePluginManifest({ ...validManifest, id: "Invalid_ID" })).toThrow();
+
+    expect(() =>
+      validatePluginManifest({
+        ...validManifest,
+        permissions: ["database.raw_sql"],
+      }),
+    ).toThrow();
+
+    expect(() =>
+      validatePluginManifest({
+        ...validManifest,
+        uiExtensions: [{ id: "bad", point: "dom.inject", title: "Bad" }],
+      }),
+    ).toThrow();
+  });
+});

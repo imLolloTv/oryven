@@ -1,0 +1,19 @@
+name: Feature Request
+description: Propose a new capability, media module, or plugin extension point
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What workflow or self-hosting need does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed design
+      description: How should this behave? Does it belong in Core or as a Plugin?
+    validations:
+      required: true

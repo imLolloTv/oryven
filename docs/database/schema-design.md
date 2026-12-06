@@ -1,0 +1,71 @@
+# Database Schema Design
+
+Oryven uses **PostgreSQL 17** managed via **Drizzle ORM** with versioned SQL migrations (`packages/database/drizzle/`).
+
+## Separation of Concerns
+
+1. **Global Content Catalog** (`media_items`, `media_external_ids`, `media_assets`, `media_people`, `media_credits`, `media_genres`, `movie_details`) — A movie exists once globally, shared across all users. Deleting global catalog items must never silently wipe another user's personal history without explicit safeguards (`RESTRICT` / soft archive).
+2. **Personal User State** (`users`, `user_identities`, `user_media`, `collections`, `collection_items`, `reviews`) — Strictly owned by a single `user_id`.
+3. **Append-Only Activity & Progress** (`media_activity`, `media_progress`) — Rewatches insert new activity rows rather than overwriting prior watches.
+
+---
+
+## Entity-Relationship Overview
+
+```mermaid
+erDiagram
+  users ||--o{ user_identities : has
+  users ||--o{ user_media : tracks
+  users ||--o{ media_activity : logs
+  users ||--o{ media_progress : records
+  users ||--o{ collections : owns
+  users ||--o{ reviews : writes
+  users ||--o{ import_jobs : runs
+
+  media_items ||--o{ media_external_ids : maps
+  media_items ||--o{ media_assets : has
+  media_items ||--o{ media_credits : credits
+  media_items ||--o| movie_details : extends
+  media_items ||--o{ user_media : referenced_by
+  media_items ||--o{ media_activity : logged_in
+  media_items ||--o{ collection_items : grouped_in
+  media_items ||--o{ reviews : reviewed_in
+
+  media_people ||--o{ media_credits : appears_in
+  collections ||--o{ collection_items : contains
+  import_jobs ||--o{ import_errors : records
+```
+
+---
+
+## Milestone Rollout
+
+### Implemented in Milestone 0
+- `users` (`id`, `username`, `display_name`, `email`, `avatar_url`, `role`, `is_active`, timestamps)
+- `user_identities` (`id`, `user_id`, `issuer`, `subject`, `email`, timestamps — unique `(issuer, subject)`)
+- `job_queue` (`id`, `type`, `payload`, `status`, `priority`, `attempts`, `max_attempts`, `idempotency_key`, `run_at`, lock metadata, `last_error`, timestamps)
+- `event_outbox` (`id`, `event_type`, `event_version`, `payload`, `idempotency_key`, `published_at`, `created_at`)
+
+### Planned for Milestone 1–2 (Core Catalog & Movies)
+- `media_items` (canonical global media record with `media_type` enum)
+- `media_external_ids` (namespaced unique `(provider, namespace, external_id)` — supports TMDB, IMDB, future providers)
+- `media_assets` (poster/backdrop URLs & attribution metadata)
+- `media_people`, `media_credits`, `media_genres`
+- `movie_details` (runtime, release date, tagline, status — category-specific extension table)
+- `user_media` (`(user_id, media_item_id)` unique personal status, watchlist flag, 0–10 rating, notes)
+- `media_activity` (append-only watch & rewatch events with `watched_at`, `is_rewatch`, `external_id`, `idempotency_key`)
+- `media_progress` (category-specific progress tracking for future episodic/book categories)
+
+### Planned for Milestone 3–6
+- `collections` & `collection_items` (ownership, explicit `position` ordering, `visibility`)
+- `reviews`
+- `integrations` (encrypted credentials/config per user/system)
+- `import_jobs` & `import_errors` (resumable checkpoints, idempotency, error reporting)
+
+---
+
+## Multi-User Isolation & Security
+
+1. **OIDC Authentication:** `user_identities` binds `(issuer, subject)` uniquely to a `user_id`. Email is informational and never used as the sole login key.
+2. **Application Enforcement:** The API derives `userId` strictly from the authenticated session context—never from request bodies or query parameters.
+3. **PostgreSQL Row Level Security (RLS):** Starting in Milestone 1, personal tables (`user_media`, `media_activity`, `media_progress`, `collections`, `collection_items`, `reviews`, `import_jobs`) will pair Drizzle query scoping with PostgreSQL RLS policies (`app.current_user_id` transaction-local setting) as defense-in-depth.
