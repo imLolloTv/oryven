@@ -94,15 +94,24 @@ See [Getting Started](docs/development/getting-started.md), [OIDC Setup](docs/de
 
 ---
 
+## Product & Architecture Documentation
+
+- [Product Requirements Document (PRD v2.1)](docs/product/PRD-v2.md)
+- [Product Decisions Log (`PD-001`–`PD-042`)](docs/product/PRODUCT-DECISIONS.md)
+- [Milestone 2 Roadmap (Baseline)](docs/product/M2-ROADMAP.md)
+- [Architecture Overview](docs/architecture/overview.md) & [Plugin Architecture](docs/architecture/plugin-architecture.md)
+- [Database Schema Design](docs/database/schema-design.md) & [API Overview](docs/api/overview.md)
+
+---
+
 ## Roadmap
 
-- **Milestone 0 — Foundation** *(Current)*: Monorepo, Drizzle migrations, health/readiness, worker queue, Plugin SDK contracts, Docker Compose, UI shell.
-- **Milestone 1 — Authentication & Core**: OIDC authentication, sessions, RBAC (`ADMIN`/`USER`), multi-user isolation, global catalog & personal library CRUD.
-- **Milestone 2 — Movies**: TMDB adapter, search, film details, watchlist, statuses, 0–10 ratings, notes, append-only watch history & rewatches.
-- **Milestone 3 — User Experience**: Collections, statistics, timelines, filters, PWA & UI extension points.
-- **Milestone 4 — Plugin Runtime & SDK**: Out-of-process Plugin Manager, permission enforcement, transactional outbox delivery, scheduled plugin jobs.
-- **Milestone 5 — First-party Integrations**: `oryven-plugin-streamvault`, Jellyfin, Trakt.
-- **Milestone 6 — Ryot Migration & Ecosystem**: Real-export-backed Ryot importer, plugin registry, MCP, webhooks & exports.
+- **Milestone 0 — Foundation** *(Completed)*: Monorepo, Drizzle migrations, health/readiness, worker queue, Plugin SDK contracts, Docker Compose, UI shell.
+- **Milestone 1 — Authentication & Core** *(Backend Completed)*: Protected bootstrap API (`UNINITIALIZED`/`INITIALIZED`), OIDC PKCE (`(issuer, subject)`), hashed sessions, CSRF, RBAC (`ADMIN`/`USER`), non-superuser PostgreSQL RLS (`oryven_app`), global catalog & personal library CRUD APIs.
+- **Milestone 2 — Movies & End-to-End Personal Experience** *(Next — Not Started)*: Frontend onboarding/OIDC auth UI (`/setup`, login/logout), TMDB movie adapter, search, film details, personal library UI, append-only watch history & rewatch tracking. See [M2 Roadmap](docs/product/M2-ROADMAP.md).
+- **Post-M2 — TV Shows, Anime & Deep Statistics**: Season/episode tracking, deep v1 stats (`PD-040` pending metric formulas), personal exports.
+- **Post-M2 — Community Release**: Per-section privacy (`PD-026`, `PD-027`), no search indexing (`PD-028`), configurable registration (`PD-029`), relations & strict block (`PD-030`, `PD-031`), chronological + explainable feed (`PD-032`), reactions/reviews/collaborative lists/polls (`PD-033`–`PD-037`), full moderation (`PD-038`, `PD-039`).
+- **Post-M2 — Plugin Runtime & Ecosystem**: Out-of-process Plugin Host, `oryven-plugin-streamvault`, dedicated Ryot importer plugin (`PD-042`), Jellyfin/Trakt, MCP & webhooks.
 
 ---
 
