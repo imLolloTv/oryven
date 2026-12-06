@@ -1,0 +1,519 @@
+import {
+  type OryvenDatabase,
+  type OryvenTransaction,
+  instanceState,
+  oidcAuthStates,
+  userIdentities,
+  userSessions,
+  users,
+  withSystemBypassRls,
+} from "@oryven/database";
+import type { InstallationStatus } from "@oryven/shared";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { HTTPException } from "hono/http-exception";
+import type { AuthenticatedUser } from "../../types.ts";
+import { removeSetupTokenFile } from "./bootstrap.ts";
+import {
+  constantTimeEqual,
+  generateRandomToken,
+  sanitizeRedirectPath,
+  sha256Hex,
+} from "./crypto.ts";
+import type { OidcIdentityClaims, OidcProviderClient } from "./oidc.ts";
+
+export interface AuthServiceOptions {
+  db: OryvenDatabase;
+  oidcProvider: OidcProviderClient;
+  publicRegistrationEnabled: boolean;
+  sessionTtlSeconds: number;
+  dataDir?: string;
+}
+
+export interface SessionRecord {
+  id: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  lastSeenAt: Date;
+  expiresAt: Date;
+  createdAt: Date;
+}
+
+export interface CallbackCompletionResult {
+  rawToken: string;
+  expiresAt: Date;
+  user: AuthenticatedUser;
+  redirectTo: string;
+}
+
+function sanitizeUsernameCandidate(
+  raw: string | null | undefined,
+  fallbackPrefix = "user",
+): string {
+  const cleaned = (raw ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48);
+  return cleaned.length >= 2 ? cleaned : fallbackPrefix;
+}
+
+async function allocateUniqueUsername(
+  tx: OryvenTransaction,
+  claims: OidcIdentityClaims,
+): Promise<string> {
+  const base = sanitizeUsernameCandidate(
+    claims.preferredUsername ?? claims.displayName ?? claims.email?.split("@")[0],
+    "oryven_user",
+  );
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate =
+      attempt === 0 ? base : `${base.slice(0, 48)}_${generateRandomToken(4).toLowerCase()}`;
+    const existing = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.username, candidate))
+      .limit(1);
+    if (existing.length === 0) {
+      return candidate;
+    }
+  }
+
+  return `user_${crypto.randomUUID().slice(0, 12)}`;
+}
+
+/**
+ * Handles instance bootstrap (UNINITIALIZED -> INITIALIZED with one-time setup token),
+ * OIDC state/PKCE lifecycle, (issuer, subject) identity resolution,
+ * registration gating, and hashed server-side sessions.
+ */
+export class AuthService {
+  constructor(private readonly options: AuthServiceOptions) {}
+
+  get isOidcConfigured(): boolean {
+    return this.options.oidcProvider.isConfigured;
+  }
+
+  get publicRegistrationEnabled(): boolean {
+    return this.options.publicRegistrationEnabled;
+  }
+
+  async getBootstrapStatus(): Promise<{ status: InstallationStatus; oidcConfigured: boolean }> {
+    const rows = await withSystemBypassRls(this.options.db, async (tx) => {
+      return tx
+        .select({ status: instanceState.status })
+        .from(instanceState)
+        .where(eq(instanceState.id, 1))
+        .limit(1);
+    });
+
+    return {
+      status: rows[0]?.status ?? "UNINITIALIZED",
+      oidcConfigured: this.isOidcConfigured,
+    };
+  }
+
+  async startBootstrap(rawSetupToken: string, rawRedirectTo?: string): Promise<string> {
+    if (!this.options.oidcProvider.isConfigured) {
+      throw new HTTPException(503, {
+        message: "OIDC authentication must be configured before bootstrapping the administrator",
+      });
+    }
+
+    const candidateHash = await sha256Hex(rawSetupToken.trim());
+
+    const stateCheck = await withSystemBypassRls(this.options.db, async (tx) => {
+      const rows = await tx.select().from(instanceState).where(eq(instanceState.id, 1)).limit(1);
+      return rows[0] ?? null;
+    });
+
+    if (!stateCheck || stateCheck.status === "INITIALIZED") {
+      throw new HTTPException(409, {
+        message: "Oryven instance is already initialized",
+      });
+    }
+
+    if (
+      !stateCheck.setupTokenHash ||
+      !constantTimeEqual(candidateHash, stateCheck.setupTokenHash)
+    ) {
+      throw new HTTPException(403, {
+        message: "Invalid bootstrap setup token",
+      });
+    }
+
+    const authReq = await this.options.oidcProvider.createAuthorizationRequest();
+    const redirectTo = sanitizeRedirectPath(rawRedirectTo);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await this.options.db.insert(oidcAuthStates).values({
+      state: authReq.state,
+      nonce: authReq.nonce,
+      codeVerifier: authReq.codeVerifier,
+      purpose: "bootstrap_admin",
+      setupTokenHash: stateCheck.setupTokenHash,
+      redirectTo,
+      expiresAt,
+    });
+
+    return authReq.authorizationUrl;
+  }
+
+  async startLogin(rawRedirectTo?: string): Promise<string> {
+    if (!this.options.oidcProvider.isConfigured) {
+      throw new HTTPException(503, {
+        message: "OIDC authentication is not configured on this Oryven instance",
+      });
+    }
+
+    const bootstrapStatus = await this.getBootstrapStatus();
+    if (bootstrapStatus.status !== "INITIALIZED") {
+      throw new HTTPException(403, {
+        message: "Instance is UNINITIALIZED. Complete protected administrator bootstrap first.",
+      });
+    }
+
+    const authReq = await this.options.oidcProvider.createAuthorizationRequest();
+    const redirectTo = sanitizeRedirectPath(rawRedirectTo);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await this.options.db.insert(oidcAuthStates).values({
+      state: authReq.state,
+      nonce: authReq.nonce,
+      codeVerifier: authReq.codeVerifier,
+      purpose: "login",
+      setupTokenHash: null,
+      redirectTo,
+      expiresAt,
+    });
+
+    return authReq.authorizationUrl;
+  }
+
+  async handleCallback(params: {
+    callbackUrl: URL;
+    state: string;
+    userAgent: string | null;
+    ipAddress: string | null;
+  }): Promise<CallbackCompletionResult> {
+    if (!this.options.oidcProvider.isConfigured) {
+      throw new HTTPException(503, {
+        message: "OIDC authentication is not configured on this Oryven instance",
+      });
+    }
+
+    const now = new Date();
+    const consumedState = await this.options.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(oidcAuthStates)
+        .set({ consumedAt: now })
+        .where(
+          and(
+            eq(oidcAuthStates.state, params.state),
+            isNull(oidcAuthStates.consumedAt),
+            gt(oidcAuthStates.expiresAt, now),
+          ),
+        )
+        .returning();
+      return updated[0] ?? null;
+    });
+
+    if (!consumedState) {
+      throw new HTTPException(400, {
+        message: "Invalid, expired, or already used OIDC authentication state",
+      });
+    }
+
+    let claims: OidcIdentityClaims;
+    try {
+      claims = await this.options.oidcProvider.exchangeCode({
+        callbackUrl: params.callbackUrl,
+        expectedState: consumedState.state,
+        expectedNonce: consumedState.nonce,
+        codeVerifier: consumedState.codeVerifier,
+      });
+    } catch (error) {
+      throw new HTTPException(401, {
+        message:
+          error instanceof Error
+            ? `OIDC verification failed: ${error.message}`
+            : "OIDC verification failed",
+      });
+    }
+
+    const rawToken = generateRandomToken(32);
+    const tokenHash = await sha256Hex(rawToken);
+    const expiresAt = new Date(Date.now() + this.options.sessionTtlSeconds * 1000);
+
+    const user = await withSystemBypassRls(this.options.db, async (tx) => {
+      if (consumedState.purpose === "bootstrap_admin") {
+        if (!consumedState.setupTokenHash) {
+          throw new HTTPException(403, { message: "Missing bootstrap token binding" });
+        }
+
+        // Atomic single-winner transition: UNINITIALIZED + matching setupTokenHash -> INITIALIZED
+        const transitioned = await tx
+          .update(instanceState)
+          .set({
+            status: "INITIALIZED",
+            setupTokenHash: null,
+            initializedAt: now,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(instanceState.id, 1),
+              eq(instanceState.status, "UNINITIALIZED"),
+              eq(instanceState.setupTokenHash, consumedState.setupTokenHash),
+            ),
+          )
+          .returning({ id: instanceState.id });
+
+        if (transitioned.length === 0) {
+          throw new HTTPException(409, {
+            message: "Oryven instance has already been initialized",
+          });
+        }
+
+        const username = await allocateUniqueUsername(tx, claims);
+        const insertedAdmins = await tx
+          .insert(users)
+          .values({
+            username,
+            displayName: claims.displayName ?? username,
+            email: claims.email,
+            avatarUrl: claims.avatarUrl,
+            role: "ADMIN",
+            isActive: true,
+          })
+          .returning();
+
+        const adminUser = insertedAdmins[0];
+        if (!adminUser) {
+          throw new Error("Failed to create bootstrap administrator");
+        }
+
+        await tx.insert(userIdentities).values({
+          userId: adminUser.id,
+          issuer: claims.issuer,
+          subject: claims.subject,
+          email: claims.email,
+        });
+
+        await tx
+          .update(instanceState)
+          .set({ initializedByUserId: adminUser.id, updatedAt: new Date() })
+          .where(eq(instanceState.id, 1));
+
+        await tx.insert(userSessions).values({
+          userId: adminUser.id,
+          tokenHash,
+          expiresAt,
+          userAgent: params.userAgent?.slice(0, 512) ?? null,
+          ipAddress: params.ipAddress?.slice(0, 64) ?? null,
+        });
+
+        return adminUser;
+      }
+
+      // Standard login flow requires INITIALIZED instance
+      const currentInstance = await tx
+        .select({ status: instanceState.status })
+        .from(instanceState)
+        .where(eq(instanceState.id, 1))
+        .limit(1);
+
+      if (currentInstance[0]?.status !== "INITIALIZED") {
+        throw new HTTPException(403, {
+          message: "Instance is UNINITIALIZED. Complete protected administrator bootstrap first.",
+        });
+      }
+
+      const existingIdentity = await tx
+        .select({
+          identityId: userIdentities.id,
+          user: users,
+        })
+        .from(userIdentities)
+        .innerJoin(users, eq(userIdentities.userId, users.id))
+        .where(
+          and(eq(userIdentities.issuer, claims.issuer), eq(userIdentities.subject, claims.subject)),
+        )
+        .limit(1);
+
+      let resolvedUser: AuthenticatedUser;
+
+      const matched = existingIdentity[0];
+      if (matched) {
+        if (!matched.user.isActive) {
+          throw new HTTPException(403, {
+            message: "This user account has been deactivated by an administrator",
+          });
+        }
+        resolvedUser = matched.user;
+      } else {
+        if (!this.options.publicRegistrationEnabled) {
+          throw new HTTPException(403, {
+            message: "Public registration is disabled on this Oryven instance",
+          });
+        }
+
+        const username = await allocateUniqueUsername(tx, claims);
+        const insertedUsers = await tx
+          .insert(users)
+          .values({
+            username,
+            displayName: claims.displayName ?? username,
+            email: claims.email,
+            avatarUrl: claims.avatarUrl,
+            role: "USER",
+            isActive: true,
+          })
+          .returning();
+
+        const createdUser = insertedUsers[0];
+        if (!createdUser) {
+          throw new Error("Failed to create user record");
+        }
+
+        await tx.insert(userIdentities).values({
+          userId: createdUser.id,
+          issuer: claims.issuer,
+          subject: claims.subject,
+          email: claims.email,
+        });
+
+        resolvedUser = createdUser;
+      }
+
+      await tx.insert(userSessions).values({
+        userId: resolvedUser.id,
+        tokenHash,
+        expiresAt,
+        userAgent: params.userAgent?.slice(0, 512) ?? null,
+        ipAddress: params.ipAddress?.slice(0, 64) ?? null,
+      });
+
+      return resolvedUser;
+    });
+
+    if (consumedState.purpose === "bootstrap_admin" && this.options.dataDir) {
+      await removeSetupTokenFile(this.options.dataDir);
+    }
+
+    return {
+      rawToken,
+      expiresAt,
+      user,
+      redirectTo: sanitizeRedirectPath(consumedState.redirectTo),
+    };
+  }
+
+  async authenticateToken(
+    rawToken: string,
+  ): Promise<{ user: AuthenticatedUser; session: SessionRecord } | null> {
+    if (!rawToken || rawToken.length < 16) {
+      return null;
+    }
+
+    const tokenHash = await sha256Hex(rawToken);
+    const now = new Date();
+
+    return withSystemBypassRls(this.options.db, async (tx) => {
+      const rows = await tx
+        .select({
+          session: {
+            id: userSessions.id,
+            userAgent: userSessions.userAgent,
+            ipAddress: userSessions.ipAddress,
+            lastSeenAt: userSessions.lastSeenAt,
+            expiresAt: userSessions.expiresAt,
+            createdAt: userSessions.createdAt,
+          },
+          user: users,
+        })
+        .from(userSessions)
+        .innerJoin(users, eq(userSessions.userId, users.id))
+        .where(
+          and(
+            eq(userSessions.tokenHash, tokenHash),
+            isNull(userSessions.revokedAt),
+            gt(userSessions.expiresAt, now),
+          ),
+        )
+        .limit(1);
+
+      const match = rows[0];
+      if (!match || !match.user.isActive) {
+        return null;
+      }
+
+      await tx
+        .update(userSessions)
+        .set({ lastSeenAt: now })
+        .where(eq(userSessions.id, match.session.id));
+
+      return {
+        user: match.user,
+        session: {
+          ...match.session,
+          lastSeenAt: now,
+        },
+      };
+    });
+  }
+
+  async listUserSessions(userId: string): Promise<SessionRecord[]> {
+    const now = new Date();
+    return withSystemBypassRls(this.options.db, async (tx) => {
+      return tx
+        .select({
+          id: userSessions.id,
+          userAgent: userSessions.userAgent,
+          ipAddress: userSessions.ipAddress,
+          lastSeenAt: userSessions.lastSeenAt,
+          expiresAt: userSessions.expiresAt,
+          createdAt: userSessions.createdAt,
+        })
+        .from(userSessions)
+        .where(
+          and(
+            eq(userSessions.userId, userId),
+            isNull(userSessions.revokedAt),
+            gt(userSessions.expiresAt, now),
+          ),
+        )
+        .orderBy(desc(userSessions.lastSeenAt));
+    });
+  }
+
+  async revokeSession(userId: string, sessionId: string): Promise<boolean> {
+    const now = new Date();
+    return withSystemBypassRls(this.options.db, async (tx) => {
+      const updated = await tx
+        .update(userSessions)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(userSessions.id, sessionId),
+            eq(userSessions.userId, userId),
+            isNull(userSessions.revokedAt),
+          ),
+        )
+        .returning({ id: userSessions.id });
+      return updated.length > 0;
+    });
+  }
+
+  async revokeAllUserSessions(userId: string): Promise<number> {
+    const now = new Date();
+    return withSystemBypassRls(this.options.db, async (tx) => {
+      const updated = await tx
+        .update(userSessions)
+        .set({ revokedAt: now })
+        .where(and(eq(userSessions.userId, userId), isNull(userSessions.revokedAt)))
+        .returning({ id: userSessions.id });
+      return updated.length;
+    });
+  }
+}

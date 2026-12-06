@@ -2,6 +2,18 @@
 
 All notable changes to Oryven will be documented in this file.
 
+## [0.1.0-m1] — Milestone 1 (Authentication & Core)
+
+### Added
+- OIDC Authorization Code + PKCE (`S256`) + `nonce` authentication via `openid-client` (`GET /api/v1/auth/providers`, `/login`, `/callback`).
+- Strict `(issuer, subject)` identity binding (`user_identities`), first-user `ADMIN` bootstrap, and `PUBLIC_REGISTRATION_ENABLED` registration gating.
+- Hashed server-side sessions (`user_sessions`, SHA-256 token digests, HTTP-only cookies, expiration, session listing, single-session revocation, `/logout`, `/logout-all`).
+- Server-side `requireAuth` & `requireRole("ADMIN")` authorization middleware, `/api/v1/users/me`, `/api/v1/admin/users` (including last-active-admin protection).
+- Global deduplicated catalog (`media_items`, `media_external_ids`, `movie_details`) and personal library CRUD (`/api/v1/library`) with `ON DELETE RESTRICT` catalog safeguard.
+- PostgreSQL Row Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`) on `user_media` and `user_sessions`, `withUserContext` / `withSystemBypassRls` helpers, and non-superuser role `oryven_app` (`0002_enable_rls_and_app_role.sql`).
+- Dual-license formalization: `AGPL-3.0-only` for Core and `Apache-2.0` for `@oryven/plugin-sdk`.
+- Automated PostgreSQL integration & security tests covering OIDC state replay, registration gating, RBAC, IDOR prevention, forged `userId` rejection, and PostgreSQL RLS engine enforcement.
+
 ## [0.1.0-m0] — Milestone 0 (Foundation)
 
 ### Added

@@ -8,7 +8,7 @@ const LEVEL_PRIORITY: Record<LogLevel, number> = {
 };
 
 const SENSITIVE_KEY_PATTERN =
-  /(password|secret|token|authorization|cookie|api[-_]?key|database[-_]?url)/i;
+  /(password|secret|token|authorization|cookie|set[-_]?cookie|api[-_]?key|database[-_]?url|verifier|credential|setup[-_]?token)/i;
 
 const REDACTED_VALUE = "[REDACTED]";
 

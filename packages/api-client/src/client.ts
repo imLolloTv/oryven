@@ -1,12 +1,31 @@
 import {
+  type AddLibraryEntryInput,
   type ApiErrorResponse,
+  type AuthMeResponse,
+  type AuthProvidersResponse,
+  type CatalogItem,
+  type CatalogListQuery,
+  type CreateCatalogItemInput,
   type ErrorCode,
   type HealthResponse,
+  type LibraryEntry,
+  type LibraryListQuery,
+  type PaginatedCatalogResponse,
+  type PaginatedLibraryResponse,
   type ReadinessResponse,
+  type SessionListResponse,
   type SystemInfoResponse,
+  type UpdateLibraryEntryInput,
   apiErrorSchema,
+  authMeResponseSchema,
+  authProvidersResponseSchema,
+  catalogItemSchema,
   healthResponseSchema,
+  libraryEntrySchema,
+  paginatedCatalogResponseSchema,
+  paginatedLibraryResponseSchema,
   readinessResponseSchema,
+  sessionListResponseSchema,
   systemInfoResponseSchema,
 } from "@oryven/shared";
 
@@ -59,14 +78,16 @@ export class OryvenApiClient {
 
   private async request<T>(
     path: string,
-    schema: { parse: (data: unknown) => T },
+    schema: { parse: (data: unknown) => T } | null,
     init?: RequestInit,
   ): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     const response = await this.fetchImpl(url, {
+      credentials: "include",
       ...init,
       headers: {
         ...this.defaultHeaders,
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
         ...(init?.headers ?? {}),
       },
     });
@@ -101,6 +122,10 @@ export class OryvenApiClient {
       });
     }
 
+    if (!schema) {
+      return undefined as T;
+    }
+
     return schema.parse(parsedBody);
   }
 
@@ -114,5 +139,74 @@ export class OryvenApiClient {
 
   async getSystemInfo(): Promise<SystemInfoResponse> {
     return this.request("/api/v1/system", systemInfoResponseSchema);
+  }
+
+  async getAuthProviders(): Promise<AuthProvidersResponse> {
+    return this.request("/api/v1/auth/providers", authProvidersResponseSchema);
+  }
+
+  async getMe(): Promise<AuthMeResponse> {
+    return this.request("/api/v1/auth/me", authMeResponseSchema);
+  }
+
+  async logout(): Promise<void> {
+    await this.request<void>("/api/v1/auth/logout", null, { method: "POST" });
+  }
+
+  async listSessions(): Promise<SessionListResponse> {
+    return this.request("/api/v1/auth/sessions", sessionListResponseSchema);
+  }
+
+  async revokeSession(sessionId: string): Promise<void> {
+    await this.request<void>(`/api/v1/auth/sessions/${encodeURIComponent(sessionId)}`, null, {
+      method: "DELETE",
+    });
+  }
+
+  async listCatalog(query?: Partial<CatalogListQuery>): Promise<PaginatedCatalogResponse> {
+    const params = new URLSearchParams();
+    if (query?.page) params.set("page", String(query.page));
+    if (query?.pageSize) params.set("pageSize", String(query.pageSize));
+    if (query?.mediaType) params.set("mediaType", query.mediaType);
+    if (query?.q) params.set("q", query.q);
+    const qs = params.toString();
+    return this.request(`/api/v1/catalog${qs ? `?${qs}` : ""}`, paginatedCatalogResponseSchema);
+  }
+
+  async createCatalogItem(input: CreateCatalogItemInput): Promise<CatalogItem> {
+    return this.request("/api/v1/catalog", catalogItemSchema, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async listLibrary(query?: Partial<LibraryListQuery>): Promise<PaginatedLibraryResponse> {
+    const params = new URLSearchParams();
+    if (query?.page) params.set("page", String(query.page));
+    if (query?.pageSize) params.set("pageSize", String(query.pageSize));
+    if (query?.status) params.set("status", query.status);
+    if (query?.inWatchlist !== undefined) params.set("inWatchlist", String(query.inWatchlist));
+    const qs = params.toString();
+    return this.request(`/api/v1/library${qs ? `?${qs}` : ""}`, paginatedLibraryResponseSchema);
+  }
+
+  async addLibraryEntry(input: AddLibraryEntryInput): Promise<LibraryEntry> {
+    return this.request("/api/v1/library", libraryEntrySchema, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async updateLibraryEntry(entryId: string, input: UpdateLibraryEntryInput): Promise<LibraryEntry> {
+    return this.request(`/api/v1/library/${encodeURIComponent(entryId)}`, libraryEntrySchema, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async deleteLibraryEntry(entryId: string): Promise<void> {
+    await this.request<void>(`/api/v1/library/${encodeURIComponent(entryId)}`, null, {
+      method: "DELETE",
+    });
   }
 }

@@ -4,8 +4,8 @@
 
 Oryven is an open-source, self-hosted, multi-user platform for organizing, cataloging, and tracking personal media consumption.
 
-> **Project status:** Milestone 0 — Foundation.
-> Core monorepo, database migrations, health/readiness endpoints, PostgreSQL-backed background worker, plugin SDK contracts, Docker Compose stack, and the Oryven dark UI shell are implemented. OIDC authentication (Milestone 1) and TMDB movie tracking (Milestone 2) are not yet implemented.
+> **Project status:** Milestone 1 — Authentication & Core.
+> Backend APIs for protected bootstrap (`UNINITIALIZED` → `INITIALIZED`), OIDC PKCE authentication (`(issuer, subject)` binding via env configuration), hashed server-side sessions, RBAC (`ADMIN`/`USER`), registration gating, global catalog deduplication, and multi-user library CRUD with PostgreSQL RLS are implemented. The `/setup` bootstrap web UI, OIDC web setup wizard, and TMDB movie tracking are not implemented yet.
 
 ---
 
@@ -82,7 +82,7 @@ oryven/
    bun run dev:web
    ```
 
-See [Getting Started](docs/development/getting-started.md) and [Docker Deployment](docs/development/docker-deployment.md) for full instructions.
+See [Getting Started](docs/development/getting-started.md), [OIDC Setup](docs/development/oidc-setup.md), and [Docker Deployment](docs/development/docker-deployment.md) for full instructions.
 
 ---
 

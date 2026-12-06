@@ -8,8 +8,29 @@ on:
 
 jobs:
   quality:
-    name: Lint, Typecheck, Test & Build
+    name: Lint, Typecheck, Migrations, RLS & Tests, Build
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: oryven
+          POSTGRES_USER: oryven
+          POSTGRES_PASSWORD: oryven_ci_owner_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U oryven -d oryven"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://oryven:oryven_ci_owner_password@127.0.0.1:5432/oryven
+      DATABASE_MIGRATE_URL: postgres://oryven:oryven_ci_owner_password@127.0.0.1:5432/oryven
+      POSTGRES_APP_USER: oryven_app
+      POSTGRES_APP_PASSWORD: oryven_ci_app_password
 
     steps:
       - name: Checkout repository
@@ -29,7 +50,10 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
-      - name: Run unit and integration tests
+      - name: Apply Drizzle migrations and configure runtime role
+        run: bun run db:migrate
+
+      - name: Run unit, integration, and PostgreSQL RLS tests
         run: bun run test
 
       - name: Build all apps and packages

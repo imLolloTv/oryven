@@ -1,6 +1,8 @@
 import { createLogger, parseApiEnv } from "@oryven/config";
 import { createDatabase } from "@oryven/database";
 import { createApp } from "./app.ts";
+import { ensureInstanceBootstrapState } from "./modules/auth/bootstrap.ts";
+import { OpenIdClientProvider } from "./modules/auth/oidc.ts";
 
 const env = parseApiEnv();
 const logger = createLogger({
@@ -9,16 +11,41 @@ const logger = createLogger({
 });
 
 const database = createDatabase(env.DATABASE_URL);
+await ensureInstanceBootstrapState({
+  db: database.db,
+  dataDir: env.ORYVEN_DATA_DIR,
+  configuredSetupToken: env.ORYVEN_SETUP_TOKEN,
+  logger,
+});
+
+const oidcRedirectUri = env.OIDC_REDIRECT_URI ?? `${env.APP_URL}/api/v1/auth/callback`;
+
+const oidcProvider = new OpenIdClientProvider({
+  issuerUrl: env.OIDC_ISSUER_URL,
+  clientId: env.OIDC_CLIENT_ID,
+  clientSecret: env.OIDC_CLIENT_SECRET,
+  redirectUri: oidcRedirectUri,
+  scopes: env.OIDC_SCOPES,
+});
 
 const app = createApp({
   version: env.APP_VERSION,
+  appUrl: env.APP_URL,
   corsOrigin: env.CORS_ORIGIN,
   publicRegistrationEnabled: env.PUBLIC_REGISTRATION_ENABLED,
   telemetryEnabled: env.TELEMETRY_ENABLED,
   rateLimitMax: env.RATE_LIMIT_MAX,
+  authRateLimitMax: env.AUTH_RATE_LIMIT_MAX,
   rateLimitWindowMs: env.RATE_LIMIT_WINDOW_MS,
   logger,
   checkDatabase: database.checkConnection,
+  db: database.db,
+  oidcProvider,
+  oidcRedirectUri,
+  dataDir: env.ORYVEN_DATA_DIR,
+  sessionCookieName: env.SESSION_COOKIE_NAME,
+  sessionCookieSecure: env.SESSION_COOKIE_SECURE ?? env.NODE_ENV === "production",
+  sessionTtlSeconds: env.SESSION_TTL_SECONDS,
 });
 
 const server = Bun.serve({
@@ -32,6 +59,7 @@ logger.info("api.started", {
   port: server.port,
   environment: env.NODE_ENV,
   version: env.APP_VERSION,
+  oidcConfigured: oidcProvider.isConfigured,
 });
 
 let shuttingDown = false;

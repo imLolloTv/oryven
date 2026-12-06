@@ -11,6 +11,7 @@ function makeTestApp(dbOk = true) {
 
   return createApp({
     version: "0.1.0-test",
+    appUrl: "http://localhost:8080",
     corsOrigin: "http://localhost:5173",
     publicRegistrationEnabled: false,
     telemetryEnabled: true,

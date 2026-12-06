@@ -13,25 +13,25 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
   },
   {
     name: "auth",
-    status: "planned",
+    status: "implemented",
     milestone: "M1",
     description: "OIDC authentication, secure sessions, and identity binding",
   },
   {
     name: "authorization",
-    status: "planned",
+    status: "implemented",
     milestone: "M1",
     description: "Role-based access control (ADMIN/USER) and multi-user isolation",
   },
   {
     name: "users",
-    status: "planned",
+    status: "implemented",
     milestone: "M1",
     description: "User profiles and account management",
   },
   {
     name: "catalog",
-    status: "planned",
+    status: "implemented",
     milestone: "M1",
     description: "Global media catalog deduplication and external IDs",
   },
@@ -43,7 +43,7 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
   },
   {
     name: "library",
-    status: "planned",
+    status: "implemented",
     milestone: "M1",
     description: "Personal library entries, watchlist, statuses, and ratings",
   },

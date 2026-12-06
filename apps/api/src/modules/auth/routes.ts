@@ -1,0 +1,398 @@
+import { type OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import {
+  apiErrorSchema,
+  authMeResponseSchema,
+  authProvidersResponseSchema,
+  bootstrapStartRequestSchema,
+  bootstrapStartResponseSchema,
+  bootstrapStatusResponseSchema,
+  sessionListResponseSchema,
+} from "@oryven/shared";
+import type { MiddlewareHandler } from "hono";
+import { deleteCookie, setCookie } from "hono/cookie";
+import type { AppEnv, AuthenticatedUser } from "../../types.ts";
+import { getAuthContext } from "../authorization/middleware.ts";
+import type { AuthService } from "./service.ts";
+
+export function toUserProfileDto(user: AuthenticatedUser) {
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    email: user.email,
+    avatarUrl: user.avatarUrl,
+    role: user.role,
+    isActive: user.isActive,
+    createdAt: user.createdAt.toISOString(),
+    updatedAt: user.updatedAt.toISOString(),
+  };
+}
+
+export interface AuthRoutesDeps {
+  authService: AuthService;
+  requireAuth: MiddlewareHandler<AppEnv>;
+  sessionCookieName: string;
+  sessionCookieSecure: boolean;
+  oidcRedirectUri: string;
+  appUrl: string;
+}
+
+export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDeps): void {
+  const bootstrapStatusRoute = createRoute({
+    method: "get",
+    path: "/api/v1/bootstrap/status",
+    tags: ["Bootstrap"],
+    summary: "Return instance initialization state (UNINITIALIZED / INITIALIZED)",
+    responses: {
+      200: {
+        description: "Instance bootstrap state",
+        content: { "application/json": { schema: bootstrapStatusResponseSchema } },
+      },
+    },
+  });
+
+  app.openapi(bootstrapStatusRoute, async (c) => {
+    const status = await deps.authService.getBootstrapStatus();
+    return c.json(status, 200);
+  });
+
+  const bootstrapStartRoute = createRoute({
+    method: "post",
+    path: "/api/v1/bootstrap/start",
+    tags: ["Bootstrap"],
+    summary: "Validate one-time setup token and initiate OIDC bootstrap for the first ADMIN",
+    request: {
+      body: {
+        required: true,
+        content: { "application/json": { schema: bootstrapStartRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: "OIDC authorization URL for protected admin bootstrap",
+        content: { "application/json": { schema: bootstrapStartResponseSchema } },
+      },
+      403: {
+        description: "Invalid setup token",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      409: {
+        description: "Instance already initialized",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      503: {
+        description: "OIDC provider is not configured",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(bootstrapStartRoute, async (c) => {
+    const { setupToken, redirectTo } = c.req.valid("json");
+    const authorizationUrl = await deps.authService.startBootstrap(setupToken, redirectTo);
+    return c.json({ authorizationUrl }, 200);
+  });
+
+  const providersRoute = createRoute({
+    method: "get",
+    path: "/api/v1/auth/providers",
+    tags: ["Authentication"],
+    summary: "Check OIDC authentication availability and registration policy",
+    responses: {
+      200: {
+        description: "Authentication configuration status",
+        content: { "application/json": { schema: authProvidersResponseSchema } },
+      },
+    },
+  });
+
+  app.openapi(providersRoute, (c) =>
+    c.json(
+      {
+        oidcEnabled: deps.authService.isOidcConfigured,
+        publicRegistrationEnabled: deps.authService.publicRegistrationEnabled,
+        loginPath: "/api/v1/auth/login",
+      },
+      200,
+    ),
+  );
+
+  const loginRoute = createRoute({
+    method: "get",
+    path: "/api/v1/auth/login",
+    tags: ["Authentication"],
+    summary: "Initiate OIDC Authorization Code + PKCE login redirect",
+    request: {
+      query: z.object({
+        redirectTo: z.string().optional(),
+      }),
+    },
+    responses: {
+      302: { description: "Redirect to configured OIDC provider" },
+      503: {
+        description: "OIDC provider is not configured",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(loginRoute, async (c) => {
+    const { redirectTo } = c.req.valid("query");
+    const authorizationUrl = await deps.authService.startLogin(redirectTo);
+    return c.redirect(authorizationUrl, 302);
+  });
+
+  const callbackRoute = createRoute({
+    method: "get",
+    path: "/api/v1/auth/callback",
+    tags: ["Authentication"],
+    summary: "Handle OIDC callback, resolve (issuer, subject) identity, and issue session cookie",
+    request: {
+      query: z.object({
+        code: z.string().min(1).optional(),
+        state: z.string().min(1).optional(),
+        error: z.string().optional(),
+        error_description: z.string().optional(),
+      }),
+    },
+    responses: {
+      302: { description: "Authenticated redirect back to application" },
+      400: {
+        description: "Invalid or expired OIDC callback state",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      401: {
+        description: "OIDC token/claim verification failed",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      403: {
+        description: "Registration disabled or account deactivated",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(callbackRoute, async (c) => {
+    const query = c.req.valid("query");
+    if (query.error) {
+      return c.json(
+        {
+          error: {
+            code: "UNAUTHORIZED" as const,
+            message: query.error_description ?? `OIDC provider returned error: ${query.error}`,
+            requestId: c.get("requestId"),
+          },
+        },
+        401,
+      );
+    }
+
+    if (!query.code || !query.state) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Missing required 'code' or 'state' callback parameters",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const requestUrl = new URL(c.req.url);
+    const callbackUrl = new URL(deps.oidcRedirectUri);
+    callbackUrl.search = requestUrl.search;
+
+    const ipAddress =
+      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? null;
+
+    const result = await deps.authService.handleCallback({
+      callbackUrl,
+      state: query.state,
+      userAgent: c.req.header("user-agent") ?? null,
+      ipAddress,
+    });
+
+    setCookie(c, deps.sessionCookieName, result.rawToken, {
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/",
+      secure: deps.sessionCookieSecure,
+      expires: result.expiresAt,
+    });
+
+    const destination = new URL(result.redirectTo, deps.appUrl).toString();
+    return c.redirect(destination, 302);
+  });
+
+  app.use("/api/v1/auth/me", deps.requireAuth);
+  app.use("/api/v1/auth/sessions", deps.requireAuth);
+  app.use("/api/v1/auth/sessions/*", deps.requireAuth);
+  app.use("/api/v1/auth/logout", deps.requireAuth);
+  app.use("/api/v1/auth/logout-all", deps.requireAuth);
+
+  const meRoute = createRoute({
+    method: "get",
+    path: "/api/v1/auth/me",
+    tags: ["Authentication"],
+    summary: "Return authenticated user and current session metadata",
+    responses: {
+      200: {
+        description: "Authenticated principal",
+        content: { "application/json": { schema: authMeResponseSchema } },
+      },
+      401: {
+        description: "Unauthorized",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(meRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const sessions = await deps.authService.listUserSessions(auth.user.id);
+    const current = sessions.find((s) => s.id === auth.sessionId);
+
+    return c.json(
+      {
+        user: toUserProfileDto(auth.user),
+        session: current
+          ? {
+              id: current.id,
+              userAgent: current.userAgent,
+              ipAddress: current.ipAddress,
+              lastSeenAt: current.lastSeenAt.toISOString(),
+              expiresAt: current.expiresAt.toISOString(),
+              createdAt: current.createdAt.toISOString(),
+              isCurrent: true,
+            }
+          : {
+              id: auth.sessionId,
+              userAgent: null,
+              ipAddress: null,
+              lastSeenAt: new Date().toISOString(),
+              expiresAt: new Date().toISOString(),
+              createdAt: new Date().toISOString(),
+              isCurrent: true,
+            },
+      },
+      200,
+    );
+  });
+
+  const listSessionsRoute = createRoute({
+    method: "get",
+    path: "/api/v1/auth/sessions",
+    tags: ["Authentication"],
+    summary: "List active sessions for the authenticated user",
+    responses: {
+      200: {
+        description: "Active sessions",
+        content: { "application/json": { schema: sessionListResponseSchema } },
+      },
+    },
+  });
+
+  app.openapi(listSessionsRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const sessions = await deps.authService.listUserSessions(auth.user.id);
+    return c.json(
+      {
+        sessions: sessions.map((session) => ({
+          id: session.id,
+          userAgent: session.userAgent,
+          ipAddress: session.ipAddress,
+          lastSeenAt: session.lastSeenAt.toISOString(),
+          expiresAt: session.expiresAt.toISOString(),
+          createdAt: session.createdAt.toISOString(),
+          isCurrent: session.id === auth.sessionId,
+        })),
+      },
+      200,
+    );
+  });
+
+  const revokeSessionRoute = createRoute({
+    method: "delete",
+    path: "/api/v1/auth/sessions/{sessionId}",
+    tags: ["Authentication"],
+    summary: "Revoke a specific session owned by the authenticated user",
+    request: {
+      params: z.object({
+        sessionId: z.string().uuid(),
+      }),
+    },
+    responses: {
+      204: { description: "Session revoked" },
+      404: {
+        description: "Session not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(revokeSessionRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const { sessionId } = c.req.valid("param");
+    const revoked = await deps.authService.revokeSession(auth.user.id, sessionId);
+    if (!revoked) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Session not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    if (sessionId === auth.sessionId) {
+      deleteCookie(c, deps.sessionCookieName, { path: "/" });
+    }
+    return c.body(null, 204);
+  });
+
+  const logoutRoute = createRoute({
+    method: "post",
+    path: "/api/v1/auth/logout",
+    tags: ["Authentication"],
+    summary: "Revoke the current session and clear the session cookie",
+    responses: {
+      204: { description: "Logged out" },
+    },
+  });
+
+  app.openapi(logoutRoute, async (c) => {
+    const auth = getAuthContext(c);
+    await deps.authService.revokeSession(auth.user.id, auth.sessionId);
+    deleteCookie(c, deps.sessionCookieName, { path: "/" });
+    return c.body(null, 204);
+  });
+
+  const logoutAllRoute = createRoute({
+    method: "post",
+    path: "/api/v1/auth/logout-all",
+    tags: ["Authentication"],
+    summary: "Revoke all active sessions belonging to the authenticated user",
+    responses: {
+      200: {
+        description: "All sessions revoked",
+        content: {
+          "application/json": {
+            schema: z.object({ revokedCount: z.number().int().nonnegative() }),
+          },
+        },
+      },
+    },
+  });
+
+  app.openapi(logoutAllRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const revokedCount = await deps.authService.revokeAllUserSessions(auth.user.id);
+    deleteCookie(c, deps.sessionCookieName, { path: "/" });
+    return c.json({ revokedCount }, 200);
+  });
+}

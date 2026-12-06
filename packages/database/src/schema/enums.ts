@@ -29,3 +29,8 @@ export const jobStatusEnum = pgEnum("job_status", [
   "failed",
   "cancelled",
 ]);
+
+export const installationStatusEnum = pgEnum("installation_status", [
+  "UNINITIALIZED",
+  "INITIALIZED",
+]);

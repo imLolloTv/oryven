@@ -1,5 +1,25 @@
+import type { UserRole } from "@oryven/shared";
+
+export interface AuthenticatedUser {
+  id: string;
+  username: string;
+  displayName: string | null;
+  email: string | null;
+  avatarUrl: string | null;
+  role: UserRole;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AuthContext {
+  user: AuthenticatedUser;
+  sessionId: string;
+}
+
 export interface AppEnv {
   Variables: {
     requestId: string;
+    auth?: AuthContext;
   };
 }

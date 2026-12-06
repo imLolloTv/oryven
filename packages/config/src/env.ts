@@ -17,6 +17,19 @@ const postgresUrlSchema = z
     "DATABASE_URL must start with postgres:// or postgresql://",
   );
 
+const optionalNonEmptyStringSchema = z
+  .string()
+  .optional()
+  .transform((value) => {
+    const trimmed = value?.trim();
+    return trimmed && trimmed.length > 0 ? trimmed : undefined;
+  });
+
+const optionalUrlSchema = z
+  .union([z.literal(""), z.string().url()])
+  .optional()
+  .transform((value) => (value && value.length > 0 ? value : undefined));
+
 export const logLevelSchema = z.enum(["debug", "info", "warn", "error"]);
 export type LogLevel = z.infer<typeof logLevelSchema>;
 
@@ -34,13 +47,27 @@ export const apiEnvSchema = baseEnvSchema.extend({
   DATABASE_URL: postgresUrlSchema,
   CORS_ORIGIN: z.string().min(1).default("http://localhost:5173"),
   APP_URL: z.string().url().default("http://localhost:8080"),
-  APP_VERSION: z.string().min(1).default("0.1.0-m0"),
+  APP_VERSION: z.string().min(1).default("0.1.0-m1"),
   PUBLIC_REGISTRATION_ENABLED: booleanStringSchema.default("false"),
   TELEMETRY_ENABLED: booleanStringSchema.default("true"),
-  TELEMETRY_ENDPOINT: z
-    .union([z.literal(""), z.string().url()])
+  TELEMETRY_ENDPOINT: optionalUrlSchema,
+  OIDC_ISSUER_URL: optionalUrlSchema,
+  OIDC_CLIENT_ID: optionalNonEmptyStringSchema,
+  OIDC_CLIENT_SECRET: optionalNonEmptyStringSchema,
+  OIDC_REDIRECT_URI: optionalUrlSchema,
+  OIDC_SCOPES: z.string().min(1).default("openid profile email"),
+  ORYVEN_SETUP_TOKEN: optionalNonEmptyStringSchema.refine(
+    (value) => value === undefined || value.length >= 24,
+    "ORYVEN_SETUP_TOKEN must be at least 24 characters long when provided",
+  ),
+  ORYVEN_DATA_DIR: z.string().min(1).default("./storage"),
+  SESSION_COOKIE_NAME: z.string().min(1).default("oryven_session"),
+  SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(2_592_000).default(604_800),
+  SESSION_COOKIE_SECURE: z
+    .union([z.literal(""), booleanStringSchema])
     .optional()
-    .transform((value) => (value && value.length > 0 ? value : undefined)),
+    .transform((value) => (typeof value === "boolean" ? value : undefined)),
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(120),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
 });

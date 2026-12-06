@@ -1,23 +1,41 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Logger } from "@oryven/config";
+import type { OryvenDatabase } from "@oryven/database";
 import type { ApiErrorResponse } from "@oryven/shared";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
+import { createCsrfMiddleware } from "./middleware/csrf.ts";
 import { createErrorHandler, handleNotFound } from "./middleware/error-handler.ts";
 import { createRateLimitMiddleware } from "./middleware/rate-limit.ts";
 import { createRequestLoggerMiddleware } from "./middleware/request-logger.ts";
+import type { OidcProviderClient } from "./modules/auth/oidc.ts";
+import { registerAuthRoutes } from "./modules/auth/routes.ts";
+import { AuthService } from "./modules/auth/service.ts";
+import { createRequireAuthMiddleware } from "./modules/authorization/middleware.ts";
+import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
+import { registerLibraryRoutes } from "./modules/library/routes.ts";
+import { registerUsersRoutes } from "./modules/users/routes.ts";
 import type { AppEnv } from "./types.ts";
 
 export interface CreateAppOptions {
   version: string;
+  appUrl: string;
   corsOrigin: string;
   publicRegistrationEnabled: boolean;
   telemetryEnabled: boolean;
   rateLimitMax: number;
+  authRateLimitMax?: number;
   rateLimitWindowMs: number;
   logger: Logger;
   checkDatabase: () => Promise<{ ok: boolean; latencyMs: number; error?: string }>;
+  db?: OryvenDatabase;
+  oidcProvider?: OidcProviderClient;
+  oidcRedirectUri?: string;
+  dataDir?: string;
+  sessionCookieName?: string;
+  sessionCookieSecure?: boolean;
+  sessionTtlSeconds?: number;
 }
 
 /**
@@ -47,6 +65,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     "*",
     cors({
       origin: options.corsOrigin.split(",").map((origin) => origin.trim()),
+      credentials: true,
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowHeaders: ["Content-Type", "Authorization", "X-Request-Id", "Idempotency-Key"],
       exposeHeaders: ["X-Request-Id", "X-RateLimit-Limit", "X-RateLimit-Remaining"],
@@ -71,13 +90,66 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     checkDatabase: options.checkDatabase,
   });
 
+  if (options.db && options.oidcProvider) {
+    const cookieName = options.sessionCookieName ?? "oryven_session";
+    const corsOrigins = options.corsOrigin.split(",").map((origin) => origin.trim());
+    const authRateLimiter = createRateLimitMiddleware({
+      maxRequests: options.authRateLimitMax ?? 20,
+      windowMs: options.rateLimitWindowMs,
+    });
+
+    app.use("/api/v1/auth/login", authRateLimiter);
+    app.use("/api/v1/auth/callback", authRateLimiter);
+    app.use("/api/v1/bootstrap/*", authRateLimiter);
+    app.use(
+      "/api/v1/*",
+      createCsrfMiddleware({
+        sessionCookieName: cookieName,
+        allowedOrigins: [options.appUrl, ...corsOrigins],
+      }),
+    );
+
+    const authService = new AuthService({
+      db: options.db,
+      oidcProvider: options.oidcProvider,
+      publicRegistrationEnabled: options.publicRegistrationEnabled,
+      sessionTtlSeconds: options.sessionTtlSeconds ?? 604_800,
+      dataDir: options.dataDir,
+    });
+    const requireAuth = createRequireAuthMiddleware(authService, cookieName);
+
+    registerAuthRoutes(app, {
+      authService,
+      requireAuth,
+      sessionCookieName: cookieName,
+      sessionCookieSecure: options.sessionCookieSecure ?? false,
+      oidcRedirectUri: options.oidcRedirectUri ?? `${options.appUrl}/api/v1/auth/callback`,
+      appUrl: options.appUrl,
+    });
+
+    registerUsersRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
+
+    registerCatalogRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
+
+    registerLibraryRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
+  }
+
   app.doc("/api/v1/openapi.json", {
     openapi: "3.1.0",
     info: {
       title: "Oryven API",
       version: options.version,
       description:
-        "Self-hosted, multi-user media tracking platform API. Milestone 0 exposes operational health, readiness, and system metadata.",
+        "Self-hosted, multi-user media tracking platform API. Milestone 1 adds OIDC authentication, session lifecycle, RBAC, global catalog, and RLS-isolated personal libraries.",
     },
     servers: [{ url: "/" }],
   });

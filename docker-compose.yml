@@ -28,6 +28,29 @@ services:
         max-size: "10m"
         max-file: "5"
 
+  oryven-migrate:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    container_name: oryven-migrate
+    restart: "no"
+    depends_on:
+      oryven-postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-oryven}:${POSTGRES_PASSWORD:-oryven}@oryven-postgres:5432/${POSTGRES_DB:-oryven}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-oryven_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-oryven_app_change_me}
+      MIGRATIONS_DIR: /app/drizzle
+    command: ["bun", "./dist/migrate.js"]
+    networks:
+      - oryven-internal
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
   oryven-api:
     build:
       context: .
@@ -37,18 +60,31 @@ services:
     depends_on:
       oryven-postgres:
         condition: service_healthy
+      oryven-migrate:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      APP_VERSION: ${APP_VERSION:-0.1.0-m0}
+      APP_VERSION: ${APP_VERSION:-0.1.0-m1}
       API_HOST: 0.0.0.0
       API_PORT: 3001
-      DATABASE_URL: postgres://${POSTGRES_USER:-oryven}:${POSTGRES_PASSWORD:-oryven}@oryven-postgres:5432/${POSTGRES_DB:-oryven}
+      DATABASE_URL: postgres://${POSTGRES_APP_USER:-oryven_app}:${POSTGRES_APP_PASSWORD:-oryven_app_change_me}@oryven-postgres:5432/${POSTGRES_DB:-oryven}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
       APP_URL: ${APP_URL:-http://localhost:8080}
       PUBLIC_REGISTRATION_ENABLED: ${PUBLIC_REGISTRATION_ENABLED:-false}
+      ORYVEN_SETUP_TOKEN: ${ORYVEN_SETUP_TOKEN:-}
+      ORYVEN_DATA_DIR: /var/lib/oryven
       TELEMETRY_ENABLED: ${TELEMETRY_ENABLED:-true}
       TELEMETRY_ENDPOINT: ${TELEMETRY_ENDPOINT:-}
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-oryven_session}
+      SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-604800}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-20}
       RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-120}
       RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
     volumes:
@@ -82,10 +118,12 @@ services:
     depends_on:
       oryven-postgres:
         condition: service_healthy
+      oryven-migrate:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      DATABASE_URL: postgres://${POSTGRES_USER:-oryven}:${POSTGRES_PASSWORD:-oryven}@oryven-postgres:5432/${POSTGRES_DB:-oryven}
+      DATABASE_URL: postgres://${POSTGRES_APP_USER:-oryven_app}:${POSTGRES_APP_PASSWORD:-oryven_app_change_me}@oryven-postgres:5432/${POSTGRES_DB:-oryven}
       WORKER_ID: ${WORKER_ID:-oryven-worker-1}
       WORKER_POLL_INTERVAL_MS: ${WORKER_POLL_INTERVAL_MS:-2000}
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}

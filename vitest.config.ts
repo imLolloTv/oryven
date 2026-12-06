@@ -2,6 +2,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    fileParallelism: false,
     include: [
       "apps/*/src/**/*.test.ts",
       "apps/*/src/**/*.test.tsx",

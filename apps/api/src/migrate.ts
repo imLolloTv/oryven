@@ -7,5 +7,9 @@ if (!databaseUrl) {
 }
 
 const migrationsDir = process.env.MIGRATIONS_DIR ?? "/app/drizzle";
-await runMigrations(databaseUrl, migrationsDir);
+await runMigrations(databaseUrl, {
+  migrationsFolder: migrationsDir,
+  appRoleName: process.env.POSTGRES_APP_USER ?? "oryven_app",
+  appRolePassword: process.env.POSTGRES_APP_PASSWORD,
+});
 console.log(`Database migrations applied successfully from ${migrationsDir}.`);
