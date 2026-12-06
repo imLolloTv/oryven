@@ -12,12 +12,15 @@ import {
   withUserContext,
 } from "@oryven/database";
 import {
+  type DiscoverMediaTypeFilter,
+  type DiscoverSearchResponse,
   type MovieDetailResponse,
   type MovieGenre,
   type MoviePersonCredit,
   TMDB_ATTRIBUTION_TEXT,
   type TmdbMoviePreview,
   type TmdbSearchResponse,
+  type TmdbTvShowPreview,
 } from "@oryven/shared";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
@@ -30,6 +33,30 @@ export class MoviesService {
     private readonly tmdb: TmdbAdapterClient,
   ) {}
 
+  private async findLocalMovieMap(tmdbIds: string[]): Promise<Map<string, string>> {
+    const localMap = new Map<string, string>();
+    if (tmdbIds.length === 0) {
+      return localMap;
+    }
+    const existing = await this.db
+      .select({
+        externalId: mediaExternalIds.externalId,
+        mediaItemId: mediaExternalIds.mediaItemId,
+      })
+      .from(mediaExternalIds)
+      .where(
+        and(
+          eq(mediaExternalIds.provider, "tmdb"),
+          eq(mediaExternalIds.namespace, "movie"),
+          inArray(mediaExternalIds.externalId, tmdbIds),
+        ),
+      );
+    for (const row of existing) {
+      localMap.set(row.externalId, row.mediaItemId);
+    }
+    return localMap;
+  }
+
   async searchTmdbMovies(query: {
     q: string;
     page: number;
@@ -41,26 +68,7 @@ export class MoviesService {
       year: query.year,
     });
 
-    const tmdbIds = tmdbPage.items.map((item) => item.tmdbId);
-    const localMap = new Map<string, string>();
-    if (tmdbIds.length > 0) {
-      const existing = await this.db
-        .select({
-          externalId: mediaExternalIds.externalId,
-          mediaItemId: mediaExternalIds.mediaItemId,
-        })
-        .from(mediaExternalIds)
-        .where(
-          and(
-            eq(mediaExternalIds.provider, "tmdb"),
-            eq(mediaExternalIds.namespace, "movie"),
-            inArray(mediaExternalIds.externalId, tmdbIds),
-          ),
-        );
-      for (const row of existing) {
-        localMap.set(row.externalId, row.mediaItemId);
-      }
-    }
+    const localMap = await this.findLocalMovieMap(tmdbPage.items.map((item) => item.tmdbId));
 
     return {
       items: tmdbPage.items.map((item) => ({
@@ -73,6 +81,171 @@ export class MoviesService {
         totalItems: tmdbPage.totalResults,
         totalPages: tmdbPage.totalPages,
       },
+      attribution: this.tmdb.attribution,
+    };
+  }
+
+  async searchDiscover(query: {
+    q: string;
+    type: DiscoverMediaTypeFilter;
+    page: number;
+    year?: number;
+  }): Promise<DiscoverSearchResponse> {
+    if (query.type === "movie") {
+      const movies = await this.searchTmdbMovies({
+        q: query.q,
+        page: query.page,
+        year: query.year,
+      });
+      return {
+        items: movies.items.map((item) => ({
+          ...item,
+          mediaType: "movie" as const,
+        })),
+        pagination: movies.pagination,
+        attribution: movies.attribution,
+      };
+    }
+
+    if (query.type === "tv_show") {
+      if (!this.tmdb.searchTvShows) {
+        throw new HTTPException(503, {
+          message: "TV show discovery is not supported by the active metadata adapter",
+        });
+      }
+      const tvPage = await this.tmdb.searchTvShows({
+        query: query.q,
+        page: query.page,
+        year: query.year,
+      });
+      return {
+        items: tvPage.items.map((item) => ({
+          ...item,
+          localMediaItemId: null,
+        })),
+        pagination: {
+          page: tvPage.page,
+          pageSize: 20,
+          totalItems: tvPage.totalResults,
+          totalPages: tvPage.totalPages,
+        },
+        attribution: this.tmdb.attribution,
+      };
+    }
+
+    // Unified search ("all")
+    if (query.year && this.tmdb.searchTvShows) {
+      const [moviePage, tvPage] = await Promise.all([
+        this.tmdb.searchMovies({ query: query.q, page: query.page, year: query.year }),
+        this.tmdb.searchTvShows({ query: query.q, page: query.page, year: query.year }),
+      ]);
+      const localMap = await this.findLocalMovieMap(moviePage.items.map((m) => m.tmdbId));
+      const merged = [
+        ...moviePage.items.map((m) => ({
+          ...m,
+          mediaType: "movie" as const,
+          localMediaItemId: localMap.get(m.tmdbId) ?? null,
+        })),
+        ...tvPage.items.map((t) => ({
+          ...t,
+          localMediaItemId: null,
+        })),
+      ].sort((a, b) => (b.voteAverage ?? -1) - (a.voteAverage ?? -1));
+
+      return {
+        items: merged,
+        pagination: {
+          page: query.page,
+          pageSize: 40,
+          totalItems: moviePage.totalResults + tvPage.totalResults,
+          totalPages: Math.max(moviePage.totalPages, tvPage.totalPages),
+        },
+        attribution: this.tmdb.attribution,
+      };
+    }
+
+    if (this.tmdb.searchMulti) {
+      const multiPage = await this.tmdb.searchMulti({
+        query: query.q,
+        page: query.page,
+      });
+      const movieIds = multiPage.items.filter((i) => i.mediaType === "movie").map((i) => i.tmdbId);
+      const localMap = await this.findLocalMovieMap(movieIds);
+
+      return {
+        items: multiPage.items.map((item) => ({
+          ...item,
+          localMediaItemId: item.mediaType === "movie" ? (localMap.get(item.tmdbId) ?? null) : null,
+        })),
+        pagination: {
+          page: multiPage.page,
+          pageSize: 20,
+          totalItems: multiPage.totalResults,
+          totalPages: multiPage.totalPages,
+        },
+        attribution: this.tmdb.attribution,
+      };
+    }
+
+    // Fallback if adapter only supports movies
+    const fallback = await this.searchTmdbMovies({
+      q: query.q,
+      page: query.page,
+      year: query.year,
+    });
+    return {
+      items: fallback.items.map((item) => ({ ...item, mediaType: "movie" as const })),
+      pagination: fallback.pagination,
+      attribution: fallback.attribution,
+    };
+  }
+
+  async getTrendingDiscover(query: {
+    type: DiscoverMediaTypeFilter;
+    page: number;
+  }): Promise<DiscoverSearchResponse> {
+    if (!this.tmdb.getTrending) {
+      return {
+        items: [],
+        pagination: { page: query.page, pageSize: 20, totalItems: 0, totalPages: 0 },
+        attribution: this.tmdb.attribution,
+      };
+    }
+
+    const trendingPage = await this.tmdb.getTrending({
+      type: query.type,
+      page: query.page,
+    });
+    const movieIds = trendingPage.items.filter((i) => i.mediaType === "movie").map((i) => i.tmdbId);
+    const localMap = await this.findLocalMovieMap(movieIds);
+
+    return {
+      items: trendingPage.items.map((item) => ({
+        ...item,
+        localMediaItemId: item.mediaType === "movie" ? (localMap.get(item.tmdbId) ?? null) : null,
+      })),
+      pagination: {
+        page: trendingPage.page,
+        pageSize: 20,
+        totalItems: trendingPage.totalResults,
+        totalPages: trendingPage.totalPages,
+      },
+      attribution: this.tmdb.attribution,
+    };
+  }
+
+  async getTvShowPreview(tmdbId: string): Promise<TmdbTvShowPreview> {
+    if (!this.tmdb.getTvShowDetails) {
+      throw new HTTPException(503, {
+        message: "TV show preview is not supported by the active metadata adapter",
+      });
+    }
+    const details = await this.tmdb.getTvShowDetails(tmdbId);
+    if (!details) {
+      throw new HTTPException(404, { message: `TV show with TMDB ID ${tmdbId} was not found` });
+    }
+    return {
+      ...details,
       attribution: this.tmdb.attribution,
     };
   }

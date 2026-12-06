@@ -13,11 +13,18 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Dialog,
+  EmptyState,
+  Input,
+  Select,
+  Skeleton,
+  Textarea,
+  useToast,
 } from "@oryven/ui";
 import {
+  AlertCircle,
   ArrowLeft,
   Bookmark,
-  Calendar,
   Check,
   Clock,
   Film,
@@ -25,11 +32,10 @@ import {
   Repeat,
   Star,
   Trash2,
-  Users,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { MoviePoster } from "../components/media/MoviePoster.tsx";
+import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
@@ -47,6 +53,7 @@ export function MovieDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
+  const { notify } = useToast();
 
   const [detail, setDetail] = useState<MovieDetailResponse | null>(null);
   const [preview, setPreview] = useState<TmdbMoviePreview | null>(null);
@@ -62,13 +69,13 @@ export function MovieDetailPage() {
   const [savingLibrary, setSavingLibrary] = useState(false);
   const [libraryFeedback, setLibraryFeedback] = useState<string | null>(null);
 
-  // Watch logging form state
+  // Watch logging dialog state
+  const [watchDialogOpen, setWatchDialogOpen] = useState(false);
   const [watchedDate, setWatchedDate] = useState(() => toLocalDateInputValue());
   const [isRewatch, setIsRewatch] = useState(false);
   const [markCompleted, setMarkCompleted] = useState(true);
   const [watchNotes, setWatchNotes] = useState("");
   const [loggingWatch, setLoggingWatch] = useState(false);
-  const [watchFeedback, setWatchFeedback] = useState<string | null>(null);
   const [deletingActivityId, setDeletingActivityId] = useState<string | null>(null);
 
   const syncFormFromDetail = useCallback((loaded: MovieDetailResponse) => {
@@ -94,7 +101,6 @@ export function MovieDetailPage() {
     setLoading(true);
     setError(null);
     setLibraryFeedback(null);
-    setWatchFeedback(null);
     try {
       if (mediaItemId) {
         const loaded = await apiClient.getMovieDetails(mediaItemId);
@@ -147,9 +153,7 @@ export function MovieDetailPage() {
 
   const parseRatingValue = (): number | null => {
     const trimmed = ratingInput.trim();
-    if (!trimmed) {
-      return null;
-    }
+    if (!trimmed) return null;
     const parsed = Number(trimmed);
     if (!Number.isFinite(parsed) || parsed < 0 || parsed > 10) {
       throw new Error("Rating must be between 0 and 10.");
@@ -186,6 +190,7 @@ export function MovieDetailPage() {
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
       setLibraryFeedback("Saved to your personal library.");
+      notify("Saved to your personal library.", "success");
       if (tmdbId && !mediaItemId) {
         skipNextLoadForIdRef.current = targetId;
         navigate(`/movies/${targetId}`, { replace: true });
@@ -195,7 +200,9 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      setError(err instanceof Error ? err.message : "Failed to save library entry.");
+      const message = err instanceof Error ? err.message : "Failed to save library entry.";
+      setError(message);
+      notify(message, "error");
     } finally {
       setSavingLibrary(false);
     }
@@ -223,7 +230,9 @@ export function MovieDetailPage() {
       const refreshed = await apiClient.getMovieDetails(targetId);
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
-      setLibraryFeedback(nextWatchlist ? "Added to watchlist." : "Removed from watchlist.");
+      const msg = nextWatchlist ? "Added to watchlist." : "Removed from watchlist.";
+      setLibraryFeedback(msg);
+      notify(msg, "success");
       if (tmdbId && !mediaItemId) {
         skipNextLoadForIdRef.current = targetId;
         navigate(`/movies/${targetId}`, { replace: true });
@@ -233,16 +242,16 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      setError(err instanceof Error ? err.message : "Failed to update watchlist.");
+      const message = err instanceof Error ? err.message : "Failed to update watchlist.";
+      setError(message);
+      notify(message, "error");
     } finally {
       setSavingLibrary(false);
     }
   };
 
   const handleRemoveFromLibrary = async () => {
-    if (!detail?.libraryEntry) {
-      return;
-    }
+    if (!detail?.libraryEntry) return;
     setSavingLibrary(true);
     setError(null);
     setLibraryFeedback(null);
@@ -252,12 +261,15 @@ export function MovieDetailPage() {
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
       setLibraryFeedback("Removed from library. Watch history preserved.");
+      notify("Removed from library.", "info");
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      setError(err instanceof Error ? err.message : "Failed to remove library entry.");
+      const message = err instanceof Error ? err.message : "Failed to remove library entry.";
+      setError(message);
+      notify(message, "error");
     } finally {
       setSavingLibrary(false);
     }
@@ -267,7 +279,6 @@ export function MovieDetailPage() {
     event.preventDefault();
     setLoggingWatch(true);
     setError(null);
-    setWatchFeedback(null);
     try {
       const targetId = await ensureImportedLocalId();
       await apiClient.logActivity({
@@ -280,12 +291,11 @@ export function MovieDetailPage() {
       });
 
       setWatchNotes("");
+      setWatchDialogOpen(false);
       const refreshed = await apiClient.getMovieDetails(targetId);
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
-      setWatchFeedback(
-        isRewatch ? "Rewatch logged to your history." : "Watch logged to your history.",
-      );
+      notify(isRewatch ? "Rewatch logged to history." : "Watch logged to history.", "success");
       if (tmdbId && !mediaItemId) {
         skipNextLoadForIdRef.current = targetId;
         navigate(`/movies/${targetId}`, { replace: true });
@@ -295,16 +305,16 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      setError(err instanceof Error ? err.message : "Failed to log watch event.");
+      const message = err instanceof Error ? err.message : "Failed to log watch event.";
+      setError(message);
+      notify(message, "error");
     } finally {
       setLoggingWatch(false);
     }
   };
 
   const handleDeleteActivity = async (activityId: string) => {
-    if (!detail) {
-      return;
-    }
+    if (!detail) return;
     setDeletingActivityId(activityId);
     setError(null);
     try {
@@ -312,12 +322,15 @@ export function MovieDetailPage() {
       const refreshed = await apiClient.getMovieDetails(detail.item.id);
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
+      notify("Watch entry removed.", "info");
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      setError(err instanceof Error ? err.message : "Failed to delete watch log.");
+      const message = err instanceof Error ? err.message : "Failed to delete watch log.";
+      setError(message);
+      notify(message, "error");
     } finally {
       setDeletingActivityId(null);
     }
@@ -326,10 +339,10 @@ export function MovieDetailPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <div className="h-56 animate-pulse rounded-3xl border border-white/[0.06] bg-white/[0.03]" />
+        <Skeleton className="h-80 w-full rounded-3xl" />
         <div className="grid gap-6 lg:grid-cols-3">
-          <div className="h-80 animate-pulse rounded-2xl bg-white/[0.03] lg:col-span-2" />
-          <div className="h-80 animate-pulse rounded-2xl bg-white/[0.03]" />
+          <Skeleton className="h-72 rounded-2xl lg:col-span-2" />
+          <Skeleton className="h-72 rounded-2xl" />
         </div>
       </div>
     );
@@ -372,20 +385,20 @@ export function MovieDetailPage() {
       <div className="space-y-4">
         <Link
           to="/discover"
-          className="inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-white"
+          className="inline-flex items-center gap-2 text-xs font-medium text-[#9c9caa] hover:text-white"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-3.5 w-3.5" />
           Back to Discover
         </Link>
-        <Card className="border-rose-500/30 bg-rose-950/20">
+        <Card className="border-[#d96b6b]/30 bg-[#d96b6b]/10">
           <CardHeader>
-            <CardTitle className="text-rose-200">Unable to load movie</CardTitle>
-            <CardDescription className="text-rose-200/80">
+            <CardTitle className="text-[#f7d4d4]">Unable to load movie</CardTitle>
+            <CardDescription className="text-[#f7d4d4]/80">
               {error ?? "Movie could not be found."}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Button type="button" variant="secondary" onClick={() => void loadMovie()}>
+            <Button variant="secondary" size="sm" onClick={() => void loadMovie()}>
               Retry
             </Button>
           </CardContent>
@@ -396,150 +409,122 @@ export function MovieDetailPage() {
 
   const releaseYear = formatReleaseYear(movie.releaseDate);
   const runtime = formatRuntime(movie.runtimeMinutes);
+  const metaItems = [releaseYear, runtime].filter((v): v is string => Boolean(v));
+  const watchCount = detail?.watchCount ?? 0;
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between gap-4">
-        <Link
-          to={detail?.libraryEntry ? "/library" : "/discover"}
-          className="inline-flex items-center gap-2 text-sm text-zinc-400 transition-colors hover:text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          {detail?.libraryEntry ? "Back to Library" : "Back to Discover"}
-        </Link>
-
-        <Button
-          type="button"
-          variant={inWatchlist ? "primary" : "secondary"}
-          size="sm"
-          disabled={savingLibrary}
-          onClick={() => void handleQuickWatchlist()}
-        >
-          <Bookmark className="h-4 w-4" />
-          {inWatchlist ? "In Watchlist" : "Add to Watchlist"}
-        </Button>
-      </div>
-
       {error && (
         <div
           role="alert"
-          className="rounded-2xl border border-rose-500/30 bg-rose-950/25 p-4 text-sm text-rose-200"
+          className="flex items-start gap-2.5 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4]"
         >
-          {error}
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+          <span>{error}</span>
         </div>
       )}
 
-      {/* Hero Backdrop + Core Metadata */}
-      <section className="relative overflow-hidden rounded-3xl border border-white/[0.1] bg-[#0e0e18]">
-        {movie.backdropUrl && (
-          <div className="pointer-events-none absolute inset-0">
-            <img
-              src={movie.backdropUrl}
-              alt=""
-              className="h-full w-full object-cover opacity-25 blur-[2px]"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#09090f] via-[#09090f]/80 to-[#09090f]/60" />
-          </div>
-        )}
-
-        <div className="relative flex flex-col gap-6 p-6 sm:flex-row sm:p-8">
-          <div className="w-40 shrink-0 sm:w-48">
-            <MoviePoster src={movie.posterUrl} alt={movie.title} className="shadow-2xl" />
-          </div>
-
-          <div className="flex flex-1 flex-col justify-between space-y-4">
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                {detail?.libraryEntry ? (
-                  <Badge variant={LIBRARY_STATUS_BADGE[detail.libraryEntry.status]}>
-                    {LIBRARY_STATUS_LABELS[detail.libraryEntry.status]}
-                  </Badge>
-                ) : (
-                  <Badge variant="neutral">Not in library yet</Badge>
-                )}
-                <Badge variant="violet">
-                  <Film className="h-3.5 w-3.5" />
-                  {detail ? `${detail.watchCount} watches` : "0 watches"}
-                </Badge>
-                {releaseYear && (
-                  <Badge variant="neutral">
-                    <Calendar className="h-3 w-3" />
-                    {releaseYear}
-                  </Badge>
-                )}
-                {runtime && (
-                  <Badge variant="neutral">
-                    <Clock className="h-3 w-3" />
-                    {runtime}
-                  </Badge>
-                )}
-              </div>
-
-              <div>
-                <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-                  {movie.title}
-                </h1>
-                {movie.originalTitle && movie.originalTitle !== movie.title && (
-                  <p className="mt-1 text-sm text-zinc-400">{movie.originalTitle}</p>
-                )}
-                {movie.tagline && (
-                  <p className="mt-2 text-sm italic text-violet-200/85">“{movie.tagline}”</p>
-                )}
-              </div>
-
-              {movie.genres.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {movie.genres.map((genre) => (
-                    <span
-                      key={genre.slug}
-                      className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs text-zinc-300"
-                    >
-                      {genre.name}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {movie.overview && (
-                <p className="max-w-3xl text-sm leading-relaxed text-zinc-200">{movie.overview}</p>
-              )}
-            </div>
-
-            {movie.directors.length > 0 && (
-              <div className="border-t border-white/[0.08] pt-3 text-xs text-zinc-300">
-                <span className="text-zinc-400">Directed by </span>
-                <span className="font-medium text-white">
-                  {movie.directors.map((d) => d.name).join(", ")}
-                </span>
-              </div>
+      {/* Cinematic Hero */}
+      <MediaDetailHero
+        breadcrumbs={[
+          {
+            label: detail?.libraryEntry ? "Library" : "Discover",
+            renderLink: (label) => (
+              <Link
+                to={detail?.libraryEntry ? "/library" : "/discover"}
+                className="text-[#9c9caa] hover:text-white"
+              >
+                {label}
+              </Link>
+            ),
+          },
+          { label: movie.title },
+        ]}
+        mediaType="movie"
+        title={movie.title}
+        originalTitle={movie.originalTitle}
+        tagline={movie.tagline}
+        overview={movie.overview}
+        posterUrl={movie.posterUrl}
+        backdropUrl={movie.backdropUrl}
+        metaItems={metaItems}
+        genres={movie.genres}
+        creditsLine={
+          movie.directors.length > 0
+            ? { label: "Directed by", value: movie.directors.map((d) => d.name).join(", ") }
+            : null
+        }
+        statusSlot={
+          <>
+            {detail?.libraryEntry && (
+              <Badge variant={LIBRARY_STATUS_BADGE[detail.libraryEntry.status]}>
+                {LIBRARY_STATUS_LABELS[detail.libraryEntry.status]}
+              </Badge>
             )}
-          </div>
-        </div>
-      </section>
+            <Badge variant="neutral">
+              <Film className="h-3 w-3 text-[#9c9caa]" />
+              {watchCount} {watchCount === 1 ? "watch" : "watches"}
+            </Badge>
+            {detail?.libraryEntry?.rating !== null &&
+              detail?.libraryEntry?.rating !== undefined && (
+                <Badge variant="warning">
+                  <Star className="h-3 w-3 fill-[#d9a441] text-[#d9a441]" />
+                  {detail.libraryEntry.rating.toFixed(1)} / 10
+                </Badge>
+              )}
+          </>
+        }
+        actionsSlot={
+          <>
+            <Button
+              onClick={() => {
+                setWatchedDate(toLocalDateInputValue());
+                setIsRewatch(watchCount > 0);
+                setWatchDialogOpen(true);
+              }}
+            >
+              <Repeat className="h-4 w-4" />
+              {watchCount > 0 ? "Log rewatch" : "Log watch"}
+            </Button>
+            <Button
+              variant={inWatchlist ? "subtle" : "secondary"}
+              disabled={savingLibrary}
+              onClick={() => void handleQuickWatchlist()}
+            >
+              <Bookmark
+                className={inWatchlist ? "h-4 w-4 fill-current text-[#c4b8f8]" : "h-4 w-4"}
+              />
+              {inWatchlist ? "In Watchlist" : "Add to Watchlist"}
+            </Button>
+          </>
+        }
+      />
 
-      {/* Personal Controls & Watch Logging */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Library Card */}
-        <Card>
+      {/* Personal Library & Watch History */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Personal Library Panel */}
+        <Card className="lg:col-span-2">
           <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle>Personal Library</CardTitle>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <CardTitle>Personal Library</CardTitle>
+                <CardDescription className="mt-0.5">
+                  Private status, rating, and personal notes.
+                </CardDescription>
+              </div>
               {detail?.libraryEntry && (
                 <Button
-                  type="button"
                   variant="ghost"
                   size="sm"
                   disabled={savingLibrary}
                   onClick={() => void handleRemoveFromLibrary()}
+                  className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
                 >
-                  <Trash2 className="h-4 w-4 text-rose-300" />
+                  <Trash2 className="h-3.5 w-3.5" />
                   Remove
                 </Button>
               )}
             </div>
-            <CardDescription>
-              Private status, 0–10 rating, watchlist toggle, and personal notes.
-            </CardDescription>
           </CardHeader>
 
           <CardContent>
@@ -548,34 +533,33 @@ export function MovieDetailPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="library-status"
-                    className="block text-xs font-medium text-zinc-300"
+                    className="block text-xs font-medium text-[#d4d4dc]"
                   >
                     Status
                   </label>
-                  <select
+                  <Select
                     id="library-status"
                     value={status}
                     onChange={(e) => setStatus(e.target.value as LibraryStatus)}
-                    className="w-full rounded-xl border border-white/10 bg-[#09090f] px-3.5 py-2.5 text-sm text-white focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/40"
                   >
                     {LIBRARY_STATUS_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
 
                 <div className="space-y-1.5">
                   <label
                     htmlFor="library-rating"
-                    className="block text-xs font-medium text-zinc-300"
+                    className="block text-xs font-medium text-[#d4d4dc]"
                   >
                     Personal rating (0–10)
                   </label>
                   <div className="relative">
-                    <Star className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-amber-300/80" />
-                    <input
+                    <Star className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#d9a441]" />
+                    <Input
                       id="library-rating"
                       type="number"
                       min={0}
@@ -584,34 +568,33 @@ export function MovieDetailPage() {
                       value={ratingInput}
                       onChange={(e) => setRatingInput(e.target.value)}
                       placeholder="e.g. 8.5"
-                      className="w-full rounded-xl border border-white/10 bg-[#09090f] py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/40"
+                      className="pl-10"
                     />
                   </div>
                 </div>
               </div>
 
-              <label className="flex items-center gap-2.5 text-sm text-zinc-200">
+              <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
                 <input
                   type="checkbox"
                   checked={inWatchlist}
                   onChange={(e) => setInWatchlist(e.target.checked)}
-                  className="h-4 w-4 rounded border-white/20 bg-[#09090f] text-violet-500 focus:ring-violet-400"
+                  className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
                 />
                 Keep on Watchlist
               </label>
 
               <div className="space-y-1.5">
-                <label htmlFor="library-notes" className="block text-xs font-medium text-zinc-300">
+                <label htmlFor="library-notes" className="block text-xs font-medium text-[#d4d4dc]">
                   Private notes
                 </label>
-                <textarea
+                <Textarea
                   id="library-notes"
                   rows={3}
                   maxLength={10000}
                   value={notesInput}
                   onChange={(e) => setNotesInput(e.target.value)}
                   placeholder="Write private thoughts, reminders, or viewing context…"
-                  className="w-full rounded-xl border border-white/10 bg-[#09090f] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/40"
                 />
               </div>
 
@@ -625,8 +608,8 @@ export function MovieDetailPage() {
                       : "Add to library"}
                 </Button>
                 {libraryFeedback && (
-                  <span className="inline-flex items-center gap-1.5 text-sm text-emerald-300">
-                    <Check className="h-4 w-4" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8ad8d0]">
+                    <Check className="h-3.5 w-3.5" />
                     {libraryFeedback}
                   </span>
                 )}
@@ -635,182 +618,149 @@ export function MovieDetailPage() {
           </CardContent>
         </Card>
 
-        {/* Log Watch / Rewatch Card */}
+        {/* Watch History for This Film */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Repeat className="h-4 w-4 text-violet-400" />
-              Log Watch / Rewatch
-            </CardTitle>
-            <CardDescription>
-              Every watch creates a distinct immutable entry in your timeline without overwriting
-              earlier viewings.
-            </CardDescription>
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle>Your Watches</CardTitle>
+              <Link to="/history" className="text-xs font-medium text-[#9c9caa] hover:text-white">
+                All history →
+              </Link>
+            </div>
+            <CardDescription>Every viewing recorded for this film.</CardDescription>
           </CardHeader>
-
-          <CardContent className="space-y-5">
-            <form onSubmit={(e) => void handleLogWatch(e)} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label htmlFor="watch-date" className="block text-xs font-medium text-zinc-300">
-                    Watch date
-                  </label>
-                  <input
-                    id="watch-date"
-                    type="date"
-                    required
-                    value={watchedDate}
-                    onChange={(e) => setWatchedDate(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-[#09090f] px-3.5 py-2.5 text-sm text-white focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/40"
-                  />
-                </div>
-
-                <div className="flex flex-col justify-end gap-2 pb-1">
-                  <label className="flex items-center gap-2 text-sm text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={isRewatch}
-                      onChange={(e) => setIsRewatch(e.target.checked)}
-                      className="h-4 w-4 rounded border-white/20 bg-[#09090f] text-violet-500 focus:ring-violet-400"
-                    />
-                    Mark as rewatch
-                  </label>
-
-                  <label className="flex items-center gap-2 text-sm text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={markCompleted}
-                      onChange={(e) => setMarkCompleted(e.target.checked)}
-                      className="h-4 w-4 rounded border-white/20 bg-[#09090f] text-violet-500 focus:ring-violet-400"
-                    />
-                    Mark library entry Completed
-                  </label>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="watch-notes" className="block text-xs font-medium text-zinc-300">
-                  Watch notes (optional)
-                </label>
-                <input
-                  id="watch-notes"
-                  type="text"
-                  maxLength={10000}
-                  value={watchNotes}
-                  onChange={(e) => setWatchNotes(e.target.value)}
-                  placeholder="IMAX screening, director’s cut, watched with friends…"
-                  className="w-full rounded-xl border border-white/10 bg-[#09090f] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/40"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" disabled={loggingWatch}>
-                  {loggingWatch ? "Logging…" : isRewatch ? "Log rewatch" : "Log watch"}
-                </Button>
-                {watchFeedback && (
-                  <span className="inline-flex items-center gap-1.5 text-sm text-emerald-300">
-                    <Check className="h-4 w-4" />
-                    {watchFeedback}
-                  </span>
-                )}
-              </div>
-            </form>
-
-            {detail && detail.recentActivities.length > 0 && (
-              <div className="space-y-2.5 border-t border-white/[0.08] pt-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    Your watches for this film
-                  </h3>
-                  <Link to="/history" className="text-xs text-violet-300 hover:text-violet-200">
-                    Full history →
-                  </Link>
-                </div>
-
-                <ul className="space-y-2">
-                  {detail.recentActivities.map((entry) => (
-                    <li
-                      key={entry.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-sm"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-zinc-100">
-                            {formatDisplayDate(entry.watchedAt)}
-                          </span>
-                          {entry.isRewatch && <Badge variant="violet">Rewatch</Badge>}
-                        </div>
-                        {entry.notes && (
-                          <p className="truncate text-xs text-zinc-400">{entry.notes}</p>
-                        )}
+          <CardContent className="space-y-3">
+            {detail && detail.recentActivities.length > 0 ? (
+              <ul className="space-y-2">
+                {detail.recentActivities.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-medium text-[#f4f4f6]">
+                          {formatDisplayDate(entry.watchedAt)}
+                        </span>
+                        {entry.isRewatch && <Badge variant="accent">Rewatch</Badge>}
                       </div>
+                      {entry.notes && (
+                        <p className="text-xs leading-relaxed text-[#9c9caa]">{entry.notes}</p>
+                      )}
+                    </div>
 
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-label="Delete watch entry"
-                        disabled={deletingActivityId === entry.id}
-                        onClick={() => void handleDeleteActivity(entry.id)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-rose-300" />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Delete watch entry"
+                      disabled={deletingActivityId === entry.id}
+                      onClick={() => void handleDeleteActivity(entry.id)}
+                      className="shrink-0 text-[#9c9caa] hover:bg-[#d96b6b]/15 hover:text-[#eba1a1]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                compact
+                icon={<Clock className="h-4 w-4" />}
+                title="No watches logged"
+                description="Log your first screening to add this film to your timeline."
+                action={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setWatchedDate(toLocalDateInputValue());
+                      setIsRewatch(false);
+                      setWatchDialogOpen(true);
+                    }}
+                  >
+                    Log watch
+                  </Button>
+                }
+              />
             )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Top Cast */}
-      {movie.cast.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-violet-400" />
-              Cast
-            </CardTitle>
-            <CardDescription>Principal billed cast synced from TMDB.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
-              {movie.cast.map((person) => (
-                <div
-                  key={`${person.name}-${person.orderIndex}`}
-                  className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5"
-                >
-                  {person.profileUrl ? (
-                    <img
-                      src={person.profileUrl}
-                      alt={person.name}
-                      loading="lazy"
-                      className="h-11 w-11 shrink-0 rounded-lg object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-violet-500/15 text-xs font-semibold text-violet-200">
-                      {person.name.slice(0, 2).toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-medium text-white">{person.name}</div>
-                    {person.characterName && (
-                      <div className="truncate text-[11px] text-zinc-400">
-                        {person.characterName}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {/* Cast */}
+      <MediaCastSection cast={movie.cast} />
 
-      <footer className="border-t border-white/[0.06] pt-4 text-xs text-zinc-500">
-        {movie.attribution || TMDB_ATTRIBUTION_TEXT}
+      <footer className="border-t border-white/[0.06] pt-4 text-xs text-[#6b6b7a]">
+        {movie.attribution ?? TMDB_ATTRIBUTION_TEXT}
       </footer>
+
+      {/* Log Watch Dialog */}
+      <Dialog
+        open={watchDialogOpen}
+        onClose={() => setWatchDialogOpen(false)}
+        title={isRewatch ? `Log rewatch — ${movie.title}` : `Log watch — ${movie.title}`}
+        description="Creates a new entry in your personal watch timeline without overwriting prior watches."
+      >
+        <form onSubmit={(e) => void handleLogWatch(e)} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="watch-date" className="block text-xs font-medium text-[#d4d4dc]">
+              Watch date
+            </label>
+            <Input
+              id="watch-date"
+              type="date"
+              required
+              value={watchedDate}
+              onChange={(e) => setWatchedDate(e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-2.5">
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+              <input
+                type="checkbox"
+                checked={isRewatch}
+                onChange={(e) => setIsRewatch(e.target.checked)}
+                className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
+              />
+              Mark as rewatch
+            </label>
+
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+              <input
+                type="checkbox"
+                checked={markCompleted}
+                onChange={(e) => setMarkCompleted(e.target.checked)}
+                className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
+              />
+              Mark library entry as Completed
+            </label>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="watch-notes" className="block text-xs font-medium text-[#d4d4dc]">
+              Watch notes (optional)
+            </label>
+            <Textarea
+              id="watch-notes"
+              rows={3}
+              maxLength={10000}
+              value={watchNotes}
+              onChange={(e) => setWatchNotes(e.target.value)}
+              placeholder="IMAX screening, director’s cut, watched with friends…"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-2">
+            <Button variant="ghost" onClick={() => setWatchDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={loggingWatch}>
+              {loggingWatch ? "Logging…" : isRewatch ? "Save rewatch" : "Save watch"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

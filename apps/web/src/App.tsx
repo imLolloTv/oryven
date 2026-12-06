@@ -1,36 +1,37 @@
-import type { ReadinessResponse, SystemInfoResponse } from "@oryven/shared";
-import { BarChart3, Compass, FolderKanban } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Button, EmptyState, ToastProvider } from "@oryven/ui";
+import { Compass } from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
-import { apiClient } from "./lib/api.ts";
 import { DiscoverPage } from "./pages/DiscoverPage.tsx";
 import { HistoryPage } from "./pages/HistoryPage.tsx";
 import { LibraryPage } from "./pages/LibraryPage.tsx";
 import { LoginPage } from "./pages/LoginPage.tsx";
 import { MovieDetailPage } from "./pages/MovieDetailPage.tsx";
+import { OnboardingPage } from "./pages/OnboardingPage.tsx";
 import { OverviewPage } from "./pages/OverviewPage.tsx";
-import { SectionPlaceholderPage } from "./pages/SectionPlaceholderPage.tsx";
+import { ProfilePage } from "./pages/ProfilePage.tsx";
 import { SettingsPage } from "./pages/SettingsPage.tsx";
 import { SetupPage } from "./pages/SetupPage.tsx";
+import { TvShowDetailPage } from "./pages/TvShowDetailPage.tsx";
 
-function ProtectedShell({
-  children,
-  apiStatus,
-  milestone,
-}: {
-  children: ReactNode;
-  apiStatus: "loading" | "connected" | "degraded" | "offline";
-  milestone?: string;
-}) {
+function ProtectedShell({ children }: { children: ReactNode }) {
   const { loading, bootstrapStatus, user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-zinc-400">
+      <div className="flex min-h-screen items-center justify-center bg-[#09090d] text-sm text-[#9c9caa]">
         Loading Oryven…
       </div>
     );
@@ -46,99 +47,72 @@ function ProtectedShell({
     );
   }
 
+  if (!user.usernameConfirmed) {
+    return <Navigate to="/onboarding" replace />;
+  }
+
   const handleLogout = () => {
     navigate("/login", { replace: true });
     void logout();
   };
 
   return (
-    <AppShell apiStatus={apiStatus} milestone={milestone} user={user} onLogout={handleLogout}>
+    <AppShell user={user} onLogout={handleLogout}>
       {children}
     </AppShell>
   );
 }
 
+function NotFoundView() {
+  return (
+    <EmptyState
+      icon={<Compass className="h-5 w-5" />}
+      title="Page not found"
+      description="The route you requested does not exist in Oryven."
+      action={
+        <Link to="/">
+          <Button size="sm">Return Home</Button>
+        </Link>
+      }
+    />
+  );
+}
+
 function AppRoutes() {
-  const { user } = useAuth();
-  const [systemInfo, setSystemInfo] = useState<SystemInfoResponse | null>(null);
-  const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadStatus = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [sys, ready] = await Promise.all([
-        apiClient.getSystemInfo(),
-        apiClient.getReadiness().catch(() => null),
-      ]);
-      setSystemInfo(sys);
-      setReadiness(ready);
-    } catch (err) {
-      setSystemInfo(null);
-      setReadiness(null);
-      setError(err instanceof Error ? err.message : "Failed to reach Oryven API");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (user) {
-      void loadStatus();
-    }
-  }, [user, loadStatus]);
-
-  const apiStatus = loading
-    ? "loading"
-    : !systemInfo
-      ? "offline"
-      : readiness?.status === "ready"
-        ? "connected"
-        : "degraded";
-
-  const milestone = systemInfo?.milestone;
-
   return (
     <Routes>
       <Route path="/setup" element={<SetupPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/onboarding" element={<OnboardingPage />} />
 
       <Route
         path="/"
         element={
-          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
-            <OverviewPage
-              systemInfo={systemInfo}
-              readiness={readiness}
-              loading={loading}
-              error={error}
-              onRefresh={() => void loadStatus()}
-            />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/library"
-        element={
-          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
-            <LibraryPage />
+          <ProtectedShell>
+            <OverviewPage />
           </ProtectedShell>
         }
       />
       <Route
         path="/discover"
         element={
-          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+          <ProtectedShell>
             <DiscoverPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/library"
+        element={
+          <ProtectedShell>
+            <LibraryPage />
           </ProtectedShell>
         }
       />
       <Route
         path="/history"
         element={
-          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+          <ProtectedShell>
             <HistoryPage />
           </ProtectedShell>
         }
@@ -146,7 +120,7 @@ function AppRoutes() {
       <Route
         path="/movies/tmdb/:tmdbId"
         element={
-          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+          <ProtectedShell>
             <MovieDetailPage />
           </ProtectedShell>
         }
@@ -154,53 +128,31 @@ function AppRoutes() {
       <Route
         path="/movies/:mediaItemId"
         element={
-          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+          <ProtectedShell>
             <MovieDetailPage />
           </ProtectedShell>
         }
       />
       <Route
-        path="/collections"
+        path="/tv/tmdb/:tmdbId"
         element={
-          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
-            <SectionPlaceholderPage
-              title="Collections"
-              subtitle="Curate ordered personal lists across your tracked media."
-              milestone="Milestone 3"
-              icon={FolderKanban}
-              plannedCapabilities={[
-                "Custom personal collections",
-                "Stable manual & rule-based ordering",
-                "Private visibility by default",
-                "Preserved during Ryot migration",
-              ]}
-            />
+          <ProtectedShell>
+            <TvShowDetailPage />
           </ProtectedShell>
         }
       />
       <Route
-        path="/statistics"
+        path="/profile"
         element={
-          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
-            <SectionPlaceholderPage
-              title="Statistics"
-              subtitle="Understand your watching habits, milestones, and yearly timelines."
-              milestone="Milestone 3"
-              icon={BarChart3}
-              plannedCapabilities={[
-                "Watch-time & genre breakdowns",
-                "Activity timeline & rewatch insights",
-                "Rating distribution charts",
-                "Full portable data exports",
-              ]}
-            />
+          <ProtectedShell>
+            <ProfilePage />
           </ProtectedShell>
         }
       />
       <Route
         path="/settings"
         element={
-          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+          <ProtectedShell>
             <SettingsPage />
           </ProtectedShell>
         }
@@ -208,14 +160,8 @@ function AppRoutes() {
       <Route
         path="*"
         element={
-          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
-            <SectionPlaceholderPage
-              title="Page not found"
-              subtitle="The requested route does not exist in Oryven."
-              milestone="Navigation"
-              icon={Compass}
-              plannedCapabilities={["Use the sidebar to return to Overview"]}
-            />
+          <ProtectedShell>
+            <NotFoundView />
           </ProtectedShell>
         }
       />
@@ -226,9 +172,11 @@ function AppRoutes() {
 export function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </ToastProvider>
     </BrowserRouter>
   );
 }

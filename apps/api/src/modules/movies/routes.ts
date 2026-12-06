@@ -2,10 +2,14 @@ import { type OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import type { OryvenDatabase } from "@oryven/database";
 import {
   apiErrorSchema,
+  discoverSearchQuerySchema,
+  discoverSearchResponseSchema,
+  discoverTrendingQuerySchema,
   movieDetailResponseSchema,
   tmdbMoviePreviewSchema,
   tmdbSearchQuerySchema,
   tmdbSearchResponseSchema,
+  tmdbTvShowPreviewSchema,
 } from "@oryven/shared";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
@@ -23,6 +27,86 @@ export function registerMoviesRoutes(app: OpenAPIHono<AppEnv>, deps: MoviesRoute
   const service = new MoviesService(deps.db, deps.tmdb);
 
   app.use("/api/v1/movies/*", deps.requireAuth);
+  app.use("/api/v1/discover/*", deps.requireAuth);
+  app.use("/api/v1/tv/*", deps.requireAuth);
+
+  const discoverSearchRoute = createRoute({
+    method: "get",
+    path: "/api/v1/discover/search",
+    tags: ["Discover"],
+    summary: "Search movies and TV shows via TMDB provider adapter",
+    request: {
+      query: discoverSearchQuerySchema,
+    },
+    responses: {
+      200: {
+        description: "Unified TMDB search results across movies and TV shows",
+        content: { "application/json": { schema: discoverSearchResponseSchema } },
+      },
+      503: {
+        description: "TMDB provider unavailable or not configured",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(discoverSearchRoute, async (c) => {
+    const query = c.req.valid("query");
+    const results = await service.searchDiscover(query);
+    return c.json(results, 200);
+  });
+
+  const discoverTrendingRoute = createRoute({
+    method: "get",
+    path: "/api/v1/discover/trending",
+    tags: ["Discover"],
+    summary: "Fetch weekly trending movies and TV shows via TMDB",
+    request: {
+      query: discoverTrendingQuerySchema,
+    },
+    responses: {
+      200: {
+        description: "Weekly trending titles from TMDB",
+        content: { "application/json": { schema: discoverSearchResponseSchema } },
+      },
+      503: {
+        description: "TMDB provider unavailable or not configured",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(discoverTrendingRoute, async (c) => {
+    const query = c.req.valid("query");
+    const results = await service.getTrendingDiscover(query);
+    return c.json(results, 200);
+  });
+
+  const tvPreviewRoute = createRoute({
+    method: "get",
+    path: "/api/v1/tv/tmdb/{tmdbId}",
+    tags: ["TV Shows"],
+    summary: "Fetch TMDB TV show preview details without mutating the local catalog",
+    request: {
+      params: z.object({ tmdbId: z.string().regex(/^\d+$/) }),
+    },
+    responses: {
+      200: {
+        description: "TMDB TV show preview",
+        content: { "application/json": { schema: tmdbTvShowPreviewSchema } },
+      },
+      404: {
+        description: "TV show not found on TMDB",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(tvPreviewRoute, async (c) => {
+    const { tmdbId } = c.req.valid("param");
+    const preview = await service.getTvShowPreview(tmdbId);
+    return c.json(preview, 200);
+  });
 
   const searchMoviesRoute = createRoute({
     method: "get",

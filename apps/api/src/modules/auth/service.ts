@@ -8,8 +8,8 @@ import {
   users,
   withSystemBypassRls,
 } from "@oryven/database";
-import type { InstallationStatus } from "@oryven/shared";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { type InstallationStatus, RESERVED_USERNAMES } from "@oryven/shared";
+import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { AuthenticatedUser } from "../../types.ts";
 import { removeSetupTokenFile } from "./bootstrap.ts";
@@ -52,9 +52,13 @@ function sanitizeUsernameCandidate(
   const cleaned = (raw ?? "")
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 48);
-  return cleaned.length >= 2 ? cleaned : fallbackPrefix;
+    .replace(/[_-]{2,}/g, "_")
+    .replace(/^[_-]+|[_-]+$/g, "")
+    .slice(0, 28);
+  if (cleaned.length < 3 || RESERVED_USERNAMES.has(cleaned)) {
+    return fallbackPrefix;
+  }
+  return cleaned;
 }
 
 async function allocateUniqueUsername(
@@ -68,11 +72,11 @@ async function allocateUniqueUsername(
 
   for (let attempt = 0; attempt < 10; attempt++) {
     const candidate =
-      attempt === 0 ? base : `${base.slice(0, 48)}_${generateRandomToken(4).toLowerCase()}`;
+      attempt === 0 ? base : `${base.slice(0, 22)}_${generateRandomToken(3).toLowerCase()}`;
     const existing = await tx
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.username, candidate))
+      .where(sql`LOWER(${users.username}) = ${candidate}`)
       .limit(1);
     if (existing.length === 0) {
       return candidate;
@@ -233,11 +237,24 @@ export class AuthService {
         codeVerifier: consumedState.codeVerifier,
       });
     } catch (error) {
+      const errObj =
+        error && typeof error === "object"
+          ? (error as { message?: unknown; error?: unknown; error_description?: unknown })
+          : null;
+      const oauthError = typeof errObj?.error === "string" ? errObj.error : null;
+      const oauthDesc =
+        typeof errObj?.error_description === "string" ? errObj.error_description : null;
+      const baseMessage =
+        oauthError && oauthDesc
+          ? `${oauthError} (${oauthDesc})`
+          : oauthError
+            ? oauthError
+            : error instanceof Error
+              ? error.message
+              : "Unknown error";
+
       throw new HTTPException(401, {
-        message:
-          error instanceof Error
-            ? `OIDC verification failed: ${error.message}`
-            : "OIDC verification failed",
+        message: `OIDC verification failed: ${baseMessage}`,
       });
     }
 
@@ -280,6 +297,7 @@ export class AuthService {
           .insert(users)
           .values({
             username,
+            usernameConfirmed: false,
             displayName: claims.displayName ?? username,
             email: claims.email,
             avatarUrl: claims.avatarUrl,
@@ -363,6 +381,7 @@ export class AuthService {
           .insert(users)
           .values({
             username,
+            usernameConfirmed: false,
             displayName: claims.displayName ?? username,
             email: claims.email,
             avatarUrl: claims.avatarUrl,

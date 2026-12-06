@@ -6,8 +6,11 @@ import {
   paginationMetaSchema,
   updateProfileSchema,
   userProfileSchema,
+  usernameAvailabilityQuerySchema,
+  usernameAvailabilityResponseSchema,
+  validateUsername,
 } from "@oryven/shared";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, ne, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { toUserProfileDto } from "../auth/routes.ts";
@@ -41,11 +44,71 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     return c.json(toUserProfileDto(auth.user), 200);
   });
 
+  const checkUsernameRoute = createRoute({
+    method: "get",
+    path: "/api/v1/users/username-availability",
+    tags: ["Users"],
+    summary: "Check whether a username is valid and available for the authenticated user",
+    request: {
+      query: usernameAvailabilityQuerySchema,
+    },
+    responses: {
+      200: {
+        description: "Username availability result",
+        content: { "application/json": { schema: usernameAvailabilityResponseSchema } },
+      },
+    },
+  });
+
+  app.openapi(checkUsernameRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const { username } = c.req.valid("query");
+    const validation = validateUsername(username);
+    if (!validation.valid) {
+      return c.json(
+        {
+          available: false,
+          normalized: validation.normalized,
+          reason: validation.reason,
+        },
+        200,
+      );
+    }
+
+    const conflict = await deps.db
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(sql`LOWER(${users.username}) = ${validation.normalized}`, ne(users.id, auth.user.id)),
+      )
+      .limit(1);
+
+    if (conflict.length > 0) {
+      return c.json(
+        {
+          available: false,
+          normalized: validation.normalized,
+          reason: "This username is already taken.",
+        },
+        200,
+      );
+    }
+
+    return c.json(
+      {
+        available: true,
+        normalized: validation.normalized,
+        reason: null,
+      },
+      200,
+    );
+  });
+
   const updateMeRoute = createRoute({
     method: "patch",
     path: "/api/v1/users/me",
     tags: ["Users"],
-    summary: "Update the authenticated user's display name or avatar",
+    summary: "Update the authenticated user's username, display name, or avatar",
     request: {
       body: {
         required: true,
@@ -61,6 +124,10 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         description: "User not found",
         content: { "application/json": { schema: apiErrorSchema } },
       },
+      409: {
+        description: "Username is already taken",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
     },
   });
 
@@ -68,15 +135,61 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     const auth = getAuthContext(c);
     const input = c.req.valid("json");
 
-    const updated = await deps.db
-      .update(users)
-      .set({
-        ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
-        ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, auth.user.id))
-      .returning();
+    if (input.username !== undefined) {
+      const conflict = await deps.db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(sql`LOWER(${users.username}) = ${input.username}`, ne(users.id, auth.user.id)))
+        .limit(1);
+
+      if (conflict.length > 0) {
+        return c.json(
+          {
+            error: {
+              code: "CONFLICT" as const,
+              message: "This username is already taken. Please choose another one.",
+              requestId: c.get("requestId"),
+            },
+          },
+          409,
+        );
+      }
+    }
+
+    const shouldConfirmUsername = input.username !== undefined || input.confirmUsername === true;
+
+    let updated: (typeof users.$inferSelect)[];
+    try {
+      updated = await deps.db
+        .update(users)
+        .set({
+          ...(input.username !== undefined ? { username: input.username } : {}),
+          ...(shouldConfirmUsername ? { usernameConfirmed: true } : {}),
+          ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+          ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, auth.user.id))
+        .returning();
+    } catch (err) {
+      const pgCode =
+        err && typeof err === "object" && "code" in err
+          ? (err as { code?: unknown }).code
+          : undefined;
+      if (pgCode === "23505") {
+        return c.json(
+          {
+            error: {
+              code: "CONFLICT" as const,
+              message: "This username is already taken. Please choose another one.",
+              requestId: c.get("requestId"),
+            },
+          },
+          409,
+        );
+      }
+      throw err;
+    }
 
     const row = updated[0];
     if (!row) {

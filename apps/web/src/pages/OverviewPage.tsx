@@ -1,352 +1,473 @@
 import { OryvenApiError } from "@oryven/api-client";
-import type { ActivityEntry, ReadinessResponse, SystemInfoResponse } from "@oryven/shared";
+import type { ActivityEntry, DiscoverItem, LibraryEntry } from "@oryven/shared";
+import { Button, EmptyState, Input, PosterSkeleton, Skeleton } from "@oryven/ui";
 import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@oryven/ui";
-import {
-  Activity,
+  ArrowRight,
   Bookmark,
   CheckCircle2,
   Clock,
   Compass,
-  Database,
   Film,
-  Layers,
   Library,
-  Puzzle,
-  RefreshCw,
+  PlayCircle,
   Repeat,
-  ServerCrash,
+  Search,
   Sparkles,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { MediaCard } from "../components/media/MediaCard.tsx";
+import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
-import { formatDisplayDate } from "../lib/media.ts";
+import { formatDisplayDate, formatReleaseYear, formatRuntime } from "../lib/media.ts";
 
-export interface OverviewPageProps {
-  systemInfo: SystemInfoResponse | null;
-  readiness: ReadinessResponse | null;
-  loading: boolean;
-  error: string | null;
-  onRefresh: () => void;
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
 }
 
-export function OverviewPage({
-  systemInfo,
-  readiness,
-  loading,
-  error,
-  onRefresh,
-}: OverviewPageProps) {
-  const { user, markSessionExpired } = useAuth();
-  const dbStatus = readiness?.checks.database.status ?? "down";
-  const [libraryTotal, setLibraryTotal] = useState<number | null>(null);
-  const [watchlistTotal, setWatchlistTotal] = useState<number | null>(null);
-  const [recentWatches, setRecentWatches] = useState<ActivityEntry[]>([]);
-  const [personalLoading, setPersonalLoading] = useState(true);
+function SectionHeading({
+  title,
+  subtitle,
+  actionTo,
+  actionLabel,
+}: {
+  title: string;
+  subtitle?: string;
+  actionTo?: string;
+  actionLabel?: string;
+}) {
+  return (
+    <div className="flex items-end justify-between gap-4">
+      <div>
+        <h2 className="text-lg font-semibold tracking-tight text-[#f4f4f6] sm:text-xl">{title}</h2>
+        {subtitle && <p className="mt-0.5 text-xs text-[#9c9caa]">{subtitle}</p>}
+      </div>
+      {actionTo && actionLabel && (
+        <Link
+          to={actionTo}
+          className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#9c9caa] transition-colors hover:text-[#f4f4f6]"
+        >
+          <span>{actionLabel}</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      )}
+    </div>
+  );
+}
 
-  const loadPersonalSummary = useCallback(async () => {
-    setPersonalLoading(true);
+export function OverviewPage() {
+  const { user, markSessionExpired } = useAuth();
+  const navigate = useNavigate();
+
+  const [quickQuery, setQuickQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [inProgressItems, setInProgressItems] = useState<LibraryEntry[]>([]);
+  const [watchlistItems, setWatchlistItems] = useState<LibraryEntry[]>([]);
+  const [recentWatches, setRecentWatches] = useState<ActivityEntry[]>([]);
+  const [trendingItems, setTrendingItems] = useState<DiscoverItem[]>([]);
+  const [trendingLoading, setTrendingLoading] = useState(true);
+  const [counts, setCounts] = useState({
+    total: 0,
+    completed: 0,
+    inProgress: 0,
+    watchlist: 0,
+  });
+
+  const loadHome = useCallback(async () => {
+    setLoading(true);
     try {
-      const [libraryRes, watchlistRes, activityRes] = await Promise.all([
+      const [allLib, inProgressRes, completedRes, watchlistRes, activityRes] = await Promise.all([
         apiClient.listLibrary({ page: 1, pageSize: 1 }),
-        apiClient.listLibrary({ page: 1, pageSize: 1, inWatchlist: true }),
-        apiClient.listActivities({ page: 1, pageSize: 5 }),
+        apiClient.listLibrary({
+          page: 1,
+          pageSize: 6,
+          status: "in_progress",
+          sort: "updated_desc",
+        }),
+        apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
+        apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
+        apiClient.listActivities({ page: 1, pageSize: 6 }),
       ]);
-      setLibraryTotal(libraryRes.pagination.totalItems);
-      setWatchlistTotal(watchlistRes.pagination.totalItems);
+
+      setInProgressItems(inProgressRes.items);
+      setWatchlistItems(watchlistRes.items);
       setRecentWatches(activityRes.items);
+      setCounts({
+        total: allLib.pagination.totalItems,
+        completed: completedRes.pagination.totalItems,
+        inProgress: inProgressRes.pagination.totalItems,
+        watchlist: watchlistRes.pagination.totalItems,
+      });
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
       }
     } finally {
-      setPersonalLoading(false);
+      setLoading(false);
     }
   }, [markSessionExpired]);
 
+  const loadTrending = useCallback(async () => {
+    setTrendingLoading(true);
+    try {
+      const res = await apiClient.getTrendingDiscover({ type: "all", page: 1 });
+      setTrendingItems(res.items.slice(0, 10));
+    } catch {
+      setTrendingItems([]);
+    } finally {
+      setTrendingLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (user) {
-      void loadPersonalSummary();
+      void loadHome();
+      void loadTrending();
     }
-  }, [user, loadPersonalSummary]);
+  }, [user, loadHome, loadTrending]);
+
+  const handleQuickSearch = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = quickQuery.trim();
+    if (!trimmed) {
+      navigate("/discover");
+      return;
+    }
+    navigate(`/discover?q=${encodeURIComponent(trimmed)}`);
+  };
+
+  const displayName = user?.displayName ?? user?.username ?? "there";
+  const isLibraryCompletelyEmpty = !loading && counts.total === 0 && recentWatches.length === 0;
 
   return (
-    <div className="space-y-8">
-      {/* Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl border border-violet-500/20 bg-gradient-to-br from-violet-950/40 via-[#11111b]/90 to-[#0c0c14] p-7 sm:p-9">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-violet-600/20 blur-3xl" />
-        <div className="relative flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-2xl space-y-3">
-            <Badge variant="violet">
-              <Sparkles className="h-3.5 w-3.5" />
-              {systemInfo?.milestone ?? "Milestone 2 — Movies"}
-            </Badge>
-            <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-              Your media, your universe.
-            </h1>
-            <p className="text-sm leading-relaxed text-zinc-300 sm:text-base">
-              {user
-                ? `Welcome back, ${user.displayName ?? user.username}. Search TMDB films, curate your private library, and record every watch and rewatch.`
-                : "Oryven is an open-source, self-hosted, multi-user platform for tracking films without cloud lock-in or artificial paywalls."}
-            </p>
-            <div className="flex flex-wrap gap-2.5 pt-1">
-              <Link
-                to="/discover"
-                className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-violet-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
-              >
-                <Compass className="h-4 w-4" />
-                Discover movies
-              </Link>
-              <Link
-                to="/library"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-medium text-zinc-100 transition-colors hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
-              >
-                <Library className="h-4 w-4 text-violet-300" />
-                Open library{libraryTotal !== null ? ` (${libraryTotal})` : ""}
-              </Link>
-              {watchlistTotal !== null && watchlistTotal > 0 && (
-                <Link
-                  to="/library"
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-white"
-                >
-                  <Bookmark className="h-3.5 w-3.5 text-violet-300" />
-                  {watchlistTotal} in watchlist
-                </Link>
-              )}
-            </div>
+    <div className="space-y-10">
+      {/* Personal Header + Quick Search */}
+      <header className="flex flex-col gap-5 border-b border-white/[0.06] pb-7 md:flex-row md:items-end md:justify-between">
+        <div className="space-y-1">
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-[#8c7ae6]">
+            {getGreeting()}
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+            {displayName}
+          </h1>
+          <p className="text-sm text-[#9c9caa]">
+            Pick up where you left off or discover something new to watch tonight.
+          </p>
+        </div>
+
+        <form onSubmit={handleQuickSearch} className="flex w-full gap-2 md:max-w-sm">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+            <Input
+              type="search"
+              aria-label="Search movies and TV shows"
+              value={quickQuery}
+              onChange={(e) => setQuickQuery(e.target.value)}
+              placeholder="Search movies & TV shows…"
+              className="pl-10"
+            />
           </div>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              onRefresh();
-              void loadPersonalSummary();
-            }}
-            disabled={loading}
-          >
-            <RefreshCw className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
-            {loading ? "Checking…" : "Refresh status"}
+          <Button type="submit" variant="secondary">
+            Search
           </Button>
+        </form>
+      </header>
+
+      {/* First-time Personal Welcome Empty State */}
+      {isLibraryCompletelyEmpty && (
+        <EmptyState
+          icon={<Film className="h-5 w-5 text-[#a898f2]" />}
+          title="Start building your personal cinema shelf"
+          description="Search for films you want to watch, organize your watchlist, and log every screening and rewatch."
+          action={
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <Link to="/discover">
+                <Button>
+                  <Compass className="h-4 w-4" />
+                  Explore Discover
+                </Button>
+              </Link>
+            </div>
+          }
+        />
+      )}
+
+      {/* Continue Watching */}
+      {(loading || inProgressItems.length > 0) && (
+        <section aria-label="Continue Watching" className="space-y-4">
+          <SectionHeading
+            title="Continue Watching"
+            subtitle="Titles currently in progress in your library"
+            actionTo="/library?status=in_progress"
+            actionLabel="All in progress"
+          />
+
+          {loading ? (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              {["cw1", "cw2", "cw3", "cw4", "cw5", "cw6"].map((key) => (
+                <PosterSkeleton key={key} />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              {inProgressItems.map((entry) => {
+                const media = entry.mediaItem;
+                const year = formatReleaseYear(media?.releaseDate);
+                const runtime = formatRuntime(media?.runtimeMinutes);
+                return (
+                  <MediaCard
+                    key={entry.id}
+                    to={`/movies/${entry.mediaItemId}`}
+                    title={media?.title ?? "Untitled"}
+                    subtitle={[year, runtime].filter(Boolean).join(" · ") || "In Progress"}
+                    posterUrl={media?.posterUrl}
+                    rating={entry.rating}
+                    status={entry.status}
+                    inWatchlist={entry.inWatchlist}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Recently Watched */}
+      {!isLibraryCompletelyEmpty && (
+        <section aria-label="Recently Watched" className="space-y-4">
+          <SectionHeading
+            title="Recently Watched"
+            subtitle="Your latest logged viewings and rewatches"
+            actionTo="/history"
+            actionLabel="Full history"
+          />
+
+          {loading ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {["rw1", "rw2", "rw3"].map((key) => (
+                <Skeleton key={key} className="h-24 w-full rounded-2xl" />
+              ))}
+            </div>
+          ) : recentWatches.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Clock className="h-5 w-5" />}
+              title="No watches logged yet"
+              description="Open any movie from your library or Discover to record your first screening."
+              action={
+                <Link to="/library">
+                  <Button variant="secondary" size="sm">
+                    Open Library
+                  </Button>
+                </Link>
+              }
+            />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {recentWatches.map((entry) => (
+                <Link
+                  key={entry.id}
+                  to={`/movies/${entry.mediaItemId}`}
+                  className="group flex items-center gap-3.5 rounded-2xl border border-white/[0.06] bg-[#12121a] p-3 transition-all duration-150 hover:border-white/[0.14] hover:bg-[#171722] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
+                >
+                  <div className="w-12 shrink-0">
+                    <MediaPoster
+                      src={entry.mediaItem?.posterUrl}
+                      alt={entry.mediaItem?.title ?? "Movie"}
+                      size="compact"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <h3 className="truncate text-sm font-medium text-[#f4f4f6] group-hover:text-white">
+                        {entry.mediaItem?.title ?? "Movie"}
+                      </h3>
+                      {entry.isRewatch && (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#8c7ae6]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#c4b8f8]">
+                          <Repeat className="h-2.5 w-2.5" />
+                          Rewatch
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#9c9caa]">{formatDisplayDate(entry.watchedAt)}</p>
+                    {entry.notes && (
+                      <p className="truncate text-xs text-[#6b6b7a]">{entry.notes}</p>
+                    )}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* From Your Watchlist */}
+      {!isLibraryCompletelyEmpty && (
+        <section aria-label="From Your Watchlist" className="space-y-4">
+          <SectionHeading
+            title="From Your Watchlist"
+            subtitle="Planned titles waiting for movie night"
+            actionTo="/library?watchlist=true"
+            actionLabel="All watchlist"
+          />
+
+          {loading ? (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              {["wl1", "wl2", "wl3", "wl4", "wl5", "wl6"].map((key) => (
+                <PosterSkeleton key={key} />
+              ))}
+            </div>
+          ) : watchlistItems.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Bookmark className="h-5 w-5" />}
+              title="Your watchlist is empty"
+              description="Bookmark films from Discover to keep a curated queue of what to watch next."
+              action={
+                <Link to="/discover">
+                  <Button variant="secondary" size="sm">
+                    Browse Discover
+                  </Button>
+                </Link>
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              {watchlistItems.map((entry) => {
+                const media = entry.mediaItem;
+                const year = formatReleaseYear(media?.releaseDate);
+                const runtime = formatRuntime(media?.runtimeMinutes);
+                return (
+                  <MediaCard
+                    key={entry.id}
+                    to={`/movies/${entry.mediaItemId}`}
+                    title={media?.title ?? "Untitled"}
+                    subtitle={[year, runtime].filter(Boolean).join(" · ") || "Watchlist"}
+                    posterUrl={media?.posterUrl}
+                    rating={entry.rating}
+                    inWatchlist
+                  />
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Your Library — compact, secondary to posters */}
+      <section aria-label="Your Library" className="space-y-4">
+        <SectionHeading title="Your Library" actionTo="/library" actionLabel="Open library" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            {
+              label: "In Library",
+              value: counts.total,
+              to: "/library",
+              icon: Library,
+              tone: "text-[#c4b8f8]",
+            },
+            {
+              label: "Completed",
+              value: counts.completed,
+              to: "/library?status=completed",
+              icon: CheckCircle2,
+              tone: "text-[#8ad8d0]",
+            },
+            {
+              label: "In Progress",
+              value: counts.inProgress,
+              to: "/library?status=in_progress",
+              icon: PlayCircle,
+              tone: "text-[#a5c6eb]",
+            },
+            {
+              label: "Watchlist",
+              value: counts.watchlist,
+              to: "/library?watchlist=true",
+              icon: Bookmark,
+              tone: "text-[#ebc778]",
+            },
+          ].map((stat) => {
+            const Icon = stat.icon;
+            return (
+              <Link
+                key={stat.label}
+                to={stat.to}
+                className="group flex items-center justify-between rounded-2xl border border-white/[0.06] bg-[#12121a] px-4 py-3.5 transition-colors hover:border-white/[0.13] hover:bg-[#171722] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
+              >
+                <div>
+                  <div className="text-xs text-[#9c9caa]">{stat.label}</div>
+                  <div className="mt-0.5 text-xl font-semibold tracking-tight text-[#f4f4f6]">
+                    {loading ? "—" : stat.value}
+                  </div>
+                </div>
+                <Icon className={`h-4 w-4 ${stat.tone} opacity-80 group-hover:opacity-100`} />
+              </Link>
+            );
+          })}
         </div>
       </section>
 
-      {/* Error State if API is unreachable */}
-      {error && (
-        <Card className="border-rose-500/30 bg-rose-950/20">
-          <CardHeader>
-            <div className="flex items-center gap-2.5 text-rose-300">
-              <ServerCrash className="h-5 w-5" />
-              <CardTitle className="text-rose-200">Backend API unavailable</CardTitle>
-            </div>
-            <CardDescription className="text-rose-200/75">{error}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-zinc-400">
-              Start the API and PostgreSQL stack (`bun run dev:api`) and click Refresh status.
-            </p>
-          </CardContent>
-        </Card>
-      )}
+      {/* Discover — Trending from TMDB when available */}
+      <section aria-label="Discover" className="space-y-4">
+        <SectionHeading
+          title="Discover"
+          subtitle="Trending films and series this week on TMDB"
+          actionTo="/discover"
+          actionLabel="Explore all"
+        />
 
-      {/* System Health Grid */}
-      <section aria-label="Platform status" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-                API Server
-              </span>
-              <Activity className="h-4 w-4 text-violet-400" />
-            </div>
-            <CardTitle className="text-xl">
-              {loading ? "Checking…" : systemInfo ? `v${systemInfo.version}` : "Offline"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Badge variant={systemInfo ? "success" : "danger"}>
-              {systemInfo ? `REST ${systemInfo.apiVersion}` : "Unreachable"}
-            </Badge>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-                PostgreSQL
-              </span>
-              <Database className="h-4 w-4 text-violet-400" />
-            </div>
-            <CardTitle className="text-xl">
-              {loading ? "Checking…" : dbStatus === "up" ? "Connected" : "Unavailable"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Badge variant={dbStatus === "up" ? "success" : "warning"}>
-              {readiness?.checks.database.latencyMs !== undefined
-                ? `${readiness.checks.database.latencyMs} ms`
-                : "No connection"}
-            </Badge>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-                Primary Category
-              </span>
-              <Film className="h-4 w-4 text-violet-400" />
-            </div>
-            <CardTitle className="text-xl">Movies</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Badge variant="violet">Active in Milestone 2</Badge>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-                Plugin SDK
-              </span>
-              <Puzzle className="h-4 w-4 text-violet-400" />
-            </div>
-            <CardTitle className="text-xl">v{systemInfo?.pluginSdkVersion ?? "0.1.0"}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Badge variant="neutral">Contracts defined</Badge>
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* Modular Architecture & Empty Personal State */}
-      <div className="grid gap-6 lg:grid-cols-5">
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-violet-400" />
-              <CardTitle>Modular Monolith Modules</CardTitle>
-            </div>
-            <CardDescription>
-              Live module readiness reported directly by `/api/v1/system`.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {systemInfo ? (
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {systemInfo.modules.map((mod) => (
-                  <div
-                    key={mod.name}
-                    className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5"
-                  >
-                    <div>
-                      <div className="text-sm font-medium capitalize text-zinc-100">{mod.name}</div>
-                      <div className="text-xs text-zinc-500">{mod.milestone}</div>
-                    </div>
-                    <Badge variant={mod.status === "implemented" ? "success" : "neutral"}>
-                      {mod.status}
-                    </Badge>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-zinc-400">
-                Connect to the Oryven API to inspect module registration.
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-violet-400" />
-                <CardTitle>Recent Watch Activity</CardTitle>
-              </div>
-              <Link to="/history" className="text-xs text-violet-300 hover:text-violet-200">
-                All history →
+        {trendingLoading ? (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {["tr1", "tr2", "tr3", "tr4", "tr5"].map((key) => (
+              <PosterSkeleton key={key} />
+            ))}
+          </div>
+        ) : trendingItems.length > 0 ? (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {trendingItems.map((item) => {
+              const year = formatReleaseYear(item.releaseDate);
+              const href =
+                item.mediaType === "tv_show"
+                  ? `/tv/tmdb/${item.tmdbId}`
+                  : item.localMediaItemId
+                    ? `/movies/${item.localMediaItemId}`
+                    : `/movies/tmdb/${item.tmdbId}`;
+              return (
+                <MediaCard
+                  key={`${item.mediaType}-${item.tmdbId}`}
+                  to={href}
+                  title={item.title}
+                  subtitle={year ?? (item.mediaType === "tv_show" ? "TV Show" : "Movie")}
+                  posterUrl={item.posterUrl}
+                  mediaType={item.mediaType}
+                  rating={item.voteAverage}
+                  isLocal={Boolean(item.localMediaItemId)}
+                />
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState
+            compact
+            icon={<Sparkles className="h-5 w-5" />}
+            title="Search the TMDB catalog"
+            description="Find movies and TV shows by title or release year in Discover."
+            action={
+              <Link to="/discover">
+                <Button variant="secondary" size="sm">
+                  <Compass className="h-4 w-4" />
+                  Open Discover
+                </Button>
               </Link>
-            </div>
-            <CardDescription>Your latest private film watches and rewatches</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {personalLoading ? (
-              <p className="text-xs text-zinc-400">Loading your recent watches…</p>
-            ) : recentWatches.length > 0 ? (
-              <ul className="space-y-2">
-                {recentWatches.map((item) => (
-                  <li key={item.id}>
-                    <Link
-                      to={`/movies/${item.mediaItemId}`}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-xs transition-colors hover:border-violet-400/35 hover:bg-white/[0.04]"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate font-medium text-zinc-100">
-                          {item.mediaItem?.title ?? "Movie"}
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-zinc-400">
-                          <Clock className="h-3 w-3" />
-                          {formatDisplayDate(item.watchedAt)}
-                        </div>
-                      </div>
-                      {item.isRewatch && (
-                        <Badge variant="violet">
-                          <Repeat className="h-3 w-3" />
-                          Rewatch
-                        </Badge>
-                      )}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="rounded-2xl border border-dashed border-violet-500/25 bg-violet-500/[0.04] p-6 text-center">
-                <Film className="mx-auto h-8 w-8 text-violet-400/80" />
-                <h4 className="mt-3 text-sm font-semibold text-zinc-100">No tracked watches yet</h4>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
-                  Search a film in Discover and log your first watch or rewatch to start building
-                  your personal timeline.
-                </p>
-              </div>
-            )}
-            <div className="space-y-2 text-xs text-zinc-400">
-              <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
-                <span>Public registration</span>
-                <span className="font-medium text-zinc-200">
-                  {systemInfo?.publicRegistrationEnabled ? "Enabled" : "Disabled by default"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
-                <span>Anonymous telemetry</span>
-                <span className="font-medium text-zinc-200">
-                  {systemInfo
-                    ? systemInfo.telemetryEnabled
-                      ? "Enabled (opt-out)"
-                      : "Disabled"
-                    : "Enabled (opt-out)"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Planned categories</span>
-                <span className="font-medium text-zinc-200">
-                  {systemInfo?.plannedMediaTypes.length ?? 8} categories
-                </span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+            }
+          />
+        )}
+      </section>
     </div>
   );
 }

@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import { createAdaptiveOidcClientAuth, selectOidcClientAuthMethod } from "../modules/auth/oidc.ts";
 
 describe("OIDC client authentication method selection", () => {
-  it("prefers client_secret_basic when both basic and post are supported", () => {
+  it("respects provider order in token_endpoint_auth_methods_supported when confidential client is configured", () => {
     expect(selectOidcClientAuthMethod(["client_secret_post", "client_secret_basic"], true)).toBe(
+      "client_secret_post",
+    );
+    expect(selectOidcClientAuthMethod(["client_secret_basic", "client_secret_post"], true)).toBe(
       "client_secret_basic",
     );
   });

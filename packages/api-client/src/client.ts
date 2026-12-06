@@ -10,6 +10,9 @@ import {
   type CatalogItem,
   type CatalogListQuery,
   type CreateCatalogItemInput,
+  type DiscoverSearchQuery,
+  type DiscoverSearchResponse,
+  type DiscoverTrendingQuery,
   type ErrorCode,
   type HealthResponse,
   type LibraryEntry,
@@ -25,10 +28,12 @@ import {
   type TmdbMoviePreview,
   type TmdbSearchQuery,
   type TmdbSearchResponse,
+  type TmdbTvShowPreview,
   type UpdateActivityInput,
   type UpdateLibraryEntryInput,
   type UpdateProfileInput,
   type UserProfile,
+  type UsernameAvailabilityResponse,
   activityEntrySchema,
   apiErrorSchema,
   authMeResponseSchema,
@@ -36,6 +41,7 @@ import {
   bootstrapStartResponseSchema,
   bootstrapStatusResponseSchema,
   catalogItemSchema,
+  discoverSearchResponseSchema,
   healthResponseSchema,
   libraryEntrySchema,
   movieDetailResponseSchema,
@@ -47,7 +53,9 @@ import {
   systemInfoResponseSchema,
   tmdbMoviePreviewSchema,
   tmdbSearchResponseSchema,
+  tmdbTvShowPreviewSchema,
   userProfileSchema,
+  usernameAvailabilityResponseSchema,
 } from "@oryven/shared";
 
 export class OryvenApiError extends Error {
@@ -103,15 +111,27 @@ export class OryvenApiClient {
     init?: RequestInit,
   ): Promise<T> {
     const url = `${this.baseUrl}${path}`;
-    const response = await this.fetchImpl(url, {
-      credentials: "include",
-      ...init,
-      headers: {
-        ...this.defaultHeaders,
-        ...(init?.body ? { "Content-Type": "application/json" } : {}),
-        ...(init?.headers ?? {}),
-      },
-    });
+    let response: Response;
+    try {
+      response = await this.fetchImpl(url, {
+        credentials: "include",
+        ...init,
+        headers: {
+          ...this.defaultHeaders,
+          ...(init?.body ? { "Content-Type": "application/json" } : {}),
+          ...(init?.headers ?? {}),
+        },
+      });
+    } catch {
+      const hint = path.includes("/activity")
+        ? "If you use an ad blocker or privacy extension, check that it is not blocking /api/v1/activity on this host."
+        : "Check that the Oryven API is reachable and no browser extension is blocking the request.";
+      throw new OryvenApiError({
+        status: 0,
+        code: "SERVICE_UNAVAILABLE",
+        message: `Network request failed (${path}). ${hint}`,
+      });
+    }
 
     const rawText = await response.text();
     let parsedBody: unknown = undefined;
@@ -181,6 +201,14 @@ export class OryvenApiClient {
     return this.request("/api/v1/auth/me", authMeResponseSchema);
   }
 
+  async checkUsernameAvailability(username: string): Promise<UsernameAvailabilityResponse> {
+    const params = new URLSearchParams({ username });
+    return this.request(
+      `/api/v1/users/username-availability?${params.toString()}`,
+      usernameAvailabilityResponseSchema,
+    );
+  }
+
   async updateMyProfile(input: UpdateProfileInput): Promise<UserProfile> {
     return this.request("/api/v1/users/me", userProfileSchema, {
       method: "PATCH",
@@ -221,6 +249,37 @@ export class OryvenApiClient {
       method: "POST",
       body: JSON.stringify(input),
     });
+  }
+
+  async searchDiscover(
+    query: Partial<DiscoverSearchQuery> & { q: string },
+  ): Promise<DiscoverSearchResponse> {
+    const params = new URLSearchParams();
+    params.set("q", query.q);
+    if (query.type) params.set("type", query.type);
+    if (query.page) params.set("page", String(query.page));
+    if (query.year) params.set("year", String(query.year));
+    return this.request(
+      `/api/v1/discover/search?${params.toString()}`,
+      discoverSearchResponseSchema,
+    );
+  }
+
+  async getTrendingDiscover(
+    query?: Partial<DiscoverTrendingQuery>,
+  ): Promise<DiscoverSearchResponse> {
+    const params = new URLSearchParams();
+    if (query?.type) params.set("type", query.type);
+    if (query?.page) params.set("page", String(query.page));
+    const qs = params.toString();
+    return this.request(
+      `/api/v1/discover/trending${qs ? `?${qs}` : ""}`,
+      discoverSearchResponseSchema,
+    );
+  }
+
+  async getTmdbTvShowPreview(tmdbId: string): Promise<TmdbTvShowPreview> {
+    return this.request(`/api/v1/tv/tmdb/${encodeURIComponent(tmdbId)}`, tmdbTvShowPreviewSchema);
   }
 
   async searchMovies(query: Partial<TmdbSearchQuery> & { q: string }): Promise<TmdbSearchResponse> {

@@ -1,4 +1,5 @@
 import {
+  type DiscoverMediaTypeFilter,
   type ExternalProviderAdapter,
   type MediaType,
   type MovieGenre,
@@ -7,6 +8,7 @@ import {
   type ProviderSearchQuery,
   type ProviderSearchResult,
   TMDB_ATTRIBUTION_TEXT,
+  type TvShowCreator,
 } from "@oryven/shared";
 import { HTTPException } from "hono/http-exception";
 
@@ -43,11 +45,53 @@ export interface TmdbMovieData {
   cast: Array<MoviePersonCredit & { externalId: string }>;
 }
 
+export interface TmdbDiscoverPage {
+  items: Array<{
+    tmdbId: string;
+    mediaType: "movie" | "tv_show";
+    title: string;
+    originalTitle: string | null;
+    overview: string | null;
+    releaseDate: string | null;
+    posterUrl: string | null;
+    backdropUrl: string | null;
+    voteAverage: number | null;
+  }>;
+  page: number;
+  totalPages: number;
+  totalResults: number;
+}
+
+export interface TmdbTvShowData {
+  tmdbId: string;
+  title: string;
+  originalTitle: string | null;
+  overview: string | null;
+  firstAirDate: string | null;
+  lastAirDate: string | null;
+  numberOfSeasons: number | null;
+  numberOfEpisodes: number | null;
+  episodeRunTimeMinutes: number | null;
+  tagline: string | null;
+  status: string | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  voteAverage: number | null;
+  networks: string[];
+  genres: MovieGenre[];
+  creators: TvShowCreator[];
+  cast: Array<MoviePersonCredit & { externalId: string }>;
+}
+
 export interface TmdbAdapterClient extends ExternalProviderAdapter {
   readonly isConfigured: boolean;
   readonly attribution: string;
   searchMovies(query: { query: string; page?: number; year?: number }): Promise<TmdbSearchPage>;
   getMovieDetails(tmdbId: string): Promise<TmdbMovieData | null>;
+  searchTvShows?(query: { query: string; page?: number; year?: number }): Promise<TmdbDiscoverPage>;
+  searchMulti?(query: { query: string; page?: number }): Promise<TmdbDiscoverPage>;
+  getTrending?(query: { type: DiscoverMediaTypeFilter; page?: number }): Promise<TmdbDiscoverPage>;
+  getTvShowDetails?(tmdbId: string): Promise<TmdbTvShowData | null>;
 }
 
 export interface TmdbProviderOptions {
@@ -60,13 +104,46 @@ export interface TmdbProviderOptions {
 
 interface RawTmdbSearchItem {
   id: number;
+  media_type?: string;
   title?: string;
   original_title?: string;
+  name?: string;
+  original_name?: string;
   overview?: string;
   release_date?: string;
+  first_air_date?: string;
   poster_path?: string | null;
   backdrop_path?: string | null;
   vote_average?: number;
+}
+
+interface RawTmdbTvResponse {
+  id: number;
+  name?: string;
+  original_name?: string;
+  overview?: string | null;
+  first_air_date?: string | null;
+  last_air_date?: string | null;
+  number_of_seasons?: number | null;
+  number_of_episodes?: number | null;
+  episode_run_time?: number[];
+  tagline?: string | null;
+  status?: string | null;
+  poster_path?: string | null;
+  backdrop_path?: string | null;
+  vote_average?: number;
+  networks?: Array<{ id: number; name: string }>;
+  created_by?: Array<{ id: number; name: string; profile_path?: string | null }>;
+  genres?: Array<{ id: number; name: string }>;
+  credits?: {
+    cast?: Array<{
+      id: number;
+      name: string;
+      character?: string | null;
+      profile_path?: string | null;
+      order?: number;
+    }>;
+  };
 }
 
 interface RawTmdbSearchResponse {
@@ -120,7 +197,7 @@ function slugifyGenre(name: string): string {
  */
 export class TmdbProviderAdapter implements TmdbAdapterClient {
   readonly providerId = "tmdb";
-  readonly supportedMediaTypes: readonly MediaType[] = ["movie"];
+  readonly supportedMediaTypes: readonly MediaType[] = ["movie", "tv_show"];
   readonly attribution = TMDB_ATTRIBUTION_TEXT;
 
   private readonly apiKey?: string;
@@ -330,26 +407,267 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
     };
   }
 
+  async searchTvShows(query: {
+    query: string;
+    page?: number;
+    year?: number;
+  }): Promise<TmdbDiscoverPage> {
+    const raw = await this.requestJson<RawTmdbSearchResponse>("/search/tv", {
+      query: query.query,
+      page: String(query.page ?? 1),
+      first_air_date_year: query.year ? String(query.year) : undefined,
+      include_adult: "false",
+    });
+
+    if (!raw) {
+      return { items: [], page: query.page ?? 1, totalPages: 0, totalResults: 0 };
+    }
+
+    const items = (raw.results ?? []).map((item) => ({
+      tmdbId: String(item.id),
+      mediaType: "tv_show" as const,
+      title: item.name?.trim() || item.original_name?.trim() || "Untitled",
+      originalTitle: item.original_name?.trim() || null,
+      overview: item.overview?.trim() || null,
+      releaseDate: item.first_air_date?.trim() || null,
+      posterUrl: this.buildImageUrl(item.poster_path, "w500"),
+      backdropUrl: this.buildImageUrl(item.backdrop_path, "w1280"),
+      voteAverage:
+        typeof item.vote_average === "number" ? Number(item.vote_average.toFixed(1)) : null,
+    }));
+
+    return {
+      items,
+      page: raw.page ?? query.page ?? 1,
+      totalPages: raw.total_pages ?? 0,
+      totalResults: raw.total_results ?? items.length,
+    };
+  }
+
+  async searchMulti(query: { query: string; page?: number }): Promise<TmdbDiscoverPage> {
+    const raw = await this.requestJson<RawTmdbSearchResponse>("/search/multi", {
+      query: query.query,
+      page: String(query.page ?? 1),
+      include_adult: "false",
+    });
+
+    if (!raw) {
+      return { items: [], page: query.page ?? 1, totalPages: 0, totalResults: 0 };
+    }
+
+    const items: TmdbDiscoverPage["items"] = [];
+    for (const item of raw.results ?? []) {
+      if (item.media_type === "movie") {
+        items.push({
+          tmdbId: String(item.id),
+          mediaType: "movie",
+          title: item.title?.trim() || item.original_title?.trim() || "Untitled",
+          originalTitle: item.original_title?.trim() || null,
+          overview: item.overview?.trim() || null,
+          releaseDate: item.release_date?.trim() || null,
+          posterUrl: this.buildImageUrl(item.poster_path, "w500"),
+          backdropUrl: this.buildImageUrl(item.backdrop_path, "w1280"),
+          voteAverage:
+            typeof item.vote_average === "number" ? Number(item.vote_average.toFixed(1)) : null,
+        });
+      } else if (item.media_type === "tv") {
+        items.push({
+          tmdbId: String(item.id),
+          mediaType: "tv_show",
+          title: item.name?.trim() || item.original_name?.trim() || "Untitled",
+          originalTitle: item.original_name?.trim() || null,
+          overview: item.overview?.trim() || null,
+          releaseDate: item.first_air_date?.trim() || null,
+          posterUrl: this.buildImageUrl(item.poster_path, "w500"),
+          backdropUrl: this.buildImageUrl(item.backdrop_path, "w1280"),
+          voteAverage:
+            typeof item.vote_average === "number" ? Number(item.vote_average.toFixed(1)) : null,
+        });
+      }
+    }
+
+    return {
+      items,
+      page: raw.page ?? query.page ?? 1,
+      totalPages: raw.total_pages ?? 0,
+      totalResults: raw.total_results ?? items.length,
+    };
+  }
+
+  async getTrending(query: {
+    type: DiscoverMediaTypeFilter;
+    page?: number;
+  }): Promise<TmdbDiscoverPage> {
+    const tmdbMediaSegment =
+      query.type === "movie" ? "movie" : query.type === "tv_show" ? "tv" : "all";
+    const raw = await this.requestJson<RawTmdbSearchResponse>(
+      `/trending/${tmdbMediaSegment}/week`,
+      {
+        page: String(query.page ?? 1),
+      },
+    );
+
+    if (!raw) {
+      return { items: [], page: query.page ?? 1, totalPages: 0, totalResults: 0 };
+    }
+
+    const items: TmdbDiscoverPage["items"] = [];
+    for (const item of raw.results ?? []) {
+      const resolvedType =
+        query.type === "movie"
+          ? "movie"
+          : query.type === "tv_show"
+            ? "tv_show"
+            : item.media_type === "movie"
+              ? "movie"
+              : item.media_type === "tv"
+                ? "tv_show"
+                : null;
+      if (!resolvedType) {
+        continue;
+      }
+      if (resolvedType === "movie") {
+        items.push({
+          tmdbId: String(item.id),
+          mediaType: "movie",
+          title: item.title?.trim() || item.original_title?.trim() || "Untitled",
+          originalTitle: item.original_title?.trim() || null,
+          overview: item.overview?.trim() || null,
+          releaseDate: item.release_date?.trim() || null,
+          posterUrl: this.buildImageUrl(item.poster_path, "w500"),
+          backdropUrl: this.buildImageUrl(item.backdrop_path, "w1280"),
+          voteAverage:
+            typeof item.vote_average === "number" ? Number(item.vote_average.toFixed(1)) : null,
+        });
+      } else {
+        items.push({
+          tmdbId: String(item.id),
+          mediaType: "tv_show",
+          title: item.name?.trim() || item.original_name?.trim() || "Untitled",
+          originalTitle: item.original_name?.trim() || null,
+          overview: item.overview?.trim() || null,
+          releaseDate: item.first_air_date?.trim() || null,
+          posterUrl: this.buildImageUrl(item.poster_path, "w500"),
+          backdropUrl: this.buildImageUrl(item.backdrop_path, "w1280"),
+          voteAverage:
+            typeof item.vote_average === "number" ? Number(item.vote_average.toFixed(1)) : null,
+        });
+      }
+    }
+
+    return {
+      items,
+      page: raw.page ?? query.page ?? 1,
+      totalPages: raw.total_pages ?? 0,
+      totalResults: raw.total_results ?? items.length,
+    };
+  }
+
+  async getTvShowDetails(tmdbId: string): Promise<TmdbTvShowData | null> {
+    if (!/^\d+$/.test(tmdbId)) {
+      throw new HTTPException(400, { message: "Invalid TMDB TV show ID" });
+    }
+
+    const raw = await this.requestJson<RawTmdbTvResponse>(`/tv/${tmdbId}`, {
+      append_to_response: "credits",
+    });
+
+    if (!raw) {
+      return null;
+    }
+
+    const genres: MovieGenre[] = (raw.genres ?? [])
+      .map((g) => ({
+        slug: slugifyGenre(g.name) || String(g.id),
+        name: g.name.trim(),
+      }))
+      .filter((g) => g.name.length > 0);
+
+    const creators: TvShowCreator[] = (raw.created_by ?? [])
+      .map((c) => ({
+        name: c.name.trim(),
+        profileUrl: this.buildImageUrl(c.profile_path, "w185"),
+      }))
+      .filter((c) => c.name.length > 0);
+
+    const cast: Array<MoviePersonCredit & { externalId: string }> = (raw.credits?.cast ?? [])
+      .slice(0, 15)
+      .map((member, idx) => ({
+        externalId: String(member.id),
+        name: member.name.trim(),
+        role: "cast" as const,
+        characterName: member.character?.trim() || null,
+        profileUrl: this.buildImageUrl(member.profile_path, "w185"),
+        orderIndex: typeof member.order === "number" ? member.order : idx,
+      }));
+
+    const episodeRunTimeMinutes =
+      Array.isArray(raw.episode_run_time) &&
+      typeof raw.episode_run_time[0] === "number" &&
+      raw.episode_run_time[0] > 0
+        ? Math.round(raw.episode_run_time[0])
+        : null;
+
+    return {
+      tmdbId: String(raw.id),
+      title: raw.name?.trim() || raw.original_name?.trim() || "Untitled",
+      originalTitle: raw.original_name?.trim() || null,
+      overview: raw.overview?.trim() || null,
+      firstAirDate: raw.first_air_date?.trim() || null,
+      lastAirDate: raw.last_air_date?.trim() || null,
+      numberOfSeasons: typeof raw.number_of_seasons === "number" ? raw.number_of_seasons : null,
+      numberOfEpisodes: typeof raw.number_of_episodes === "number" ? raw.number_of_episodes : null,
+      episodeRunTimeMinutes,
+      tagline: raw.tagline?.trim() || null,
+      status: raw.status?.trim() || null,
+      posterUrl: this.buildImageUrl(raw.poster_path, "w500"),
+      backdropUrl: this.buildImageUrl(raw.backdrop_path, "w1280"),
+      voteAverage:
+        typeof raw.vote_average === "number" ? Number(raw.vote_average.toFixed(1)) : null,
+      networks: (raw.networks ?? []).map((n) => n.name.trim()).filter(Boolean),
+      genres,
+      creators,
+      cast,
+    };
+  }
+
   // Generic `ExternalProviderAdapter` compatibility methods
   async search(query: ProviderSearchQuery): Promise<ProviderSearchResult[]> {
-    if (query.mediaType !== "movie") {
-      return [];
+    if (query.mediaType === "movie") {
+      const page = await this.searchMovies({
+        query: query.query,
+        page: query.page,
+        year: query.year,
+      });
+      return page.items.map((item) => ({
+        externalId: item.tmdbId,
+        provider: this.providerId,
+        mediaType: "movie",
+        title: item.title,
+        originalTitle: item.originalTitle ?? undefined,
+        releaseDate: item.releaseDate ?? undefined,
+        overview: item.overview ?? undefined,
+        posterUrl: item.posterUrl ?? undefined,
+      }));
     }
-    const page = await this.searchMovies({
-      query: query.query,
-      page: query.page,
-      year: query.year,
-    });
-    return page.items.map((item) => ({
-      externalId: item.tmdbId,
-      provider: this.providerId,
-      mediaType: "movie",
-      title: item.title,
-      originalTitle: item.originalTitle ?? undefined,
-      releaseDate: item.releaseDate ?? undefined,
-      overview: item.overview ?? undefined,
-      posterUrl: item.posterUrl ?? undefined,
-    }));
+    if (query.mediaType === "tv_show") {
+      const page = await this.searchTvShows({
+        query: query.query,
+        page: query.page,
+        year: query.year,
+      });
+      return page.items.map((item) => ({
+        externalId: item.tmdbId,
+        provider: this.providerId,
+        mediaType: "tv_show",
+        title: item.title,
+        originalTitle: item.originalTitle ?? undefined,
+        releaseDate: item.releaseDate ?? undefined,
+        overview: item.overview ?? undefined,
+        posterUrl: item.posterUrl ?? undefined,
+      }));
+    }
+    return [];
   }
 
   async getDetails(externalId: string, mediaType: MediaType): Promise<ProviderMediaDetails | null> {

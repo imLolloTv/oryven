@@ -1,21 +1,61 @@
 import { OryvenApiError } from "@oryven/api-client";
-import type { PaginatedActivityResponse } from "@oryven/shared";
-import { Badge, Button, Card, CardContent } from "@oryven/ui";
-import { Calendar, Clock, Compass, Repeat, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import type { ActivityEntry, PaginatedActivityResponse } from "@oryven/shared";
+import {
+  Badge,
+  Button,
+  Dialog,
+  EmptyState,
+  Input,
+  Pagination,
+  Skeleton,
+  Textarea,
+  useToast,
+} from "@oryven/ui";
+import { AlertCircle, Calendar, Clock, Compass, Pencil, Repeat, Trash2 } from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { MoviePoster } from "../components/media/MoviePoster.tsx";
+import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
-import { formatDisplayDate, formatReleaseYear } from "../lib/media.ts";
+import {
+  formatDisplayDate,
+  formatReleaseYear,
+  localDateInputToIso,
+  toLocalDateInputValue,
+} from "../lib/media.ts";
+
+function groupByMonth(
+  items: readonly ActivityEntry[],
+): Array<{ label: string; entries: ActivityEntry[] }> {
+  const groups = new Map<string, ActivityEntry[]>();
+  for (const item of items) {
+    const parsed = new Date(item.watchedAt);
+    const key = Number.isNaN(parsed.getTime())
+      ? "Unknown date"
+      : parsed.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    const list = groups.get(key) ?? [];
+    list.push(item);
+    groups.set(key, list);
+  }
+  return Array.from(groups.entries()).map(([label, entries]) => ({ label, entries }));
+}
 
 export function HistoryPage() {
   const { markSessionExpired } = useAuth();
+  const { notify } = useToast();
+
   const [page, setPage] = useState(1);
   const [data, setData] = useState<PaginatedActivityResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Edit dialog state
+  const [editingEntry, setEditingEntry] = useState<ActivityEntry | null>(null);
+  const [editDate, setEditDate] = useState("");
+  const [editIsRewatch, setEditIsRewatch] = useState(false);
+  const [editNotes, setEditNotes] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const loadHistory = useCallback(async () => {
     setLoading(true);
@@ -38,53 +78,95 @@ export function HistoryPage() {
     void loadHistory();
   }, [loadHistory]);
 
-  const handleDelete = async (activityId: string) => {
-    setDeletingId(activityId);
+  const openEditDialog = (entry: ActivityEntry) => {
+    setEditingEntry(entry);
+    const parsed = new Date(entry.watchedAt);
+    setEditDate(
+      Number.isNaN(parsed.getTime()) ? toLocalDateInputValue() : toLocalDateInputValue(parsed),
+    );
+    setEditIsRewatch(entry.isRewatch);
+    setEditNotes(entry.notes ?? "");
+  };
+
+  const handleSaveEdit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!editingEntry) return;
+    setSavingEdit(true);
     setError(null);
     try {
-      await apiClient.deleteActivity(activityId);
+      await apiClient.updateActivity(editingEntry.id, {
+        watchedAt: localDateInputToIso(editDate),
+        isRewatch: editIsRewatch,
+        notes: editNotes.trim() ? editNotes.trim() : null,
+      });
+      setEditingEntry(null);
+      notify("Watch entry updated.", "success");
       await loadHistory();
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      setError(err instanceof Error ? err.message : "Failed to remove watch entry.");
+      const message = err instanceof Error ? err.message : "Failed to update watch entry.";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDelete = async (activityId: string) => {
+    setDeletingId(activityId);
+    setError(null);
+    try {
+      await apiClient.deleteActivity(activityId);
+      notify("Watch entry removed.", "info");
+      await loadHistory();
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Failed to remove watch entry.";
+      setError(message);
+      notify(message, "error");
     } finally {
       setDeletingId(null);
     }
   };
 
+  const grouped = useMemo(() => groupByMonth(data?.items ?? []), [data?.items]);
+
   return (
     <div className="space-y-7">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="space-y-2">
-          <Badge variant="violet">
-            <Clock className="h-3.5 w-3.5" />
-            Append-Only Timeline
-          </Badge>
-          <h1 className="text-3xl font-semibold tracking-tight text-white">Watch History</h1>
-          <p className="text-sm text-zinc-400">
-            Every viewing and rewatch event recorded in chronological order.
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+            Watch History
+          </h1>
+          <p className="text-sm text-[#9c9caa]">
+            Your personal chronological timeline of every screening and rewatch.
           </p>
         </div>
 
-        <Link
-          to="/discover"
-          className="inline-flex items-center gap-2 rounded-xl border border-violet-400/30 bg-violet-500/15 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-violet-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
-        >
-          <Compass className="h-4 w-4 text-violet-300" />
-          Find a movie to log
+        <Link to="/discover">
+          <Button variant="secondary">
+            <Compass className="h-4 w-4" />
+            Find a movie to log
+          </Button>
         </Link>
-      </div>
+      </header>
 
       {error && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-950/25 p-4 text-sm text-rose-200"
+          className="flex flex-col justify-between gap-3 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4] sm:flex-row sm:items-center"
         >
-          <span>{error}</span>
-          <Button type="button" variant="secondary" size="sm" onClick={() => void loadHistory()}>
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+            <span>{error}</span>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => void loadHistory()}>
             Retry
           </Button>
         </div>
@@ -92,114 +174,188 @@ export function HistoryPage() {
 
       {loading && (
         <div className="space-y-3">
-          {["s1", "s2", "s3", "s4", "s5"].map((key) => (
-            <div
-              key={key}
-              className="h-24 animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.02]"
-            />
+          {["h1", "h2", "h3", "h4", "h5"].map((key) => (
+            <Skeleton key={key} className="h-24 w-full rounded-2xl" />
           ))}
         </div>
       )}
 
       {!loading && !error && data && data.items.length === 0 && (
-        <Card className="border-dashed border-white/15">
-          <CardContent className="py-12 text-center">
-            <Clock className="mx-auto h-10 w-10 text-violet-400/80" />
-            <h2 className="mt-3 text-base font-semibold text-white">No watch history yet</h2>
-            <p className="mx-auto mt-1.5 max-w-md text-sm text-zinc-400">
-              Open any movie from Discover or your Library to log your first watch or rewatch.
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={<Clock className="h-5 w-5" />}
+          title="No watch history yet"
+          description="Open any movie from Discover or your Library to log your first screening or rewatch."
+          action={
+            <Link to="/discover">
+              <Button size="sm">
+                <Compass className="h-4 w-4" />
+                Explore Discover
+              </Button>
+            </Link>
+          }
+        />
       )}
 
       {!loading && data && data.items.length > 0 && (
-        <div className="space-y-4">
-          <ul className="space-y-3">
-            {data.items.map((entry) => {
-              const year = formatReleaseYear(entry.mediaItem?.releaseDate);
-              return (
-                <li
-                  key={entry.id}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 sm:flex-row sm:items-center"
-                >
-                  <div className="flex items-center gap-4">
-                    <Link to={`/movies/${entry.mediaItemId}`} className="w-14 shrink-0">
-                      <MoviePoster
-                        src={entry.mediaItem?.posterUrl}
-                        alt={entry.mediaItem?.title ?? "Movie poster"}
+        <div className="space-y-8">
+          {grouped.map((group) => (
+            <section key={group.label} className="space-y-3">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#9c9caa]">
+                {group.label}
+              </h2>
+
+              <ol className="relative space-y-3 border-l border-white/[0.08] pl-5 sm:pl-6">
+                {group.entries.map((entry) => {
+                  const year = formatReleaseYear(entry.mediaItem?.releaseDate);
+                  return (
+                    <li
+                      key={entry.id}
+                      className="relative rounded-2xl border border-white/[0.06] bg-[#12121a] p-3.5 transition-colors hover:border-white/[0.12] sm:p-4"
+                    >
+                      {/* Timeline node dot */}
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-[25px] top-6 h-2.5 w-2.5 rounded-full border-2 border-[#09090d] bg-[#8c7ae6] sm:-left-[29px]"
                       />
-                    </Link>
 
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          to={`/movies/${entry.mediaItemId}`}
-                          className="text-base font-medium text-white hover:text-violet-200"
-                        >
-                          {entry.mediaItem?.title ?? "Movie"}
-                        </Link>
-                        {year && <span className="text-xs text-zinc-400">({year})</span>}
-                        {entry.isRewatch && (
-                          <Badge variant="violet">
-                            <Repeat className="h-3 w-3" />
-                            Rewatch
-                          </Badge>
-                        )}
+                      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                        <div className="flex items-start gap-3.5">
+                          <Link
+                            to={`/movies/${entry.mediaItemId}`}
+                            className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70 sm:w-14"
+                          >
+                            <MediaPoster
+                              src={entry.mediaItem?.posterUrl}
+                              alt={entry.mediaItem?.title ?? "Movie poster"}
+                              size="compact"
+                            />
+                          </Link>
+
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                to={`/movies/${entry.mediaItemId}`}
+                                className="text-sm font-semibold text-[#f4f4f6] transition-colors hover:text-white sm:text-base"
+                              >
+                                {entry.mediaItem?.title ?? "Movie"}
+                              </Link>
+                              {year && <span className="text-xs text-[#6b6b7a]">{year}</span>}
+                              {entry.isRewatch && (
+                                <Badge variant="accent">
+                                  <Repeat className="h-3 w-3" />
+                                  Rewatch
+                                </Badge>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5 text-xs text-[#9c9caa]">
+                              <Calendar className="h-3.5 w-3.5 text-[#6b6b7a]" />
+                              <span>{formatDisplayDate(entry.watchedAt)}</span>
+                            </div>
+
+                            {entry.notes && (
+                              <p className="pt-0.5 text-xs leading-relaxed text-[#d4d4dc] sm:text-sm">
+                                {entry.notes}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Edit watch entry"
+                            onClick={() => openEditDialog(entry)}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Delete watch entry"
+                            disabled={deletingId === entry.id}
+                            onClick={() => void handleDelete(entry.id)}
+                            className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {deletingId === entry.id ? "Removing…" : "Delete"}
+                          </Button>
+                        </div>
                       </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          ))}
 
-                      <div className="flex items-center gap-2 text-xs text-zinc-400">
-                        <Calendar className="h-3.5 w-3.5 text-violet-300/80" />
-                        <span>Watched {formatDisplayDate(entry.watchedAt)}</span>
-                      </div>
-
-                      {entry.notes && <p className="text-sm text-zinc-300">{entry.notes}</p>}
-                    </div>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={deletingId === entry.id}
-                    onClick={() => void handleDelete(entry.id)}
-                  >
-                    <Trash2 className="h-4 w-4 text-rose-300" />
-                    {deletingId === entry.id ? "Removing…" : "Delete"}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-
-          {data.pagination.totalPages > 1 && (
-            <div className="flex items-center justify-between border-t border-white/[0.08] pt-4">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-zinc-400">
-                Page {data.pagination.page} of {data.pagination.totalPages} (
-                {data.pagination.totalItems} watches)
-              </span>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={page >= data.pagination.totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <Pagination
+            page={data.pagination.page}
+            totalPages={data.pagination.totalPages}
+            totalItems={data.pagination.totalItems}
+            itemLabel="watches"
+            onPageChange={setPage}
+          />
         </div>
       )}
+
+      {/* Edit Activity Dialog */}
+      <Dialog
+        open={Boolean(editingEntry)}
+        onClose={() => setEditingEntry(null)}
+        title={`Edit watch — ${editingEntry?.mediaItem?.title ?? "Movie"}`}
+        description="Update the watch date, rewatch flag, or notes for this timeline entry."
+      >
+        <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="edit-watch-date" className="block text-xs font-medium text-[#d4d4dc]">
+              Watch date
+            </label>
+            <Input
+              id="edit-watch-date"
+              type="date"
+              required
+              value={editDate}
+              onChange={(e) => setEditDate(e.target.value)}
+            />
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+            <input
+              type="checkbox"
+              checked={editIsRewatch}
+              onChange={(e) => setEditIsRewatch(e.target.checked)}
+              className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
+            />
+            Mark as rewatch
+          </label>
+
+          <div className="space-y-1.5">
+            <label htmlFor="edit-watch-notes" className="block text-xs font-medium text-[#d4d4dc]">
+              Notes
+            </label>
+            <Textarea
+              id="edit-watch-notes"
+              rows={3}
+              maxLength={10000}
+              value={editNotes}
+              onChange={(e) => setEditNotes(e.target.value)}
+              placeholder="Viewing notes…"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-2">
+            <Button variant="ghost" onClick={() => setEditingEntry(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={savingEdit}>
+              {savingEdit ? "Saving…" : "Save changes"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

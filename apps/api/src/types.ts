@@ -3,6 +3,7 @@ import type { UserRole } from "@oryven/shared";
 export interface AuthenticatedUser {
   id: string;
   username: string;
+  usernameConfirmed: boolean;
   displayName: string | null;
   email: string | null;
   avatarUrl: string | null;

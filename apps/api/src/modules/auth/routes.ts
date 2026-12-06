@@ -18,6 +18,7 @@ export function toUserProfileDto(user: AuthenticatedUser) {
   return {
     id: user.id,
     username: user.username,
+    usernameConfirmed: user.usernameConfirmed,
     displayName: user.displayName,
     email: user.email,
     avatarUrl: user.avatarUrl,

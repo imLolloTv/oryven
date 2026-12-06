@@ -162,4 +162,106 @@ describe("TmdbProviderAdapter", () => {
       (err: unknown) => err instanceof HTTPException && err.status === 503,
     );
   });
+
+  it("searches TV shows, filters multi-search to movies & TV, and maps TV show details", async () => {
+    const requestedPaths: string[] = [];
+    const adapter = new TmdbProviderAdapter({
+      apiKey: "v3_short_key",
+      apiBaseUrl: "https://tmdb.example.test/3",
+      imageBaseUrl: "https://images.example.test/t/p",
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        requestedPaths.push(url.pathname);
+
+        if (url.pathname.endsWith("/search/tv")) {
+          return new Response(
+            JSON.stringify({
+              page: 1,
+              total_pages: 1,
+              total_results: 1,
+              results: [
+                {
+                  id: 95396,
+                  name: "Severance",
+                  original_name: "Severance",
+                  overview: "Mark leads a team of office workers.",
+                  first_air_date: "2022-02-18",
+                  poster_path: "/sev.jpg",
+                  backdrop_path: "/sev-bg.jpg",
+                  vote_average: 8.42,
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+
+        if (url.pathname.endsWith("/search/multi")) {
+          return new Response(
+            JSON.stringify({
+              page: 1,
+              total_pages: 1,
+              total_results: 3,
+              results: [
+                { id: 27205, media_type: "movie", title: "Inception", release_date: "2010-07-16" },
+                { id: 95396, media_type: "tv", name: "Severance", first_air_date: "2022-02-18" },
+                { id: 525, media_type: "person", name: "Christopher Nolan" },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+
+        if (url.pathname.endsWith("/tv/95396")) {
+          return new Response(
+            JSON.stringify({
+              id: 95396,
+              name: "Severance",
+              original_name: "Severance",
+              overview: "Work-life balance taken literally.",
+              first_air_date: "2022-02-18",
+              last_air_date: "2025-03-21",
+              number_of_seasons: 2,
+              number_of_episodes: 19,
+              episode_run_time: [52],
+              tagline: "There's more to work than life.",
+              status: "Returning Series",
+              poster_path: "/sev.jpg",
+              backdrop_path: "/sev-bg.jpg",
+              vote_average: 8.4,
+              networks: [{ id: 2552, name: "Apple TV+" }],
+              created_by: [{ id: 1, name: "Dan Erickson", profile_path: null }],
+              genres: [{ id: 18, name: "Drama" }],
+              credits: {
+                cast: [{ id: 10, name: "Adam Scott", character: "Mark Scout", order: 0 }],
+              },
+            }),
+            { status: 200 },
+          );
+        }
+
+        return new Response(null, { status: 404 });
+      },
+    });
+
+    const tvSearch = await adapter.searchTvShows({ query: "Severance", year: 2022 });
+    expect(tvSearch.items).toHaveLength(1);
+    expect(tvSearch.items[0]?.mediaType).toBe("tv_show");
+    expect(tvSearch.items[0]?.title).toBe("Severance");
+
+    const multi = await adapter.searchMulti({ query: "test" });
+    expect(multi.items).toHaveLength(2);
+    expect(multi.items.map((i) => i.mediaType)).toEqual(["movie", "tv_show"]);
+
+    const tvDetails = await adapter.getTvShowDetails("95396");
+    expect(tvDetails?.numberOfSeasons).toBe(2);
+    expect(tvDetails?.numberOfEpisodes).toBe(19);
+    expect(tvDetails?.episodeRunTimeMinutes).toBe(52);
+    expect(tvDetails?.networks).toEqual(["Apple TV+"]);
+    expect(tvDetails?.creators[0]?.name).toBe("Dan Erickson");
+    expect(tvDetails?.cast[0]?.name).toBe("Adam Scott");
+    expect(requestedPaths).toContain("/3/search/tv");
+    expect(requestedPaths).toContain("/3/search/multi");
+    expect(requestedPaths).toContain("/3/tv/95396");
+  });
 });

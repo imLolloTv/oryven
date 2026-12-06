@@ -49,11 +49,10 @@ export function selectOidcClientAuthMethod(
   const effectiveMethods = supportedMethods ?? ["client_secret_basic"];
 
   if (hasClientSecret) {
-    if (effectiveMethods.includes("client_secret_basic")) {
-      return "client_secret_basic";
-    }
-    if (effectiveMethods.includes("client_secret_post")) {
-      return "client_secret_post";
+    for (const method of effectiveMethods) {
+      if (method === "client_secret_basic" || method === "client_secret_post") {
+        return method;
+      }
     }
     throw new Error(
       `OIDC provider token_endpoint_auth_methods_supported [${effectiveMethods.join(", ")}] does not support client_secret_basic or client_secret_post`,

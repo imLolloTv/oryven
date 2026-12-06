@@ -13,6 +13,7 @@ import { userRoleEnum } from "./enums.ts";
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
   username: varchar("username", { length: 64 }).notNull().unique(),
+  usernameConfirmed: boolean("username_confirmed").default(true).notNull(),
   displayName: varchar("display_name", { length: 128 }),
   email: varchar("email", { length: 320 }),
   avatarUrl: text("avatar_url"),
