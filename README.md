@@ -4,8 +4,8 @@
 
 Oryven is an open-source, self-hosted, multi-user platform for organizing, cataloging, and tracking personal media consumption.
 
-> **Project status:** Milestone 2 — Movies.
-> Protected setup (`/setup`), OIDC PKCE authentication (`(issuer, subject)` via `OIDC_*` env vars), multi-user library CRUD with PostgreSQL RLS, TMDB movie search/import & movie detail pages, and append-only watch/rewatch history (`/history`, `media_activity`) are implemented. TV shows, anime, collections/deep statistics, social features, Ryot importer, and the telemetry collector remain planned for future milestones.
+> **Project status:** `v1.0.0-rc.1` — Release Candidate (Milestones M0–M7 completed).
+> Protected setup (`/setup`), OIDC PKCE authentication (`(issuer, subject)` via `OIDC_*` env vars) with configurable registration modes (`PD-029`), TMDB movies & TV shows with episodic tracking and Next Up, private & collaborative collections, personal statistics/goals & portable JSON export, local privacy-first community (`X-Robots-Tag: noindex, nofollow, noarchive`, strict reciprocal blocks, polls, moderation), and isolated out-of-process plugin host with dedicated Ryot importer (`PD-042`) are implemented and verified end-to-end.
 
 ---
 
@@ -110,9 +110,10 @@ See [Getting Started](docs/development/getting-started.md), [OIDC Setup](docs/de
 - **Milestone 1 — Authentication & Core** *(Completed)*: Protected bootstrap API (`UNINITIALIZED`/`INITIALIZED`), OIDC PKCE (`(issuer, subject)`), hashed sessions, CSRF, RBAC (`ADMIN`/`USER`), non-superuser PostgreSQL RLS (`oryven_app`), global catalog & personal library CRUD APIs.
 - **Milestone 2 — Movies & End-to-End Personal Experience** *(Completed)*: Frontend onboarding/OIDC auth UI (`/setup`, `/onboarding`, login/logout), TMDB movie adapter, search, film details, personal library UI, append-only watch history & rewatch tracking. See [M2 Roadmap](docs/product/M2-ROADMAP.md).
 - **Milestone 3 — TV Shows & Private Personal Collections** *(Completed)*: End-to-end TMDB TV show import, on-demand season/episode sync (with Season 0 Specials excluded from automatic completion), episodic watch/rewatch history, *Mark season watched*, *Next Up*, unified Library type filter, and RLS-protected private ordered collections. See [M3 Roadmap](docs/product/M3-ROADMAP.md).
-- **Post-M3 — Anime, Deep Statistics & Exports**: AniList/extra providers, deep v1 stats (`PD-040` pending metric formulas), portable personal exports.
-- **Post-M2 — Community Release**: Per-section privacy (`PD-026`, `PD-027`), no search indexing (`PD-028`), configurable registration (`PD-029`), relations & strict block (`PD-030`, `PD-031`), chronological + explainable feed (`PD-032`), reactions/reviews/collaborative lists/polls (`PD-033`–`PD-037`), full moderation (`PD-038`, `PD-039`).
-- **Post-M2 — Plugin Runtime & Ecosystem**: Out-of-process Plugin Host, `oryven-plugin-streamvault`, dedicated Ryot importer plugin (`PD-042`), Jellyfin/Trakt, MCP & webhooks.
+- **Milestone 4 — Statistics, Goals, Portable Export & Registration Modes** *(Completed)*: Personal statistics (`/statistics`), watch streaks, yearly/monthly goals (`user_goals` with RLS), portable v1.0 JSON export (`/api/v1/export`), and configurable registration policies (`open`, `invite_only`, `approval_required`, `disabled`).
+- **Milestone 5 — Local Community, Section Privacy, Polls & Moderation** *(Completed)*: Per-section privacy (`PD-026`, `PD-027`), `X-Robots-Tag: noindex, nofollow, noarchive` (`PD-028`), relations & strict reciprocal block (`PD-030`, `PD-031`), chronological & explainable ranked feed (`PD-032`), reviews/comments/reactions/collaborative lists/polls (`PD-033`–`PD-037`), and moderation reports/actions/appeals (`PD-038`, `PD-039`).
+- **Milestone 6 — Out-of-Process Plugin Host & Dedicated Ryot Importer** *(Completed)*: Manifest validation, explicit permission approval, revocable SHA-256 scoped tokens, UI extension points, worker event dispatch, and dedicated `oryven-plugin-ryot-importer` with dry-run & idempotency (`PD-042`).
+- **Milestone 7 — Release Candidate `v1.0.0-rc.1`** *(Completed)*: Full RLS verification across all 9 personal tables, E2E & Docker Compose live stack verification, Upgrade Guide, and [Release Readiness Report](docs/product/RELEASE-READINESS.md).
 
 ---
 

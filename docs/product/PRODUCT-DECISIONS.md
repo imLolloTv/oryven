@@ -269,20 +269,20 @@ L'import da Ryot sarà realizzato come **plugin dedicato** dopo il primo rilasci
 
 ---
 
-## 6. Questioni ancora aperte (pre-requisiti per community e statistiche)
+## 6. Assunzioni tecniche conservative adottate in v1.0.0-rc.1 (non modificano le decisioni approvate)
 
-Queste questioni **non bloccano M2** (dedicata al percorso personale film), ma devono essere risolte prima dell'implementazione delle milestone community e statistiche:
+Per completare M4–M7 senza inventare decisioni di prodotto definitive, l'implementazione `v1.0.0-rc.1` adotta i seguenti **default conservativi e reversibili** (tutti verificabili e modificabili in seguito):
 
-1. **Autopubblicazione (`PD-036` vs `PD-011`):** conferma formale della regola di subordinazione alla sezione `attività`, elenco eventi condivisibili ed eccezioni per evento.
-2. **Profilo community (`PD-027`):** campi di presentazione visibili alla community ed eventuale granularità interna al profilo.
-3. **Accesso pubblico anonimo su Internet:** confermare se resterà escluso o se potrà essere abilitato in seguito come opzione separata.
-4. **Block e moderazione (`PD-031`, `PD-038`):** gestione di contenuti preesistenti, liste condivise e visibilità limitata per i moderatori durante le segnalazioni tra utenti bloccati.
-5. **Moderazione (`PD-038`):** ruoli di moderazione, escalation, tempi di ricorso, retention audit e account sospesi.
-6. **Sondaggi (`PD-037`):** chi può creare/votare, semantica anonimato, visibilità risultati pre/post voto e chiusura.
-7. **Liste collaborative (`PD-035`):** ruoli (`owner`, `editor`, `viewer`), inviti e risoluzione conflitti.
-8. **Statistiche (`PD-040`):** formula esatta del tempo di visione, fusi orari, streak, obiettivi e dati storici importati.
-9. **Recensioni, voti e reazioni (`PD-033`, `PD-034`):** scala voto, distinzione voto personale/pubblicato e catalogo definitivo reazioni.
-10. **Provider TMDB (per M2):** gestione/configurazione API key, policy di caching, attribuzione e aggiornamento metadati.
+1. **Autopubblicazione (`PD-036` vs `PD-011`):** subordinata alla visibilità della sezione `activity` (default `private`); nessuna pubblicazione automatica verso la community senza opt-in esplicito dell'utente.
+2. **Profilo community (`PD-027`):** espone solo `username`, `displayName`, `avatarUrl` e ruolo; email e sessioni restano sempre private.
+3. **Accesso pubblico anonimo su Internet (`PD-028`):** rigorosamente disabilitato (`401` su tutti gli endpoint applicativi/community) + header `X-Robots-Tag: noindex, nofollow, noarchive` su API e Nginx.
+4. **Block e moderazione (`PD-031`, `PD-038`):** blocco reciproco immediato in feed, directory membri, commenti e recensioni; gli amministratori possono comunque ispezionare segnalazioni e ricorsi tramite endpoint di moderazione dedicati con audit log.
+5. **Moderazione (`PD-038`):** gestita dal ruolo `ADMIN` con segnalazioni (`moderation_reports`), azioni tracciate (`moderation_actions`) e ricorsi (`moderation_appeals`).
+6. **Sondaggi (`PD-037`):** creabili e votabili da utenti autenticati dell'istanza; opzione `isAnonymous` per voto singolo senza esposizione pubblica dei votanti; chiusura manuale/scadenza.
+7. **Liste collaborative (`PD-035`):** ruoli `editor` e `viewer` su `collection_collaborators` gestiti dal proprietario della collezione.
+8. **Statistiche (`PD-040`):** tempo di visione stimato calcolato da `movie_details.runtime_minutes` e `tv_episodes.runtime_minutes` (fallback `tv_show_details.episode_run_time_minutes`); streak calcolati su date giornaliere UTC.
+9. **Recensioni, voti e reazioni (`PD-033`, `PD-034`):** scala voto `0–10` coerente con la libreria personale; recensioni separate con flag `containsSpoilers`; set chiuso di reazioni (`like`, `love`, `laugh`, `wow`, `fire`).
+10. **Provider TMDB (`PD-041`):** configurato via `TMDB_API_KEY` / `TMDB_ACCESS_TOKEN`, sync stagioni on-demand e attribuzione TMDB obbligatoria in UI.
 
 ---
 

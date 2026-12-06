@@ -2,6 +2,15 @@
 
 All notable changes to Oryven will be documented in this file.
 
+## [1.0.0-rc.1] — Release Candidate (Milestones 4–7)
+
+### Added
+- **Personal Statistics, Goals & Portable Export (M4 — `0010`/`0011`):** Added `user_goals` (with forced PostgreSQL RLS), `GET /api/v1/statistics` (watch totals, estimated watch minutes, UTC streaks, monthly timeline, rating distribution, top genres), `/api/v1/statistics/goals`, portable v1.0 JSON export (`GET /api/v1/export`), and `/statistics` UI page.
+- **Configurable Registration Modes (`PD-029`):** Added `registration_mode` (`open`, `invite_only`, `approval_required`, `disabled`), single-use SHA-256 `registration_invites`, `users.approval_status`, and admin controls in `/settings`.
+- **Local Community, Section Privacy, Polls & Moderation (M5 — `0012`/`0013`):** Added global `X-Robots-Tag: noindex, nofollow, noarchive` header on API & Nginx (`PD-028`), per-section privacy with conservative private defaults (`user_privacy_settings`), follows/friendships/mutes (RLS on `user_mutes`), strict reciprocal block (`PD-031`), chronological & explainable ranked feed, reviews with spoilers, comments, bounded reactions, collaborative collection permissions, polls (public/anonymous), moderation reports/actions/appeals, and `/community` UI page.
+- **Out-of-Process Plugin Host & Dedicated Ryot Importer (M6 — `0014`/`0015`, `PD-042`):** Added `installed_plugins`, `plugin_audit_logs`, `import_jobs`, and `import_errors` (forced PostgreSQL RLS on import tables), `@oryven/plugin-sdk` manifest validation, explicit permission approval, revocable SHA-256 scoped Bearer tokens, `/api/v1/plugins/self`, `/api/v1/plugins/ui-extensions`, standalone out-of-process Ryot CLI runner (`plugins/oryven-plugin-ryot-importer/src/runner.ts`), idempotent `/api/v1/imports/ryot` with dry-run preview & data preservation on uninstall, worker handlers (`outbox.dispatch`, `plugin.job.execute`), and `/plugins` UI page.
+- **Release Readiness Hardening (M7):** Removed unused placeholder page, added Nginx `X-Robots-Tag` defense-in-depth header, extended PostgreSQL RLS test suite to cover all 9 personal RLS tables under `oryven_app`, extended Playwright E2E coverage to `/statistics`, `/community`, and `/plugins`, and added Upgrade Guide & Release Readiness documentation.
+
 ## [0.1.0-m3] — Milestone 3 (TV Shows & Private Personal Collections)
 
 ### Added

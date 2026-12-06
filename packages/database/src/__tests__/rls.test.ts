@@ -6,6 +6,8 @@ import { withUserContext } from "../rls.ts";
 import {
   collectionItems,
   collections,
+  importErrors,
+  importJobs,
   mediaActivity,
   mediaItems,
   tvEpisodes,
@@ -13,6 +15,7 @@ import {
   tvShowDetails,
   userGoals,
   userMedia,
+  userMutes,
   users,
 } from "../schema/index.ts";
 
@@ -47,6 +50,8 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
   let tvEpisodeId = "";
   let collectionAId = "";
   let collectionBId = "";
+  let importJobAId = "";
+  let importJobBId = "";
 
   beforeAll(async () => {
     await runMigrations(OWNER_DATABASE_URL, {
@@ -180,6 +185,38 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           periodYear: 2026,
         },
       ]);
+
+      await tx.insert(userMutes).values([
+        { muterId: userAId, mutedId: userBId },
+        { muterId: userBId, mutedId: userAId },
+      ]);
+
+      const insertedJobs = await tx
+        .insert(importJobs)
+        .values([
+          { userId: userAId, source: "ryot", status: "completed", totalItems: 2 },
+          { userId: userBId, source: "ryot", status: "completed", totalItems: 3 },
+        ])
+        .returning({ id: importJobs.id });
+      importJobAId = insertedJobs[0]?.id ?? "";
+      importJobBId = insertedJobs[1]?.id ?? "";
+
+      await tx.insert(importErrors).values([
+        {
+          jobId: importJobAId,
+          userId: userAId,
+          itemIndex: 0,
+          itemTitle: "Bad A",
+          errorMessage: "A error",
+        },
+        {
+          jobId: importJobBId,
+          userId: userBId,
+          itemIndex: 0,
+          itemTitle: "Bad B",
+          errorMessage: "B error",
+        },
+      ]);
     });
   });
 
@@ -187,6 +224,9 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
     if (mediaId && tvMediaId && userAId && userBId) {
       await ownerConn.db.transaction(async (tx) => {
         await tx.execute(sql`SELECT set_config('app.bypass_rls', 'on', true)`);
+        await tx.execute(sql`DELETE FROM import_errors WHERE user_id IN (${userAId}, ${userBId})`);
+        await tx.execute(sql`DELETE FROM import_jobs WHERE user_id IN (${userAId}, ${userBId})`);
+        await tx.execute(sql`DELETE FROM user_mutes WHERE muter_id IN (${userAId}, ${userBId})`);
         await tx.execute(sql`DELETE FROM user_goals WHERE user_id IN (${userAId}, ${userBId})`);
         await tx.execute(
           sql`DELETE FROM collection_items WHERE user_id IN (${userAId}, ${userBId})`,
@@ -397,6 +437,53 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           period: "yearly",
           targetValue: 10,
           periodYear: 2026,
+        });
+      }),
+    ).rejects.toThrow(/row-level security policy/i);
+  });
+
+  it("enforces PostgreSQL RLS on user_mutes, import_jobs, and import_errors across users and without context", async () => {
+    const mutesA = await withUserContext(appConn.db, userAId, async (tx) => {
+      return tx.select({ muterId: userMutes.muterId, mutedId: userMutes.mutedId }).from(userMutes);
+    });
+    expect(mutesA).toHaveLength(1);
+    expect(mutesA[0]?.muterId).toBe(userAId);
+    expect(await appConn.db.select({ id: userMutes.id }).from(userMutes)).toHaveLength(0);
+
+    const jobsA = await withUserContext(appConn.db, userAId, async (tx) => {
+      return tx.select({ id: importJobs.id, userId: importJobs.userId }).from(importJobs);
+    });
+    expect(jobsA).toHaveLength(1);
+    expect(jobsA[0]?.id).toBe(importJobAId);
+    expect(await appConn.db.select({ id: importJobs.id }).from(importJobs)).toHaveLength(0);
+
+    const errorsA = await withUserContext(appConn.db, userAId, async (tx) => {
+      return tx
+        .select({ userId: importErrors.userId, jobId: importErrors.jobId })
+        .from(importErrors);
+    });
+    expect(errorsA).toHaveLength(1);
+    expect(errorsA[0]?.userId).toBe(userAId);
+    expect(errorsA[0]?.jobId).toBe(importJobAId);
+    expect(await appConn.db.select({ id: importErrors.id }).from(importErrors)).toHaveLength(0);
+
+    await expect(
+      withUserContext(appConn.db, userAId, async (tx) => {
+        await tx.insert(importJobs).values({
+          userId: userBId,
+          source: "ryot",
+          status: "completed",
+        });
+      }),
+    ).rejects.toThrow(/row-level security policy/i);
+
+    await expect(
+      withUserContext(appConn.db, userAId, async (tx) => {
+        await tx.insert(importErrors).values({
+          jobId: importJobBId,
+          userId: userBId,
+          itemIndex: 1,
+          errorMessage: "Forged error",
         });
       }),
     ).rejects.toThrow(/row-level security policy/i);

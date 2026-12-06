@@ -71,11 +71,19 @@ erDiagram
 - `collections` (`id`, `user_id` FK cascade, `name`, `description`, `visibility` fixed to `'private'`, timestamps) — **PostgreSQL RLS enabled & forced** (`0009_collections_rls.sql`)
 - `collection_items` (`id`, `collection_id` FK cascade, `user_id` FK cascade, `media_item_id` FK `ON DELETE RESTRICT`, `position`, `notes`, `added_at`, unique `(collection_id, media_item_id)`) — **PostgreSQL RLS enabled & forced** (`0009_collections_rls.sql`)
 
-### Planned for Milestone 4–6
-- `media_assets` & anime/manga/book progress extensions (`media_progress`)
-- `reviews`
-- `integrations` (encrypted credentials/config per user/system)
-- `import_jobs` & `import_errors` (resumable checkpoints, idempotency, error reporting)
+### Implemented in Milestone 4 (Statistics, Goals & Registration Modes)
+- `user_goals` (`id`, `user_id`, `title`, `metric`, `period`, `target_value`, `period_year`, `period_month`, timestamps) — **PostgreSQL RLS enabled & forced** (`0010_strange_sage.sql`, `0011_goals_and_invites_rls.sql`)
+- `instance_state.registration_mode` (`open` | `invite_only` | `approval_required` | `disabled`) & `registration_invites` (single-use SHA-256 invite tokens)
+- `users.approval_status` (`approved` | `pending` | `rejected`) & `oidc_auth_states.invite_token_hash`
+
+### Implemented in Milestone 5 (Local Community, Privacy, Relations, Polls & Moderation)
+- `user_privacy_settings`, `user_follows`, `user_friendships`, `user_blocks`, `user_mutes` (**PostgreSQL RLS enabled & forced** on `user_mutes`, `0012_tan_patch.sql`, `0013_community_rls_and_grants.sql`)
+- `reviews`, `social_comments`, `social_reactions`, `collection_collaborators`, `polls`, `poll_options`, `poll_votes`
+- `moderation_reports`, `moderation_actions`, `moderation_appeals`
+
+### Implemented in Milestone 6 (Plugin Host & Dedicated Ryot Importer)
+- `installed_plugins` (manifest, granted permissions, SHA-256 scoped token hash, status) & `plugin_audit_logs` (`0014_marvelous_the_call.sql`)
+- `import_jobs` & `import_errors` (**PostgreSQL RLS enabled & forced** on both tables, `0015_plugins_and_imports_rls.sql`)
 
 ---
 
@@ -83,4 +91,4 @@ erDiagram
 
 1. **OIDC Authentication:** `user_identities` binds `(issuer, subject)` uniquely to a `user_id`. Email is informational and never used as the sole login key.
 2. **Application Enforcement:** The API derives `userId` strictly from the authenticated session context—never from request bodies or query parameters.
-3. **PostgreSQL Row Level Security (RLS):** `user_media`, `user_sessions`, `media_activity`, `collections`, and `collection_items` enforce `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` (`0002_enable_rls_and_app_role.sql`, `0006_media_activity_rls.sql`, `0009_collections_rls.sql`). Application routes wrap user queries in `withUserContext(db, userId, ...)` (setting transaction-local `app.current_user_id`), while system-level auth resolution uses `withSystemBypassRls(...)`. Future personal tables (`media_progress`, `reviews`, `import_jobs`) will follow the same pattern.
+3. **PostgreSQL Row Level Security (RLS):** All 9 personal user-owned tables (`user_media`, `user_sessions`, `media_activity`, `collections`, `collection_items`, `user_goals`, `user_mutes`, `import_jobs`, `import_errors`) enforce `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` under the non-superuser runtime role `oryven_app` (`NOSUPERUSER`, `NOBYPASSRLS`). Application routes wrap user queries in `withUserContext(db, userId, ...)` (setting transaction-local `app.current_user_id`), while system-level auth resolution uses `withSystemBypassRls(...)`.

@@ -514,9 +514,22 @@ Il PRD non costituisce certificazione di implementazione. Stato verificabile nel
     - **Tracking episodico, Next Up e libreria unificata:** `media_activity.tv_episode_id` (`ON DELETE RESTRICT`) per visioni/rewatch per episodio, `POST /api/v1/tv/:mediaItemId/seasons/:seasonNumber/watch`, `GET /api/v1/activity/next-up`, filtro `mediaType` + avanzamento serie su `GET /api/v1/library`.
     - **Collezioni private ordinate:** `collections` & `collection_items` (`0009_collections_rls.sql`, PostgreSQL RLS con `oryven_app`, `visibility = 'private'` e `ON DELETE RESTRICT`), CRUD + riordino esplicito (`/api/v1/collections/*`).
     - **UI Web:** `/tv/:mediaItemId` e `/tv/tmdb/:tmdbId` con selettore stagioni, badge `Specials`, episodi/rewatch, **Mark season watched**; `/collections` e `/collections/:collectionId` con riordino accessibile da tastiera; picker rapido *Add to collection* su film e serie; **Next Up** su Home, filtro tipo su `/library` e badge episodio `SxxEyy` su `/history`.
-- **Non ancora implementato:**
-  - Wizard web di configurazione OIDC in-app (OIDC continua a essere configurato tramite variabili ambiente `OIDC_*`).
-  - Anime/AniList, provider ulteriori oltre TMDB, statistiche approfondite (`PD-040`), community/social completo (`PD-039`), plugin runtime/host completo, plugin import Ryot (`PD-042`), export completo e collector telemetria.
+  - **M4 (Milestone 4 — Statistics, Goals, Portable Export & Registration Modes):**
+    - **Statistiche e obiettivi (`PD-040`):** `user_goals` con PostgreSQL RLS (`0010_strange_sage.sql`, `0011_goals_and_invites_rls.sql`), `GET /api/v1/statistics`, CRUD `/api/v1/statistics/goals`, tempo di visione stimato (durata film + runtime episodio/serie, fallback esplicito escluso se mancante), streak giornalieri UTC, distribuzione voti, top generi e timeline mensile; pagina `/statistics`.
+    - **Export portabile v1.0:** `GET /api/v1/export` (profilo, libreria, cronologia, collezioni, obiettivi in JSON scaricabile dalla scheda Account in `/settings`).
+    - **Modalità registrazione (`PD-029`):** `registration_mode` (`open` | `invite_only` | `approval_required` | `disabled`), tabella `registration_invites` (inviti single-use hashati SHA-256), `users.approval_status` (`approved` | `pending` | `rejected`), gestione Admin in `/settings` e route `/api/v1/admin/registration`, `/api/v1/admin/invites`.
+  - **M5 (Milestone 5 — Local Community, Privacy, Relations, Polls & Moderation):**
+    - **Privacy & non indicizzazione (`PD-026`, `PD-027`, `PD-028`):** header globale `X-Robots-Tag: noindex, nofollow, noarchive` su tutte le risposte API e Nginx, zero accesso anonimo, `user_privacy_settings` con default conservativi (`library/activity/collections/statistics = private`, `profile/reviews = community`, `requireFollowApproval = true`).
+    - **Relazioni & Block reciproco (`PD-030`, `PD-031`):** `user_follows`, `user_friendships`, `user_blocks` (invisibilità reciproca rigorosa in feed, membri, commenti, recensioni), `user_mutes` (PostgreSQL RLS `0013_community_rls_and_grants.sql`).
+    - **Feed, Recensioni, Reazioni, Liste collaborative, Sondaggi & Moderazione (`PD-032`–`PD-039`):** feed cronologico e ranked spiegabile (`/api/v1/community/feed`), recensioni con flag spoiler, commenti, reazioni limitate, collaboratori liste (`editor`/`viewer`), sondaggi (pubblici o anonimi), segnalazioni/azioni/ricorsi di moderazione con audit; pagina `/community`.
+  - **M6 (Milestone 6 — Out-of-Process Plugin Host & Dedicated Ryot Importer — `PD-042`):**
+    - **Plugin Host & Scoped Tokens:** `installed_plugins`, `plugin_audit_logs`, `import_jobs`, `import_errors` (`0014_marvelous_the_call.sql`, `0015_plugins_and_imports_rls.sql` con PostgreSQL RLS su `import_jobs` e `import_errors`), validazione manifest `@oryven/plugin-sdk`, approvazione esplicita permessi, token scoped revocabili SHA-256, `/api/v1/plugins/self`, `/api/v1/plugins/ui-extensions`, worker handlers `outbox.dispatch` e `plugin.job.execute`.
+    - **Plugin Ryot Importer dedicato (`PD-042`):** manifest `oryven-plugin-ryot-importer`, runner out-of-process (`plugins/oryven-plugin-ryot-importer/src/runner.ts`) senza accesso diretto al DB, `/api/v1/imports/ryot` con dry-run, idempotenza e preservazione dati alla disinstallazione; pagina `/plugins`.
+  - **M7 (v1.0.0-rc.1 — Release Candidate Hardening):**
+    - Rimozione placeholder residui, `X-Robots-Tag` su Nginx, copertura PostgreSQL RLS su tutte le 9 tabelle personali (`oryven_app`), test unit/integration/RLS/Playwright E2E e collaudo stack Docker Compose live.
+- **Fuori perimetro v1.0.0-rc.1 (rinviati a post-1.0):**
+  - Wizard web di configurazione OIDC in-app (OIDC è configurato tramite variabili ambiente `OIDC_*`).
+  - Provider aggiuntivi oltre TMDB (es. AniList/IGDB/OpenLibrary), plugin esterni aggiuntivi (`oryven-plugin-streamvault`, Jellyfin/Trakt), collector telemetria esterno.
 
 ---
 

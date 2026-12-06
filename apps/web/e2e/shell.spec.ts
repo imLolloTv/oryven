@@ -1292,7 +1292,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await expect(page.getByText("S01E02", { exact: true })).toBeVisible();
 
     // 4. Library TV Shows filter
-    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Library", exact: true })
+      .click();
     await expect(page).toHaveURL(/\/library$/);
     await page.getByRole("tab", { name: "TV Shows" }).click();
     await expect(page).toHaveURL(/type=tv_show/);
@@ -1312,6 +1315,177 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await expect(
       page.getByRole("list", { name: "Ordered collection items" }).locator("li").first(),
     ).toContainText("No Country for Old Men");
+    expect(errors).toEqual([]);
+  });
+
+  test("navigates Statistics, Community, and Plugins & Ryot Import cleanly without console errors", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
+    });
+
+    await page.route("**/api/v1/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/v1/bootstrap/status") {
+        return route.fulfill({ json: { status: "INITIALIZED", oidcConfigured: true } });
+      }
+      if (url.pathname === "/api/v1/auth/providers") {
+        return route.fulfill({
+          json: {
+            oidcEnabled: true,
+            publicRegistrationEnabled: true,
+            loginPath: "/api/v1/auth/login",
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/auth/me") {
+        return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
+      }
+      if (url.pathname === "/api/v1/statistics") {
+        return route.fulfill({
+          json: {
+            year: 2026,
+            watchTime: {
+              totalMinutes: 1940,
+              movieMinutes: 1200,
+              tvMinutes: 740,
+              missingRuntimeEvents: 0,
+            },
+            counts: {
+              totalWatches: 28,
+              movieWatches: 10,
+              episodeWatches: 18,
+              rewatches: 4,
+              uniqueMoviesWatched: 7,
+              uniqueShowsWatched: 3,
+              completedSeasons: 2,
+              libraryMovies: 8,
+              libraryTvShows: 4,
+              watchlistCount: 3,
+              averageRating: 8.5,
+            },
+            streaks: {
+              currentStreakDays: 5,
+              longestStreakDays: 12,
+              activeDays: 14,
+              lastWatchDate: "2026-02-01",
+            },
+            topGenres: [{ slug: "sci-fi", name: "Sci-Fi", watchCount: 5, minutesWatched: 650 }],
+            monthlyTimeline: [
+              {
+                month: "2026-01",
+                moviesWatched: 5,
+                episodesWatched: 7,
+                rewatches: 1,
+                minutesWatched: 820,
+              },
+              {
+                month: "2026-02",
+                moviesWatched: 5,
+                episodesWatched: 11,
+                rewatches: 3,
+                minutesWatched: 1120,
+              },
+            ],
+            goals: [
+              {
+                id: "dddddddd-dddd-4ddd-8ddd-111111111111",
+                title: "Watch 20 Movies in 2026",
+                metric: "movies_watched",
+                period: "yearly",
+                targetValue: 20,
+                currentValue: 10,
+                completionPercentage: 50,
+                periodYear: 2026,
+                periodMonth: null,
+                createdAt: "2026-01-01T00:00:00.000Z",
+                updatedAt: "2026-01-01T00:00:00.000Z",
+              },
+            ],
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/community/feed") {
+        return route.fulfill({
+          json: {
+            mode: "chronological",
+            scope: "discover",
+            items: [
+              {
+                id: "review:eeeeeeee-eeee-4eee-8eee-111111111111",
+                kind: "review",
+                createdAt: "2026-02-01T12:00:00.000Z",
+                rankReason: "Chronological order",
+                author: {
+                  id: BASE_USER.id,
+                  username: BASE_USER.username,
+                  displayName: BASE_USER.displayName,
+                  avatarUrl: null,
+                },
+                title: "Inception",
+                summary: "Still holds up brilliantly.",
+                mediaItem: {
+                  id: MOVIE_ID,
+                  title: "Inception",
+                  mediaType: "movie",
+                  posterUrl: null,
+                },
+                rating: 9,
+                targetId: "eeeeeeee-eeee-4eee-8eee-111111111111",
+                reactionCount: 2,
+                commentCount: 1,
+              },
+            ],
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/community/polls") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/community/privacy") {
+        return route.fulfill({
+          json: {
+            bio: null,
+            profileVisibility: "community",
+            libraryVisibility: "private",
+            activityVisibility: "private",
+            reviewsVisibility: "community",
+            listsVisibility: "private",
+            requireFollowApproval: true,
+            autoPublishActivity: false,
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/community/members") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/admin/plugins") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/imports/jobs") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/plugins/ui-extensions") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      return route.fulfill({ status: 404, json: {} });
+    });
+
+    await page.goto("/statistics");
+    await expect(page.getByRole("heading", { name: /Statistics/i })).toBeVisible();
+    await expect(page.getByText("Watch 20 Movies in 2026")).toBeVisible();
+
+    await page.getByRole("link", { name: "Community", exact: true }).click();
+    await expect(page).toHaveURL(/\/community$/);
+    await expect(page.getByText("Still holds up brilliantly.")).toBeVisible();
+
+    await page.getByRole("link", { name: "Plugins & Import", exact: true }).click();
+    await expect(page).toHaveURL(/\/plugins$/);
+    await expect(page.getByRole("heading", { name: /Plugins & Import/i })).toBeVisible();
+
     expect(errors).toEqual([]);
   });
 });

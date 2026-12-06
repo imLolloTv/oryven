@@ -107,6 +107,48 @@ All `/api/v1/collections` routes enforce `visibility = 'private'`, derive `userI
 | `DELETE` | `/api/v1/collections/:collectionId/items/:itemId` | Session | Remove item and re-compact item positions |
 
 
+## Statistics, Goals, Export & Registration Policy (`/api/v1/statistics/*`, `/api/v1/export`, `/api/v1/admin/registration`)
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/statistics` | Session | Personal totals, estimated watch minutes, UTC streaks, monthly timeline, rating distribution, top genres, and goal progress |
+| `POST` | `/api/v1/statistics/goals` | Session | Create a personal yearly/monthly watch goal (RLS on `user_goals`) |
+| `DELETE` | `/api/v1/statistics/goals/:goalId` | Session | Delete a personal goal owned by caller |
+| `GET` | `/api/v1/export` | Session | Download portable v1.0 JSON export of caller's profile, library, watch history, collections, and goals |
+| `GET` / `PATCH` | `/api/v1/admin/registration` | `ADMIN` | Inspect or update instance `registrationMode` (`open`, `invite_only`, `approval_required`, `disabled`) |
+| `GET` / `POST` / `DELETE` | `/api/v1/admin/invites` | `ADMIN` | Create, list, and revoke single-use SHA-256 registration invite tokens |
+
+## Local Community, Privacy, Polls & Moderation (`/api/v1/community/*`)
+
+All `/api/v1/community/*` routes require authentication (zero anonymous access) and send `X-Robots-Tag: noindex, nofollow, noarchive`.
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` / `PATCH` | `/api/v1/community/privacy` | Session | Read or update per-section visibility (`profile`, `library`, `activity`, `reviews`, `collections`, `statistics`) & `requireFollowApproval` |
+| `GET` | `/api/v1/community/members` | Session | List visible community members excluding strict reciprocal blocks (`PD-031`) |
+| `POST` / `DELETE` | `/api/v1/community/follow/:userId` | Session | Follow/unfollow a member (respects follow approval & reciprocal blocks) |
+| `POST` / `DELETE` | `/api/v1/community/friends/:userId` | Session | Request, accept, or remove reciprocal friendships |
+| `POST` / `DELETE` | `/api/v1/community/block/:userId` | Session | Create or remove a strict reciprocal block (`PD-031`) |
+| `POST` / `DELETE` | `/api/v1/community/mute/:userId` | Session | One-way feed mute (RLS on `user_mutes`) |
+| `GET` | `/api/v1/community/feed` | Session | Chronological or explainable ranked community feed (`mode=chronological|ranked`) |
+| `POST` / `DELETE` | `/api/v1/community/reviews` | Session | Publish or delete a media review with spoiler flag and optional rating |
+| `POST` | `/api/v1/community/comments` | Session | Add comments to visible reviews or collections |
+| `POST` | `/api/v1/community/reactions` | Session | Toggle bounded reactions (`like`, `love`, `laugh`, `wow`, `fire`) |
+| `GET` / `POST` | `/api/v1/community/polls` | Session | List/create community polls and submit votes (`POST /api/v1/community/polls/:pollId/vote`) |
+| `POST` / `GET` | `/api/v1/community/moderation/*` | Session / `ADMIN` | Submit moderation reports, review reports, record admin actions, and file appeals |
+
+## Plugins & Dedicated Ryot Importer (`/api/v1/admin/plugins/*`, `/api/v1/plugins/*`, `/api/v1/imports/*`)
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/admin/plugins` | `ADMIN` | List installed plugins, granted scopes, and lifecycle state |
+| `POST` | `/api/v1/admin/plugins/install` | `ADMIN` | Validate `@oryven/plugin-sdk` manifest, approve requested permissions, and issue a revocable SHA-256 scoped Bearer token |
+| `PATCH` / `DELETE` | `/api/v1/admin/plugins/:pluginId` | `ADMIN` | Enable, disable, rotate token, or uninstall a plugin (uninstalling preserves imported user data) |
+| `GET` | `/api/v1/plugins/self` | Plugin Bearer | Token introspection returning plugin identity and granted scopes |
+| `GET` | `/api/v1/plugins/ui-extensions` | Session | Active UI extension slot descriptors declared by enabled plugins |
+| `GET` | `/api/v1/imports/jobs` | Session | List caller's import jobs & errors (PostgreSQL RLS on `import_jobs` & `import_errors`) |
+| `POST` | `/api/v1/imports/ryot` | Session / Plugin | Idempotent Ryot JSON import with `dryRun` preview (requires enabled `oryven-plugin-ryot-importer` plugin) |
+
 ## Security & Client Conventions
 
 - **CSRF Protection (Browser Sessions):** Cookie-authenticated mutative requests (`POST`, `PUT`, `PATCH`, `DELETE`) enforce fail-closed CSRF checks verifying `Origin`, `Referer`, and `Sec-Fetch-Site` against `APP_URL` and `CORS_ORIGIN`. Requests missing verifiable origin headers are rejected with `403 FORBIDDEN`.
