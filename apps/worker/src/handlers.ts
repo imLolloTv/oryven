@@ -13,5 +13,21 @@ export function createDefaultHandlers(): Map<string, JobHandler> {
     });
   });
 
+  handlers.set("outbox.dispatch", async (job, logger) => {
+    logger.info("worker.outbox.dispatch", {
+      jobId: job.id,
+      idempotencyKey: job.idempotencyKey,
+      eventType: typeof job.payload?.eventType === "string" ? job.payload.eventType : "unknown",
+    });
+  });
+
+  handlers.set("plugin.job.execute", async (job, logger) => {
+    logger.info("worker.plugin.job.execute", {
+      jobId: job.id,
+      pluginId: typeof job.payload?.pluginId === "string" ? job.payload.pluginId : "unknown",
+      jobName: typeof job.payload?.jobName === "string" ? job.payload.jobName : "unknown",
+    });
+  });
+
   return handlers;
 }

@@ -22,6 +22,7 @@ COPY packages/config ./packages/config
 COPY packages/database ./packages/database
 COPY packages/plugin-sdk ./packages/plugin-sdk
 COPY packages/shared ./packages/shared
+COPY plugins ./plugins
 COPY apps/api ./apps/api
 RUN bun --filter @oryven/api build
 

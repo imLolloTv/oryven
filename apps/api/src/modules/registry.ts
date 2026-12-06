@@ -92,9 +92,9 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
   },
   {
     name: "imports",
-    status: "planned",
+    status: "implemented",
     milestone: "M6",
-    description: "Idempotent external library importers including Ryot migration",
+    description: "Idempotent external library importers including dedicated Ryot importer plugin",
   },
   {
     name: "exports",
@@ -104,8 +104,9 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
   },
   {
     name: "plugins",
-    status: "planned",
-    milestone: "M4",
-    description: "Out-of-process plugin host, permissions, events, and job scheduling",
+    status: "implemented",
+    milestone: "M6",
+    description:
+      "Out-of-process plugin host, manifest validation, scoped tokens, and UI extension points",
   },
 ];

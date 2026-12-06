@@ -21,6 +21,7 @@ import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerLibraryRoutes } from "./modules/library/routes.ts";
 import { registerMoviesRoutes } from "./modules/movies/routes.ts";
 import { type TmdbAdapterClient, TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
+import { registerPluginsRoutes } from "./modules/plugins/routes.ts";
 import { registerStatisticsRoutes } from "./modules/statistics/routes.ts";
 import { registerTvRoutes } from "./modules/tv/routes.ts";
 import { registerUsersRoutes } from "./modules/users/routes.ts";
@@ -195,6 +196,12 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       db: options.db,
       requireAuth,
     });
+
+    registerPluginsRoutes(app, {
+      db: options.db,
+      tmdb,
+      requireAuth,
+    });
   }
 
   app.doc("/api/v1/openapi.json", {
@@ -203,7 +210,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       title: "Oryven API",
       version: options.version,
       description:
-        "Self-hosted, multi-user media tracking platform API. Milestone 5 delivers local instance community, section privacy, relations, reviews, reactions, polls, and moderation.",
+        "Self-hosted, multi-user media tracking platform API (v1.0.0-rc.1). Complete personal tracking, statistics, exports, local community, moderation, out-of-process plugin host, and Ryot importer.",
     },
     servers: [{ url: "/" }],
   });

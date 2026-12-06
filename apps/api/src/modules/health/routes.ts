@@ -101,7 +101,7 @@ export function registerHealthRoutes(app: OpenAPIHono<AppEnv>, deps: HealthRoute
         tagline: "Your media, your universe." as const,
         version: deps.version,
         apiVersion: API_VERSION,
-        milestone: "Milestone 5 — Community, Social & Moderation",
+        milestone: "v1.0.0-rc.1 — Release Candidate",
         publicRegistrationEnabled: deps.publicRegistrationEnabled,
         telemetryEnabled: deps.telemetryEnabled,
         pluginSdkVersion: PLUGIN_SDK_VERSION,

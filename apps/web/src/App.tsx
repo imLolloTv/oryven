@@ -22,6 +22,7 @@ import { LoginPage } from "./pages/LoginPage.tsx";
 import { MovieDetailPage } from "./pages/MovieDetailPage.tsx";
 import { OnboardingPage } from "./pages/OnboardingPage.tsx";
 import { OverviewPage } from "./pages/OverviewPage.tsx";
+import { PluginsImportPage } from "./pages/PluginsImportPage.tsx";
 import { ProfilePage } from "./pages/ProfilePage.tsx";
 import { SettingsPage } from "./pages/SettingsPage.tsx";
 import { SetupPage } from "./pages/SetupPage.tsx";
@@ -182,6 +183,14 @@ function AppRoutes() {
         element={
           <ProtectedShell>
             <CommunityPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/plugins"
+        element={
+          <ProtectedShell>
+            <PluginsImportPage />
           </ProtectedShell>
         }
       />
