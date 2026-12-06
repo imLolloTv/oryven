@@ -11,6 +11,7 @@ import {
   tvEpisodes,
   tvSeasons,
   tvShowDetails,
+  userGoals,
   userMedia,
   users,
 } from "../schema/index.ts";
@@ -160,6 +161,25 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
         { collectionId: collectionAId, userId: userAId, mediaItemId: mediaId, position: 0 },
         { collectionId: collectionBId, userId: userBId, mediaItemId: tvMediaId, position: 0 },
       ]);
+
+      await tx.insert(userGoals).values([
+        {
+          userId: userAId,
+          title: "User A Goal",
+          metric: "movies_watched",
+          period: "yearly",
+          targetValue: 20,
+          periodYear: 2026,
+        },
+        {
+          userId: userBId,
+          title: "User B Goal",
+          metric: "episodes_watched",
+          period: "yearly",
+          targetValue: 50,
+          periodYear: 2026,
+        },
+      ]);
     });
   });
 
@@ -167,6 +187,7 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
     if (mediaId && tvMediaId && userAId && userBId) {
       await ownerConn.db.transaction(async (tx) => {
         await tx.execute(sql`SELECT set_config('app.bypass_rls', 'on', true)`);
+        await tx.execute(sql`DELETE FROM user_goals WHERE user_id IN (${userAId}, ${userBId})`);
         await tx.execute(
           sql`DELETE FROM collection_items WHERE user_id IN (${userAId}, ${userBId})`,
         );
@@ -352,6 +373,30 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           userId: userBId,
           mediaItemId: mediaId,
           position: 1,
+        });
+      }),
+    ).rejects.toThrow(/row-level security policy/i);
+  });
+
+  it("enforces PostgreSQL RLS on user_goals across users and without context", async () => {
+    const goalsA = await withUserContext(appConn.db, userAId, async (tx) => {
+      return tx.select({ userId: userGoals.userId, title: userGoals.title }).from(userGoals);
+    });
+    expect(goalsA).toHaveLength(1);
+    expect(goalsA[0]?.userId).toBe(userAId);
+    expect(goalsA[0]?.title).toBe("User A Goal");
+
+    expect(await appConn.db.select({ id: userGoals.id }).from(userGoals)).toHaveLength(0);
+
+    await expect(
+      withUserContext(appConn.db, userAId, async (tx) => {
+        await tx.insert(userGoals).values({
+          userId: userBId,
+          title: "Forged goal",
+          metric: "movies_watched",
+          period: "yearly",
+          targetValue: 10,
+          periodYear: 2026,
         });
       }),
     ).rejects.toThrow(/row-level security policy/i);

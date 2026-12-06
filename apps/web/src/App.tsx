@@ -24,6 +24,7 @@ import { OverviewPage } from "./pages/OverviewPage.tsx";
 import { ProfilePage } from "./pages/ProfilePage.tsx";
 import { SettingsPage } from "./pages/SettingsPage.tsx";
 import { SetupPage } from "./pages/SetupPage.tsx";
+import { StatisticsPage } from "./pages/StatisticsPage.tsx";
 import { TvShowDetailPage } from "./pages/TvShowDetailPage.tsx";
 
 function ProtectedShell({ children }: { children: ReactNode }) {
@@ -164,6 +165,14 @@ function AppRoutes() {
         element={
           <ProtectedShell>
             <CollectionDetailPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/statistics"
+        element={
+          <ProtectedShell>
+            <StatisticsPage />
           </ProtectedShell>
         }
       />

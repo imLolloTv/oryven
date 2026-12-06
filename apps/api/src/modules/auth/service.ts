@@ -3,13 +3,14 @@ import {
   type OryvenTransaction,
   instanceState,
   oidcAuthStates,
+  registrationInvites,
   userIdentities,
   userSessions,
   users,
   withSystemBypassRls,
 } from "@oryven/database";
-import { type InstallationStatus, RESERVED_USERNAMES } from "@oryven/shared";
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { type InstallationStatus, RESERVED_USERNAMES, type RegistrationMode } from "@oryven/shared";
+import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { AuthenticatedUser } from "../../types.ts";
 import { removeSetupTokenFile } from "./bootstrap.ts";
@@ -163,7 +164,24 @@ export class AuthService {
     return authReq.authorizationUrl;
   }
 
-  async startLogin(rawRedirectTo?: string): Promise<string> {
+  async getEffectiveRegistrationMode(): Promise<RegistrationMode> {
+    const rows = await this.options.db
+      .select({ registrationMode: instanceState.registrationMode })
+      .from(instanceState)
+      .where(eq(instanceState.id, 1))
+      .limit(1);
+    const configured = rows[0]?.registrationMode;
+    if (
+      configured === "open" ||
+      configured === "invite_only" ||
+      configured === "approval_required"
+    ) {
+      return configured;
+    }
+    return this.options.publicRegistrationEnabled ? "open" : "invite_only";
+  }
+
+  async startLogin(rawRedirectTo?: string, rawInviteToken?: string): Promise<string> {
     if (!this.options.oidcProvider.isConfigured) {
       throw new HTTPException(503, {
         message: "OIDC authentication is not configured on this Oryven instance",
@@ -177,6 +195,30 @@ export class AuthService {
       });
     }
 
+    let inviteTokenHash: string | null = null;
+    if (rawInviteToken && rawInviteToken.trim().length > 0) {
+      const candidateHash = await sha256Hex(rawInviteToken.trim());
+      const now = new Date();
+      const validInvites = await this.options.db
+        .select({ id: registrationInvites.id })
+        .from(registrationInvites)
+        .where(
+          and(
+            eq(registrationInvites.tokenHash, candidateHash),
+            isNull(registrationInvites.revokedAt),
+            or(isNull(registrationInvites.expiresAt), gt(registrationInvites.expiresAt, now)),
+            lt(registrationInvites.useCount, registrationInvites.maxUses),
+          ),
+        )
+        .limit(1);
+      if (validInvites.length === 0) {
+        throw new HTTPException(403, {
+          message: "This registration invite link is invalid, expired, or has reached its limit.",
+        });
+      }
+      inviteTokenHash = candidateHash;
+    }
+
     const authReq = await this.options.oidcProvider.createAuthorizationRequest();
     const redirectTo = sanitizeRedirectPath(rawRedirectTo);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
@@ -187,6 +229,7 @@ export class AuthService {
       codeVerifier: authReq.codeVerifier,
       purpose: "login",
       setupTokenHash: null,
+      inviteTokenHash,
       redirectTo,
       expiresAt,
     });
@@ -262,7 +305,7 @@ export class AuthService {
     const tokenHash = await sha256Hex(rawToken);
     const expiresAt = new Date(Date.now() + this.options.sessionTtlSeconds * 1000);
 
-    const user = await withSystemBypassRls(this.options.db, async (tx) => {
+    const outcome = await withSystemBypassRls(this.options.db, async (tx) => {
       if (consumedState.purpose === "bootstrap_admin") {
         if (!consumedState.setupTokenHash) {
           throw new HTTPException(403, { message: "Missing bootstrap token binding" });
@@ -331,12 +374,15 @@ export class AuthService {
           ipAddress: params.ipAddress?.slice(0, 64) ?? null,
         });
 
-        return adminUser;
+        return { kind: "authenticated" as const, user: adminUser };
       }
 
       // Standard login flow requires INITIALIZED instance
       const currentInstance = await tx
-        .select({ status: instanceState.status })
+        .select({
+          status: instanceState.status,
+          registrationMode: instanceState.registrationMode,
+        })
         .from(instanceState)
         .where(eq(instanceState.id, 1))
         .limit(1);
@@ -363,6 +409,16 @@ export class AuthService {
 
       const matched = existingIdentity[0];
       if (matched) {
+        if (matched.user.approvalStatus === "pending") {
+          throw new HTTPException(403, {
+            message: "Your account request is pending administrator approval.",
+          });
+        }
+        if (matched.user.approvalStatus === "rejected") {
+          throw new HTTPException(403, {
+            message: "Your registration request was declined by an administrator.",
+          });
+        }
         if (!matched.user.isActive) {
           throw new HTTPException(403, {
             message: "This user account has been deactivated by an administrator",
@@ -370,12 +426,46 @@ export class AuthService {
         }
         resolvedUser = matched.user;
       } else {
-        if (!this.options.publicRegistrationEnabled) {
+        const storedMode = currentInstance[0]?.registrationMode;
+        const effectiveMode: RegistrationMode =
+          storedMode === "open" ||
+          storedMode === "invite_only" ||
+          storedMode === "approval_required"
+            ? storedMode
+            : this.options.publicRegistrationEnabled
+              ? "open"
+              : "invite_only";
+
+        let usedValidInvite = false;
+        if (consumedState.inviteTokenHash) {
+          const consumedInvite = await tx
+            .update(registrationInvites)
+            .set({ useCount: sql`${registrationInvites.useCount} + 1` })
+            .where(
+              and(
+                eq(registrationInvites.tokenHash, consumedState.inviteTokenHash),
+                isNull(registrationInvites.revokedAt),
+                or(isNull(registrationInvites.expiresAt), gt(registrationInvites.expiresAt, now)),
+                lt(registrationInvites.useCount, registrationInvites.maxUses),
+              ),
+            )
+            .returning({ id: registrationInvites.id });
+          if (consumedInvite.length === 0) {
+            throw new HTTPException(403, {
+              message:
+                "This registration invite link is invalid, expired, or has reached its limit.",
+            });
+          }
+          usedValidInvite = true;
+        }
+
+        if (!usedValidInvite && effectiveMode === "invite_only") {
           throw new HTTPException(403, {
             message: "Public registration is disabled on this Oryven instance",
           });
         }
 
+        const requiresApproval = !usedValidInvite && effectiveMode === "approval_required";
         const username = await allocateUniqueUsername(tx, claims);
         const insertedUsers = await tx
           .insert(users)
@@ -386,7 +476,8 @@ export class AuthService {
             email: claims.email,
             avatarUrl: claims.avatarUrl,
             role: "USER",
-            isActive: true,
+            isActive: !requiresApproval,
+            approvalStatus: requiresApproval ? "pending" : "approved",
           })
           .returning();
 
@@ -402,6 +493,10 @@ export class AuthService {
           email: claims.email,
         });
 
+        if (requiresApproval) {
+          return { kind: "pending_approval" as const };
+        }
+
         resolvedUser = createdUser;
       }
 
@@ -413,8 +508,14 @@ export class AuthService {
         ipAddress: params.ipAddress?.slice(0, 64) ?? null,
       });
 
-      return resolvedUser;
+      return { kind: "authenticated" as const, user: resolvedUser };
     });
+
+    if (outcome.kind === "pending_approval") {
+      throw new HTTPException(403, {
+        message: "Your account request has been received and is pending administrator approval.",
+      });
+    }
 
     if (consumedState.purpose === "bootstrap_admin" && this.options.dataDir) {
       await removeSetupTokenFile(this.options.dataDir);
@@ -423,7 +524,7 @@ export class AuthService {
     return {
       rawToken,
       expiresAt,
-      user,
+      user: outcome.user,
       redirectTo: sanitizeRedirectPath(consumedState.redirectTo),
     };
   }

@@ -15,10 +15,12 @@ import { AuthService } from "./modules/auth/service.ts";
 import { createRequireAuthMiddleware } from "./modules/authorization/middleware.ts";
 import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
 import { registerCollectionsRoutes } from "./modules/collections/routes.ts";
+import { registerExportRoutes } from "./modules/export/routes.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerLibraryRoutes } from "./modules/library/routes.ts";
 import { registerMoviesRoutes } from "./modules/movies/routes.ts";
 import { type TmdbAdapterClient, TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
+import { registerStatisticsRoutes } from "./modules/statistics/routes.ts";
 import { registerTvRoutes } from "./modules/tv/routes.ts";
 import { registerUsersRoutes } from "./modules/users/routes.ts";
 import type { AppEnv } from "./types.ts";
@@ -136,6 +138,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     registerUsersRoutes(app, {
       db: options.db,
       requireAuth,
+      publicRegistrationEnabled: options.publicRegistrationEnabled,
     });
 
     registerCatalogRoutes(app, {
@@ -171,6 +174,16 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       db: options.db,
       requireAuth,
     });
+
+    registerStatisticsRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
+
+    registerExportRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
   }
 
   app.doc("/api/v1/openapi.json", {
@@ -179,7 +192,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       title: "Oryven API",
       version: options.version,
       description:
-        "Self-hosted, multi-user media tracking platform API. Milestone 3 delivers TMDB movie and TV show search & metadata, episodic watch/rewatch history, and private personal collections.",
+        "Self-hosted, multi-user media tracking platform API. Milestone 4 delivers personal statistics, streaks, goals, portable data exports, and configurable registration modes.",
     },
     servers: [{ url: "/" }],
   });

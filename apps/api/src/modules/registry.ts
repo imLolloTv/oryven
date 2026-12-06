@@ -73,9 +73,9 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
   },
   {
     name: "statistics",
-    status: "planned",
-    milestone: "M3",
-    description: "Consumption metrics and personal timelines",
+    status: "implemented",
+    milestone: "M4",
+    description: "Consumption metrics, streaks, goals, and personal timelines",
   },
   {
     name: "integrations",
@@ -91,9 +91,9 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
   },
   {
     name: "exports",
-    status: "planned",
-    milestone: "M6",
-    description: "Full user-owned data export pipelines",
+    status: "implemented",
+    milestone: "M4",
+    description: "Portable user-owned personal data export pipelines",
   },
   {
     name: "plugins",

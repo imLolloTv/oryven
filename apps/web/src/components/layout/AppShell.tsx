@@ -1,6 +1,7 @@
 import type { UserProfile } from "@oryven/shared";
 import { Avatar, DropdownItem, DropdownMenu, DropdownSeparator, Tooltip, cn } from "@oryven/ui";
 import {
+  BarChart3,
   Bookmark,
   CheckCircle2,
   ChevronUp,
@@ -58,6 +59,12 @@ const NAV_SECTIONS: readonly NavSection[] = [
         label: "History",
         icon: Clock,
         match: (p) => p.startsWith("/history"),
+      },
+      {
+        to: "/statistics",
+        label: "Statistics",
+        icon: BarChart3,
+        match: (p) => p.startsWith("/statistics"),
       },
     ],
   },

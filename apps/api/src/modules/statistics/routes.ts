@@ -1,0 +1,630 @@
+import { type OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import {
+  type OryvenDatabase,
+  type UserGoalRow,
+  mediaActivity,
+  mediaGenres,
+  mediaItemGenres,
+  mediaItems,
+  movieDetails,
+  tvEpisodes,
+  tvSeasons,
+  tvShowDetails,
+  userGoals,
+  userMedia,
+  withUserContext,
+} from "@oryven/database";
+import {
+  type GoalProgress,
+  apiErrorSchema,
+  createGoalSchema,
+  goalListResponseSchema,
+  goalProgressSchema,
+  statisticsOverviewResponseSchema,
+  statisticsQuerySchema,
+  updateGoalSchema,
+} from "@oryven/shared";
+import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import type { MiddlewareHandler } from "hono";
+import type { AppEnv } from "../../types.ts";
+import { getAuthContext } from "../authorization/middleware.ts";
+
+export interface StatisticsRoutesDeps {
+  db: OryvenDatabase;
+  requireAuth: MiddlewareHandler<AppEnv>;
+}
+
+interface ActivityStatRow {
+  mediaItemId: string;
+  mediaType: string;
+  tvEpisodeId: string | null;
+  watchedAt: Date;
+  isRewatch: boolean;
+  movieRuntime: number | null;
+  episodeRuntime: number | null;
+  showEpisodeRuntime: number | null;
+  episodeSeasonNumber: number | null;
+}
+
+function resolveActivityMinutes(row: ActivityStatRow): { minutes: number; missing: boolean } {
+  if (row.mediaType === "tv_show" || row.tvEpisodeId !== null) {
+    const runtime = row.episodeRuntime ?? row.showEpisodeRuntime;
+    return runtime && runtime > 0
+      ? { minutes: runtime, missing: false }
+      : { minutes: 0, missing: true };
+  }
+  return row.movieRuntime && row.movieRuntime > 0
+    ? { minutes: row.movieRuntime, missing: false }
+    : { minutes: 0, missing: true };
+}
+
+function toUtcDayKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function toUtcMonthKey(date: Date): string {
+  return date.toISOString().slice(0, 7);
+}
+
+function computeStreaks(dates: Date[]): {
+  currentStreakDays: number;
+  longestStreakDays: number;
+  activeDays: number;
+  lastWatchDate: string | null;
+} {
+  if (dates.length === 0) {
+    return { currentStreakDays: 0, longestStreakDays: 0, activeDays: 0, lastWatchDate: null };
+  }
+
+  const uniqueDays = Array.from(new Set(dates.map(toUtcDayKey))).sort();
+  const dayMs = 86_400_000;
+  let longest = 1;
+  let running = 1;
+
+  for (let i = 1; i < uniqueDays.length; i++) {
+    const prev = Date.parse(`${uniqueDays[i - 1]}T00:00:00Z`);
+    const curr = Date.parse(`${uniqueDays[i]}T00:00:00Z`);
+    if (curr - prev === dayMs) {
+      running += 1;
+      if (running > longest) longest = running;
+    } else {
+      running = 1;
+    }
+  }
+
+  const todayKey = toUtcDayKey(new Date());
+  const yesterdayKey = toUtcDayKey(new Date(Date.now() - dayMs));
+  const lastDay = uniqueDays[uniqueDays.length - 1] ?? null;
+  let currentStreak = 0;
+
+  if (lastDay === todayKey || lastDay === yesterdayKey) {
+    currentStreak = 1;
+    for (let i = uniqueDays.length - 1; i > 0; i--) {
+      const prev = Date.parse(`${uniqueDays[i - 1]}T00:00:00Z`);
+      const curr = Date.parse(`${uniqueDays[i]}T00:00:00Z`);
+      if (curr - prev === dayMs) {
+        currentStreak += 1;
+      } else {
+        break;
+      }
+    }
+  }
+
+  return {
+    currentStreakDays: currentStreak,
+    longestStreakDays: longest,
+    activeDays: uniqueDays.length,
+    lastWatchDate: lastDay,
+  };
+}
+
+function evaluateGoalProgress(goal: UserGoalRow, activities: ActivityStatRow[]): GoalProgress {
+  const matching = activities.filter((row) => {
+    const y = row.watchedAt.getUTCFullYear();
+    const m = row.watchedAt.getUTCMonth() + 1;
+    if (y !== goal.periodYear) return false;
+    if (goal.period === "monthly" && goal.periodMonth !== null && m !== goal.periodMonth) {
+      return false;
+    }
+    return true;
+  });
+
+  let currentValue = 0;
+  if (goal.metric === "movies_watched") {
+    currentValue = matching.filter((r) => r.mediaType === "movie" && r.tvEpisodeId === null).length;
+  } else if (goal.metric === "episodes_watched") {
+    currentValue = matching.filter(
+      (r) => r.tvEpisodeId !== null || r.mediaType === "tv_show",
+    ).length;
+  } else {
+    const totalMinutes = matching.reduce(
+      (acc, row) => acc + resolveActivityMinutes(row).minutes,
+      0,
+    );
+    currentValue = Math.round((totalMinutes / 60) * 10) / 10;
+  }
+
+  const pct =
+    goal.targetValue > 0 ? Math.min(100, Math.round((currentValue / goal.targetValue) * 100)) : 0;
+
+  return {
+    id: goal.id,
+    title: goal.title,
+    metric:
+      goal.metric === "episodes_watched" || goal.metric === "hours_watched"
+        ? goal.metric
+        : "movies_watched",
+    period: goal.period === "monthly" ? "monthly" : "yearly",
+    targetValue: goal.targetValue,
+    currentValue,
+    completionPercentage: pct,
+    periodYear: goal.periodYear,
+    periodMonth: goal.periodMonth,
+    createdAt: goal.createdAt.toISOString(),
+    updatedAt: goal.updatedAt.toISOString(),
+  };
+}
+
+async function fetchUserActivityStatRows(
+  tx: Parameters<Parameters<OryvenDatabase["transaction"]>[0]>[0],
+  userId: string,
+): Promise<ActivityStatRow[]> {
+  return tx
+    .select({
+      mediaItemId: mediaActivity.mediaItemId,
+      mediaType: mediaItems.mediaType,
+      tvEpisodeId: mediaActivity.tvEpisodeId,
+      watchedAt: mediaActivity.watchedAt,
+      isRewatch: mediaActivity.isRewatch,
+      movieRuntime: movieDetails.runtimeMinutes,
+      episodeRuntime: tvEpisodes.runtimeMinutes,
+      showEpisodeRuntime: tvShowDetails.episodeRunTimeMinutes,
+      episodeSeasonNumber: tvEpisodes.seasonNumber,
+    })
+    .from(mediaActivity)
+    .innerJoin(mediaItems, eq(mediaActivity.mediaItemId, mediaItems.id))
+    .leftJoin(movieDetails, eq(mediaItems.id, movieDetails.mediaItemId))
+    .leftJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
+    .leftJoin(tvShowDetails, eq(mediaItems.id, tvShowDetails.mediaItemId))
+    .where(eq(mediaActivity.userId, userId));
+}
+
+/**
+ * Personal consumption statistics & goals (PD-040).
+ * Strictly isolated per authenticated user via PostgreSQL RLS (`withUserContext`).
+ */
+export function registerStatisticsRoutes(
+  app: OpenAPIHono<AppEnv>,
+  deps: StatisticsRoutesDeps,
+): void {
+  app.use("/api/v1/statistics", deps.requireAuth);
+  app.use("/api/v1/statistics/*", deps.requireAuth);
+
+  const getStatisticsRoute = createRoute({
+    method: "get",
+    path: "/api/v1/statistics",
+    tags: ["Statistics"],
+    summary: "Compute personal watch time, genres, monthly timeline, streaks, and goals",
+    request: {
+      query: statisticsQuerySchema,
+    },
+    responses: {
+      200: {
+        description: "Personal consumption statistics overview",
+        content: { "application/json": { schema: statisticsOverviewResponseSchema } },
+      },
+      401: {
+        description: "Authentication required",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(getStatisticsRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const { year } = c.req.valid("query");
+
+    const overview = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [allActivities, libraryRows, goalRows] = await Promise.all([
+        fetchUserActivityStatRows(tx, auth.user.id),
+        tx
+          .select({
+            mediaItemId: userMedia.mediaItemId,
+            mediaType: mediaItems.mediaType,
+            inWatchlist: userMedia.inWatchlist,
+            rating: userMedia.rating,
+          })
+          .from(userMedia)
+          .innerJoin(mediaItems, eq(userMedia.mediaItemId, mediaItems.id))
+          .where(eq(userMedia.userId, auth.user.id)),
+        tx
+          .select()
+          .from(userGoals)
+          .where(eq(userGoals.userId, auth.user.id))
+          .orderBy(desc(userGoals.periodYear), desc(userGoals.createdAt)),
+      ]);
+
+      const scopedActivities = year
+        ? allActivities.filter((row) => row.watchedAt.getUTCFullYear() === year)
+        : allActivities;
+
+      let movieMinutes = 0;
+      let tvMinutes = 0;
+      let missingRuntimeEvents = 0;
+      let movieWatches = 0;
+      let episodeWatches = 0;
+      let rewatches = 0;
+
+      const uniqueMovies = new Set<string>();
+      const uniqueShows = new Set<string>();
+      const watchedEpisodesByShowSeason = new Map<string, Set<string>>();
+      const mediaWatchStats = new Map<string, { watches: number; minutes: number }>();
+      const monthlyMap = new Map<
+        string,
+        {
+          moviesWatched: number;
+          episodesWatched: number;
+          rewatches: number;
+          minutesWatched: number;
+        }
+      >();
+
+      for (const row of scopedActivities) {
+        const { minutes, missing } = resolveActivityMinutes(row);
+        if (missing) missingRuntimeEvents += 1;
+        if (row.isRewatch) rewatches += 1;
+
+        const monthKey = toUtcMonthKey(row.watchedAt);
+        const monthBucket = monthlyMap.get(monthKey) ?? {
+          moviesWatched: 0,
+          episodesWatched: 0,
+          rewatches: 0,
+          minutesWatched: 0,
+        };
+        monthBucket.minutesWatched += minutes;
+        if (row.isRewatch) monthBucket.rewatches += 1;
+
+        if (row.mediaType === "tv_show" || row.tvEpisodeId !== null) {
+          episodeWatches += 1;
+          tvMinutes += minutes;
+          uniqueShows.add(row.mediaItemId);
+          monthBucket.episodesWatched += 1;
+          if (row.tvEpisodeId && row.episodeSeasonNumber !== null && row.episodeSeasonNumber > 0) {
+            const key = `${row.mediaItemId}:${row.episodeSeasonNumber}`;
+            const epSet = watchedEpisodesByShowSeason.get(key) ?? new Set<string>();
+            epSet.add(row.tvEpisodeId);
+            watchedEpisodesByShowSeason.set(key, epSet);
+          }
+        } else {
+          movieWatches += 1;
+          movieMinutes += minutes;
+          uniqueMovies.add(row.mediaItemId);
+          monthBucket.moviesWatched += 1;
+        }
+        monthlyMap.set(monthKey, monthBucket);
+
+        const mStat = mediaWatchStats.get(row.mediaItemId) ?? { watches: 0, minutes: 0 };
+        mStat.watches += 1;
+        mStat.minutes += minutes;
+        mediaWatchStats.set(row.mediaItemId, mStat);
+      }
+
+      // Compute completed regular seasons (seasonNumber > 0, watched >= episodeCount)
+      let completedSeasons = 0;
+      const watchedShowIds = Array.from(uniqueShows);
+      if (watchedShowIds.length > 0) {
+        const seasons = await tx
+          .select({
+            mediaItemId: tvSeasons.mediaItemId,
+            seasonNumber: tvSeasons.seasonNumber,
+            episodeCount: tvSeasons.episodeCount,
+          })
+          .from(tvSeasons)
+          .where(
+            and(inArray(tvSeasons.mediaItemId, watchedShowIds), gte(tvSeasons.seasonNumber, 1)),
+          );
+
+        for (const s of seasons) {
+          const watchedCount =
+            watchedEpisodesByShowSeason.get(`${s.mediaItemId}:${s.seasonNumber}`)?.size ?? 0;
+          if (s.episodeCount > 0 && watchedCount >= s.episodeCount) {
+            completedSeasons += 1;
+          }
+        }
+      }
+
+      // Genre aggregation
+      const mediaIds = Array.from(mediaWatchStats.keys());
+      const genreBuckets = new Map<
+        string,
+        { slug: string; name: string; watchCount: number; minutesWatched: number }
+      >();
+      if (mediaIds.length > 0) {
+        const genreLinks = await tx
+          .select({
+            mediaItemId: mediaItemGenres.mediaItemId,
+            slug: mediaGenres.slug,
+            name: mediaGenres.name,
+          })
+          .from(mediaItemGenres)
+          .innerJoin(mediaGenres, eq(mediaItemGenres.genreId, mediaGenres.id))
+          .where(inArray(mediaItemGenres.mediaItemId, mediaIds));
+
+        for (const link of genreLinks) {
+          const mStat = mediaWatchStats.get(link.mediaItemId);
+          if (!mStat) continue;
+          const bucket = genreBuckets.get(link.slug) ?? {
+            slug: link.slug,
+            name: link.name,
+            watchCount: 0,
+            minutesWatched: 0,
+          };
+          bucket.watchCount += mStat.watches;
+          bucket.minutesWatched += mStat.minutes;
+          genreBuckets.set(link.slug, bucket);
+        }
+      }
+
+      const topGenres = Array.from(genreBuckets.values())
+        .sort((a, b) => b.watchCount - a.watchCount || b.minutesWatched - a.minutesWatched)
+        .slice(0, 8);
+
+      const monthlyTimeline = Array.from(monthlyMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-12)
+        .map(([month, data]) => ({ month, ...data }));
+
+      const ratedValues = libraryRows
+        .map((r) => (r.rating !== null ? Number(r.rating) : null))
+        .filter((v): v is number => v !== null && Number.isFinite(v));
+      const averageRating =
+        ratedValues.length > 0
+          ? Math.round((ratedValues.reduce((a, b) => a + b, 0) / ratedValues.length) * 10) / 10
+          : null;
+
+      return {
+        year: year ?? null,
+        watchTime: {
+          totalMinutes: movieMinutes + tvMinutes,
+          movieMinutes,
+          tvMinutes,
+          missingRuntimeEvents,
+        },
+        counts: {
+          totalWatches: scopedActivities.length,
+          movieWatches,
+          episodeWatches,
+          rewatches,
+          uniqueMoviesWatched: uniqueMovies.size,
+          uniqueShowsWatched: uniqueShows.size,
+          completedSeasons,
+          libraryMovies: libraryRows.filter((r) => r.mediaType === "movie").length,
+          libraryTvShows: libraryRows.filter((r) => r.mediaType === "tv_show").length,
+          watchlistCount: libraryRows.filter((r) => r.inWatchlist).length,
+          averageRating,
+        },
+        streaks: computeStreaks(allActivities.map((r) => r.watchedAt)),
+        topGenres,
+        monthlyTimeline,
+        goals: goalRows.map((goal) => evaluateGoalProgress(goal, allActivities)),
+      };
+    });
+
+    return c.json(overview, 200);
+  });
+
+  const listGoalsRoute = createRoute({
+    method: "get",
+    path: "/api/v1/statistics/goals",
+    tags: ["Statistics"],
+    summary: "List authenticated user's personal watching goals with live progress",
+    responses: {
+      200: {
+        description: "Personal goals",
+        content: { "application/json": { schema: goalListResponseSchema } },
+      },
+    },
+  });
+
+  app.openapi(listGoalsRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const items = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [goals, activities] = await Promise.all([
+        tx
+          .select()
+          .from(userGoals)
+          .where(eq(userGoals.userId, auth.user.id))
+          .orderBy(desc(userGoals.periodYear), desc(userGoals.createdAt)),
+        fetchUserActivityStatRows(tx, auth.user.id),
+      ]);
+      return goals.map((goal) => evaluateGoalProgress(goal, activities));
+    });
+    return c.json({ items }, 200);
+  });
+
+  const createGoalRoute = createRoute({
+    method: "post",
+    path: "/api/v1/statistics/goals",
+    tags: ["Statistics"],
+    summary: "Create a personal monthly or yearly watching goal",
+    request: {
+      body: {
+        required: true,
+        content: { "application/json": { schema: createGoalSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: "Goal created",
+        content: { "application/json": { schema: goalProgressSchema } },
+      },
+      400: {
+        description: "Validation failed",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(createGoalRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const body = c.req.valid("json");
+
+    if (body.period === "monthly" && !body.periodMonth) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "periodMonth (1-12) is required for monthly goals",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const created = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [row] = await tx
+        .insert(userGoals)
+        .values({
+          userId: auth.user.id,
+          title: body.title,
+          metric: body.metric,
+          period: body.period,
+          targetValue: body.targetValue,
+          periodYear: body.periodYear,
+          periodMonth: body.period === "monthly" ? (body.periodMonth ?? null) : null,
+        })
+        .returning();
+      if (!row) return null;
+      const activities = await fetchUserActivityStatRows(tx, auth.user.id);
+      return evaluateGoalProgress(row, activities);
+    });
+
+    if (!created) {
+      return c.json(
+        {
+          error: {
+            code: "INTERNAL_ERROR" as const,
+            message: "Failed to create goal",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    return c.json(created, 201);
+  });
+
+  const updateGoalRoute = createRoute({
+    method: "patch",
+    path: "/api/v1/statistics/goals/{goalId}",
+    tags: ["Statistics"],
+    summary: "Update a personal watching goal",
+    request: {
+      params: z.object({ goalId: z.string().uuid() }),
+      body: {
+        required: true,
+        content: { "application/json": { schema: updateGoalSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: "Goal updated",
+        content: { "application/json": { schema: goalProgressSchema } },
+      },
+      404: {
+        description: "Goal not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(updateGoalRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const { goalId } = c.req.valid("param");
+    const body = c.req.valid("json");
+
+    const updated = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(userGoals)
+        .where(and(eq(userGoals.id, goalId), eq(userGoals.userId, auth.user.id)))
+        .limit(1);
+      if (!existing) return null;
+
+      const [row] = await tx
+        .update(userGoals)
+        .set({
+          title: body.title ?? existing.title,
+          targetValue: body.targetValue ?? existing.targetValue,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(userGoals.id, goalId), eq(userGoals.userId, auth.user.id)))
+        .returning();
+      if (!row) return null;
+      const activities = await fetchUserActivityStatRows(tx, auth.user.id);
+      return evaluateGoalProgress(row, activities);
+    });
+
+    if (!updated) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Goal not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    return c.json(updated, 200);
+  });
+
+  const deleteGoalRoute = createRoute({
+    method: "delete",
+    path: "/api/v1/statistics/goals/{goalId}",
+    tags: ["Statistics"],
+    summary: "Delete a personal watching goal",
+    request: {
+      params: z.object({ goalId: z.string().uuid() }),
+    },
+    responses: {
+      204: { description: "Goal deleted" },
+      404: {
+        description: "Goal not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(deleteGoalRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const { goalId } = c.req.valid("param");
+
+    const deleted = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const rows = await tx
+        .delete(userGoals)
+        .where(and(eq(userGoals.id, goalId), eq(userGoals.userId, auth.user.id)))
+        .returning({ id: userGoals.id });
+      return rows.length > 0;
+    });
+
+    if (!deleted) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Goal not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    return c.body(null, 204);
+  });
+}

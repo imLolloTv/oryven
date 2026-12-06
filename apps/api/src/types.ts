@@ -9,6 +9,7 @@ export interface AuthenticatedUser {
   avatarUrl: string | null;
   role: UserRole;
   isActive: boolean;
+  approvalStatus: string;
   createdAt: Date;
   updatedAt: Date;
 }

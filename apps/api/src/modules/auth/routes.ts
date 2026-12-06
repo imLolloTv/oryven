@@ -15,6 +15,12 @@ import { getAuthContext } from "../authorization/middleware.ts";
 import type { AuthService } from "./service.ts";
 
 export function toUserProfileDto(user: AuthenticatedUser) {
+  const approvalStatus: "approved" | "pending" | "rejected" =
+    user.approvalStatus === "pending"
+      ? "pending"
+      : user.approvalStatus === "rejected"
+        ? "rejected"
+        : "approved";
   return {
     id: user.id,
     username: user.username,
@@ -24,6 +30,7 @@ export function toUserProfileDto(user: AuthenticatedUser) {
     avatarUrl: user.avatarUrl,
     role: user.role,
     isActive: user.isActive,
+    approvalStatus,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };
@@ -107,16 +114,18 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     },
   });
 
-  app.openapi(providersRoute, (c) =>
-    c.json(
+  app.openapi(providersRoute, async (c) => {
+    const registrationMode = await deps.authService.getEffectiveRegistrationMode();
+    return c.json(
       {
         oidcEnabled: deps.authService.isOidcConfigured,
-        publicRegistrationEnabled: deps.authService.publicRegistrationEnabled,
+        publicRegistrationEnabled: registrationMode === "open",
+        registrationMode,
         loginPath: "/api/v1/auth/login",
       },
       200,
-    ),
-  );
+    );
+  });
 
   const loginRoute = createRoute({
     method: "get",
@@ -126,10 +135,15 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     request: {
       query: z.object({
         redirectTo: z.string().optional(),
+        invite: z.string().max(256).optional(),
       }),
     },
     responses: {
       302: { description: "Redirect to configured OIDC provider" },
+      403: {
+        description: "Invalid invite token or instance uninitialized",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
       503: {
         description: "OIDC provider is not configured",
         content: { "application/json": { schema: apiErrorSchema } },
@@ -138,8 +152,8 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
   });
 
   app.openapi(loginRoute, async (c) => {
-    const { redirectTo } = c.req.valid("query");
-    const authorizationUrl = await deps.authService.startLogin(redirectTo);
+    const { redirectTo, invite } = c.req.valid("query");
+    const authorizationUrl = await deps.authService.startLogin(redirectTo, invite);
     return c.redirect(authorizationUrl, 302);
   });
 

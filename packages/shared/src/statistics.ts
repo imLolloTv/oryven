@@ -1,0 +1,188 @@
+import { z } from "zod";
+import { libraryStatusSchema, mediaTypeSchema } from "./media.ts";
+
+export const goalMetricSchema = z.enum(["movies_watched", "episodes_watched", "hours_watched"]);
+export type GoalMetric = z.infer<typeof goalMetricSchema>;
+
+export const goalPeriodSchema = z.enum(["monthly", "yearly"]);
+export type GoalPeriod = z.infer<typeof goalPeriodSchema>;
+
+export const createGoalSchema = z
+  .object({
+    title: z.string().trim().min(1, "Goal title is required").max(128),
+    metric: goalMetricSchema,
+    period: goalPeriodSchema,
+    targetValue: z.number().int().min(1).max(100_000),
+    periodYear: z.number().int().min(2000).max(2100),
+    periodMonth: z.number().int().min(1).max(12).nullable().optional(),
+  })
+  .strict();
+export type CreateGoalInput = z.infer<typeof createGoalSchema>;
+
+export const updateGoalSchema = z
+  .object({
+    title: z.string().trim().min(1).max(128).optional(),
+    targetValue: z.number().int().min(1).max(100_000).optional(),
+  })
+  .strict();
+export type UpdateGoalInput = z.infer<typeof updateGoalSchema>;
+
+export const goalProgressSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  metric: goalMetricSchema,
+  period: goalPeriodSchema,
+  targetValue: z.number().int().positive(),
+  currentValue: z.number().nonnegative(),
+  completionPercentage: z.number().int().min(0).max(100),
+  periodYear: z.number().int(),
+  periodMonth: z.number().int().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type GoalProgress = z.infer<typeof goalProgressSchema>;
+
+export const goalListResponseSchema = z.object({
+  items: z.array(goalProgressSchema),
+});
+export type GoalListResponse = z.infer<typeof goalListResponseSchema>;
+
+export const statisticsQuerySchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
+});
+export type StatisticsQuery = z.infer<typeof statisticsQuerySchema>;
+
+export const statisticsGenreBucketSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  watchCount: z.number().int().nonnegative(),
+  minutesWatched: z.number().int().nonnegative(),
+});
+
+export const statisticsMonthlyBucketSchema = z.object({
+  month: z.string(), // YYYY-MM
+  moviesWatched: z.number().int().nonnegative(),
+  episodesWatched: z.number().int().nonnegative(),
+  rewatches: z.number().int().nonnegative(),
+  minutesWatched: z.number().int().nonnegative(),
+});
+
+export const statisticsOverviewResponseSchema = z.object({
+  year: z.number().int().nullable(),
+  watchTime: z.object({
+    totalMinutes: z.number().int().nonnegative(),
+    movieMinutes: z.number().int().nonnegative(),
+    tvMinutes: z.number().int().nonnegative(),
+    missingRuntimeEvents: z.number().int().nonnegative(),
+  }),
+  counts: z.object({
+    totalWatches: z.number().int().nonnegative(),
+    movieWatches: z.number().int().nonnegative(),
+    episodeWatches: z.number().int().nonnegative(),
+    rewatches: z.number().int().nonnegative(),
+    uniqueMoviesWatched: z.number().int().nonnegative(),
+    uniqueShowsWatched: z.number().int().nonnegative(),
+    completedSeasons: z.number().int().nonnegative(),
+    libraryMovies: z.number().int().nonnegative(),
+    libraryTvShows: z.number().int().nonnegative(),
+    watchlistCount: z.number().int().nonnegative(),
+    averageRating: z.number().nullable(),
+  }),
+  streaks: z.object({
+    currentStreakDays: z.number().int().nonnegative(),
+    longestStreakDays: z.number().int().nonnegative(),
+    activeDays: z.number().int().nonnegative(),
+    lastWatchDate: z.string().nullable(),
+  }),
+  topGenres: z.array(statisticsGenreBucketSchema),
+  monthlyTimeline: z.array(statisticsMonthlyBucketSchema),
+  goals: z.array(goalProgressSchema),
+});
+export type StatisticsOverviewResponse = z.infer<typeof statisticsOverviewResponseSchema>;
+
+export const portableExportResponseSchema = z.object({
+  schemaVersion: z.literal("1.0"),
+  exportedAt: z.string(),
+  user: z.object({
+    id: z.string().uuid(),
+    username: z.string(),
+    displayName: z.string().nullable(),
+  }),
+  library: z.array(
+    z.object({
+      mediaType: mediaTypeSchema,
+      title: z.string(),
+      releaseDate: z.string().nullable(),
+      externalIds: z.array(
+        z.object({
+          provider: z.string(),
+          namespace: z.string(),
+          externalId: z.string(),
+        }),
+      ),
+      status: libraryStatusSchema,
+      inWatchlist: z.boolean(),
+      rating: z.number().nullable(),
+      notes: z.string().nullable(),
+      createdAt: z.string(),
+      updatedAt: z.string(),
+    }),
+  ),
+  activity: z.array(
+    z.object({
+      mediaType: mediaTypeSchema,
+      title: z.string(),
+      externalIds: z.array(
+        z.object({
+          provider: z.string(),
+          namespace: z.string(),
+          externalId: z.string(),
+        }),
+      ),
+      episode: z
+        .object({
+          seasonNumber: z.number().int().nonnegative(),
+          episodeNumber: z.number().int().positive(),
+          name: z.string(),
+        })
+        .nullable(),
+      watchedAt: z.string(),
+      isRewatch: z.boolean(),
+      notes: z.string().nullable(),
+      idempotencyKey: z.string().nullable(),
+    }),
+  ),
+  collections: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string().nullable(),
+      visibility: z.string(),
+      items: z.array(
+        z.object({
+          position: z.number().int().nonnegative(),
+          mediaType: mediaTypeSchema,
+          title: z.string(),
+          notes: z.string().nullable(),
+          externalIds: z.array(
+            z.object({
+              provider: z.string(),
+              namespace: z.string(),
+              externalId: z.string(),
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
+  goals: z.array(
+    z.object({
+      title: z.string(),
+      metric: goalMetricSchema,
+      period: goalPeriodSchema,
+      targetValue: z.number().int().positive(),
+      periodYear: z.number().int(),
+      periodMonth: z.number().int().nullable(),
+    }),
+  ),
+});
+export type PortableExportResponse = z.infer<typeof portableExportResponseSchema>;

@@ -3,6 +3,8 @@ import {
   type ActivityListQuery,
   type AddCollectionItemInput,
   type AddLibraryEntryInput,
+  type AdminRegistrationSettings,
+  type AdminUpdateUserInput,
   type ApiErrorResponse,
   type AuthMeResponse,
   type AuthProvidersResponse,
@@ -16,10 +18,15 @@ import {
   type CollectionSummary,
   type CreateCatalogItemInput,
   type CreateCollectionInput,
+  type CreateGoalInput,
+  type CreateRegistrationInviteInput,
+  type CreatedRegistrationInviteResponse,
   type DiscoverSearchQuery,
   type DiscoverSearchResponse,
   type DiscoverTrendingQuery,
   type ErrorCode,
+  type GoalListResponse,
+  type GoalProgress,
   type HealthResponse,
   type LibraryEntry,
   type LibraryListQuery,
@@ -30,9 +37,12 @@ import {
   type PaginatedActivityResponse,
   type PaginatedCatalogResponse,
   type PaginatedLibraryResponse,
+  type PortableExportResponse,
   type ReadinessResponse,
+  type RegistrationInviteListResponse,
   type ReorderCollectionItemsInput,
   type SessionListResponse,
+  type StatisticsOverviewResponse,
   type SystemInfoResponse,
   type TmdbMoviePreview,
   type TmdbSearchQuery,
@@ -42,11 +52,13 @@ import {
   type TvShowDetailResponse,
   type UpdateActivityInput,
   type UpdateCollectionInput,
+  type UpdateGoalInput,
   type UpdateLibraryEntryInput,
   type UpdateProfileInput,
   type UserProfile,
   type UsernameAvailabilityResponse,
   activityEntrySchema,
+  adminRegistrationSettingsSchema,
   apiErrorSchema,
   authMeResponseSchema,
   authProvidersResponseSchema,
@@ -57,7 +69,10 @@ import {
   collectionItemSchema,
   collectionListResponseSchema,
   collectionSummarySchema,
+  createdRegistrationInviteResponseSchema,
   discoverSearchResponseSchema,
+  goalListResponseSchema,
+  goalProgressSchema,
   healthResponseSchema,
   libraryEntrySchema,
   movieDetailResponseSchema,
@@ -65,8 +80,11 @@ import {
   paginatedActivityResponseSchema,
   paginatedCatalogResponseSchema,
   paginatedLibraryResponseSchema,
+  portableExportResponseSchema,
   readinessResponseSchema,
+  registrationInviteListResponseSchema,
   sessionListResponseSchema,
+  statisticsOverviewResponseSchema,
   systemInfoResponseSchema,
   tmdbMoviePreviewSchema,
   tmdbSearchResponseSchema,
@@ -509,5 +527,81 @@ export class OryvenApiClient {
       null,
       { method: "DELETE" },
     );
+  }
+
+  async getStatistics(query?: { year?: number }): Promise<StatisticsOverviewResponse> {
+    const qs = query?.year ? `?year=${encodeURIComponent(String(query.year))}` : "";
+    return this.request(`/api/v1/statistics${qs}`, statisticsOverviewResponseSchema);
+  }
+
+  async listGoals(): Promise<GoalListResponse> {
+    return this.request("/api/v1/statistics/goals", goalListResponseSchema);
+  }
+
+  async createGoal(input: CreateGoalInput): Promise<GoalProgress> {
+    return this.request("/api/v1/statistics/goals", goalProgressSchema, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async updateGoal(goalId: string, input: UpdateGoalInput): Promise<GoalProgress> {
+    return this.request(
+      `/api/v1/statistics/goals/${encodeURIComponent(goalId)}`,
+      goalProgressSchema,
+      {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async deleteGoal(goalId: string): Promise<void> {
+    await this.request<void>(`/api/v1/statistics/goals/${encodeURIComponent(goalId)}`, null, {
+      method: "DELETE",
+    });
+  }
+
+  async exportPersonalData(): Promise<PortableExportResponse> {
+    return this.request("/api/v1/export", portableExportResponseSchema);
+  }
+
+  async getAdminRegistrationSettings(): Promise<AdminRegistrationSettings> {
+    return this.request("/api/v1/admin/registration", adminRegistrationSettingsSchema);
+  }
+
+  async updateAdminRegistrationSettings(
+    input: AdminRegistrationSettings,
+  ): Promise<AdminRegistrationSettings> {
+    return this.request("/api/v1/admin/registration", adminRegistrationSettingsSchema, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async listRegistrationInvites(): Promise<RegistrationInviteListResponse> {
+    return this.request("/api/v1/admin/invites", registrationInviteListResponseSchema);
+  }
+
+  async createRegistrationInvite(
+    input: CreateRegistrationInviteInput,
+  ): Promise<CreatedRegistrationInviteResponse> {
+    return this.request("/api/v1/admin/invites", createdRegistrationInviteResponseSchema, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async revokeRegistrationInvite(inviteId: string): Promise<void> {
+    await this.request<void>(`/api/v1/admin/invites/${encodeURIComponent(inviteId)}`, null, {
+      method: "DELETE",
+    });
+  }
+
+  async updateAdminUser(userId: string, input: AdminUpdateUserInput): Promise<UserProfile> {
+    return this.request(`/api/v1/admin/users/${encodeURIComponent(userId)}`, userProfileSchema, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
   }
 }

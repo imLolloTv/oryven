@@ -38,6 +38,7 @@ export const oidcAuthStates = pgTable(
     codeVerifier: varchar("code_verifier", { length: 128 }).notNull(),
     purpose: varchar("purpose", { length: 32 }).default("login").notNull(),
     setupTokenHash: varchar("setup_token_hash", { length: 64 }),
+    inviteTokenHash: varchar("invite_token_hash", { length: 64 }),
     redirectTo: varchar("redirect_to", { length: 512 }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     consumedAt: timestamp("consumed_at", { withTimezone: true }),

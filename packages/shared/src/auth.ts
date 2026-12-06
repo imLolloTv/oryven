@@ -97,6 +97,12 @@ export const usernameSchema = z
 export const userRoleSchema = z.enum(["ADMIN", "USER"]);
 export type UserRole = z.infer<typeof userRoleSchema>;
 
+export const registrationModeSchema = z.enum(["open", "invite_only", "approval_required"]);
+export type RegistrationMode = z.infer<typeof registrationModeSchema>;
+
+export const approvalStatusSchema = z.enum(["approved", "pending", "rejected"]);
+export type ApprovalStatus = z.infer<typeof approvalStatusSchema>;
+
 export const userProfileSchema = z.object({
   id: z.string().uuid(),
   username: z.string(),
@@ -106,6 +112,7 @@ export const userProfileSchema = z.object({
   avatarUrl: z.string().nullable(),
   role: userRoleSchema,
   isActive: z.boolean(),
+  approvalStatus: approvalStatusSchema.default("approved"),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -137,6 +144,7 @@ export const adminUpdateUserSchema = z
   .object({
     role: userRoleSchema.optional(),
     isActive: z.boolean().optional(),
+    approvalStatus: approvalStatusSchema.optional(),
     displayName: z.string().trim().min(1).max(128).nullable().optional(),
   })
   .strict();
@@ -156,9 +164,49 @@ export type SessionInfo = z.infer<typeof sessionInfoSchema>;
 export const authProvidersResponseSchema = z.object({
   oidcEnabled: z.boolean(),
   publicRegistrationEnabled: z.boolean(),
+  registrationMode: registrationModeSchema.default("invite_only"),
   loginPath: z.string(),
 });
 export type AuthProvidersResponse = z.infer<typeof authProvidersResponseSchema>;
+
+export const adminRegistrationSettingsSchema = z.object({
+  registrationMode: registrationModeSchema,
+});
+export type AdminRegistrationSettings = z.infer<typeof adminRegistrationSettingsSchema>;
+
+export const createRegistrationInviteSchema = z
+  .object({
+    label: z.string().trim().max(128).nullable().optional(),
+    maxUses: z.number().int().min(1).max(1000).default(1),
+    expiresInDays: z.number().int().min(1).max(365).nullable().optional(),
+  })
+  .strict();
+export type CreateRegistrationInviteInput = z.input<typeof createRegistrationInviteSchema>;
+
+export const registrationInviteSummarySchema = z.object({
+  id: z.string().uuid(),
+  label: z.string().nullable(),
+  maxUses: z.number().int().positive(),
+  useCount: z.number().int().nonnegative(),
+  expiresAt: z.string().nullable(),
+  revokedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type RegistrationInviteSummary = z.infer<typeof registrationInviteSummarySchema>;
+
+export const createdRegistrationInviteResponseSchema = z.object({
+  invite: registrationInviteSummarySchema,
+  token: z.string(),
+  invitePath: z.string(),
+});
+export type CreatedRegistrationInviteResponse = z.infer<
+  typeof createdRegistrationInviteResponseSchema
+>;
+
+export const registrationInviteListResponseSchema = z.object({
+  items: z.array(registrationInviteSummarySchema),
+});
+export type RegistrationInviteListResponse = z.infer<typeof registrationInviteListResponseSchema>;
 
 export const authMeResponseSchema = z.object({
   user: userProfileSchema,

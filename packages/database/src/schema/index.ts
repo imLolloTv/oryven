@@ -2,6 +2,7 @@ export * from "./activity.ts";
 export * from "./catalog.ts";
 export * from "./collections.ts";
 export * from "./enums.ts";
+export * from "./goals.ts";
 export * from "./instance.ts";
 export * from "./jobs.ts";
 export * from "./library.ts";

@@ -1,9 +1,19 @@
 import { type OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
-import { type OryvenDatabase, users, withSystemBypassRls } from "@oryven/database";
 import {
+  type OryvenDatabase,
+  instanceState,
+  registrationInvites,
+  users,
+  withSystemBypassRls,
+} from "@oryven/database";
+import {
+  adminRegistrationSettingsSchema,
   adminUpdateUserSchema,
   apiErrorSchema,
+  createRegistrationInviteSchema,
+  createdRegistrationInviteResponseSchema,
   paginationMetaSchema,
+  registrationInviteListResponseSchema,
   updateProfileSchema,
   userProfileSchema,
   usernameAvailabilityQuerySchema,
@@ -13,18 +23,23 @@ import {
 import { and, count, desc, eq, ne, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
+import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { toUserProfileDto } from "../auth/routes.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 
 export interface UsersRoutesDeps {
   db: OryvenDatabase;
   requireAuth: MiddlewareHandler<AppEnv>;
+  publicRegistrationEnabled?: boolean;
 }
 
 export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesDeps): void {
   app.use("/api/v1/users/*", deps.requireAuth);
   app.use("/api/v1/admin/users", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/users/*", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/registration", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/invites", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/invites/*", deps.requireAuth, requireRole("ADMIN"));
 
   const getMeRoute = createRoute({
     method: "get",
@@ -317,11 +332,21 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         }
       }
 
+      const nextIsActive =
+        input.isActive !== undefined
+          ? input.isActive
+          : input.approvalStatus === "approved"
+            ? true
+            : input.approvalStatus === "rejected"
+              ? false
+              : undefined;
+
       const updatedRows = await tx
         .update(users)
         .set({
           ...(input.role !== undefined ? { role: input.role } : {}),
-          ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+          ...(nextIsActive !== undefined ? { isActive: nextIsActive } : {}),
+          ...(input.approvalStatus !== undefined ? { approvalStatus: input.approvalStatus } : {}),
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           updatedAt: new Date(),
         })
@@ -371,5 +396,204 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     }
 
     return c.json(toUserProfileDto(outcome.user), 200);
+  });
+
+  const getRegistrationSettingsRoute = createRoute({
+    method: "get",
+    path: "/api/v1/admin/registration",
+    tags: ["Admin"],
+    summary: "Read current instance registration mode (PD-029, ADMIN only)",
+    responses: {
+      200: {
+        description: "Registration settings",
+        content: { "application/json": { schema: adminRegistrationSettingsSchema } },
+      },
+    },
+  });
+
+  app.openapi(getRegistrationSettingsRoute, async (c) => {
+    const rows = await deps.db
+      .select({ registrationMode: instanceState.registrationMode })
+      .from(instanceState)
+      .where(eq(instanceState.id, 1))
+      .limit(1);
+    const stored = rows[0]?.registrationMode;
+    const registrationMode: "open" | "invite_only" | "approval_required" =
+      stored === "open"
+        ? "open"
+        : stored === "invite_only"
+          ? "invite_only"
+          : stored === "approval_required"
+            ? "approval_required"
+            : deps.publicRegistrationEnabled
+              ? "open"
+              : "invite_only";
+    return c.json({ registrationMode }, 200);
+  });
+
+  const updateRegistrationSettingsRoute = createRoute({
+    method: "patch",
+    path: "/api/v1/admin/registration",
+    tags: ["Admin"],
+    summary:
+      "Configure instance registration mode: open, invite_only, or approval_required (PD-029)",
+    request: {
+      body: {
+        required: true,
+        content: { "application/json": { schema: adminRegistrationSettingsSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: "Updated registration settings",
+        content: { "application/json": { schema: adminRegistrationSettingsSchema } },
+      },
+    },
+  });
+
+  app.openapi(updateRegistrationSettingsRoute, async (c) => {
+    const { registrationMode } = c.req.valid("json");
+    await deps.db
+      .update(instanceState)
+      .set({ registrationMode, updatedAt: new Date() })
+      .where(eq(instanceState.id, 1));
+    return c.json({ registrationMode }, 200);
+  });
+
+  const listInvitesRoute = createRoute({
+    method: "get",
+    path: "/api/v1/admin/invites",
+    tags: ["Admin"],
+    summary: "List registration invite tokens (ADMIN only)",
+    responses: {
+      200: {
+        description: "Invite list",
+        content: { "application/json": { schema: registrationInviteListResponseSchema } },
+      },
+    },
+  });
+
+  app.openapi(listInvitesRoute, async (c) => {
+    const rows = await deps.db
+      .select()
+      .from(registrationInvites)
+      .orderBy(desc(registrationInvites.createdAt));
+
+    return c.json(
+      {
+        items: rows.map((row) => ({
+          id: row.id,
+          label: row.label,
+          maxUses: row.maxUses,
+          useCount: row.useCount,
+          expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+          revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+          createdAt: row.createdAt.toISOString(),
+        })),
+      },
+      200,
+    );
+  });
+
+  const createInviteRoute = createRoute({
+    method: "post",
+    path: "/api/v1/admin/invites",
+    tags: ["Admin"],
+    summary: "Create a single- or multi-use registration invite link (ADMIN only)",
+    request: {
+      body: {
+        required: true,
+        content: { "application/json": { schema: createRegistrationInviteSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: "Created invite token (shown once)",
+        content: { "application/json": { schema: createdRegistrationInviteResponseSchema } },
+      },
+    },
+  });
+
+  app.openapi(createInviteRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const body = c.req.valid("json");
+    const rawToken = generateRandomToken(24);
+    const tokenHash = await sha256Hex(rawToken);
+    const expiresAt = body.expiresInDays
+      ? new Date(Date.now() + body.expiresInDays * 86_400_000)
+      : null;
+
+    const [created] = await deps.db
+      .insert(registrationInvites)
+      .values({
+        tokenHash,
+        label: body.label ?? null,
+        createdByUserId: auth.user.id,
+        maxUses: body.maxUses,
+        expiresAt,
+      })
+      .returning();
+
+    if (!created) {
+      throw new Error("Failed to create registration invite");
+    }
+
+    return c.json(
+      {
+        invite: {
+          id: created.id,
+          label: created.label,
+          maxUses: created.maxUses,
+          useCount: created.useCount,
+          expiresAt: created.expiresAt ? created.expiresAt.toISOString() : null,
+          revokedAt: null,
+          createdAt: created.createdAt.toISOString(),
+        },
+        token: rawToken,
+        invitePath: `/api/v1/auth/login?invite=${encodeURIComponent(rawToken)}`,
+      },
+      201,
+    );
+  });
+
+  const revokeInviteRoute = createRoute({
+    method: "delete",
+    path: "/api/v1/admin/invites/{inviteId}",
+    tags: ["Admin"],
+    summary: "Revoke an active registration invite (ADMIN only)",
+    request: {
+      params: z.object({ inviteId: z.string().uuid() }),
+    },
+    responses: {
+      204: { description: "Invite revoked" },
+      404: {
+        description: "Invite not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(revokeInviteRoute, async (c) => {
+    const { inviteId } = c.req.valid("param");
+    const updated = await deps.db
+      .update(registrationInvites)
+      .set({ revokedAt: new Date() })
+      .where(eq(registrationInvites.id, inviteId))
+      .returning({ id: registrationInvites.id });
+
+    if (updated.length === 0) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Invite not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    return c.body(null, 204);
   });
 }
