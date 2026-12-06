@@ -68,10 +68,14 @@ describe("Oryven API Milestone 0", () => {
     };
     expect(sysBody.name).toBe("Oryven");
     expect(sysBody.telemetryEnabled).toBe(true);
-    expect(sysBody.activeMediaTypes).toEqual(["movie"]);
+    expect(sysBody.activeMediaTypes).toEqual(["movie", "tv_show"]);
     expect(sysBody.modules.some((m) => m.name === "health" && m.status === "implemented")).toBe(
       true,
     );
+    expect(sysBody.modules.some((m) => m.name === "tv" && m.status === "implemented")).toBe(true);
+    expect(
+      sysBody.modules.some((m) => m.name === "collections" && m.status === "implemented"),
+    ).toBe(true);
 
     const specRes = await app.request("/api/v1/openapi.json");
     expect(specRes.status).toBe(200);

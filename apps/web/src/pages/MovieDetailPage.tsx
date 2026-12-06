@@ -28,6 +28,7 @@ import {
   Check,
   Clock,
   Film,
+  FolderPlus,
   Plus,
   Repeat,
   Star,
@@ -35,6 +36,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog.tsx";
 import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
@@ -71,6 +73,7 @@ export function MovieDetailPage() {
 
   // Watch logging dialog state
   const [watchDialogOpen, setWatchDialogOpen] = useState(false);
+  const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
   const [watchedDate, setWatchedDate] = useState(() => toLocalDateInputValue());
   const [isRewatch, setIsRewatch] = useState(false);
   const [markCompleted, setMarkCompleted] = useState(true);
@@ -496,6 +499,10 @@ export function MovieDetailPage() {
               />
               {inWatchlist ? "In Watchlist" : "Add to Watchlist"}
             </Button>
+            <Button variant="secondary" onClick={() => setCollectionDialogOpen(true)}>
+              <FolderPlus className="h-4 w-4" />
+              Add to collection
+            </Button>
           </>
         }
       />
@@ -761,6 +768,21 @@ export function MovieDetailPage() {
           </div>
         </form>
       </Dialog>
+
+      <AddToCollectionDialog
+        open={collectionDialogOpen}
+        onClose={() => setCollectionDialogOpen(false)}
+        title={movie.title}
+        ensureLocalMediaItemId={async () => {
+          const targetId = await ensureImportedLocalId();
+          if (tmdbId && !mediaItemId) {
+            skipNextLoadForIdRef.current = targetId;
+            navigate(`/movies/${targetId}`, { replace: true });
+          }
+          return targetId;
+        }}
+        onUnauthorized={markSessionExpired}
+      />
     </div>
   );
 }

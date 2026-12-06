@@ -1,5 +1,10 @@
 import { OryvenApiError } from "@oryven/api-client";
-import type { LibrarySort, LibraryStatus, PaginatedLibraryResponse } from "@oryven/shared";
+import type {
+  LibrarySort,
+  LibraryStatus,
+  MediaType,
+  PaginatedLibraryResponse,
+} from "@oryven/shared";
 import {
   Button,
   EmptyState,
@@ -10,18 +15,37 @@ import {
   Tabs,
   cn,
 } from "@oryven/ui";
-import { AlertCircle, Bookmark, Compass, Library, Search } from "lucide-react";
+import { AlertCircle, Bookmark, Compass, Film, Library, Search, Sparkles, Tv } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { MediaCard } from "../components/media/MediaCard.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
-import { LIBRARY_STATUS_OPTIONS, formatReleaseYear, formatRuntime } from "../lib/media.ts";
+import {
+  LIBRARY_STATUS_OPTIONS,
+  formatReleaseYear,
+  formatRuntime,
+  mediaDetailPath,
+  normalizeDisplayMediaType,
+} from "../lib/media.ts";
 
 const STATUS_TABS = [
   { value: "all" as const, label: "All" },
   ...LIBRARY_STATUS_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label })),
 ];
+
+const MEDIA_TYPE_TABS = [
+  { value: "all" as const, label: "All", icon: <Sparkles className="h-3.5 w-3.5" /> },
+  { value: "movie" as const, label: "Movies", icon: <Film className="h-3.5 w-3.5" /> },
+  { value: "tv_show" as const, label: "TV Shows", icon: <Tv className="h-3.5 w-3.5" /> },
+];
+
+function parseMediaTypeFilter(raw: string | null): MediaType | "all" {
+  if (raw === "movie" || raw === "tv_show") {
+    return raw;
+  }
+  return "all";
+}
 
 function parseStatus(raw: string | null): LibraryStatus | "all" {
   if (
@@ -41,6 +65,7 @@ export function LibraryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const statusFilter = parseStatus(searchParams.get("status"));
+  const mediaTypeFilter = parseMediaTypeFilter(searchParams.get("type"));
   const watchlistOnly = searchParams.get("watchlist") === "true";
 
   const [searchText, setSearchText] = useState("");
@@ -51,11 +76,17 @@ export function LibraryPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const updateQuery = (next: { status?: LibraryStatus | "all"; watchlist?: boolean }) => {
+  const updateQuery = (next: {
+    status?: LibraryStatus | "all";
+    mediaType?: MediaType | "all";
+    watchlist?: boolean;
+  }) => {
     const nextStatus = next.status !== undefined ? next.status : statusFilter;
+    const nextType = next.mediaType !== undefined ? next.mediaType : mediaTypeFilter;
     const nextWatchlist = next.watchlist !== undefined ? next.watchlist : watchlistOnly;
     const params: Record<string, string> = {};
     if (nextStatus !== "all") params.status = nextStatus;
+    if (nextType !== "all") params.type = nextType;
     if (nextWatchlist) params.watchlist = "true";
     setSearchParams(params);
     setPage(1);
@@ -68,6 +99,7 @@ export function LibraryPage() {
       const response = await apiClient.listLibrary({
         page,
         pageSize: 20,
+        mediaType: mediaTypeFilter === "all" ? undefined : mediaTypeFilter,
         status: statusFilter === "all" ? undefined : statusFilter,
         inWatchlist: watchlistOnly ? true : undefined,
         q: searchText.trim() ? searchText.trim() : undefined,
@@ -79,11 +111,11 @@ export function LibraryPage() {
         markSessionExpired();
         return;
       }
-      setError(err instanceof Error ? err.message : "Failed to load your movie library.");
+      setError(err instanceof Error ? err.message : "Failed to load your library.");
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, watchlistOnly, searchText, sort, markSessionExpired]);
+  }, [page, mediaTypeFilter, statusFilter, watchlistOnly, searchText, sort, markSessionExpired]);
 
   useEffect(() => {
     void fetchLibrary();
@@ -122,12 +154,21 @@ export function LibraryPage() {
 
       {/* Filter Bar */}
       <div className="space-y-3">
-        <Tabs
-          ariaLabel="Filter library by status"
-          items={STATUS_TABS}
-          value={statusFilter}
-          onChange={(nextStatus) => updateQuery({ status: nextStatus })}
-        />
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <Tabs
+            ariaLabel="Filter library by status"
+            items={STATUS_TABS}
+            value={statusFilter}
+            onChange={(nextStatus) => updateQuery({ status: nextStatus })}
+          />
+
+          <Tabs
+            ariaLabel="Filter library by media type"
+            items={MEDIA_TYPE_TABS}
+            value={mediaTypeFilter}
+            onChange={(nextType) => updateQuery({ mediaType: nextType })}
+          />
+        </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative flex-1">
@@ -250,17 +291,23 @@ export function LibraryPage() {
             {data.items.map((entry) => {
               const media = entry.mediaItem;
               const year = formatReleaseYear(media?.releaseDate);
-              const runtime = formatRuntime(media?.runtimeMinutes);
+              const subtitle =
+                media?.mediaType === "tv_show" && entry.progress
+                  ? `${entry.progress.watchedEpisodes}/${entry.progress.totalEpisodes} eps`
+                  : [year, formatRuntime(media?.runtimeMinutes)].filter(Boolean).join(" · ") ||
+                    (media?.mediaType === "tv_show" ? "TV Series" : "Movie");
               return (
                 <MediaCard
                   key={entry.id}
-                  to={`/movies/${entry.mediaItemId}`}
-                  title={media?.title ?? "Untitled movie"}
-                  subtitle={[year, runtime].filter(Boolean).join(" · ") || "Movie"}
+                  to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
+                  title={media?.title ?? "Untitled"}
+                  subtitle={subtitle}
                   posterUrl={media?.posterUrl}
+                  mediaType={normalizeDisplayMediaType(media?.mediaType)}
                   rating={entry.rating}
                   status={entry.status}
                   inWatchlist={entry.inWatchlist}
+                  progressPercent={entry.progress?.completionPercentage ?? null}
                 />
               );
             })}
@@ -270,7 +317,7 @@ export function LibraryPage() {
             page={data.pagination.page}
             totalPages={data.pagination.totalPages}
             totalItems={data.pagination.totalItems}
-            itemLabel="movies"
+            itemLabel="titles"
             onPageChange={setPage}
           />
         </div>

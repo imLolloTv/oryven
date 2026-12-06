@@ -3,7 +3,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../client.ts";
 import { runMigrations } from "../migrate.ts";
 import { withUserContext } from "../rls.ts";
-import { mediaActivity, mediaItems, userMedia, users } from "../schema/index.ts";
+import {
+  collectionItems,
+  collections,
+  mediaActivity,
+  mediaItems,
+  tvEpisodes,
+  tvSeasons,
+  tvShowDetails,
+  userMedia,
+  users,
+} from "../schema/index.ts";
 
 const OWNER_DATABASE_URL =
   process.env.DATABASE_MIGRATE_URL ??
@@ -31,6 +41,11 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
   let userAId = "";
   let userBId = "";
   let mediaId = "";
+  let tvMediaId = "";
+  let tvSeasonId = "";
+  let tvEpisodeId = "";
+  let collectionAId = "";
+  let collectionBId = "";
 
   beforeAll(async () => {
     await runMigrations(OWNER_DATABASE_URL, {
@@ -51,10 +66,45 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
 
     const insertedMedia = await ownerConn.db
       .insert(mediaItems)
-      .values({ mediaType: "movie", title: "RLS Test Film" })
+      .values([
+        { mediaType: "movie", title: "RLS Test Film" },
+        { mediaType: "tv_show", title: "RLS Test Series" },
+      ])
       .returning({ id: mediaItems.id });
 
     mediaId = insertedMedia[0]?.id ?? "";
+    tvMediaId = insertedMedia[1]?.id ?? "";
+
+    await ownerConn.db.insert(tvShowDetails).values({
+      mediaItemId: tvMediaId,
+      numberOfSeasons: 1,
+      numberOfEpisodes: 1,
+      inProduction: false,
+    });
+
+    const [insertedSeason] = await ownerConn.db
+      .insert(tvSeasons)
+      .values({
+        mediaItemId: tvMediaId,
+        seasonNumber: 1,
+        name: "Season 1",
+        episodeCount: 1,
+        syncedAt: new Date(),
+      })
+      .returning({ id: tvSeasons.id });
+    tvSeasonId = insertedSeason?.id ?? "";
+
+    const [insertedEpisode] = await ownerConn.db
+      .insert(tvEpisodes)
+      .values({
+        seasonId: tvSeasonId,
+        mediaItemId: tvMediaId,
+        seasonNumber: 1,
+        episodeNumber: 1,
+        name: "Pilot",
+      })
+      .returning({ id: tvEpisodes.id });
+    tvEpisodeId = insertedEpisode?.id ?? "";
 
     await ownerConn.db.transaction(async (tx) => {
       await tx.execute(sql`SELECT set_config('app.bypass_rls', 'on', true)`);
@@ -77,17 +127,60 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           isRewatch: true,
           notes: "User B viewing",
         },
+        {
+          userId: userAId,
+          mediaItemId: tvMediaId,
+          tvEpisodeId,
+          watchedAt: new Date("2026-01-12T20:00:00Z"),
+          isRewatch: false,
+          notes: "User A episode watch",
+        },
+        {
+          userId: userBId,
+          mediaItemId: tvMediaId,
+          tvEpisodeId,
+          watchedAt: new Date("2026-01-13T20:00:00Z"),
+          isRewatch: false,
+          notes: "User B episode watch",
+        },
+      ]);
+
+      const insertedCollections = await tx
+        .insert(collections)
+        .values([
+          { userId: userAId, name: "User A Private List", visibility: "private" },
+          { userId: userBId, name: "User B Private List", visibility: "private" },
+        ])
+        .returning({ id: collections.id });
+
+      collectionAId = insertedCollections[0]?.id ?? "";
+      collectionBId = insertedCollections[1]?.id ?? "";
+
+      await tx.insert(collectionItems).values([
+        { collectionId: collectionAId, userId: userAId, mediaItemId: mediaId, position: 0 },
+        { collectionId: collectionBId, userId: userBId, mediaItemId: tvMediaId, position: 0 },
       ]);
     });
   });
 
   afterAll(async () => {
-    if (mediaId && userAId && userBId) {
+    if (mediaId && tvMediaId && userAId && userBId) {
       await ownerConn.db.transaction(async (tx) => {
         await tx.execute(sql`SELECT set_config('app.bypass_rls', 'on', true)`);
-        await tx.execute(sql`DELETE FROM media_activity WHERE media_item_id = ${mediaId}`);
-        await tx.execute(sql`DELETE FROM user_media WHERE media_item_id = ${mediaId}`);
-        await tx.execute(sql`DELETE FROM media_items WHERE id = ${mediaId}`);
+        await tx.execute(
+          sql`DELETE FROM collection_items WHERE user_id IN (${userAId}, ${userBId})`,
+        );
+        await tx.execute(sql`DELETE FROM collections WHERE user_id IN (${userAId}, ${userBId})`);
+        await tx.execute(
+          sql`DELETE FROM media_activity WHERE media_item_id IN (${mediaId}, ${tvMediaId})`,
+        );
+        await tx.execute(sql`DELETE FROM tv_episodes WHERE media_item_id = ${tvMediaId}`);
+        await tx.execute(sql`DELETE FROM tv_seasons WHERE media_item_id = ${tvMediaId}`);
+        await tx.execute(sql`DELETE FROM tv_show_details WHERE media_item_id = ${tvMediaId}`);
+        await tx.execute(
+          sql`DELETE FROM user_media WHERE media_item_id IN (${mediaId}, ${tvMediaId})`,
+        );
+        await tx.execute(sql`DELETE FROM media_items WHERE id IN (${mediaId}, ${tvMediaId})`);
         await tx.execute(sql`DELETE FROM users WHERE id IN (${userAId}, ${userBId})`);
       });
     }
@@ -162,15 +255,22 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
     ).rejects.toThrow(/row-level security policy/i);
   });
 
-  it("enforces PostgreSQL RLS identically on media_activity (read isolation, context clear, and cross-user INSERT reject)", async () => {
+  it("enforces PostgreSQL RLS identically on media_activity including episodic logs (read isolation, context clear, and cross-user INSERT reject)", async () => {
     const rowsA = await withUserContext(appConn.db, userAId, async (tx) => {
       return tx
-        .select({ userId: mediaActivity.userId, notes: mediaActivity.notes })
+        .select({
+          userId: mediaActivity.userId,
+          notes: mediaActivity.notes,
+          tvEpisodeId: mediaActivity.tvEpisodeId,
+        })
         .from(mediaActivity);
     });
-    expect(rowsA).toHaveLength(1);
-    expect(rowsA[0]?.userId).toBe(userAId);
-    expect(rowsA[0]?.notes).toBe("User A viewing");
+    expect(rowsA).toHaveLength(2);
+    expect(rowsA.every((row) => row.userId === userAId)).toBe(true);
+    expect(rowsA.some((row) => row.notes === "User A viewing")).toBe(true);
+    expect(
+      rowsA.some((row) => row.notes === "User A episode watch" && row.tvEpisodeId === tvEpisodeId),
+    ).toBe(true);
 
     const rowsNoContext = await appConn.db
       .select({ userId: mediaActivity.userId })
@@ -182,9 +282,10 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
         .select({ userId: mediaActivity.userId, notes: mediaActivity.notes })
         .from(mediaActivity);
     });
-    expect(rowsB).toHaveLength(1);
-    expect(rowsB[0]?.userId).toBe(userBId);
-    expect(rowsB[0]?.notes).toBe("User B viewing");
+    expect(rowsB).toHaveLength(2);
+    expect(rowsB.every((row) => row.userId === userBId)).toBe(true);
+    expect(rowsB.some((row) => row.notes === "User B viewing")).toBe(true);
+    expect(rowsB.some((row) => row.notes === "User B episode watch")).toBe(true);
 
     await expect(
       appConn.db.insert(mediaActivity).values({
@@ -202,6 +303,55 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           mediaItemId: mediaId,
           watchedAt: new Date(),
           isRewatch: false,
+        });
+      }),
+    ).rejects.toThrow(/row-level security policy/i);
+  });
+
+  it("enforces PostgreSQL RLS on collections and collection_items across users and without context", async () => {
+    const colA = await withUserContext(appConn.db, userAId, async (tx) => {
+      return tx.select({ id: collections.id, userId: collections.userId }).from(collections);
+    });
+    expect(colA).toHaveLength(1);
+    expect(colA[0]?.id).toBe(collectionAId);
+    expect(colA[0]?.userId).toBe(userAId);
+
+    const itemsA = await withUserContext(appConn.db, userAId, async (tx) => {
+      return tx
+        .select({ collectionId: collectionItems.collectionId, userId: collectionItems.userId })
+        .from(collectionItems);
+    });
+    expect(itemsA).toHaveLength(1);
+    expect(itemsA[0]?.collectionId).toBe(collectionAId);
+
+    expect(await appConn.db.select({ id: collections.id }).from(collections)).toHaveLength(0);
+    expect(await appConn.db.select({ id: collectionItems.id }).from(collectionItems)).toHaveLength(
+      0,
+    );
+
+    const colB = await withUserContext(appConn.db, userBId, async (tx) => {
+      return tx.select({ id: collections.id }).from(collections);
+    });
+    expect(colB).toHaveLength(1);
+    expect(colB[0]?.id).toBe(collectionBId);
+
+    await expect(
+      withUserContext(appConn.db, userAId, async (tx) => {
+        await tx.insert(collections).values({
+          userId: userBId,
+          name: "Forged collection",
+          visibility: "private",
+        });
+      }),
+    ).rejects.toThrow(/row-level security policy/i);
+
+    await expect(
+      withUserContext(appConn.db, userAId, async (tx) => {
+        await tx.insert(collectionItems).values({
+          collectionId: collectionBId,
+          userId: userBId,
+          mediaItemId: mediaId,
+          position: 1,
         });
       }),
     ).rejects.toThrow(/row-level security policy/i);

@@ -57,6 +57,20 @@
       "when": 1796565000000,
       "tag": "0007_customizable_username",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796574312860,
+      "tag": "0008_common_gamora",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796574325619,
+      "tag": "0009_collections_rls",
+      "breakpoints": true
     }
   ]
 }

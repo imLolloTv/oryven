@@ -65,6 +65,7 @@ export const tmdbTvShowPreviewSchema = z.object({
   genres: z.array(movieGenreSchema),
   creators: z.array(tvShowCreatorSchema),
   cast: z.array(moviePersonCreditSchema),
+  localMediaItemId: z.string().uuid().nullable(),
   attribution: z.string(),
 });
 export type TmdbTvShowPreview = z.infer<typeof tmdbTvShowPreviewSchema>;

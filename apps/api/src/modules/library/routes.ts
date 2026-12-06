@@ -20,8 +20,17 @@ import { and, asc, count, desc, eq, ilike } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
+import { computeUserTvProgress } from "../tv/service.ts";
 
-function toLibraryEntryDto(row: UserMediaRow, mediaItem?: LibraryMediaSummary) {
+function toLibraryEntryDto(
+  row: UserMediaRow,
+  mediaItem?: LibraryMediaSummary,
+  progress?: {
+    watchedEpisodes: number;
+    totalEpisodes: number;
+    completionPercentage: number;
+  } | null,
+) {
   return {
     id: row.id,
     userId: row.userId,
@@ -31,6 +40,7 @@ function toLibraryEntryDto(row: UserMediaRow, mediaItem?: LibraryMediaSummary) {
     rating: row.rating !== null ? Number(row.rating) : null,
     notes: row.notes,
     ...(mediaItem ? { mediaItem } : {}),
+    ...(progress !== undefined ? { progress } : {}),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -67,11 +77,14 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
 
   app.openapi(listLibraryRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { page, pageSize, status, inWatchlist, q, sort } = c.req.valid("query");
+    const { page, pageSize, mediaType, status, inWatchlist, q, sort } = c.req.valid("query");
     const offset = (page - 1) * pageSize;
 
     const result = await withUserContext(deps.db, auth.user.id, async (tx) => {
       const filters = [eq(userMedia.userId, auth.user.id)];
+      if (mediaType) {
+        filters.push(eq(mediaItems.mediaType, mediaType));
+      }
       if (status) {
         filters.push(eq(userMedia.status, status));
       }
@@ -123,8 +136,22 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
       ]);
 
       const totalItems = Number(totalRow[0]?.value ?? 0);
+      const items = await Promise.all(
+        rows.map(async (row) => {
+          if (row.media.mediaType === "tv_show") {
+            const { progress } = await computeUserTvProgress(tx, auth.user.id, row.media.id);
+            return toLibraryEntryDto(row.entry, row.media, {
+              watchedEpisodes: progress.watchedRegularEpisodes,
+              totalEpisodes: progress.totalRegularEpisodes,
+              completionPercentage: progress.completionPercentage,
+            });
+          }
+          return toLibraryEntryDto(row.entry, row.media, null);
+        }),
+      );
+
       return {
-        items: rows.map((row) => toLibraryEntryDto(row.entry, row.media)),
+        items,
         pagination: {
           page,
           pageSize,

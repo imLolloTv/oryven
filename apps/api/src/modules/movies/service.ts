@@ -1,12 +1,8 @@
 import {
   type OryvenDatabase,
   mediaActivity,
-  mediaCredits,
   mediaExternalIds,
-  mediaGenres,
-  mediaItemGenres,
   mediaItems,
-  mediaPeople,
   movieDetails,
   userMedia,
   withUserContext,
@@ -22,9 +18,16 @@ import {
   type TmdbSearchResponse,
   type TmdbTvShowPreview,
 } from "@oryven/shared";
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { toCatalogItemDto } from "../catalog/routes.ts";
+import {
+  findLocalExternalMap,
+  loadCatalogRelations,
+  mapUserMediaRowToEntry,
+  upsertCatalogCredits,
+  upsertCatalogGenres,
+} from "./catalog-upsert.ts";
 import type { TmdbAdapterClient, TmdbMovieData } from "./tmdb.ts";
 
 export class MoviesService {
@@ -32,30 +35,6 @@ export class MoviesService {
     private readonly db: OryvenDatabase,
     private readonly tmdb: TmdbAdapterClient,
   ) {}
-
-  private async findLocalMovieMap(tmdbIds: string[]): Promise<Map<string, string>> {
-    const localMap = new Map<string, string>();
-    if (tmdbIds.length === 0) {
-      return localMap;
-    }
-    const existing = await this.db
-      .select({
-        externalId: mediaExternalIds.externalId,
-        mediaItemId: mediaExternalIds.mediaItemId,
-      })
-      .from(mediaExternalIds)
-      .where(
-        and(
-          eq(mediaExternalIds.provider, "tmdb"),
-          eq(mediaExternalIds.namespace, "movie"),
-          inArray(mediaExternalIds.externalId, tmdbIds),
-        ),
-      );
-    for (const row of existing) {
-      localMap.set(row.externalId, row.mediaItemId);
-    }
-    return localMap;
-  }
 
   async searchTmdbMovies(query: {
     q: string;
@@ -68,7 +47,11 @@ export class MoviesService {
       year: query.year,
     });
 
-    const localMap = await this.findLocalMovieMap(tmdbPage.items.map((item) => item.tmdbId));
+    const localMap = await findLocalExternalMap(
+      this.db,
+      tmdbPage.items.map((item) => item.tmdbId),
+      "movie",
+    );
 
     return {
       items: tmdbPage.items.map((item) => ({
@@ -118,10 +101,15 @@ export class MoviesService {
         page: query.page,
         year: query.year,
       });
+      const localTvMap = await findLocalExternalMap(
+        this.db,
+        tvPage.items.map((item) => item.tmdbId),
+        "tv",
+      );
       return {
         items: tvPage.items.map((item) => ({
           ...item,
-          localMediaItemId: null,
+          localMediaItemId: localTvMap.get(item.tmdbId) ?? null,
         })),
         pagination: {
           page: tvPage.page,
@@ -139,16 +127,27 @@ export class MoviesService {
         this.tmdb.searchMovies({ query: query.q, page: query.page, year: query.year }),
         this.tmdb.searchTvShows({ query: query.q, page: query.page, year: query.year }),
       ]);
-      const localMap = await this.findLocalMovieMap(moviePage.items.map((m) => m.tmdbId));
+      const [localMovieMap, localTvMap] = await Promise.all([
+        findLocalExternalMap(
+          this.db,
+          moviePage.items.map((m) => m.tmdbId),
+          "movie",
+        ),
+        findLocalExternalMap(
+          this.db,
+          tvPage.items.map((t) => t.tmdbId),
+          "tv",
+        ),
+      ]);
       const merged = [
         ...moviePage.items.map((m) => ({
           ...m,
           mediaType: "movie" as const,
-          localMediaItemId: localMap.get(m.tmdbId) ?? null,
+          localMediaItemId: localMovieMap.get(m.tmdbId) ?? null,
         })),
         ...tvPage.items.map((t) => ({
           ...t,
-          localMediaItemId: null,
+          localMediaItemId: localTvMap.get(t.tmdbId) ?? null,
         })),
       ].sort((a, b) => (b.voteAverage ?? -1) - (a.voteAverage ?? -1));
 
@@ -169,13 +168,26 @@ export class MoviesService {
         query: query.q,
         page: query.page,
       });
-      const movieIds = multiPage.items.filter((i) => i.mediaType === "movie").map((i) => i.tmdbId);
-      const localMap = await this.findLocalMovieMap(movieIds);
+      const [localMovieMap, localTvMap] = await Promise.all([
+        findLocalExternalMap(
+          this.db,
+          multiPage.items.filter((i) => i.mediaType === "movie").map((i) => i.tmdbId),
+          "movie",
+        ),
+        findLocalExternalMap(
+          this.db,
+          multiPage.items.filter((i) => i.mediaType === "tv_show").map((i) => i.tmdbId),
+          "tv",
+        ),
+      ]);
 
       return {
         items: multiPage.items.map((item) => ({
           ...item,
-          localMediaItemId: item.mediaType === "movie" ? (localMap.get(item.tmdbId) ?? null) : null,
+          localMediaItemId:
+            item.mediaType === "movie"
+              ? (localMovieMap.get(item.tmdbId) ?? null)
+              : (localTvMap.get(item.tmdbId) ?? null),
         })),
         pagination: {
           page: multiPage.page,
@@ -216,13 +228,26 @@ export class MoviesService {
       type: query.type,
       page: query.page,
     });
-    const movieIds = trendingPage.items.filter((i) => i.mediaType === "movie").map((i) => i.tmdbId);
-    const localMap = await this.findLocalMovieMap(movieIds);
+    const [localMovieMap, localTvMap] = await Promise.all([
+      findLocalExternalMap(
+        this.db,
+        trendingPage.items.filter((i) => i.mediaType === "movie").map((i) => i.tmdbId),
+        "movie",
+      ),
+      findLocalExternalMap(
+        this.db,
+        trendingPage.items.filter((i) => i.mediaType === "tv_show").map((i) => i.tmdbId),
+        "tv",
+      ),
+    ]);
 
     return {
       items: trendingPage.items.map((item) => ({
         ...item,
-        localMediaItemId: item.mediaType === "movie" ? (localMap.get(item.tmdbId) ?? null) : null,
+        localMediaItemId:
+          item.mediaType === "movie"
+            ? (localMovieMap.get(item.tmdbId) ?? null)
+            : (localTvMap.get(item.tmdbId) ?? null),
       })),
       pagination: {
         page: trendingPage.page,
@@ -244,8 +269,10 @@ export class MoviesService {
     if (!details) {
       throw new HTTPException(404, { message: `TV show with TMDB ID ${tmdbId} was not found` });
     }
+    const localMap = await findLocalExternalMap(this.db, [details.tmdbId], "tv");
     return {
       ...details,
+      localMediaItemId: localMap.get(details.tmdbId) ?? null,
       attribution: this.tmdb.attribution,
     };
   }
@@ -383,67 +410,8 @@ export class MoviesService {
           },
         });
 
-      // Upsert genres
-      await tx.delete(mediaItemGenres).where(eq(mediaItemGenres.mediaItemId, mediaItemId));
-      for (const genre of data.genres) {
-        await tx
-          .insert(mediaGenres)
-          .values({ slug: genre.slug, name: genre.name })
-          .onConflictDoNothing();
-        const genreRow = await tx
-          .select({ id: mediaGenres.id })
-          .from(mediaGenres)
-          .where(eq(mediaGenres.slug, genre.slug))
-          .limit(1);
-        if (genreRow[0]) {
-          await tx
-            .insert(mediaItemGenres)
-            .values({ mediaItemId, genreId: genreRow[0].id })
-            .onConflictDoNothing();
-        }
-      }
-
-      // Upsert directors & cast
-      await tx.delete(mediaCredits).where(eq(mediaCredits.mediaItemId, mediaItemId));
-      const allCredits = [...data.directors, ...data.cast];
-      for (const credit of allCredits) {
-        await tx
-          .insert(mediaPeople)
-          .values({
-            name: credit.name,
-            externalProvider: "tmdb",
-            externalId: credit.externalId,
-            profileUrl: credit.profileUrl,
-          })
-          .onConflictDoUpdate({
-            target: [mediaPeople.externalProvider, mediaPeople.externalId],
-            set: {
-              name: credit.name,
-              profileUrl: credit.profileUrl,
-            },
-          });
-
-        const personRow = await tx
-          .select({ id: mediaPeople.id })
-          .from(mediaPeople)
-          .where(
-            and(
-              eq(mediaPeople.externalProvider, "tmdb"),
-              eq(mediaPeople.externalId, credit.externalId),
-            ),
-          )
-          .limit(1);
-
-        if (personRow[0]) {
-          await tx.insert(mediaCredits).values({
-            mediaItemId,
-            personId: personRow[0].id,
-            role: credit.role,
-            characterName: credit.characterName,
-            orderIndex: credit.orderIndex,
-          });
-        }
-      }
+      await upsertCatalogGenres(tx, mediaItemId, data.genres);
+      await upsertCatalogCredits(tx, mediaItemId, [...data.directors, ...data.cast]);
 
       return mediaItemId;
     });
@@ -464,28 +432,9 @@ export class MoviesService {
       return null;
     }
 
-    const [extRows, movieRows, genreRows, creditRows] = await Promise.all([
-      this.db.select().from(mediaExternalIds).where(eq(mediaExternalIds.mediaItemId, item.id)),
+    const [{ extRows, genreRows, creditRows }, movieRows] = await Promise.all([
+      loadCatalogRelations(this.db, item.id),
       this.db.select().from(movieDetails).where(eq(movieDetails.mediaItemId, item.id)).limit(1),
-      this.db
-        .select({ slug: mediaGenres.slug, name: mediaGenres.name })
-        .from(mediaItemGenres)
-        .innerJoin(mediaGenres, eq(mediaItemGenres.genreId, mediaGenres.id))
-        .where(eq(mediaItemGenres.mediaItemId, item.id))
-        .orderBy(asc(mediaGenres.name)),
-      this.db
-        .select({
-          id: mediaPeople.id,
-          name: mediaPeople.name,
-          profileUrl: mediaPeople.profileUrl,
-          role: mediaCredits.role,
-          characterName: mediaCredits.characterName,
-          orderIndex: mediaCredits.orderIndex,
-        })
-        .from(mediaCredits)
-        .innerJoin(mediaPeople, eq(mediaCredits.personId, mediaPeople.id))
-        .where(eq(mediaCredits.mediaItemId, item.id))
-        .orderBy(asc(mediaCredits.orderIndex)),
     ]);
 
     const userScoped = await withUserContext(this.db, userId, async (tx) => {
@@ -545,19 +494,7 @@ export class MoviesService {
       genres,
       directors,
       cast,
-      libraryEntry: lib
-        ? {
-            id: lib.id,
-            userId: lib.userId,
-            mediaItemId: lib.mediaItemId,
-            status: lib.status,
-            inWatchlist: lib.inWatchlist,
-            rating: lib.rating !== null ? Number(lib.rating) : null,
-            notes: lib.notes,
-            createdAt: lib.createdAt.toISOString(),
-            updatedAt: lib.updatedAt.toISOString(),
-          }
-        : null,
+      libraryEntry: lib ? mapUserMediaRowToEntry(lib) : null,
       watchCount: userScoped.watchCount,
       recentActivities: userScoped.activities.map((act) => ({
         id: act.id,

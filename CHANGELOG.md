@@ -2,6 +2,15 @@
 
 All notable changes to Oryven will be documented in this file.
 
+## [0.1.0-m3] — Milestone 3 (TV Shows & Private Personal Collections)
+
+### Added
+- **TV Shows Catalog & On-Demand Episodes (`0008_common_gamora.sql`):** Normalized `tv_show_details`, `tv_seasons`, and `tv_episodes` catalog tables, concurrency-safe idempotent `POST /api/v1/tv/tmdb/:tmdbId/import`, on-demand season episode sync (`GET /api/v1/tv/:mediaItemId/seasons/:seasonNumber`), and TMDB discovery `localMediaItemId` annotation for series.
+- **Episodic Watch History, Season Completion & Next Up:** Extended `media_activity` with nullable `tv_episode_id` (`ON DELETE RESTRICT`), per-episode rewatch detection, bulk `POST /api/v1/tv/:mediaItemId/seasons/:seasonNumber/watch`, `GET /api/v1/activity/next-up`, and unified `/api/v1/library` `mediaType` filtering + TV progress (`watchedEpisodes`, `totalEpisodes`, `completionPercentage`). Season `0` (`Specials`) remains visible and manually watchable while excluded from automatic show completion percentages.
+- **Private Personal Collections (`0009_collections_rls.sql`):** Added `collections` (`visibility = 'private'`) and manually ordered `collection_items` (`ON DELETE RESTRICT`) with forced PostgreSQL Row Level Security under `oryven_app` and CRUD/reorder routes under `/api/v1/collections/*`.
+- **Web UI Extensions:** Completed `/tv/:mediaItemId` & `/tv/tmdb/:tmdbId` interactive season/episode tracker, **Next Up** widget on Home (`/`), `/library` media-type filter + episode progress, `/history` `SxxEyy` episode badges, `/collections` & `/collections/:collectionId` management + reorder UI, and shared **Add to collection** picker on movies and TV shows.
+- **Auth Resilience:** Added `OIDC_TOKEN_AUTH_METHOD` / token-endpoint auth method handling and Nginx `oryven_api` upstream routing fix for self-hosted OIDC flows.
+
 ## [0.1.0-m2] — Milestone 2 (Movies, TMDB Catalog & Watch History)
 
 ### Added

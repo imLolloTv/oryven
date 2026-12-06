@@ -1,6 +1,7 @@
 import {
   type ActivityEntry,
   type ActivityListQuery,
+  type AddCollectionItemInput,
   type AddLibraryEntryInput,
   type ApiErrorResponse,
   type AuthMeResponse,
@@ -9,7 +10,12 @@ import {
   type BootstrapStatusResponse,
   type CatalogItem,
   type CatalogListQuery,
+  type CollectionDetailResponse,
+  type CollectionItem,
+  type CollectionListResponse,
+  type CollectionSummary,
   type CreateCatalogItemInput,
+  type CreateCollectionInput,
   type DiscoverSearchQuery,
   type DiscoverSearchResponse,
   type DiscoverTrendingQuery,
@@ -18,18 +24,24 @@ import {
   type LibraryEntry,
   type LibraryListQuery,
   type LogActivityInput,
+  type MarkSeasonWatchedInput,
   type MovieDetailResponse,
+  type NextUpResponse,
   type PaginatedActivityResponse,
   type PaginatedCatalogResponse,
   type PaginatedLibraryResponse,
   type ReadinessResponse,
+  type ReorderCollectionItemsInput,
   type SessionListResponse,
   type SystemInfoResponse,
   type TmdbMoviePreview,
   type TmdbSearchQuery,
   type TmdbSearchResponse,
   type TmdbTvShowPreview,
+  type TvSeasonDetailResponse,
+  type TvShowDetailResponse,
   type UpdateActivityInput,
+  type UpdateCollectionInput,
   type UpdateLibraryEntryInput,
   type UpdateProfileInput,
   type UserProfile,
@@ -41,10 +53,15 @@ import {
   bootstrapStartResponseSchema,
   bootstrapStatusResponseSchema,
   catalogItemSchema,
+  collectionDetailResponseSchema,
+  collectionItemSchema,
+  collectionListResponseSchema,
+  collectionSummarySchema,
   discoverSearchResponseSchema,
   healthResponseSchema,
   libraryEntrySchema,
   movieDetailResponseSchema,
+  nextUpResponseSchema,
   paginatedActivityResponseSchema,
   paginatedCatalogResponseSchema,
   paginatedLibraryResponseSchema,
@@ -54,6 +71,8 @@ import {
   tmdbMoviePreviewSchema,
   tmdbSearchResponseSchema,
   tmdbTvShowPreviewSchema,
+  tvSeasonDetailResponseSchema,
+  tvShowDetailResponseSchema,
   userProfileSchema,
   usernameAvailabilityResponseSchema,
 } from "@oryven/shared";
@@ -282,6 +301,46 @@ export class OryvenApiClient {
     return this.request(`/api/v1/tv/tmdb/${encodeURIComponent(tmdbId)}`, tmdbTvShowPreviewSchema);
   }
 
+  async importTmdbTvShow(tmdbId: string): Promise<TvShowDetailResponse> {
+    return this.request(
+      `/api/v1/tv/tmdb/${encodeURIComponent(tmdbId)}/import`,
+      tvShowDetailResponseSchema,
+      { method: "POST" },
+    );
+  }
+
+  async getTvShowDetails(mediaItemId: string): Promise<TvShowDetailResponse> {
+    return this.request(
+      `/api/v1/tv/${encodeURIComponent(mediaItemId)}`,
+      tvShowDetailResponseSchema,
+    );
+  }
+
+  async getTvSeasonDetails(
+    mediaItemId: string,
+    seasonNumber: number,
+  ): Promise<TvSeasonDetailResponse> {
+    return this.request(
+      `/api/v1/tv/${encodeURIComponent(mediaItemId)}/seasons/${seasonNumber}`,
+      tvSeasonDetailResponseSchema,
+    );
+  }
+
+  async markTvSeasonWatched(
+    mediaItemId: string,
+    seasonNumber: number,
+    input?: Partial<MarkSeasonWatchedInput>,
+  ): Promise<TvSeasonDetailResponse> {
+    return this.request(
+      `/api/v1/tv/${encodeURIComponent(mediaItemId)}/seasons/${seasonNumber}/watch`,
+      tvSeasonDetailResponseSchema,
+      {
+        method: "POST",
+        body: JSON.stringify(input ?? {}),
+      },
+    );
+  }
+
   async searchMovies(query: Partial<TmdbSearchQuery> & { q: string }): Promise<TmdbSearchResponse> {
     const params = new URLSearchParams();
     params.set("q", query.q);
@@ -316,6 +375,7 @@ export class OryvenApiClient {
     const params = new URLSearchParams();
     if (query?.page) params.set("page", String(query.page));
     if (query?.pageSize) params.set("pageSize", String(query.pageSize));
+    if (query?.mediaType) params.set("mediaType", query.mediaType);
     if (query?.status) params.set("status", query.status);
     if (query?.inWatchlist !== undefined) params.set("inWatchlist", String(query.inWatchlist));
     if (query?.q) params.set("q", query.q);
@@ -371,5 +431,83 @@ export class OryvenApiClient {
     await this.request<void>(`/api/v1/activity/${encodeURIComponent(activityId)}`, null, {
       method: "DELETE",
     });
+  }
+
+  async getNextUp(): Promise<NextUpResponse> {
+    return this.request("/api/v1/activity/next-up", nextUpResponseSchema);
+  }
+
+  async listCollections(): Promise<CollectionListResponse> {
+    return this.request("/api/v1/collections", collectionListResponseSchema);
+  }
+
+  async createCollection(input: CreateCollectionInput): Promise<CollectionSummary> {
+    return this.request("/api/v1/collections", collectionSummarySchema, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async getCollection(collectionId: string): Promise<CollectionDetailResponse> {
+    return this.request(
+      `/api/v1/collections/${encodeURIComponent(collectionId)}`,
+      collectionDetailResponseSchema,
+    );
+  }
+
+  async updateCollection(
+    collectionId: string,
+    input: UpdateCollectionInput,
+  ): Promise<CollectionSummary> {
+    return this.request(
+      `/api/v1/collections/${encodeURIComponent(collectionId)}`,
+      collectionSummarySchema,
+      {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async deleteCollection(collectionId: string): Promise<void> {
+    await this.request<void>(`/api/v1/collections/${encodeURIComponent(collectionId)}`, null, {
+      method: "DELETE",
+    });
+  }
+
+  async addCollectionItem(
+    collectionId: string,
+    input: AddCollectionItemInput,
+  ): Promise<CollectionItem> {
+    return this.request(
+      `/api/v1/collections/${encodeURIComponent(collectionId)}/items`,
+      collectionItemSchema,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async reorderCollectionItems(
+    collectionId: string,
+    input: ReorderCollectionItemsInput,
+  ): Promise<CollectionDetailResponse> {
+    return this.request(
+      `/api/v1/collections/${encodeURIComponent(collectionId)}/items/reorder`,
+      collectionDetailResponseSchema,
+      {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async removeCollectionItem(collectionId: string, itemId: string): Promise<void> {
+    await this.request<void>(
+      `/api/v1/collections/${encodeURIComponent(collectionId)}/items/${encodeURIComponent(itemId)}`,
+      null,
+      { method: "DELETE" },
+    );
   }
 }

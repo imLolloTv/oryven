@@ -8,11 +8,11 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
-import { mediaItems } from "./catalog.ts";
+import { mediaItems, tvEpisodes } from "./catalog.ts";
 import { users } from "./users.ts";
 
 /**
- * Append-only personal watch & rewatch history.
+ * Append-only personal watch & rewatch history (movies and TV episodes).
  * Protected by server-side ownership checks AND PostgreSQL Row Level Security.
  * Rewatches always insert new rows rather than overwriting prior watches.
  */
@@ -26,6 +26,7 @@ export const mediaActivity = pgTable(
     mediaItemId: uuid("media_item_id")
       .notNull()
       .references(() => mediaItems.id, { onDelete: "restrict" }),
+    tvEpisodeId: uuid("tv_episode_id").references(() => tvEpisodes.id, { onDelete: "restrict" }),
     watchedAt: timestamp("watched_at", { withTimezone: true }).notNull(),
     isRewatch: boolean("is_rewatch").default(false).notNull(),
     notes: text("notes"),
@@ -39,6 +40,12 @@ export const mediaActivity = pgTable(
     index("media_activity_user_media_watched_idx").on(
       table.userId,
       table.mediaItemId,
+      table.watchedAt,
+    ),
+    index("media_activity_user_episode_watched_idx").on(
+      table.userId,
+      table.mediaItemId,
+      table.tvEpisodeId,
       table.watchedAt,
     ),
   ],

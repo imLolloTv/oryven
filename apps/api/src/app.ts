@@ -14,10 +14,12 @@ import { registerAuthRoutes } from "./modules/auth/routes.ts";
 import { AuthService } from "./modules/auth/service.ts";
 import { createRequireAuthMiddleware } from "./modules/authorization/middleware.ts";
 import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
+import { registerCollectionsRoutes } from "./modules/collections/routes.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerLibraryRoutes } from "./modules/library/routes.ts";
 import { registerMoviesRoutes } from "./modules/movies/routes.ts";
 import { type TmdbAdapterClient, TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
+import { registerTvRoutes } from "./modules/tv/routes.ts";
 import { registerUsersRoutes } from "./modules/users/routes.ts";
 import type { AppEnv } from "./types.ts";
 
@@ -146,13 +148,26 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       requireAuth,
     });
 
+    const tmdb = options.tmdbAdapter ?? new TmdbProviderAdapter();
+
     registerMoviesRoutes(app, {
       db: options.db,
-      tmdb: options.tmdbAdapter ?? new TmdbProviderAdapter(),
+      tmdb,
+      requireAuth,
+    });
+
+    registerTvRoutes(app, {
+      db: options.db,
+      tmdb,
       requireAuth,
     });
 
     registerActivityRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
+
+    registerCollectionsRoutes(app, {
       db: options.db,
       requireAuth,
     });
@@ -164,7 +179,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       title: "Oryven API",
       version: options.version,
       description:
-        "Self-hosted, multi-user media tracking platform API. Milestone 2 delivers TMDB movie search & metadata, personal movie libraries, and append-only watch/rewatch history.",
+        "Self-hosted, multi-user media tracking platform API. Milestone 3 delivers TMDB movie and TV show search & metadata, episodic watch/rewatch history, and private personal collections.",
     },
     servers: [{ url: "/" }],
   });

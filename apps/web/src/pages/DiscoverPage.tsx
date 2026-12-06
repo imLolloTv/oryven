@@ -261,7 +261,9 @@ export function DiscoverPage() {
               const year = formatReleaseYear(item.releaseDate);
               const targetHref =
                 item.mediaType === "tv_show"
-                  ? `/tv/tmdb/${item.tmdbId}`
+                  ? item.localMediaItemId
+                    ? `/tv/${item.localMediaItemId}`
+                    : `/tv/tmdb/${item.tmdbId}`
                   : item.localMediaItemId
                     ? `/movies/${item.localMediaItemId}`
                     : `/movies/tmdb/${item.tmdbId}`;

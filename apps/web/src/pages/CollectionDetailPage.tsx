@@ -1,0 +1,398 @@
+import { OryvenApiError } from "@oryven/api-client";
+import type { CollectionDetailResponse } from "@oryven/shared";
+import {
+  Badge,
+  Breadcrumb,
+  Button,
+  Card,
+  CardContent,
+  Dialog,
+  EmptyState,
+  Input,
+  Skeleton,
+  Textarea,
+  useToast,
+} from "@oryven/ui";
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  Compass,
+  Film,
+  Lock,
+  Pencil,
+  Trash2,
+  Tv,
+} from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { MediaPoster } from "../components/media/MediaPoster.tsx";
+import { useAuth } from "../contexts/AuthContext.tsx";
+import { apiClient } from "../lib/api.ts";
+import { formatReleaseYear, mediaDetailPath, normalizeDisplayMediaType } from "../lib/media.ts";
+
+export function CollectionDetailPage() {
+  const { collectionId } = useParams<{ collectionId: string }>();
+  const navigate = useNavigate();
+  const { markSessionExpired } = useAuth();
+  const { notify } = useToast();
+
+  const [detail, setDetail] = useState<CollectionDetailResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingCollection, setDeletingCollection] = useState(false);
+  const [reordering, setReordering] = useState(false);
+  const [removingItemId, setRemovingItemId] = useState<string | null>(null);
+
+  const loadCollection = useCallback(async () => {
+    if (!collectionId) {
+      setError("Missing collection ID.");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await apiClient.getCollection(collectionId);
+      setDetail(response);
+      setEditName(response.collection.name);
+      setEditDescription(response.collection.description ?? "");
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Failed to load collection.");
+    } finally {
+      setLoading(false);
+    }
+  }, [collectionId, markSessionExpired]);
+
+  useEffect(() => {
+    void loadCollection();
+  }, [loadCollection]);
+
+  const handleSaveEdit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!collectionId || !editName.trim()) return;
+    setSavingEdit(true);
+    try {
+      await apiClient.updateCollection(collectionId, {
+        name: editName.trim(),
+        description: editDescription.trim() ? editDescription.trim() : null,
+      });
+      setEditOpen(false);
+      notify("Collection updated.", "success");
+      await loadCollection();
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      notify(err instanceof Error ? err.message : "Failed to update collection.", "error");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteCollection = async () => {
+    if (!collectionId) return;
+    setDeletingCollection(true);
+    try {
+      await apiClient.deleteCollection(collectionId);
+      notify("Collection deleted.", "info");
+      navigate("/collections", { replace: true });
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      notify(err instanceof Error ? err.message : "Failed to delete collection.", "error");
+    } finally {
+      setDeletingCollection(false);
+    }
+  };
+
+  const handleMoveItem = async (index: number, delta: -1 | 1) => {
+    if (!collectionId || !detail) return;
+    const targetIndex = index + delta;
+    if (targetIndex < 0 || targetIndex >= detail.items.length) return;
+
+    const nextIds = detail.items.map((item) => item.id);
+    const moved = nextIds[index];
+    const target = nextIds[targetIndex];
+    if (!moved || !target) return;
+    nextIds[index] = target;
+    nextIds[targetIndex] = moved;
+
+    setReordering(true);
+    try {
+      const updated = await apiClient.reorderCollectionItems(collectionId, { itemIds: nextIds });
+      setDetail(updated);
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      notify(err instanceof Error ? err.message : "Failed to reorder items.", "error");
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  const handleRemoveItem = async (itemId: string) => {
+    if (!collectionId) return;
+    setRemovingItemId(itemId);
+    try {
+      await apiClient.removeCollectionItem(collectionId, itemId);
+      notify("Item removed from collection.", "info");
+      await loadCollection();
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      notify(err instanceof Error ? err.message : "Failed to remove item.", "error");
+    } finally {
+      setRemovingItemId(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-28 w-full rounded-2xl" />
+        <Skeleton className="h-64 w-full rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (!detail) {
+    return (
+      <Card className="border-[#d96b6b]/30 bg-[#d96b6b]/10">
+        <CardContent className="space-y-3 pt-5">
+          <div className="flex items-center gap-2 text-sm text-[#f7d4d4]">
+            <AlertCircle className="h-4 w-4 text-[#eba1a1]" />
+            <span>{error ?? "Collection not found."}</span>
+          </div>
+          <Link to="/collections">
+            <Button variant="secondary" size="sm">
+              Back to Collections
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const { collection, items } = detail;
+
+  return (
+    <div className="space-y-7">
+      <header className="space-y-4">
+        <Breadcrumb
+          items={[
+            {
+              label: "Collections",
+              renderLink: (label) => (
+                <Link to="/collections" className="text-[#9c9caa] hover:text-white">
+                  {label}
+                </Link>
+              ),
+            },
+            { label: collection.name },
+          ]}
+        />
+
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+                {collection.name}
+              </h1>
+              <Badge variant="neutral">
+                <Lock className="h-3 w-3" />
+                Private
+              </Badge>
+            </div>
+            {collection.description && (
+              <p className="max-w-2xl text-sm text-[#9c9caa]">{collection.description}</p>
+            )}
+            <p className="text-xs text-[#6b6b7a]">
+              {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
+              <Pencil className="h-3.5 w-3.5" />
+              Edit details
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={deletingCollection}
+              onClick={() => void handleDeleteCollection()}
+              className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {deletingCollection ? "Deleting…" : "Delete"}
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      {items.length === 0 ? (
+        <EmptyState
+          icon={<Compass className="h-5 w-5" />}
+          title="This collection has no titles yet"
+          description="Open any movie or TV series and click “Add to collection” to start adding items here."
+          action={
+            <Link to="/discover">
+              <Button size="sm">
+                <Compass className="h-4 w-4" />
+                Explore Discover
+              </Button>
+            </Link>
+          }
+        />
+      ) : (
+        <ol className="space-y-3" aria-label="Ordered collection items">
+          {items.map((item, index) => {
+            const detailPath = mediaDetailPath(item.mediaItem.id, item.mediaItem.mediaType);
+            const year = formatReleaseYear(item.mediaItem.releaseDate);
+            return (
+              <li
+                key={item.id}
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.07] bg-[#12121a] p-3.5 sm:flex-row sm:items-center sm:p-4"
+              >
+                <div className="flex items-center gap-3.5">
+                  <span className="w-7 shrink-0 text-center text-xs font-semibold text-[#6b6b7a]">
+                    #{index + 1}
+                  </span>
+                  <Link
+                    to={detailPath}
+                    className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
+                  >
+                    <MediaPoster
+                      src={item.mediaItem.posterUrl}
+                      alt={item.mediaItem.title}
+                      mediaType={normalizeDisplayMediaType(item.mediaItem.mediaType)}
+                      size="compact"
+                    />
+                  </Link>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to={detailPath}
+                        className="text-sm font-semibold text-[#f4f4f6] hover:text-white sm:text-base"
+                      >
+                        {item.mediaItem.title}
+                      </Link>
+                      <Badge variant={item.mediaItem.mediaType === "tv_show" ? "info" : "neutral"}>
+                        {item.mediaItem.mediaType === "tv_show" ? (
+                          <>
+                            <Tv className="h-3 w-3" />
+                            TV Series
+                          </>
+                        ) : (
+                          <>
+                            <Film className="h-3 w-3" />
+                            Movie
+                          </>
+                        )}
+                      </Badge>
+                      {year && <span className="text-xs text-[#6b6b7a]">{year}</span>}
+                    </div>
+                    {item.notes && <p className="text-xs text-[#9c9caa]">{item.notes}</p>}
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={reordering || index === 0}
+                    aria-label={`Move ${item.mediaItem.title} up`}
+                    onClick={() => void handleMoveItem(index, -1)}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={reordering || index === items.length - 1}
+                    aria-label={`Move ${item.mediaItem.title} down`}
+                    onClick={() => void handleMoveItem(index, 1)}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={removingItemId === item.id}
+                    aria-label={`Remove ${item.mediaItem.title} from collection`}
+                    onClick={() => void handleRemoveItem(item.id)}
+                    className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remove
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      <Dialog
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title="Edit collection"
+        description="Rename your private collection or update its description."
+      >
+        <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="edit-coll-name" className="block text-xs font-medium text-[#d4d4dc]">
+              Name
+            </label>
+            <Input
+              id="edit-coll-name"
+              required
+              maxLength={128}
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="edit-coll-desc" className="block text-xs font-medium text-[#d4d4dc]">
+              Description
+            </label>
+            <Textarea
+              id="edit-coll-desc"
+              rows={3}
+              maxLength={2000}
+              value={editDescription}
+              onChange={(e) => setEditDescription(e.target.value)}
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-2">
+            <Button variant="ghost" onClick={() => setEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={savingEdit || !editName.trim()}>
+              {savingEdit ? "Saving…" : "Save changes"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </div>
+  );
+}

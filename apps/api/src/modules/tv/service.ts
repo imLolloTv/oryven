@@ -1,0 +1,695 @@
+import {
+  type OryvenDatabase,
+  mediaActivity,
+  mediaExternalIds,
+  mediaItems,
+  tvEpisodes,
+  tvSeasons,
+  tvShowDetails,
+  userMedia,
+  withUserContext,
+} from "@oryven/database";
+import {
+  type MarkSeasonWatchedInput,
+  type MovieGenre,
+  type MoviePersonCredit,
+  TMDB_ATTRIBUTION_TEXT,
+  type TvProgressSummary,
+  type TvSeasonDetailResponse,
+  type TvShowCreator,
+  type TvShowDetailResponse,
+} from "@oryven/shared";
+import { and, asc, eq, gte, isNotNull, max, sql } from "drizzle-orm";
+import { HTTPException } from "hono/http-exception";
+import { toCatalogItemDto } from "../catalog/routes.ts";
+import {
+  type CatalogTransaction,
+  loadCatalogRelations,
+  mapUserMediaRowToEntry,
+  upsertCatalogCredits,
+  upsertCatalogGenres,
+} from "../movies/catalog-upsert.ts";
+import type { TmdbAdapterClient, TmdbTvSeasonData, TmdbTvShowData } from "../movies/tmdb.ts";
+
+/**
+ * Recomputes user TV progress (excluding Season 0 Specials from denominator, percentage, and nextUp).
+ */
+export async function computeUserTvProgress(
+  tx: CatalogTransaction,
+  userId: string,
+  mediaItemId: string,
+): Promise<{
+  progress: TvProgressSummary;
+  watchedBySeason: Map<number, number>;
+  inProduction: boolean;
+}> {
+  const [showRows, seasonRows, regularEpisodes, watchedEpisodeRows] = await Promise.all([
+    tx
+      .select({ inProduction: tvShowDetails.inProduction })
+      .from(tvShowDetails)
+      .where(eq(tvShowDetails.mediaItemId, mediaItemId))
+      .limit(1),
+    tx
+      .select({
+        seasonNumber: tvSeasons.seasonNumber,
+        episodeCount: tvSeasons.episodeCount,
+      })
+      .from(tvSeasons)
+      .where(eq(tvSeasons.mediaItemId, mediaItemId)),
+    tx
+      .select({
+        id: tvEpisodes.id,
+        seasonNumber: tvEpisodes.seasonNumber,
+        episodeNumber: tvEpisodes.episodeNumber,
+        name: tvEpisodes.name,
+        airDate: tvEpisodes.airDate,
+        stillUrl: tvEpisodes.stillUrl,
+      })
+      .from(tvEpisodes)
+      .where(and(eq(tvEpisodes.mediaItemId, mediaItemId), gte(tvEpisodes.seasonNumber, 1)))
+      .orderBy(asc(tvEpisodes.seasonNumber), asc(tvEpisodes.episodeNumber)),
+    tx
+      .select({
+        tvEpisodeId: mediaActivity.tvEpisodeId,
+        seasonNumber: tvEpisodes.seasonNumber,
+      })
+      .from(mediaActivity)
+      .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
+      .where(
+        and(
+          eq(mediaActivity.userId, userId),
+          eq(mediaActivity.mediaItemId, mediaItemId),
+          isNotNull(mediaActivity.tvEpisodeId),
+        ),
+      )
+      .groupBy(mediaActivity.tvEpisodeId, tvEpisodes.seasonNumber),
+  ]);
+
+  const watchedSet = new Set<string>();
+  const watchedBySeason = new Map<number, number>();
+  let watchedRegularEpisodes = 0;
+
+  for (const row of watchedEpisodeRows) {
+    if (!row.tvEpisodeId) continue;
+    watchedSet.add(row.tvEpisodeId);
+    watchedBySeason.set(row.seasonNumber, (watchedBySeason.get(row.seasonNumber) ?? 0) + 1);
+    if (row.seasonNumber >= 1) {
+      watchedRegularEpisodes += 1;
+    }
+  }
+
+  let totalRegularFromSeasons = 0;
+  for (const season of seasonRows) {
+    if (season.seasonNumber >= 1) {
+      totalRegularFromSeasons += season.episodeCount;
+    }
+  }
+
+  const totalRegularEpisodes = Math.max(
+    totalRegularFromSeasons,
+    regularEpisodes.length,
+    watchedRegularEpisodes,
+  );
+  const completionPercentage =
+    totalRegularEpisodes > 0
+      ? Math.min(100, Math.round((watchedRegularEpisodes / totalRegularEpisodes) * 100))
+      : 0;
+
+  const nextEpRow = regularEpisodes.find((ep) => !watchedSet.has(ep.id)) ?? null;
+
+  return {
+    progress: {
+      watchedRegularEpisodes,
+      totalRegularEpisodes,
+      completionPercentage,
+      nextEpisode: nextEpRow
+        ? {
+            id: nextEpRow.id,
+            seasonNumber: nextEpRow.seasonNumber,
+            episodeNumber: nextEpRow.episodeNumber,
+            name: nextEpRow.name,
+            airDate: nextEpRow.airDate,
+            stillUrl: nextEpRow.stillUrl,
+          }
+        : null,
+    },
+    watchedBySeason,
+    inProduction: showRows[0]?.inProduction ?? false,
+  };
+}
+
+/**
+ * Updates `user_media` status for a TV show after watching an episode or season,
+ * honoring Season 0 exclusion from completion.
+ */
+export async function syncTvLibraryStatusAfterWatch(
+  tx: CatalogTransaction,
+  userId: string,
+  mediaItemId: string,
+): Promise<void> {
+  const { progress, inProduction } = await computeUserTvProgress(tx, userId, mediaItemId);
+
+  const nextStatus =
+    progress.watchedRegularEpisodes > 0 &&
+    progress.totalRegularEpisodes > 0 &&
+    progress.watchedRegularEpisodes >= progress.totalRegularEpisodes &&
+    !inProduction
+      ? ("completed" as const)
+      : progress.watchedRegularEpisodes > 0
+        ? ("in_progress" as const)
+        : ("planned" as const);
+
+  const existing = await tx
+    .select({ id: userMedia.id, status: userMedia.status })
+    .from(userMedia)
+    .where(and(eq(userMedia.userId, userId), eq(userMedia.mediaItemId, mediaItemId)))
+    .limit(1);
+
+  if (existing[0]) {
+    if (progress.watchedRegularEpisodes > 0) {
+      await tx
+        .update(userMedia)
+        .set({
+          status: nextStatus,
+          inWatchlist: nextStatus === "completed" ? false : undefined,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(userMedia.id, existing[0].id), eq(userMedia.userId, userId)));
+    }
+  } else {
+    await tx.insert(userMedia).values({
+      userId,
+      mediaItemId,
+      status: nextStatus,
+      inWatchlist: false,
+    });
+  }
+}
+
+export class TvService {
+  constructor(
+    private readonly db: OryvenDatabase,
+    private readonly tmdb: TmdbAdapterClient,
+  ) {}
+
+  async importTmdbTvShow(tmdbId: string, userId: string): Promise<TvShowDetailResponse> {
+    if (!this.tmdb.getTvShowDetails) {
+      throw new HTTPException(503, {
+        message: "TV show import is not supported by the active metadata adapter",
+      });
+    }
+    const data = await this.tmdb.getTvShowDetails(tmdbId);
+    if (!data) {
+      throw new HTTPException(404, { message: `TV show with TMDB ID ${tmdbId} was not found` });
+    }
+
+    const mediaItemId = await this.upsertTmdbTvShow(data);
+    const detail = await this.getLocalTvShowDetails(mediaItemId, userId);
+    if (!detail) {
+      throw new Error("Imported TV show could not be loaded");
+    }
+    return detail;
+  }
+
+  private async upsertTmdbTvShow(data: TmdbTvShowData): Promise<string> {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`tmdb:tv:${data.tmdbId}`}))`);
+
+      const existing = await tx
+        .select({ mediaItemId: mediaExternalIds.mediaItemId })
+        .from(mediaExternalIds)
+        .where(
+          and(
+            eq(mediaExternalIds.provider, "tmdb"),
+            eq(mediaExternalIds.namespace, "tv"),
+            eq(mediaExternalIds.externalId, data.tmdbId),
+          ),
+        )
+        .limit(1);
+
+      let mediaItemId = existing[0]?.mediaItemId;
+
+      if (!mediaItemId) {
+        const inserted = await tx
+          .insert(mediaItems)
+          .values({
+            mediaType: "tv_show",
+            title: data.title,
+            originalTitle: data.originalTitle,
+            overview: data.overview,
+            releaseDate: data.firstAirDate,
+            posterUrl: data.posterUrl,
+            backdropUrl: data.backdropUrl,
+          })
+          .returning({ id: mediaItems.id });
+
+        mediaItemId = inserted[0]?.id;
+        if (!mediaItemId) {
+          throw new Error("Failed to insert TV show catalog record");
+        }
+
+        await tx
+          .insert(mediaExternalIds)
+          .values({
+            mediaItemId,
+            provider: "tmdb",
+            namespace: "tv",
+            externalId: data.tmdbId,
+          })
+          .onConflictDoNothing();
+      } else {
+        await tx
+          .update(mediaItems)
+          .set({
+            title: data.title,
+            originalTitle: data.originalTitle,
+            overview: data.overview,
+            releaseDate: data.firstAirDate,
+            posterUrl: data.posterUrl,
+            backdropUrl: data.backdropUrl,
+            updatedAt: new Date(),
+          })
+          .where(eq(mediaItems.id, mediaItemId));
+      }
+
+      await tx
+        .insert(tvShowDetails)
+        .values({
+          mediaItemId,
+          firstAirDate: data.firstAirDate,
+          lastAirDate: data.lastAirDate,
+          numberOfSeasons: data.numberOfSeasons,
+          numberOfEpisodes: data.numberOfEpisodes,
+          episodeRunTimeMinutes: data.episodeRunTimeMinutes,
+          status: data.status,
+          tagline: data.tagline,
+          inProduction: data.inProduction,
+        })
+        .onConflictDoUpdate({
+          target: tvShowDetails.mediaItemId,
+          set: {
+            firstAirDate: data.firstAirDate,
+            lastAirDate: data.lastAirDate,
+            numberOfSeasons: data.numberOfSeasons,
+            numberOfEpisodes: data.numberOfEpisodes,
+            episodeRunTimeMinutes: data.episodeRunTimeMinutes,
+            status: data.status,
+            tagline: data.tagline,
+            inProduction: data.inProduction,
+            updatedAt: new Date(),
+          },
+        });
+
+      await upsertCatalogGenres(tx, mediaItemId, data.genres);
+      await upsertCatalogCredits(tx, mediaItemId, [
+        ...data.creators.map((creator, idx) => ({
+          externalId: creator.externalId,
+          name: creator.name,
+          role: "creator",
+          characterName: null,
+          profileUrl: creator.profileUrl,
+          orderIndex: idx,
+        })),
+        ...data.cast.map((member) => ({
+          externalId: member.externalId,
+          name: member.name,
+          role: "cast",
+          characterName: member.characterName,
+          profileUrl: member.profileUrl,
+          orderIndex: member.orderIndex,
+        })),
+      ]);
+
+      for (const season of data.seasons) {
+        await tx
+          .insert(tvSeasons)
+          .values({
+            mediaItemId,
+            tmdbSeasonId: season.tmdbSeasonId,
+            seasonNumber: season.seasonNumber,
+            name: season.name,
+            overview: season.overview,
+            airDate: season.airDate,
+            posterUrl: season.posterUrl,
+            episodeCount: season.episodeCount,
+          })
+          .onConflictDoUpdate({
+            target: [tvSeasons.mediaItemId, tvSeasons.seasonNumber],
+            set: {
+              tmdbSeasonId: season.tmdbSeasonId,
+              name: season.name,
+              overview: season.overview,
+              airDate: season.airDate,
+              posterUrl: season.posterUrl,
+              episodeCount: season.episodeCount,
+            },
+          });
+      }
+
+      return mediaItemId;
+    });
+  }
+
+  async getLocalTvShowDetails(
+    mediaItemId: string,
+    userId: string,
+  ): Promise<TvShowDetailResponse | null> {
+    const itemRows = await this.db
+      .select()
+      .from(mediaItems)
+      .where(and(eq(mediaItems.id, mediaItemId), eq(mediaItems.mediaType, "tv_show")))
+      .limit(1);
+
+    const item = itemRows[0];
+    if (!item) {
+      return null;
+    }
+
+    const [{ extRows, genreRows, creditRows }, tvDetailRows, seasonRows] = await Promise.all([
+      loadCatalogRelations(this.db, item.id),
+      this.db.select().from(tvShowDetails).where(eq(tvShowDetails.mediaItemId, item.id)).limit(1),
+      this.db
+        .select()
+        .from(tvSeasons)
+        .where(eq(tvSeasons.mediaItemId, item.id))
+        .orderBy(asc(tvSeasons.seasonNumber)),
+    ]);
+
+    const userScoped = await withUserContext(this.db, userId, async (tx) => {
+      const [libraryRows, progressData] = await Promise.all([
+        tx
+          .select()
+          .from(userMedia)
+          .where(and(eq(userMedia.userId, userId), eq(userMedia.mediaItemId, item.id)))
+          .limit(1),
+        computeUserTvProgress(tx, userId, item.id),
+      ]);
+
+      return {
+        libraryRow: libraryRows[0] ?? null,
+        progress: progressData.progress,
+        watchedBySeason: progressData.watchedBySeason,
+      };
+    });
+
+    const creators: TvShowCreator[] = creditRows
+      .filter((c) => c.role === "creator")
+      .map((c) => ({ name: c.name, profileUrl: c.profileUrl }));
+
+    const cast: MoviePersonCredit[] = creditRows
+      .filter((c) => c.role === "cast")
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        role: "cast",
+        characterName: c.characterName,
+        profileUrl: c.profileUrl,
+        orderIndex: c.orderIndex,
+      }));
+
+    const genres: MovieGenre[] = genreRows.map((g) => ({ slug: g.slug, name: g.name }));
+    const details = tvDetailRows[0];
+
+    return {
+      item: toCatalogItemDto(item, extRows, null),
+      tvDetails: {
+        firstAirDate: details?.firstAirDate ?? item.releaseDate,
+        lastAirDate: details?.lastAirDate ?? null,
+        numberOfSeasons:
+          details?.numberOfSeasons ?? seasonRows.filter((s) => s.seasonNumber >= 1).length,
+        numberOfEpisodes: details?.numberOfEpisodes ?? null,
+        episodeRunTimeMinutes: details?.episodeRunTimeMinutes ?? null,
+        status: details?.status ?? null,
+        tagline: details?.tagline ?? null,
+        inProduction: details?.inProduction ?? false,
+      },
+      genres,
+      creators,
+      cast,
+      seasons: seasonRows.map((s) => ({
+        id: s.id,
+        seasonNumber: s.seasonNumber,
+        name: s.name,
+        overview: s.overview,
+        airDate: s.airDate,
+        posterUrl: s.posterUrl,
+        episodeCount: s.episodeCount,
+        synced: Boolean(s.syncedAt),
+        watchedEpisodes: userScoped.watchedBySeason.get(s.seasonNumber) ?? 0,
+      })),
+      libraryEntry: userScoped.libraryRow ? mapUserMediaRowToEntry(userScoped.libraryRow) : null,
+      progress: userScoped.progress,
+      attribution: TMDB_ATTRIBUTION_TEXT,
+    };
+  }
+
+  private async ensureSeasonSynced(mediaItemId: string, seasonNumber: number) {
+    const seasonRows = await this.db
+      .select()
+      .from(tvSeasons)
+      .where(and(eq(tvSeasons.mediaItemId, mediaItemId), eq(tvSeasons.seasonNumber, seasonNumber)))
+      .limit(1);
+
+    const season = seasonRows[0];
+    if (!season) {
+      return null;
+    }
+
+    const existingEpisodes = await this.db
+      .select()
+      .from(tvEpisodes)
+      .where(eq(tvEpisodes.seasonId, season.id))
+      .orderBy(asc(tvEpisodes.episodeNumber));
+
+    if (season.syncedAt && (existingEpisodes.length > 0 || season.episodeCount === 0)) {
+      return { season, episodes: existingEpisodes };
+    }
+
+    const extRows = await this.db
+      .select({ externalId: mediaExternalIds.externalId })
+      .from(mediaExternalIds)
+      .where(
+        and(
+          eq(mediaExternalIds.mediaItemId, mediaItemId),
+          eq(mediaExternalIds.provider, "tmdb"),
+          eq(mediaExternalIds.namespace, "tv"),
+        ),
+      )
+      .limit(1);
+
+    const tmdbId = extRows[0]?.externalId;
+    if (!tmdbId || !this.tmdb.getTvSeasonDetails) {
+      return { season, episodes: existingEpisodes };
+    }
+
+    const seasonData = await this.tmdb.getTvSeasonDetails(tmdbId, seasonNumber);
+    if (!seasonData) {
+      return { season, episodes: existingEpisodes };
+    }
+
+    return this.upsertSeasonEpisodes(mediaItemId, season.id, seasonNumber, seasonData);
+  }
+
+  private async upsertSeasonEpisodes(
+    mediaItemId: string,
+    seasonId: string,
+    seasonNumber: number,
+    seasonData: TmdbTvSeasonData,
+  ) {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${`tmdb:tv:${mediaItemId}:s:${seasonNumber}`}))`,
+      );
+
+      for (const ep of seasonData.episodes) {
+        await tx
+          .insert(tvEpisodes)
+          .values({
+            seasonId,
+            mediaItemId,
+            tmdbEpisodeId: ep.tmdbEpisodeId,
+            seasonNumber: ep.seasonNumber,
+            episodeNumber: ep.episodeNumber,
+            name: ep.name,
+            overview: ep.overview,
+            airDate: ep.airDate,
+            runtimeMinutes: ep.runtimeMinutes,
+            stillUrl: ep.stillUrl,
+          })
+          .onConflictDoUpdate({
+            target: [tvEpisodes.mediaItemId, tvEpisodes.seasonNumber, tvEpisodes.episodeNumber],
+            set: {
+              seasonId,
+              tmdbEpisodeId: ep.tmdbEpisodeId,
+              name: ep.name,
+              overview: ep.overview,
+              airDate: ep.airDate,
+              runtimeMinutes: ep.runtimeMinutes,
+              stillUrl: ep.stillUrl,
+            },
+          });
+      }
+
+      const [updatedSeason] = await tx
+        .update(tvSeasons)
+        .set({
+          name: seasonData.name,
+          overview: seasonData.overview,
+          airDate: seasonData.airDate,
+          posterUrl: seasonData.posterUrl,
+          episodeCount: seasonData.episodes.length,
+          syncedAt: new Date(),
+        })
+        .where(eq(tvSeasons.id, seasonId))
+        .returning();
+
+      const episodes = await tx
+        .select()
+        .from(tvEpisodes)
+        .where(eq(tvEpisodes.seasonId, seasonId))
+        .orderBy(asc(tvEpisodes.episodeNumber));
+
+      if (!updatedSeason) {
+        throw new Error("Season record disappeared during sync");
+      }
+
+      return { season: updatedSeason, episodes };
+    });
+  }
+
+  async getSeasonDetails(
+    mediaItemId: string,
+    seasonNumber: number,
+    userId: string,
+  ): Promise<TvSeasonDetailResponse | null> {
+    const synced = await this.ensureSeasonSynced(mediaItemId, seasonNumber);
+    if (!synced) {
+      return null;
+    }
+
+    const stats = await withUserContext(this.db, userId, async (tx) => {
+      const rows = await tx
+        .select({
+          tvEpisodeId: mediaActivity.tvEpisodeId,
+          watchCount: sql<number>`count(*)::int`,
+          lastWatchedAt: max(mediaActivity.watchedAt),
+        })
+        .from(mediaActivity)
+        .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
+        .where(
+          and(
+            eq(mediaActivity.userId, userId),
+            eq(mediaActivity.mediaItemId, mediaItemId),
+            eq(tvEpisodes.seasonNumber, seasonNumber),
+          ),
+        )
+        .groupBy(mediaActivity.tvEpisodeId);
+
+      const map = new Map<string, { watchCount: number; lastWatchedAt: string | null }>();
+      for (const r of rows) {
+        if (r.tvEpisodeId) {
+          map.set(r.tvEpisodeId, {
+            watchCount: Number(r.watchCount),
+            lastWatchedAt: r.lastWatchedAt ? r.lastWatchedAt.toISOString() : null,
+          });
+        }
+      }
+      return map;
+    });
+
+    let watchedInSeason = 0;
+    const episodeDtos = synced.episodes.map((ep) => {
+      const st = stats.get(ep.id);
+      const countVal = st?.watchCount ?? 0;
+      if (countVal > 0) {
+        watchedInSeason += 1;
+      }
+      return {
+        id: ep.id,
+        seasonId: ep.seasonId,
+        seasonNumber: ep.seasonNumber,
+        episodeNumber: ep.episodeNumber,
+        name: ep.name,
+        overview: ep.overview,
+        airDate: ep.airDate,
+        runtimeMinutes: ep.runtimeMinutes,
+        stillUrl: ep.stillUrl,
+        watchCount: countVal,
+        lastWatchedAt: st?.lastWatchedAt ?? null,
+      };
+    });
+
+    return {
+      mediaItemId,
+      season: {
+        id: synced.season.id,
+        seasonNumber: synced.season.seasonNumber,
+        name: synced.season.name,
+        overview: synced.season.overview,
+        airDate: synced.season.airDate,
+        posterUrl: synced.season.posterUrl,
+        episodeCount: synced.season.episodeCount,
+        synced: Boolean(synced.season.syncedAt),
+        watchedEpisodes: watchedInSeason,
+      },
+      episodes: episodeDtos,
+      attribution: TMDB_ATTRIBUTION_TEXT,
+    };
+  }
+
+  async markSeasonWatched(
+    mediaItemId: string,
+    seasonNumber: number,
+    userId: string,
+    input: MarkSeasonWatchedInput,
+  ): Promise<TvSeasonDetailResponse | null> {
+    const synced = await this.ensureSeasonSynced(mediaItemId, seasonNumber);
+    if (!synced) {
+      return null;
+    }
+
+    await withUserContext(this.db, userId, async (tx) => {
+      const existingRows = await tx
+        .select({
+          tvEpisodeId: mediaActivity.tvEpisodeId,
+          watchCount: sql<number>`count(*)::int`,
+        })
+        .from(mediaActivity)
+        .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
+        .where(
+          and(
+            eq(mediaActivity.userId, userId),
+            eq(mediaActivity.mediaItemId, mediaItemId),
+            eq(tvEpisodes.seasonNumber, seasonNumber),
+          ),
+        )
+        .groupBy(mediaActivity.tvEpisodeId);
+
+      const watchedCountMap = new Map<string, number>();
+      for (const r of existingRows) {
+        if (r.tvEpisodeId) {
+          watchedCountMap.set(r.tvEpisodeId, Number(r.watchCount));
+        }
+      }
+
+      const watchedAtDate = new Date(input.watchedAt);
+      for (const ep of synced.episodes) {
+        const priorCount = watchedCountMap.get(ep.id) ?? 0;
+        if (priorCount === 0 || input.forceRewatch) {
+          await tx.insert(mediaActivity).values({
+            userId,
+            mediaItemId,
+            tvEpisodeId: ep.id,
+            watchedAt: watchedAtDate,
+            isRewatch: priorCount > 0,
+            notes: input.notes ?? null,
+          });
+        }
+      }
+
+      await syncTvLibraryStatusAfterWatch(tx, userId, mediaItemId);
+    });
+
+    return this.getSeasonDetails(mediaItemId, seasonNumber, userId);
+  }
+}

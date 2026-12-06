@@ -98,7 +98,7 @@ See [Getting Started](docs/development/getting-started.md), [OIDC Setup](docs/de
 
 - [Product Requirements Document (PRD v2.1)](docs/product/PRD-v2.md)
 - [Product Decisions Log (`PD-001`–`PD-042`)](docs/product/PRODUCT-DECISIONS.md)
-- [Milestone 2 Roadmap (Baseline)](docs/product/M2-ROADMAP.md)
+- [Milestone 2 Roadmap](docs/product/M2-ROADMAP.md) & [Milestone 3 Roadmap](docs/product/M3-ROADMAP.md)
 - [Architecture Overview](docs/architecture/overview.md) & [Plugin Architecture](docs/architecture/plugin-architecture.md)
 - [Database Schema Design](docs/database/schema-design.md) & [API Overview](docs/api/overview.md)
 
@@ -107,9 +107,10 @@ See [Getting Started](docs/development/getting-started.md), [OIDC Setup](docs/de
 ## Roadmap
 
 - **Milestone 0 — Foundation** *(Completed)*: Monorepo, Drizzle migrations, health/readiness, worker queue, Plugin SDK contracts, Docker Compose, UI shell.
-- **Milestone 1 — Authentication & Core** *(Backend Completed)*: Protected bootstrap API (`UNINITIALIZED`/`INITIALIZED`), OIDC PKCE (`(issuer, subject)`), hashed sessions, CSRF, RBAC (`ADMIN`/`USER`), non-superuser PostgreSQL RLS (`oryven_app`), global catalog & personal library CRUD APIs.
-- **Milestone 2 — Movies & End-to-End Personal Experience** *(Next — Not Started)*: Frontend onboarding/OIDC auth UI (`/setup`, login/logout), TMDB movie adapter, search, film details, personal library UI, append-only watch history & rewatch tracking. See [M2 Roadmap](docs/product/M2-ROADMAP.md).
-- **Post-M2 — TV Shows, Anime & Deep Statistics**: Season/episode tracking, deep v1 stats (`PD-040` pending metric formulas), personal exports.
+- **Milestone 1 — Authentication & Core** *(Completed)*: Protected bootstrap API (`UNINITIALIZED`/`INITIALIZED`), OIDC PKCE (`(issuer, subject)`), hashed sessions, CSRF, RBAC (`ADMIN`/`USER`), non-superuser PostgreSQL RLS (`oryven_app`), global catalog & personal library CRUD APIs.
+- **Milestone 2 — Movies & End-to-End Personal Experience** *(Completed)*: Frontend onboarding/OIDC auth UI (`/setup`, `/onboarding`, login/logout), TMDB movie adapter, search, film details, personal library UI, append-only watch history & rewatch tracking. See [M2 Roadmap](docs/product/M2-ROADMAP.md).
+- **Milestone 3 — TV Shows & Private Personal Collections** *(Completed)*: End-to-end TMDB TV show import, on-demand season/episode sync (with Season 0 Specials excluded from automatic completion), episodic watch/rewatch history, *Mark season watched*, *Next Up*, unified Library type filter, and RLS-protected private ordered collections. See [M3 Roadmap](docs/product/M3-ROADMAP.md).
+- **Post-M3 — Anime, Deep Statistics & Exports**: AniList/extra providers, deep v1 stats (`PD-040` pending metric formulas), portable personal exports.
 - **Post-M2 — Community Release**: Per-section privacy (`PD-026`, `PD-027`), no search indexing (`PD-028`), configurable registration (`PD-029`), relations & strict block (`PD-030`, `PD-031`), chronological + explainable feed (`PD-032`), reactions/reviews/collaborative lists/polls (`PD-033`–`PD-037`), full moderation (`PD-038`, `PD-039`).
 - **Post-M2 — Plugin Runtime & Ecosystem**: Out-of-process Plugin Host, `oryven-plugin-streamvault`, dedicated Ryot importer plugin (`PD-042`), Jellyfin/Trakt, MCP & webhooks.
 

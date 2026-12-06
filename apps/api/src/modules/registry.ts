@@ -42,6 +42,12 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
     description: "TMDB movie search, metadata, cast, crew, and details",
   },
   {
+    name: "tv",
+    status: "implemented",
+    milestone: "M3",
+    description: "TMDB TV show import, seasons, on-demand episode sync, and episodic progress",
+  },
+  {
     name: "library",
     status: "implemented",
     milestone: "M1",
@@ -55,9 +61,9 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
   },
   {
     name: "collections",
-    status: "planned",
+    status: "implemented",
     milestone: "M3",
-    description: "Ordered personal media collections",
+    description: "Ordered private personal media collections",
   },
   {
     name: "reviews",

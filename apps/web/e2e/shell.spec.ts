@@ -150,6 +150,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
         };
         return route.fulfill({ json: currentUser });
       }
+      if (url.pathname === "/api/v1/activity/next-up") {
+        return route.fulfill({ json: { items: [] } });
+      }
       if (url.pathname === "/api/v1/library" || url.pathname === "/api/v1/activity") {
         return route.fulfill({
           json: { items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } },
@@ -179,7 +182,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
 
     await page.getByRole("button", { name: /Continue to Oryven/i }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByText("@cinema_ada")).toBeVisible();
+    await expect(page.getByText("@cinema_ada").first()).toBeVisible();
   });
 
   test("supports full Home -> Sidebar -> Unified Discover (Movies & TV) -> Movie Detail -> Watch/Rewatch -> Library -> History -> Profile/Settings -> Logout/Expiry", async ({
@@ -376,6 +379,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
                 orderIndex: 0,
               },
             ],
+            localMediaItemId: null,
             attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
           },
         });
@@ -540,6 +544,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
             },
           },
         });
+      }
+      if (url.pathname === "/api/v1/activity/next-up") {
+        return route.fulfill({ json: { items: [] } });
       }
       if (url.pathname === "/api/v1/activity" && method === "GET") {
         return route.fulfill({
@@ -722,6 +729,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/auth/me") {
         return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
       }
+      if (url.pathname === "/api/v1/activity/next-up") {
+        return route.fulfill({ json: { items: [] } });
+      }
       if (url.pathname === "/api/v1/library" || url.pathname === "/api/v1/activity") {
         return route.fulfill({
           json: { items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } },
@@ -752,5 +762,556 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await page.getByRole("button", { name: /Open navigation menu/i }).click();
     await page.getByRole("link", { name: "Discover", exact: true }).click();
     await expect(page).toHaveURL(/\/discover$/);
+  });
+
+  test("tracks TV show episodes, Next Up, library TV filter, episode history badges, and private collections", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
+    });
+
+    const tvMediaId = "77777777-7777-4777-8777-777777777777";
+    const movieMediaId = "88888888-8888-4888-8888-888888888888";
+    const season0Id = "99999999-9999-4999-8999-000000000000";
+    const season1Id = "99999999-9999-4999-8999-111111111111";
+    const ep1Id = "aaaaaaaa-aaaa-4aaa-8aaa-111111111111";
+    const ep2Id = "aaaaaaaa-aaaa-4aaa-8aaa-222222222222";
+    const collId = "bbbbbbbb-bbbb-4bbb-8bbb-111111111111";
+    const collItemTvId = "cccccccc-cccc-4ccc-8ccc-111111111111";
+    const collItemMovieId = "cccccccc-cccc-4ccc-8ccc-222222222222";
+
+    let importedTv = false;
+    let ep1Watches = 0;
+    let ep2Watches = 0;
+    let tvLibraryStatus: "planned" | "in_progress" | "completed" = "planned";
+    let collectionCreated = false;
+    let collectionItemsList: Array<{
+      id: string;
+      collectionId: string;
+      mediaItemId: string;
+      position: number;
+      notes: string | null;
+      mediaItem: {
+        id: string;
+        mediaType: "movie" | "tv_show";
+        title: string;
+        releaseDate: string | null;
+        posterUrl: string | null;
+      };
+      addedAt: string;
+    }> = [];
+    const activityEntries: Array<Record<string, unknown>> = [];
+
+    const buildTvDetail = () => {
+      const watchedRegular = (ep1Watches > 0 ? 1 : 0) + (ep2Watches > 0 ? 1 : 0);
+      const nextEp =
+        ep1Watches === 0
+          ? {
+              id: ep1Id,
+              seasonNumber: 1,
+              episodeNumber: 1,
+              name: "Pilot",
+              airDate: "2008-01-20",
+              stillUrl: null,
+            }
+          : ep2Watches === 0
+            ? {
+                id: ep2Id,
+                seasonNumber: 1,
+                episodeNumber: 2,
+                name: "Cat's in the Bag...",
+                airDate: "2008-01-27",
+                stillUrl: null,
+              }
+            : null;
+      return {
+        item: {
+          id: tvMediaId,
+          mediaType: "tv_show",
+          title: "Breaking Bad",
+          originalTitle: "Breaking Bad",
+          overview: "Chemistry teacher turns manufacturer.",
+          releaseDate: "2008-01-20",
+          posterUrl: null,
+          backdropUrl: null,
+          externalIds: [],
+          movieDetails: null,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+        tvDetails: {
+          firstAirDate: "2008-01-20",
+          lastAirDate: "2013-09-29",
+          numberOfSeasons: 1,
+          numberOfEpisodes: 2,
+          episodeRunTimeMinutes: 47,
+          status: "Ended",
+          tagline: "Remember my name.",
+          inProduction: false,
+        },
+        genres: [{ slug: "drama", name: "Drama" }],
+        creators: [{ name: "Vince Gilligan", profileUrl: null }],
+        cast: [],
+        seasons: [
+          {
+            id: season0Id,
+            seasonNumber: 0,
+            name: "Specials",
+            overview: "Bonus clips.",
+            airDate: "2009-02-17",
+            posterUrl: null,
+            episodeCount: 1,
+            synced: false,
+            watchedEpisodes: 0,
+          },
+          {
+            id: season1Id,
+            seasonNumber: 1,
+            name: "Season 1",
+            overview: "First season.",
+            airDate: "2008-01-20",
+            posterUrl: null,
+            episodeCount: 2,
+            synced: true,
+            watchedEpisodes: watchedRegular,
+          },
+        ],
+        libraryEntry: importedTv
+          ? {
+              id: LIBRARY_ID,
+              userId: BASE_USER.id,
+              mediaItemId: tvMediaId,
+              status: tvLibraryStatus,
+              inWatchlist: false,
+              rating: null,
+              notes: null,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            }
+          : null,
+        progress: {
+          watchedRegularEpisodes: watchedRegular,
+          totalRegularEpisodes: 2,
+          completionPercentage: Math.round((watchedRegular / 2) * 100),
+          nextEpisode: nextEp,
+        },
+        attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+      };
+    };
+
+    await page.route("**/api/v1/**", async (route) => {
+      const url = new URL(route.request().url());
+      const method = route.request().method();
+
+      if (url.pathname === "/api/v1/bootstrap/status") {
+        return route.fulfill({ json: { status: "INITIALIZED", oidcConfigured: true } });
+      }
+      if (url.pathname === "/api/v1/auth/providers") {
+        return route.fulfill({
+          json: {
+            oidcEnabled: true,
+            publicRegistrationEnabled: true,
+            loginPath: "/api/v1/auth/login",
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/auth/me") {
+        return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
+      }
+      if (
+        url.pathname === "/api/v1/discover/trending" ||
+        url.pathname === "/api/v1/discover/search"
+      ) {
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                mediaType: "tv_show",
+                tmdbId: "1396",
+                localMediaItemId: importedTv ? tvMediaId : null,
+                title: "Breaking Bad",
+                originalTitle: "Breaking Bad",
+                overview: "Chemistry teacher turns manufacturer.",
+                releaseDate: "2008-01-20",
+                posterUrl: null,
+                backdropUrl: null,
+                voteAverage: 8.9,
+              },
+            ],
+            pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+            attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/tv/tmdb/1396" && method === "GET") {
+        return route.fulfill({
+          json: {
+            tmdbId: "1396",
+            localMediaItemId: importedTv ? tvMediaId : null,
+            title: "Breaking Bad",
+            originalTitle: "Breaking Bad",
+            overview: "Chemistry teacher turns manufacturer.",
+            firstAirDate: "2008-01-20",
+            lastAirDate: "2013-09-29",
+            numberOfSeasons: 1,
+            numberOfEpisodes: 2,
+            episodeRunTimeMinutes: 47,
+            status: "Ended",
+            tagline: "Remember my name.",
+            posterUrl: null,
+            backdropUrl: null,
+            networks: ["AMC"],
+            voteAverage: 8.9,
+            genres: [{ slug: "drama", name: "Drama" }],
+            creators: [{ name: "Vince Gilligan", profileUrl: null }],
+            cast: [],
+            attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/tv/tmdb/1396/import" && method === "POST") {
+        importedTv = true;
+        return route.fulfill({ json: buildTvDetail() });
+      }
+      if (url.pathname === `/api/v1/tv/${tvMediaId}` && method === "GET") {
+        return route.fulfill({ json: buildTvDetail() });
+      }
+      if (url.pathname === `/api/v1/tv/${tvMediaId}/seasons/1` && method === "GET") {
+        return route.fulfill({
+          json: {
+            mediaItemId: tvMediaId,
+            season: buildTvDetail().seasons[1],
+            episodes: [
+              {
+                id: ep1Id,
+                seasonId: season1Id,
+                seasonNumber: 1,
+                episodeNumber: 1,
+                name: "Pilot",
+                overview: "First episode.",
+                airDate: "2008-01-20",
+                runtimeMinutes: 58,
+                stillUrl: null,
+                watchCount: ep1Watches,
+                lastWatchedAt: ep1Watches > 0 ? "2026-02-01T20:00:00.000Z" : null,
+              },
+              {
+                id: ep2Id,
+                seasonId: season1Id,
+                seasonNumber: 1,
+                episodeNumber: 2,
+                name: "Cat's in the Bag...",
+                overview: "Second episode.",
+                airDate: "2008-01-27",
+                runtimeMinutes: 48,
+                stillUrl: null,
+                watchCount: ep2Watches,
+                lastWatchedAt: ep2Watches > 0 ? "2026-02-02T20:00:00.000Z" : null,
+              },
+            ],
+            attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/activity" && method === "POST") {
+        const body = route.request().postDataJSON() as {
+          tvEpisodeId?: string;
+          isRewatch?: boolean;
+        };
+        const isEp1 = body.tvEpisodeId === ep1Id;
+        const rewatch = isEp1 ? ep1Watches > 0 : ep2Watches > 0;
+        if (isEp1) {
+          ep1Watches += 1;
+        } else {
+          ep2Watches += 1;
+        }
+        tvLibraryStatus = ep1Watches > 0 && ep2Watches > 0 ? "completed" : "in_progress";
+        const entry = {
+          id: `55555555-5555-4555-8555-00000000000${activityEntries.length + 1}`,
+          userId: BASE_USER.id,
+          mediaItemId: tvMediaId,
+          tvEpisodeId: body.tvEpisodeId ?? null,
+          watchedAt: "2026-02-01T20:00:00.000Z",
+          isRewatch: rewatch,
+          notes: null,
+          idempotencyKey: null,
+          mediaItem: {
+            id: tvMediaId,
+            mediaType: "tv_show",
+            title: "Breaking Bad",
+            releaseDate: "2008-01-20",
+            posterUrl: null,
+          },
+          episode: {
+            id: isEp1 ? ep1Id : ep2Id,
+            seasonNumber: 1,
+            episodeNumber: isEp1 ? 1 : 2,
+            name: isEp1 ? "Pilot" : "Cat's in the Bag...",
+          },
+          createdAt: "2026-02-01T20:00:00.000Z",
+          updatedAt: "2026-02-01T20:00:00.000Z",
+        };
+        activityEntries.unshift(entry);
+        return route.fulfill({ status: 201, json: entry });
+      }
+      if (url.pathname === "/api/v1/activity/next-up" && method === "GET") {
+        if (!importedTv || ep1Watches === 0 || ep2Watches > 0) {
+          return route.fulfill({ json: { items: [] } });
+        }
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                mediaItemId: tvMediaId,
+                title: "Breaking Bad",
+                posterUrl: null,
+                backdropUrl: null,
+                watchedRegularEpisodes: 1,
+                totalRegularEpisodes: 2,
+                completionPercentage: 50,
+                nextEpisode: {
+                  id: ep2Id,
+                  seasonNumber: 1,
+                  episodeNumber: 2,
+                  name: "Cat's in the Bag...",
+                  airDate: "2008-01-27",
+                  stillUrl: null,
+                },
+              },
+            ],
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/activity" && method === "GET") {
+        return route.fulfill({
+          json: {
+            items: activityEntries,
+            pagination: {
+              page: 1,
+              pageSize: 20,
+              totalItems: activityEntries.length,
+              totalPages: 1,
+            },
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/library" && method === "GET") {
+        const typeFilter = url.searchParams.get("mediaType");
+        const shouldReturn = importedTv && (!typeFilter || typeFilter === "tv_show");
+        const detail = buildTvDetail();
+        return route.fulfill({
+          json: {
+            items: shouldReturn
+              ? [
+                  {
+                    ...detail.libraryEntry,
+                    mediaItem: {
+                      id: tvMediaId,
+                      mediaType: "tv_show",
+                      title: "Breaking Bad",
+                      originalTitle: "Breaking Bad",
+                      overview: "Chemistry teacher turns manufacturer.",
+                      releaseDate: "2008-01-20",
+                      posterUrl: null,
+                      backdropUrl: null,
+                      runtimeMinutes: 47,
+                    },
+                    progress: {
+                      watchedEpisodes: detail.progress.watchedRegularEpisodes,
+                      totalEpisodes: detail.progress.totalRegularEpisodes,
+                      completionPercentage: detail.progress.completionPercentage,
+                    },
+                  },
+                ]
+              : [],
+            pagination: {
+              page: 1,
+              pageSize: 20,
+              totalItems: shouldReturn ? 1 : 0,
+              totalPages: shouldReturn ? 1 : 0,
+            },
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/collections" && method === "GET") {
+        return route.fulfill({
+          json: {
+            items: collectionCreated
+              ? [
+                  {
+                    id: collId,
+                    userId: BASE_USER.id,
+                    name: "Desert Dramas",
+                    description: "Top neo-western picks",
+                    visibility: "private",
+                    itemCount: collectionItemsList.length,
+                    previewPosters: [],
+                    createdAt: "2026-02-01T00:00:00.000Z",
+                    updatedAt: "2026-02-01T00:00:00.000Z",
+                  },
+                ]
+              : [],
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/collections" && method === "POST") {
+        const body = route.request().postDataJSON() as { name: string };
+        collectionCreated = true;
+        return route.fulfill({
+          status: 201,
+          json: {
+            id: collId,
+            userId: BASE_USER.id,
+            name: body.name,
+            description: "Top neo-western picks",
+            visibility: "private",
+            itemCount: collectionItemsList.length,
+            previewPosters: [],
+            createdAt: "2026-02-01T00:00:00.000Z",
+            updatedAt: "2026-02-01T00:00:00.000Z",
+          },
+        });
+      }
+      if (url.pathname === `/api/v1/collections/${collId}/items` && method === "POST") {
+        const tvItem = {
+          id: collItemTvId,
+          collectionId: collId,
+          mediaItemId: tvMediaId,
+          position: 0,
+          notes: null,
+          mediaItem: {
+            id: tvMediaId,
+            mediaType: "tv_show" as const,
+            title: "Breaking Bad",
+            releaseDate: "2008-01-20",
+            posterUrl: null,
+          },
+          addedAt: "2026-02-01T00:00:00.000Z",
+        };
+        const movieItem = {
+          id: collItemMovieId,
+          collectionId: collId,
+          mediaItemId: movieMediaId,
+          position: 1,
+          notes: null,
+          mediaItem: {
+            id: movieMediaId,
+            mediaType: "movie" as const,
+            title: "No Country for Old Men",
+            releaseDate: "2007-11-09",
+            posterUrl: null,
+          },
+          addedAt: "2026-02-01T00:00:00.000Z",
+        };
+        collectionItemsList = [tvItem, movieItem];
+        return route.fulfill({ status: 201, json: tvItem });
+      }
+      if (url.pathname === `/api/v1/collections/${collId}` && method === "GET") {
+        return route.fulfill({
+          json: {
+            collection: {
+              id: collId,
+              userId: BASE_USER.id,
+              name: "Desert Dramas",
+              description: "Top neo-western picks",
+              visibility: "private",
+              itemCount: collectionItemsList.length,
+              previewPosters: [],
+              createdAt: "2026-02-01T00:00:00.000Z",
+              updatedAt: "2026-02-01T00:00:00.000Z",
+            },
+            items: collectionItemsList,
+          },
+        });
+      }
+      if (url.pathname === `/api/v1/collections/${collId}/items/reorder` && method === "PATCH") {
+        const body = route.request().postDataJSON() as { itemIds: string[] };
+        const byId = new Map(collectionItemsList.map((item) => [item.id, item]));
+        collectionItemsList = body.itemIds
+          .map((id, idx) => {
+            const found = byId.get(id);
+            return found ? { ...found, position: idx } : null;
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== null);
+        return route.fulfill({
+          json: {
+            collection: {
+              id: collId,
+              userId: BASE_USER.id,
+              name: "Desert Dramas",
+              description: "Top neo-western picks",
+              visibility: "private",
+              itemCount: collectionItemsList.length,
+              previewPosters: [],
+              createdAt: "2026-02-01T00:00:00.000Z",
+              updatedAt: "2026-02-01T00:00:00.000Z",
+            },
+            items: collectionItemsList,
+          },
+        });
+      }
+      return route.fulfill({ status: 404, json: {} });
+    });
+
+    // 1. Discover -> open Breaking Bad -> import on demand -> log Pilot & rewatch
+    await page.goto("/discover");
+    await page.getByRole("link", { name: /Breaking Bad/i }).click();
+    await expect(page).toHaveURL(/\/tv\/tmdb\/1396$/);
+    await page.getByRole("button", { name: /Track & load seasons/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/tv/${tvMediaId}$`));
+
+    await expect(page.getByRole("tab", { name: /Specials/i })).toBeVisible();
+    await expect(page.getByText("Pilot", { exact: true })).toBeVisible();
+
+    await page
+      .getByRole("button", { name: /Mark watched/i })
+      .first()
+      .click();
+    await expect(page.getByText("1 / 2 episodes")).toBeVisible();
+    await expect(page.getByText("50%", { exact: true })).toBeVisible();
+
+    await page
+      .getByRole("button", { name: /Log rewatch/i })
+      .first()
+      .click();
+    await expect(page.getByText("2×")).toBeVisible();
+
+    // 2. Add to private collection
+    await page.getByRole("button", { name: /Add to collection/i }).click();
+    await page.getByLabel(/New collection name/i).fill("Desert Dramas");
+    await page.getByRole("button", { name: /^Create$/i }).click();
+    await expect(page.getByRole("button", { name: /Added/i })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // 3. Home Next Up -> check S01E02
+    await page.getByRole("link", { name: "Home", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText("S01E02", { exact: true })).toBeVisible();
+
+    // 4. Library TV Shows filter
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await expect(page).toHaveURL(/\/library$/);
+    await page.getByRole("tab", { name: "TV Shows" }).click();
+    await expect(page).toHaveURL(/type=tv_show/);
+    await expect(page.getByText("1/2 eps")).toBeVisible();
+
+    // 5. History episode badge
+    await page.getByRole("link", { name: "History", exact: true }).click();
+    await expect(page).toHaveURL(/\/history$/);
+    await expect(page.getByText(/S01E01 · Pilot/i).first()).toBeVisible();
+
+    // 6. Collections -> detail -> reorder items
+    await page.getByRole("link", { name: "Collections", exact: true }).click();
+    await expect(page).toHaveURL(/\/collections$/);
+    await page.getByRole("link", { name: /Desert Dramas/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/collections/${collId}$`));
+    await page.getByRole("button", { name: /Move Breaking Bad down/i }).click();
+    await expect(
+      page.getByRole("list", { name: "Ordered collection items" }).locator("li").first(),
+    ).toContainText("No Country for Old Men");
+    expect(errors).toEqual([]);
   });
 });

@@ -509,9 +509,14 @@ Il PRD non costituisce certificazione di implementazione. Stato verificabile nel
     - **M2.2:** adapter `TmdbProviderAdapter` (v3/v4 auth, timeout, 404/429/503), endpoints `/api/v1/movies/*`, import deduplicato e idempotente (`media_items`, `media_external_ids`, `movie_details`, `media_genres`, `media_item_genres`, `media_people`, `media_credits`), UI `/discover` e scheda film `/movies/:mediaItemId` & `/movies/tmdb/:tmdbId` con attribuzione TMDB.
     - **M2.3:** libreria film completa (`GET /api/v1/library` con join `mediaItem`, ricerca `q`, ordinamento `sort`, filtri stato & watchlist), UI `/library` poster-first, voti 0–10 e note private.
     - **M2.4:** cronologia visioni append-only (`media_activity` con PostgreSQL RLS e FK `ON DELETE RESTRICT`), `/api/v1/activity` con idempotenza e rewatch automatici/espliciti, UI `/history` e storico per film.
+  - **M3 (Milestone 3 — TV Shows & Private Personal Collections, vedi [M3-ROADMAP.md](M3-ROADMAP.md)):**
+    - **Catalogo e stagioni/episodi TV:** estensione schema `tv_show_details`, `tv_seasons`, `tv_episodes` (`0008_common_gamora.sql`), import deduplicato/concorrente TMDB (`POST /api/v1/tv/tmdb/:tmdbId/import`), sync on-demand per stagione (`GET /api/v1/tv/:mediaItemId/seasons/:seasonNumber`), regola Season 0 (`Specials`) tracciabile manualmente ma esclusa da completamento automatico e percentuale.
+    - **Tracking episodico, Next Up e libreria unificata:** `media_activity.tv_episode_id` (`ON DELETE RESTRICT`) per visioni/rewatch per episodio, `POST /api/v1/tv/:mediaItemId/seasons/:seasonNumber/watch`, `GET /api/v1/activity/next-up`, filtro `mediaType` + avanzamento serie su `GET /api/v1/library`.
+    - **Collezioni private ordinate:** `collections` & `collection_items` (`0009_collections_rls.sql`, PostgreSQL RLS con `oryven_app`, `visibility = 'private'` e `ON DELETE RESTRICT`), CRUD + riordino esplicito (`/api/v1/collections/*`).
+    - **UI Web:** `/tv/:mediaItemId` e `/tv/tmdb/:tmdbId` con selettore stagioni, badge `Specials`, episodi/rewatch, **Mark season watched**; `/collections` e `/collections/:collectionId` con riordino accessibile da tastiera; picker rapido *Add to collection* su film e serie; **Next Up** su Home, filtro tipo su `/library` e badge episodio `SxxEyy` su `/history`.
 - **Non ancora implementato:**
   - Wizard web di configurazione OIDC in-app (OIDC continua a essere configurato tramite variabili ambiente `OIDC_*`).
-  - Serie TV/Anime, statistiche approfondite (`PD-040`), community/social completo (`PD-039`), plugin runtime/host completo, plugin import Ryot (`PD-042`), export completo e collector telemetria.
+  - Anime/AniList, provider ulteriori oltre TMDB, statistiche approfondite (`PD-040`), community/social completo (`PD-039`), plugin runtime/host completo, plugin import Ryot (`PD-042`), export completo e collector telemetria.
 
 ---
 

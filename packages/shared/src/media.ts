@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const ACTIVE_MEDIA_TYPES = ["movie"] as const;
+export const ACTIVE_MEDIA_TYPES = ["movie", "tv_show"] as const;
 
 export const ALL_MEDIA_TYPES = [
   "movie",

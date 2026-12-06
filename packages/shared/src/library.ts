@@ -47,6 +47,12 @@ export const libraryMediaSummarySchema = z.object({
 });
 export type LibraryMediaSummary = z.infer<typeof libraryMediaSummarySchema>;
 
+export const libraryProgressSummarySchema = z.object({
+  watchedEpisodes: z.number().int().nonnegative(),
+  totalEpisodes: z.number().int().nonnegative(),
+  completionPercentage: z.number().int().min(0).max(100),
+});
+
 export const libraryEntrySchema = z.object({
   id: z.string().uuid(),
   userId: z.string().uuid(),
@@ -56,6 +62,7 @@ export const libraryEntrySchema = z.object({
   rating: z.number().nullable(),
   notes: z.string().nullable(),
   mediaItem: libraryMediaSummarySchema.optional(),
+  progress: libraryProgressSummarySchema.nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -72,6 +79,7 @@ export type LibrarySort = z.infer<typeof librarySortSchema>;
 export const libraryListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  mediaType: mediaTypeSchema.optional(),
   status: libraryStatusSchema.optional(),
   inWatchlist: z
     .enum(["true", "false"])

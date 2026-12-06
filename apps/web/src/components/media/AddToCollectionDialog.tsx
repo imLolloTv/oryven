@@ -1,0 +1,204 @@
+import { OryvenApiError } from "@oryven/api-client";
+import type { CollectionSummary } from "@oryven/shared";
+import { Button, Dialog, Input, Skeleton, useToast } from "@oryven/ui";
+import { Check, FolderPlus, Lock, Plus } from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { apiClient } from "../../lib/api.ts";
+
+export interface AddToCollectionDialogProps {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  ensureLocalMediaItemId: () => Promise<string>;
+  onUnauthorized: () => void;
+}
+
+export function AddToCollectionDialog({
+  open,
+  onClose,
+  title,
+  ensureLocalMediaItemId,
+  onUnauthorized,
+}: AddToCollectionDialogProps) {
+  const { notify } = useToast();
+  const [collections, setCollections] = useState<CollectionSummary[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [addingId, setAddingId] = useState<string | null>(null);
+  const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
+  const [newName, setNewName] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  const loadCollections = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await apiClient.listCollections();
+      setCollections(response.items);
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Failed to load collections.");
+    } finally {
+      setLoading(false);
+    }
+  }, [onUnauthorized]);
+
+  useEffect(() => {
+    if (open) {
+      setAddedIds({});
+      void loadCollections();
+    }
+  }, [open, loadCollections]);
+
+  const handleAddToCollection = async (collection: CollectionSummary) => {
+    setAddingId(collection.id);
+    setError(null);
+    try {
+      const mediaItemId = await ensureLocalMediaItemId();
+      await apiClient.addCollectionItem(collection.id, { mediaItemId });
+      setAddedIds((prev) => ({ ...prev, [collection.id]: true }));
+      notify(`Added to "${collection.name}".`, "success");
+      await loadCollections();
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      if (err instanceof OryvenApiError && err.status === 409) {
+        setAddedIds((prev) => ({ ...prev, [collection.id]: true }));
+        notify(`Already in "${collection.name}".`, "info");
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Failed to add item to collection.";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setAddingId(null);
+    }
+  };
+
+  const handleCreateAndAdd = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+
+    setCreating(true);
+    setError(null);
+    try {
+      const mediaItemId = await ensureLocalMediaItemId();
+      const created = await apiClient.createCollection({ name: trimmed });
+      await apiClient.addCollectionItem(created.id, { mediaItemId });
+      setNewName("");
+      setAddedIds((prev) => ({ ...prev, [created.id]: true }));
+      notify(`Created "${created.name}" and added title.`, "success");
+      await loadCollections();
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Failed to create collection.";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Add to collection"
+      description={`Choose a private personal collection for "${title}".`}
+    >
+      <div className="space-y-4">
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3 text-xs text-[#f7d4d4]"
+          >
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={(e) => void handleCreateAndAdd(e)} className="flex gap-2">
+          <Input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="New private collection name…"
+            aria-label="New collection name"
+            maxLength={128}
+          />
+          <Button type="submit" disabled={creating || !newName.trim()} className="shrink-0">
+            <Plus className="h-4 w-4" />
+            {creating ? "Creating…" : "Create"}
+          </Button>
+        </form>
+
+        {loading ? (
+          <div className="space-y-2">
+            <Skeleton className="h-12 w-full rounded-xl" />
+            <Skeleton className="h-12 w-full rounded-xl" />
+          </div>
+        ) : collections.length === 0 ? (
+          <div className="rounded-xl border border-white/[0.06] bg-[#12121a] p-4 text-center text-xs text-[#9c9caa]">
+            You do not have any private collections yet. Create one above to get started.
+          </div>
+        ) : (
+          <ul className="max-h-64 space-y-2 overflow-y-auto pr-1">
+            {collections.map((collection) => {
+              const isAdded = Boolean(addedIds[collection.id]);
+              return (
+                <li
+                  key={collection.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#12121a] px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <Lock className="h-3 w-3 shrink-0 text-[#9c9caa]" />
+                      <Link
+                        to={`/collections/${collection.id}`}
+                        onClick={onClose}
+                        className="truncate text-sm font-medium text-[#f4f4f6] hover:text-white"
+                      >
+                        {collection.name}
+                      </Link>
+                    </div>
+                    <p className="text-xs text-[#9c9caa]">
+                      {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
+                    </p>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant={isAdded ? "subtle" : "secondary"}
+                    size="sm"
+                    disabled={addingId === collection.id || isAdded}
+                    onClick={() => void handleAddToCollection(collection)}
+                  >
+                    {isAdded ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-[#8ad8d0]" />
+                        Added
+                      </>
+                    ) : (
+                      <>
+                        <FolderPlus className="h-3.5 w-3.5" />
+                        {addingId === collection.id ? "Adding…" : "Add"}
+                      </>
+                    )}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </Dialog>
+  );
+}

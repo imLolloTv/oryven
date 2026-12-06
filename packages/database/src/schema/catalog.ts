@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   pgTable,
@@ -138,3 +139,84 @@ export type NewMovieDetailsRow = typeof movieDetails.$inferInsert;
 export type MediaGenreRow = typeof mediaGenres.$inferSelect;
 export type MediaPersonRow = typeof mediaPeople.$inferSelect;
 export type MediaCreditRow = typeof mediaCredits.$inferSelect;
+
+/**
+ * TV show catalog metadata extending `media_items` (shared globally).
+ */
+export const tvShowDetails = pgTable("tv_show_details", {
+  mediaItemId: uuid("media_item_id")
+    .primaryKey()
+    .references(() => mediaItems.id, { onDelete: "cascade" }),
+  firstAirDate: varchar("first_air_date", { length: 32 }),
+  lastAirDate: varchar("last_air_date", { length: 32 }),
+  numberOfSeasons: integer("number_of_seasons"),
+  numberOfEpisodes: integer("number_of_episodes"),
+  episodeRunTimeMinutes: integer("episode_run_time_minutes"),
+  status: varchar("status", { length: 64 }),
+  tagline: varchar("tagline", { length: 512 }),
+  inProduction: boolean("in_production").default(false).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * Canonical seasons belonging to a TV show catalog record.
+ */
+export const tvSeasons = pgTable(
+  "tv_seasons",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    mediaItemId: uuid("media_item_id")
+      .notNull()
+      .references(() => mediaItems.id, { onDelete: "cascade" }),
+    tmdbSeasonId: varchar("tmdb_season_id", { length: 64 }),
+    seasonNumber: integer("season_number").notNull(),
+    name: varchar("name", { length: 512 }).notNull(),
+    overview: text("overview"),
+    airDate: varchar("air_date", { length: 32 }),
+    posterUrl: text("poster_url"),
+    episodeCount: integer("episode_count").default(0).notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("tv_seasons_media_season_uidx").on(table.mediaItemId, table.seasonNumber),
+    index("tv_seasons_media_item_idx").on(table.mediaItemId, table.seasonNumber),
+  ],
+);
+
+/**
+ * Canonical episodes belonging to a TV season catalog record.
+ */
+export const tvEpisodes = pgTable(
+  "tv_episodes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    seasonId: uuid("season_id")
+      .notNull()
+      .references(() => tvSeasons.id, { onDelete: "cascade" }),
+    mediaItemId: uuid("media_item_id")
+      .notNull()
+      .references(() => mediaItems.id, { onDelete: "cascade" }),
+    tmdbEpisodeId: varchar("tmdb_episode_id", { length: 64 }),
+    seasonNumber: integer("season_number").notNull(),
+    episodeNumber: integer("episode_number").notNull(),
+    name: varchar("name", { length: 512 }).notNull(),
+    overview: text("overview"),
+    airDate: varchar("air_date", { length: 32 }),
+    runtimeMinutes: integer("runtime_minutes"),
+    stillUrl: text("still_url"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("tv_episodes_media_season_ep_uidx").on(
+      table.mediaItemId,
+      table.seasonNumber,
+      table.episodeNumber,
+    ),
+    index("tv_episodes_season_idx").on(table.seasonId, table.episodeNumber),
+  ],
+);
+
+export type TvShowDetailsRow = typeof tvShowDetails.$inferSelect;
+export type TvSeasonRow = typeof tvSeasons.$inferSelect;
+export type TvEpisodeRow = typeof tvEpisodes.$inferSelect;

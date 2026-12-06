@@ -1,4 +1,16 @@
-import type { LibraryStatus } from "@oryven/shared";
+import type { LibraryStatus, MediaType } from "@oryven/shared";
+
+export function formatEpisodeCode(seasonNumber: number, episodeNumber: number): string {
+  return `S${String(seasonNumber).padStart(2, "0")}E${String(episodeNumber).padStart(2, "0")}`;
+}
+
+export function mediaDetailPath(mediaItemId: string, mediaType?: MediaType | null): string {
+  return mediaType === "tv_show" ? `/tv/${mediaItemId}` : `/movies/${mediaItemId}`;
+}
+
+export function normalizeDisplayMediaType(mediaType?: MediaType | null): "movie" | "tv_show" {
+  return mediaType === "tv_show" ? "tv_show" : "movie";
+}
 
 export const LIBRARY_STATUS_OPTIONS: readonly { value: LibraryStatus; label: string }[] = [
   { value: "planned", label: "Planned" },

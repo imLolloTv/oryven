@@ -4,6 +4,7 @@ import {
   type OryvenDatabase,
   mediaActivity,
   mediaItems,
+  tvEpisodes,
   userMedia,
   withUserContext,
 } from "@oryven/database";
@@ -12,13 +13,15 @@ import {
   activityListQuerySchema,
   apiErrorSchema,
   logActivitySchema,
+  nextUpResponseSchema,
   paginatedActivityResponseSchema,
   updateActivitySchema,
 } from "@oryven/shared";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, isNull } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
+import { computeUserTvProgress, syncTvLibraryStatusAfterWatch } from "../tv/service.ts";
 
 function toActivityDto(
   row: MediaActivityRow,
@@ -38,16 +41,24 @@ function toActivityDto(
     releaseDate: string | null;
     posterUrl: string | null;
   },
+  episode?: {
+    id: string;
+    seasonNumber: number;
+    episodeNumber: number;
+    name: string;
+  } | null,
 ) {
   return {
     id: row.id,
     userId: row.userId,
     mediaItemId: row.mediaItemId,
+    tvEpisodeId: row.tvEpisodeId ?? null,
     watchedAt: row.watchedAt.toISOString(),
     isRewatch: row.isRewatch,
     notes: row.notes,
     idempotencyKey: row.idempotencyKey,
     ...(media ? { mediaItem: media } : {}),
+    ...(episode !== undefined ? { episode } : {}),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -106,9 +117,16 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
               releaseDate: mediaItems.releaseDate,
               posterUrl: mediaItems.posterUrl,
             },
+            episode: {
+              id: tvEpisodes.id,
+              seasonNumber: tvEpisodes.seasonNumber,
+              episodeNumber: tvEpisodes.episodeNumber,
+              name: tvEpisodes.name,
+            },
           })
           .from(mediaActivity)
           .innerJoin(mediaItems, eq(mediaActivity.mediaItemId, mediaItems.id))
+          .leftJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
           .where(whereClause)
           .orderBy(desc(mediaActivity.watchedAt), desc(mediaActivity.createdAt))
           .limit(pageSize)
@@ -117,7 +135,9 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
 
       const totalItems = Number(totalRow[0]?.value ?? 0);
       return {
-        items: rows.map((row) => toActivityDto(row.activity, row.media)),
+        items: rows.map((row) =>
+          toActivityDto(row.activity, row.media, row.episode?.id ? row.episode : null),
+        ),
         pagination: {
           page,
           pageSize,
@@ -128,6 +148,72 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
     });
 
     return c.json(result, 200);
+  });
+
+  const nextUpRoute = createRoute({
+    method: "get",
+    path: "/api/v1/activity/next-up",
+    tags: ["Activity"],
+    summary: "Return the next unwatched regular episode for in-progress TV shows",
+    responses: {
+      200: {
+        description: "Continue watching / Next Up TV episodes",
+        content: { "application/json": { schema: nextUpResponseSchema } },
+      },
+    },
+  });
+
+  app.openapi(nextUpRoute, async (c) => {
+    const auth = getAuthContext(c);
+
+    const items = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const showRows = await tx
+        .select({
+          mediaItemId: mediaItems.id,
+          title: mediaItems.title,
+          posterUrl: mediaItems.posterUrl,
+          backdropUrl: mediaItems.backdropUrl,
+          updatedAt: userMedia.updatedAt,
+        })
+        .from(userMedia)
+        .innerJoin(mediaItems, eq(userMedia.mediaItemId, mediaItems.id))
+        .where(
+          and(
+            eq(userMedia.userId, auth.user.id),
+            eq(mediaItems.mediaType, "tv_show"),
+            eq(userMedia.status, "in_progress"),
+          ),
+        )
+        .orderBy(desc(userMedia.updatedAt))
+        .limit(12);
+
+      const results = [];
+      for (const show of showRows) {
+        const { progress } = await computeUserTvProgress(tx, auth.user.id, show.mediaItemId);
+        if (progress.nextEpisode?.id) {
+          results.push({
+            mediaItemId: show.mediaItemId,
+            title: show.title,
+            posterUrl: show.posterUrl,
+            backdropUrl: show.backdropUrl,
+            watchedRegularEpisodes: progress.watchedRegularEpisodes,
+            totalRegularEpisodes: progress.totalRegularEpisodes,
+            completionPercentage: progress.completionPercentage,
+            nextEpisode: {
+              id: progress.nextEpisode.id,
+              seasonNumber: progress.nextEpisode.seasonNumber,
+              episodeNumber: progress.nextEpisode.episodeNumber,
+              name: progress.nextEpisode.name,
+              airDate: progress.nextEpisode.airDate,
+              stillUrl: progress.nextEpisode.stillUrl,
+            },
+          });
+        }
+      }
+      return results;
+    });
+
+    return c.json({ items }, 200);
   });
 
   const logActivityRoute = createRoute({
@@ -146,8 +232,12 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
         description: "Watch activity logged",
         content: { "application/json": { schema: activityEntrySchema } },
       },
+      400: {
+        description: "Invalid episode/media combination",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
       404: {
-        description: "Catalog item not found",
+        description: "Catalog item or TV episode not found",
         content: { "application/json": { schema: apiErrorSchema } },
       },
     },
@@ -177,6 +267,41 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
         return { kind: "catalog_missing" as const };
       }
 
+      let episodeSummary: {
+        id: string;
+        seasonNumber: number;
+        episodeNumber: number;
+        name: string;
+      } | null = null;
+
+      if (input.tvEpisodeId) {
+        if (catalogItem.mediaType !== "tv_show") {
+          return { kind: "invalid_episode_media" as const };
+        }
+        const epRows = await tx
+          .select({
+            id: tvEpisodes.id,
+            mediaItemId: tvEpisodes.mediaItemId,
+            seasonNumber: tvEpisodes.seasonNumber,
+            episodeNumber: tvEpisodes.episodeNumber,
+            name: tvEpisodes.name,
+          })
+          .from(tvEpisodes)
+          .where(eq(tvEpisodes.id, input.tvEpisodeId))
+          .limit(1);
+
+        const ep = epRows[0];
+        if (!ep || ep.mediaItemId !== catalogItem.id) {
+          return { kind: "episode_missing" as const };
+        }
+        episodeSummary = {
+          id: ep.id,
+          seasonNumber: ep.seasonNumber,
+          episodeNumber: ep.episodeNumber,
+          name: ep.name,
+        };
+      }
+
       if (idempotencyKey) {
         const existingIdempotent = await tx
           .select()
@@ -190,24 +315,44 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
           .limit(1);
 
         if (existingIdempotent[0]) {
+          let existingEpSummary = null;
+          if (existingIdempotent[0].tvEpisodeId) {
+            const epRows = await tx
+              .select({
+                id: tvEpisodes.id,
+                seasonNumber: tvEpisodes.seasonNumber,
+                episodeNumber: tvEpisodes.episodeNumber,
+                name: tvEpisodes.name,
+              })
+              .from(tvEpisodes)
+              .where(eq(tvEpisodes.id, existingIdempotent[0].tvEpisodeId))
+              .limit(1);
+            existingEpSummary = epRows[0] ?? null;
+          }
           return {
             kind: "ok" as const,
-            entry: toActivityDto(existingIdempotent[0], catalogItem),
+            entry: toActivityDto(existingIdempotent[0], catalogItem, existingEpSummary),
           };
         }
       }
 
       let isRewatch = input.isRewatch;
       if (isRewatch === undefined) {
+        const rewatchFilter = input.tvEpisodeId
+          ? and(
+              eq(mediaActivity.userId, auth.user.id),
+              eq(mediaActivity.mediaItemId, input.mediaItemId),
+              eq(mediaActivity.tvEpisodeId, input.tvEpisodeId),
+            )
+          : and(
+              eq(mediaActivity.userId, auth.user.id),
+              eq(mediaActivity.mediaItemId, input.mediaItemId),
+              isNull(mediaActivity.tvEpisodeId),
+            );
         const priorRows = await tx
           .select({ value: count() })
           .from(mediaActivity)
-          .where(
-            and(
-              eq(mediaActivity.userId, auth.user.id),
-              eq(mediaActivity.mediaItemId, input.mediaItemId),
-            ),
-          );
+          .where(rewatchFilter);
         isRewatch = Number(priorRows[0]?.value ?? 0) > 0;
       }
 
@@ -216,6 +361,7 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
         .values({
           userId: auth.user.id,
           mediaItemId: input.mediaItemId,
+          tvEpisodeId: input.tvEpisodeId ?? null,
           watchedAt: new Date(input.watchedAt),
           isRewatch,
           notes: input.notes ?? null,
@@ -229,38 +375,61 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
       }
 
       if (input.markCompleted) {
-        const existingLib = await tx
-          .select({ id: userMedia.id })
-          .from(userMedia)
-          .where(
-            and(eq(userMedia.userId, auth.user.id), eq(userMedia.mediaItemId, input.mediaItemId)),
-          )
-          .limit(1);
-
-        if (existingLib[0]) {
-          await tx
-            .update(userMedia)
-            .set({ status: "completed", inWatchlist: false, updatedAt: new Date() })
-            .where(and(eq(userMedia.id, existingLib[0].id), eq(userMedia.userId, auth.user.id)));
+        if (catalogItem.mediaType === "tv_show") {
+          await syncTvLibraryStatusAfterWatch(tx, auth.user.id, input.mediaItemId);
         } else {
-          await tx.insert(userMedia).values({
-            userId: auth.user.id,
-            mediaItemId: input.mediaItemId,
-            status: "completed",
-            inWatchlist: false,
-          });
+          const existingLib = await tx
+            .select({ id: userMedia.id })
+            .from(userMedia)
+            .where(
+              and(eq(userMedia.userId, auth.user.id), eq(userMedia.mediaItemId, input.mediaItemId)),
+            )
+            .limit(1);
+
+          if (existingLib[0]) {
+            await tx
+              .update(userMedia)
+              .set({ status: "completed", inWatchlist: false, updatedAt: new Date() })
+              .where(and(eq(userMedia.id, existingLib[0].id), eq(userMedia.userId, auth.user.id)));
+          } else {
+            await tx.insert(userMedia).values({
+              userId: auth.user.id,
+              mediaItemId: input.mediaItemId,
+              status: "completed",
+              inWatchlist: false,
+            });
+          }
         }
       }
 
-      return { kind: "ok" as const, entry: toActivityDto(activityRow, catalogItem) };
+      return {
+        kind: "ok" as const,
+        entry: toActivityDto(activityRow, catalogItem, episodeSummary),
+      };
     });
 
-    if (outcome.kind === "catalog_missing") {
+    if (outcome.kind === "invalid_episode_media") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "tvEpisodeId can only be attached to tv_show catalog entries",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    if (outcome.kind === "catalog_missing" || outcome.kind === "episode_missing") {
       return c.json(
         {
           error: {
             code: "NOT_FOUND" as const,
-            message: "Catalog item not found",
+            message:
+              outcome.kind === "episode_missing"
+                ? "TV episode not found for this TV show"
+                : "Catalog item not found",
             requestId: c.get("requestId"),
           },
         },

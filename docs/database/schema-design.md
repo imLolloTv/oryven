@@ -63,9 +63,16 @@ erDiagram
 - `media_credits` (`id`, `media_item_id`, `person_id`, `role` (`cast`/`director`), `character_name`, `order_index` — unique `(media_item_id, person_id, role, order_index)`)
 - `media_activity` (`id`, `user_id` FK cascade, `media_item_id` FK `ON DELETE RESTRICT`, `watched_at`, `is_rewatch`, `notes`, `idempotency_key`, unique `(user_id, idempotency_key)`) — **PostgreSQL RLS enabled & forced** (`0006_media_activity_rls.sql`)
 
-### Planned for Milestone 3–6
-- `media_assets` & `media_progress` (episodic/book progress tracking)
-- `collections` & `collection_items` (ownership, explicit `position` ordering, `visibility`)
+### Implemented in Milestone 3 (TV Shows, Episodic Tracking & Private Collections)
+- `tv_show_details` (`media_item_id` PK/FK, `first_air_date`, `last_air_date`, `number_of_seasons`, `number_of_episodes`, `episode_run_time_minutes`, `status`, `tagline`, `in_production`)
+- `tv_seasons` (`id`, `media_item_id`, `season_number`, `name`, `overview`, `air_date`, `poster_url`, `episode_count`, `episodes_synced_at` — unique `(media_item_id, season_number)`)
+- `tv_episodes` (`id`, `season_id` FK cascade, `media_item_id`, `season_number`, `episode_number`, `name`, `overview`, `air_date`, `runtime_minutes`, `still_url` — unique `(season_id, episode_number)`)
+- `media_activity.tv_episode_id` (nullable FK to `tv_episodes.id` with `ON DELETE RESTRICT` + `(user_id, tv_episode_id, watched_at)` index; Season 0 Specials excluded from automatic show completion denominators)
+- `collections` (`id`, `user_id` FK cascade, `name`, `description`, `visibility` fixed to `'private'`, timestamps) — **PostgreSQL RLS enabled & forced** (`0009_collections_rls.sql`)
+- `collection_items` (`id`, `collection_id` FK cascade, `user_id` FK cascade, `media_item_id` FK `ON DELETE RESTRICT`, `position`, `notes`, `added_at`, unique `(collection_id, media_item_id)`) — **PostgreSQL RLS enabled & forced** (`0009_collections_rls.sql`)
+
+### Planned for Milestone 4–6
+- `media_assets` & anime/manga/book progress extensions (`media_progress`)
 - `reviews`
 - `integrations` (encrypted credentials/config per user/system)
 - `import_jobs` & `import_errors` (resumable checkpoints, idempotency, error reporting)
@@ -76,4 +83,4 @@ erDiagram
 
 1. **OIDC Authentication:** `user_identities` binds `(issuer, subject)` uniquely to a `user_id`. Email is informational and never used as the sole login key.
 2. **Application Enforcement:** The API derives `userId` strictly from the authenticated session context—never from request bodies or query parameters.
-3. **PostgreSQL Row Level Security (RLS):** `user_media`, `user_sessions`, and `media_activity` enforce `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` (`0002_enable_rls_and_app_role.sql`, `0006_media_activity_rls.sql`). Application routes wrap user queries in `withUserContext(db, userId, ...)` (setting transaction-local `app.current_user_id`), while system-level auth resolution uses `withSystemBypassRls(...)`. Future personal tables (`media_progress`, `collections`, `collection_items`, `reviews`, `import_jobs`) will follow the same pattern.
+3. **PostgreSQL Row Level Security (RLS):** `user_media`, `user_sessions`, `media_activity`, `collections`, and `collection_items` enforce `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` (`0002_enable_rls_and_app_role.sql`, `0006_media_activity_rls.sql`, `0009_collections_rls.sql`). Application routes wrap user queries in `withUserContext(db, userId, ...)` (setting transaction-local `app.current_user_id`), while system-level auth resolution uses `withSystemBypassRls(...)`. Future personal tables (`media_progress`, `reviews`, `import_jobs`) will follow the same pattern.

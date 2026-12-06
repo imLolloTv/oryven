@@ -62,6 +62,38 @@ export interface TmdbDiscoverPage {
   totalResults: number;
 }
 
+export interface TmdbTvSeasonSummaryData {
+  tmdbSeasonId: string;
+  seasonNumber: number;
+  name: string;
+  overview: string | null;
+  airDate: string | null;
+  posterUrl: string | null;
+  episodeCount: number;
+}
+
+export interface TmdbTvEpisodeData {
+  tmdbEpisodeId: string;
+  seasonNumber: number;
+  episodeNumber: number;
+  name: string;
+  overview: string | null;
+  airDate: string | null;
+  runtimeMinutes: number | null;
+  stillUrl: string | null;
+}
+
+export interface TmdbTvSeasonData {
+  tmdbId: string;
+  tmdbSeasonId: string;
+  seasonNumber: number;
+  name: string;
+  overview: string | null;
+  airDate: string | null;
+  posterUrl: string | null;
+  episodes: TmdbTvEpisodeData[];
+}
+
 export interface TmdbTvShowData {
   tmdbId: string;
   title: string;
@@ -74,13 +106,15 @@ export interface TmdbTvShowData {
   episodeRunTimeMinutes: number | null;
   tagline: string | null;
   status: string | null;
+  inProduction: boolean;
   posterUrl: string | null;
   backdropUrl: string | null;
   voteAverage: number | null;
   networks: string[];
   genres: MovieGenre[];
-  creators: TvShowCreator[];
+  creators: Array<TvShowCreator & { externalId?: string }>;
   cast: Array<MoviePersonCredit & { externalId: string }>;
+  seasons: TmdbTvSeasonSummaryData[];
 }
 
 export interface TmdbAdapterClient extends ExternalProviderAdapter {
@@ -92,6 +126,7 @@ export interface TmdbAdapterClient extends ExternalProviderAdapter {
   searchMulti?(query: { query: string; page?: number }): Promise<TmdbDiscoverPage>;
   getTrending?(query: { type: DiscoverMediaTypeFilter; page?: number }): Promise<TmdbDiscoverPage>;
   getTvShowDetails?(tmdbId: string): Promise<TmdbTvShowData | null>;
+  getTvSeasonDetails?(tmdbId: string, seasonNumber: number): Promise<TmdbTvSeasonData | null>;
 }
 
 export interface TmdbProviderOptions {
@@ -129,12 +164,22 @@ interface RawTmdbTvResponse {
   episode_run_time?: number[];
   tagline?: string | null;
   status?: string | null;
+  in_production?: boolean;
   poster_path?: string | null;
   backdrop_path?: string | null;
   vote_average?: number;
   networks?: Array<{ id: number; name: string }>;
   created_by?: Array<{ id: number; name: string; profile_path?: string | null }>;
   genres?: Array<{ id: number; name: string }>;
+  seasons?: Array<{
+    id: number;
+    season_number: number;
+    name?: string;
+    overview?: string | null;
+    air_date?: string | null;
+    poster_path?: string | null;
+    episode_count?: number | null;
+  }>;
   credits?: {
     cast?: Array<{
       id: number;
@@ -144,6 +189,26 @@ interface RawTmdbTvResponse {
       order?: number;
     }>;
   };
+}
+
+interface RawTmdbTvSeasonResponse {
+  id?: number;
+  _id?: string;
+  season_number?: number;
+  name?: string;
+  overview?: string | null;
+  air_date?: string | null;
+  poster_path?: string | null;
+  episodes?: Array<{
+    id: number;
+    season_number?: number;
+    episode_number: number;
+    name?: string;
+    overview?: string | null;
+    air_date?: string | null;
+    runtime?: number | null;
+    still_path?: string | null;
+  }>;
 }
 
 interface RawTmdbSearchResponse {
@@ -583,12 +648,26 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
       }))
       .filter((g) => g.name.length > 0);
 
-    const creators: TvShowCreator[] = (raw.created_by ?? [])
+    const creators: Array<TvShowCreator & { externalId?: string }> = (raw.created_by ?? [])
       .map((c) => ({
+        externalId: String(c.id),
         name: c.name.trim(),
         profileUrl: this.buildImageUrl(c.profile_path, "w185"),
       }))
       .filter((c) => c.name.length > 0);
+
+    const seasons: TmdbTvSeasonSummaryData[] = (raw.seasons ?? [])
+      .filter((s) => typeof s.season_number === "number" && s.season_number >= 0)
+      .map((s) => ({
+        tmdbSeasonId: String(s.id),
+        seasonNumber: s.season_number,
+        name: s.name?.trim() || (s.season_number === 0 ? "Specials" : `Season ${s.season_number}`),
+        overview: s.overview?.trim() || null,
+        airDate: s.air_date?.trim() || null,
+        posterUrl: this.buildImageUrl(s.poster_path, "w342"),
+        episodeCount: typeof s.episode_count === "number" ? Math.max(0, s.episode_count) : 0,
+      }))
+      .sort((a, b) => a.seasonNumber - b.seasonNumber);
 
     const cast: Array<MoviePersonCredit & { externalId: string }> = (raw.credits?.cast ?? [])
       .slice(0, 15)
@@ -620,6 +699,7 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
       episodeRunTimeMinutes,
       tagline: raw.tagline?.trim() || null,
       status: raw.status?.trim() || null,
+      inProduction: Boolean(raw.in_production),
       posterUrl: this.buildImageUrl(raw.poster_path, "w500"),
       backdropUrl: this.buildImageUrl(raw.backdrop_path, "w1280"),
       voteAverage:
@@ -628,6 +708,52 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
       genres,
       creators,
       cast,
+      seasons,
+    };
+  }
+
+  async getTvSeasonDetails(tmdbId: string, seasonNumber: number): Promise<TmdbTvSeasonData | null> {
+    if (!/^\d+$/.test(tmdbId) || !Number.isInteger(seasonNumber) || seasonNumber < 0) {
+      throw new HTTPException(400, { message: "Invalid TMDB TV show or season identifier" });
+    }
+
+    const raw = await this.requestJson<RawTmdbTvSeasonResponse>(
+      `/tv/${tmdbId}/season/${seasonNumber}`,
+    );
+    if (!raw) {
+      return null;
+    }
+
+    const resolvedSeasonNumber =
+      typeof raw.season_number === "number" ? raw.season_number : seasonNumber;
+
+    const episodes: TmdbTvEpisodeData[] = (raw.episodes ?? [])
+      .filter((ep) => typeof ep.episode_number === "number" && ep.episode_number >= 1)
+      .map((ep) => ({
+        tmdbEpisodeId: String(ep.id),
+        seasonNumber:
+          typeof ep.season_number === "number" ? ep.season_number : resolvedSeasonNumber,
+        episodeNumber: ep.episode_number,
+        name: ep.name?.trim() || `Episode ${ep.episode_number}`,
+        overview: ep.overview?.trim() || null,
+        airDate: ep.air_date?.trim() || null,
+        runtimeMinutes:
+          typeof ep.runtime === "number" && ep.runtime > 0 ? Math.round(ep.runtime) : null,
+        stillUrl: this.buildImageUrl(ep.still_path, "w300"),
+      }))
+      .sort((a, b) => a.episodeNumber - b.episodeNumber);
+
+    return {
+      tmdbId,
+      tmdbSeasonId: String(raw.id ?? resolvedSeasonNumber),
+      seasonNumber: resolvedSeasonNumber,
+      name:
+        raw.name?.trim() ||
+        (resolvedSeasonNumber === 0 ? "Specials" : `Season ${resolvedSeasonNumber}`),
+      overview: raw.overview?.trim() || null,
+      airDate: raw.air_date?.trim() || null,
+      posterUrl: this.buildImageUrl(raw.poster_path, "w342"),
+      episodes,
     };
   }
 

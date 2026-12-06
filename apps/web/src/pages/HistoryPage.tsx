@@ -19,8 +19,11 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
   formatDisplayDate,
+  formatEpisodeCode,
   formatReleaseYear,
   localDateInputToIso,
+  mediaDetailPath,
+  normalizeDisplayMediaType,
   toLocalDateInputValue,
 } from "../lib/media.ts";
 
@@ -221,12 +224,13 @@ export function HistoryPage() {
                       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                         <div className="flex items-start gap-3.5">
                           <Link
-                            to={`/movies/${entry.mediaItemId}`}
+                            to={mediaDetailPath(entry.mediaItemId, entry.mediaItem?.mediaType)}
                             className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70 sm:w-14"
                           >
                             <MediaPoster
                               src={entry.mediaItem?.posterUrl}
-                              alt={entry.mediaItem?.title ?? "Movie poster"}
+                              alt={entry.mediaItem?.title ?? "Media poster"}
+                              mediaType={normalizeDisplayMediaType(entry.mediaItem?.mediaType)}
                               size="compact"
                             />
                           </Link>
@@ -234,12 +238,21 @@ export function HistoryPage() {
                           <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <Link
-                                to={`/movies/${entry.mediaItemId}`}
+                                to={mediaDetailPath(entry.mediaItemId, entry.mediaItem?.mediaType)}
                                 className="text-sm font-semibold text-[#f4f4f6] transition-colors hover:text-white sm:text-base"
                               >
-                                {entry.mediaItem?.title ?? "Movie"}
+                                {entry.mediaItem?.title ?? "Title"}
                               </Link>
                               {year && <span className="text-xs text-[#6b6b7a]">{year}</span>}
+                              {entry.episode && (
+                                <Badge variant="info">
+                                  {formatEpisodeCode(
+                                    entry.episode.seasonNumber,
+                                    entry.episode.episodeNumber,
+                                  )}{" "}
+                                  · {entry.episode.name}
+                                </Badge>
+                              )}
                               {entry.isRewatch && (
                                 <Badge variant="accent">
                                   <Repeat className="h-3 w-3" />
