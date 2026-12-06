@@ -37,7 +37,7 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
   },
   {
     name: "movies",
-    status: "planned",
+    status: "implemented",
     milestone: "M2",
     description: "TMDB movie search, metadata, cast, crew, and details",
   },
@@ -49,7 +49,7 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
   },
   {
     name: "activity",
-    status: "planned",
+    status: "implemented",
     milestone: "M2",
     description: "Append-only watch history and rewatch tracking",
   },

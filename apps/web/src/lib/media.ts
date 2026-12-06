@@ -1,0 +1,91 @@
+import type { LibraryStatus } from "@oryven/shared";
+
+export const LIBRARY_STATUS_OPTIONS: readonly { value: LibraryStatus; label: string }[] = [
+  { value: "planned", label: "Planned" },
+  { value: "in_progress", label: "Watching" },
+  { value: "completed", label: "Completed" },
+  { value: "paused", label: "Paused" },
+  { value: "dropped", label: "Dropped" },
+];
+
+export const LIBRARY_STATUS_LABELS: Record<LibraryStatus, string> = {
+  planned: "Planned",
+  in_progress: "Watching",
+  completed: "Completed",
+  paused: "Paused",
+  dropped: "Dropped",
+};
+
+export const LIBRARY_STATUS_BADGE: Record<
+  LibraryStatus,
+  "neutral" | "violet" | "success" | "warning" | "danger"
+> = {
+  planned: "neutral",
+  in_progress: "violet",
+  completed: "success",
+  paused: "warning",
+  dropped: "danger",
+};
+
+export function formatReleaseYear(releaseDate?: string | null): string | null {
+  if (!releaseDate) {
+    return null;
+  }
+  const match = /^(\d{4})/.exec(releaseDate);
+  return match?.[1] ?? null;
+}
+
+export function formatRuntime(runtimeMinutes?: number | null): string | null {
+  if (!runtimeMinutes || runtimeMinutes <= 0) {
+    return null;
+  }
+  const hours = Math.floor(runtimeMinutes / 60);
+  const minutes = runtimeMinutes % 60;
+  if (hours === 0) {
+    return `${minutes}m`;
+  }
+  return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+}
+
+export function formatDisplayDate(value?: string | null): string {
+  if (!value) {
+    return "Unknown";
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  return parsed.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export function toLocalDateInputValue(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function localDateInputToIso(dateValue: string): string {
+  const trimmed = dateValue.trim();
+  if (!trimmed) {
+    return new Date().toISOString();
+  }
+  const [year, month, day] = trimmed.split("-").map(Number);
+  if (!year || !month || !day) {
+    return new Date().toISOString();
+  }
+  const now = new Date();
+  const combined = new Date(
+    year,
+    month - 1,
+    day,
+    now.getHours(),
+    now.getMinutes(),
+    now.getSeconds(),
+  );
+  return combined.toISOString();
+}

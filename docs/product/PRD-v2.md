@@ -501,14 +501,16 @@ Autorizzazione server-side, isolamento multiutente, policy RLS verificate con ru
 
 Il PRD non costituisce certificazione di implementazione. Stato verificabile nel repository:
 
-- **Completato e committato:**
+- **Completato:**
   - **M0 (`f57503b`):** monorepo Bun, config/logger, API health/readiness, worker PostgreSQL, contratti `@oryven/plugin-sdk`, UI shell dark iniziale, Docker Compose, dual-license e documenti legali.
   - **M1 (`aa58fee`):** backend API per bootstrap protetto (`UNINITIALIZED`/`INITIALIZED` + setup token `0600`), OIDC PKCE (`(issuer, subject)`, negoziazione `client_secret_basic`/`client_secret_post`/`none` via env vars), sessioni hashate con scadenza e revoca, CSRF fail-closed, rate limiting auth/bootstrap, RBAC `ADMIN`/`USER`, catalogo globale base, libreria personale isolata con PostgreSQL RLS e ruolo runtime `oryven_app`, CI con PostgreSQL 17.
+  - **M2 (Milestone 2 — Movies):**
+    - **M2.1:** frontend `/setup` bootstrap token, `/login` OIDC, gestione sessioni & profilo in `/settings`, protezione delle route client-side e redirect su sessione scaduta.
+    - **M2.2:** adapter `TmdbProviderAdapter` (v3/v4 auth, timeout, 404/429/503), endpoints `/api/v1/movies/*`, import deduplicato e idempotente (`media_items`, `media_external_ids`, `movie_details`, `media_genres`, `media_item_genres`, `media_people`, `media_credits`), UI `/discover` e scheda film `/movies/:mediaItemId` & `/movies/tmdb/:tmdbId` con attribuzione TMDB.
+    - **M2.3:** libreria film completa (`GET /api/v1/library` con join `mediaItem`, ricerca `q`, ordinamento `sort`, filtri stato & watchlist), UI `/library` poster-first, voti 0–10 e note private.
+    - **M2.4:** cronologia visioni append-only (`media_activity` con PostgreSQL RLS e FK `ON DELETE RESTRICT`), `/api/v1/activity` con idempotenza e rewatch automatici/espliciti, UI `/history` e storico per film.
 - **Non ancora implementato:**
-  - UI web `/setup` di bootstrap, wizard OIDC web, login/logout e schermate frontend collegate (obiettivo **M2.1**).
-  - Adapter TMDB, ricerca film, scheda film e attribuzione provider (**M2.2**).
-  - UI completa libreria film (**M2.3**).
-  - Cronologia visioni e rewatch come eventi storici distinti (**M2.4**).
+  - Wizard web di configurazione OIDC in-app (OIDC continua a essere configurato tramite variabili ambiente `OIDC_*`).
   - Serie TV/Anime, statistiche approfondite (`PD-040`), community/social completo (`PD-039`), plugin runtime/host completo, plugin import Ryot (`PD-042`), export completo e collector telemetria.
 
 ---

@@ -3,10 +3,12 @@ import {
   type OryvenDatabase,
   type UserMediaRow,
   mediaItems,
+  movieDetails,
   userMedia,
   withUserContext,
 } from "@oryven/database";
 import {
+  type LibraryMediaSummary,
   addLibraryEntrySchema,
   apiErrorSchema,
   libraryEntrySchema,
@@ -14,12 +16,12 @@ import {
   paginatedLibraryResponseSchema,
   updateLibraryEntrySchema,
 } from "@oryven/shared";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
 
-function toLibraryEntryDto(row: UserMediaRow) {
+function toLibraryEntryDto(row: UserMediaRow, mediaItem?: LibraryMediaSummary) {
   return {
     id: row.id,
     userId: row.userId,
@@ -28,6 +30,7 @@ function toLibraryEntryDto(row: UserMediaRow) {
     inWatchlist: row.inWatchlist,
     rating: row.rating !== null ? Number(row.rating) : null,
     notes: row.notes,
+    ...(mediaItem ? { mediaItem } : {}),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -64,7 +67,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
 
   app.openapi(listLibraryRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { page, pageSize, status, inWatchlist } = c.req.valid("query");
+    const { page, pageSize, status, inWatchlist, q, sort } = c.req.valid("query");
     const offset = (page - 1) * pageSize;
 
     const result = await withUserContext(deps.db, auth.user.id, async (tx) => {
@@ -75,22 +78,53 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
       if (inWatchlist !== undefined) {
         filters.push(eq(userMedia.inWatchlist, inWatchlist));
       }
+      if (q && q.length > 0) {
+        filters.push(ilike(mediaItems.title, `%${q}%`));
+      }
       const whereClause = and(...filters);
 
+      const orderClauses =
+        sort === "title_asc"
+          ? [asc(mediaItems.title), userMedia.id]
+          : sort === "rating_desc"
+            ? [desc(userMedia.rating), desc(userMedia.updatedAt), userMedia.id]
+            : sort === "created_desc"
+              ? [desc(userMedia.createdAt), userMedia.id]
+              : [desc(userMedia.updatedAt), userMedia.id];
+
       const [totalRow, rows] = await Promise.all([
-        tx.select({ value: count() }).from(userMedia).where(whereClause),
         tx
-          .select()
+          .select({ value: count() })
           .from(userMedia)
+          .innerJoin(mediaItems, eq(userMedia.mediaItemId, mediaItems.id))
+          .where(whereClause),
+        tx
+          .select({
+            entry: userMedia,
+            media: {
+              id: mediaItems.id,
+              mediaType: mediaItems.mediaType,
+              title: mediaItems.title,
+              originalTitle: mediaItems.originalTitle,
+              overview: mediaItems.overview,
+              releaseDate: mediaItems.releaseDate,
+              posterUrl: mediaItems.posterUrl,
+              backdropUrl: mediaItems.backdropUrl,
+              runtimeMinutes: movieDetails.runtimeMinutes,
+            },
+          })
+          .from(userMedia)
+          .innerJoin(mediaItems, eq(userMedia.mediaItemId, mediaItems.id))
+          .leftJoin(movieDetails, eq(mediaItems.id, movieDetails.mediaItemId))
           .where(whereClause)
-          .orderBy(desc(userMedia.updatedAt), userMedia.id)
+          .orderBy(...orderClauses)
           .limit(pageSize)
           .offset(offset),
       ]);
 
       const totalItems = Number(totalRow[0]?.value ?? 0);
       return {
-        items: rows.map(toLibraryEntryDto),
+        items: rows.map((row) => toLibraryEntryDto(row.entry, row.media)),
         pagination: {
           page,
           pageSize,
@@ -135,13 +169,25 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
     const input = c.req.valid("json");
 
     const outcome = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const catalogExists = await tx
-        .select({ id: mediaItems.id })
+      const catalogRows = await tx
+        .select({
+          id: mediaItems.id,
+          mediaType: mediaItems.mediaType,
+          title: mediaItems.title,
+          originalTitle: mediaItems.originalTitle,
+          overview: mediaItems.overview,
+          releaseDate: mediaItems.releaseDate,
+          posterUrl: mediaItems.posterUrl,
+          backdropUrl: mediaItems.backdropUrl,
+          runtimeMinutes: movieDetails.runtimeMinutes,
+        })
         .from(mediaItems)
+        .leftJoin(movieDetails, eq(mediaItems.id, movieDetails.mediaItemId))
         .where(eq(mediaItems.id, input.mediaItemId))
         .limit(1);
 
-      if (catalogExists.length === 0) {
+      const media = catalogRows[0];
+      if (!media) {
         return { kind: "catalog_missing" as const };
       }
 
@@ -175,7 +221,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         throw new Error("Failed to insert library entry");
       }
 
-      return { kind: "created" as const, entry: toLibraryEntryDto(row) };
+      return { kind: "created" as const, entry: toLibraryEntryDto(row, media) };
     });
 
     if (outcome.kind === "catalog_missing") {
@@ -233,8 +279,23 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
 
     const row = await withUserContext(deps.db, auth.user.id, async (tx) => {
       const rows = await tx
-        .select()
+        .select({
+          entry: userMedia,
+          media: {
+            id: mediaItems.id,
+            mediaType: mediaItems.mediaType,
+            title: mediaItems.title,
+            originalTitle: mediaItems.originalTitle,
+            overview: mediaItems.overview,
+            releaseDate: mediaItems.releaseDate,
+            posterUrl: mediaItems.posterUrl,
+            backdropUrl: mediaItems.backdropUrl,
+            runtimeMinutes: movieDetails.runtimeMinutes,
+          },
+        })
         .from(userMedia)
+        .innerJoin(mediaItems, eq(userMedia.mediaItemId, mediaItems.id))
+        .leftJoin(movieDetails, eq(mediaItems.id, movieDetails.mediaItemId))
         .where(and(eq(userMedia.id, entryId), eq(userMedia.userId, auth.user.id)))
         .limit(1);
       return rows[0] ?? null;
@@ -253,7 +314,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
       );
     }
 
-    return c.json(toLibraryEntryDto(row), 200);
+    return c.json(toLibraryEntryDto(row.entry, row.media), 200);
   });
 
   const updateLibraryEntryRoute = createRoute({

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../client.ts";
 import { runMigrations } from "../migrate.ts";
 import { withUserContext } from "../rls.ts";
-import { mediaItems, userMedia, users } from "../schema/index.ts";
+import { mediaActivity, mediaItems, userMedia, users } from "../schema/index.ts";
 
 const OWNER_DATABASE_URL =
   process.env.DATABASE_MIGRATE_URL ??
@@ -62,6 +62,22 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
         { userId: userAId, mediaItemId: mediaId, status: "completed", notes: "A secret" },
         { userId: userBId, mediaItemId: mediaId, status: "planned", notes: "B secret" },
       ]);
+      await tx.insert(mediaActivity).values([
+        {
+          userId: userAId,
+          mediaItemId: mediaId,
+          watchedAt: new Date("2026-01-10T20:00:00Z"),
+          isRewatch: false,
+          notes: "User A viewing",
+        },
+        {
+          userId: userBId,
+          mediaItemId: mediaId,
+          watchedAt: new Date("2026-01-11T20:00:00Z"),
+          isRewatch: true,
+          notes: "User B viewing",
+        },
+      ]);
     });
   });
 
@@ -69,6 +85,7 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
     if (mediaId && userAId && userBId) {
       await ownerConn.db.transaction(async (tx) => {
         await tx.execute(sql`SELECT set_config('app.bypass_rls', 'on', true)`);
+        await tx.execute(sql`DELETE FROM media_activity WHERE media_item_id = ${mediaId}`);
         await tx.execute(sql`DELETE FROM user_media WHERE media_item_id = ${mediaId}`);
         await tx.execute(sql`DELETE FROM media_items WHERE id = ${mediaId}`);
         await tx.execute(sql`DELETE FROM users WHERE id IN (${userAId}, ${userBId})`);
@@ -140,6 +157,51 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           userId: userBId,
           mediaItemId: mediaId,
           status: "dropped",
+        });
+      }),
+    ).rejects.toThrow(/row-level security policy/i);
+  });
+
+  it("enforces PostgreSQL RLS identically on media_activity (read isolation, context clear, and cross-user INSERT reject)", async () => {
+    const rowsA = await withUserContext(appConn.db, userAId, async (tx) => {
+      return tx
+        .select({ userId: mediaActivity.userId, notes: mediaActivity.notes })
+        .from(mediaActivity);
+    });
+    expect(rowsA).toHaveLength(1);
+    expect(rowsA[0]?.userId).toBe(userAId);
+    expect(rowsA[0]?.notes).toBe("User A viewing");
+
+    const rowsNoContext = await appConn.db
+      .select({ userId: mediaActivity.userId })
+      .from(mediaActivity);
+    expect(rowsNoContext).toHaveLength(0);
+
+    const rowsB = await withUserContext(appConn.db, userBId, async (tx) => {
+      return tx
+        .select({ userId: mediaActivity.userId, notes: mediaActivity.notes })
+        .from(mediaActivity);
+    });
+    expect(rowsB).toHaveLength(1);
+    expect(rowsB[0]?.userId).toBe(userBId);
+    expect(rowsB[0]?.notes).toBe("User B viewing");
+
+    await expect(
+      appConn.db.insert(mediaActivity).values({
+        userId: userAId,
+        mediaItemId: mediaId,
+        watchedAt: new Date(),
+        isRewatch: false,
+      }),
+    ).rejects.toThrow(/row-level security policy/i);
+
+    await expect(
+      withUserContext(appConn.db, userAId, async (tx) => {
+        await tx.insert(mediaActivity).values({
+          userId: userBId,
+          mediaItemId: mediaId,
+          watchedAt: new Date(),
+          isRewatch: false,
         });
       }),
     ).rejects.toThrow(/row-level security policy/i);

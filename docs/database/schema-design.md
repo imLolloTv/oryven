@@ -56,13 +56,15 @@ erDiagram
 - `user_media` (`(user_id, media_item_id)` unique personal status, watchlist flag, 0–10 rating check constraint, notes; FK `media_item_id` uses `ON DELETE RESTRICT`) — **PostgreSQL RLS enabled & forced**
 - Non-superuser PostgreSQL runtime role `oryven_app` (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`) with minimal DML grants (`0002_enable_rls_and_app_role.sql`, `0004_runtime_app_role_grants.sql`).
 
-### Planned for Milestone 2 (TMDB Movies & Watch History)
-- `media_assets` (poster/backdrop URLs & attribution metadata)
-- `media_people`, `media_credits`, `media_genres`
-- `media_activity` (append-only watch & rewatch events with `watched_at`, `is_rewatch`, `external_id`, `idempotency_key`)
-- `media_progress` (category-specific progress tracking for future episodic/book categories)
+### Implemented in Milestone 2 (TMDB Movies, Credits, Genres & Watch History)
+- `media_genres` (`id`, `slug`, `name` — canonical genre catalog)
+- `media_item_genres` (composite join `(media_item_id, genre_id)`)
+- `media_people` (`id`, `provider`, `external_id`, `name`, `profile_url` — unique `(provider, external_id)`)
+- `media_credits` (`id`, `media_item_id`, `person_id`, `role` (`cast`/`director`), `character_name`, `order_index` — unique `(media_item_id, person_id, role, order_index)`)
+- `media_activity` (`id`, `user_id` FK cascade, `media_item_id` FK `ON DELETE RESTRICT`, `watched_at`, `is_rewatch`, `notes`, `idempotency_key`, unique `(user_id, idempotency_key)`) — **PostgreSQL RLS enabled & forced** (`0006_media_activity_rls.sql`)
 
 ### Planned for Milestone 3–6
+- `media_assets` & `media_progress` (episodic/book progress tracking)
 - `collections` & `collection_items` (ownership, explicit `position` ordering, `visibility`)
 - `reviews`
 - `integrations` (encrypted credentials/config per user/system)
@@ -74,4 +76,4 @@ erDiagram
 
 1. **OIDC Authentication:** `user_identities` binds `(issuer, subject)` uniquely to a `user_id`. Email is informational and never used as the sole login key.
 2. **Application Enforcement:** The API derives `userId` strictly from the authenticated session context—never from request bodies or query parameters.
-3. **PostgreSQL Row Level Security (RLS):** `user_media` and `user_sessions` enforce `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` (`0002_enable_rls_and_app_role.sql`). Application routes wrap user queries in `withUserContext(db, userId, ...)` (setting transaction-local `app.current_user_id`), while system-level auth resolution uses `withSystemBypassRls(...)`. Future personal tables (`media_activity`, `media_progress`, `collections`, `collection_items`, `reviews`, `import_jobs`) will follow the same pattern.
+3. **PostgreSQL Row Level Security (RLS):** `user_media`, `user_sessions`, and `media_activity` enforce `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` (`0002_enable_rls_and_app_role.sql`, `0006_media_activity_rls.sql`). Application routes wrap user queries in `withUserContext(db, userId, ...)` (setting transaction-local `app.current_user_id`), while system-level auth resolution uses `withSystemBypassRls(...)`. Future personal tables (`media_progress`, `collections`, `collection_items`, `reviews`, `import_jobs`) will follow the same pattern.

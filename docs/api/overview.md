@@ -14,7 +14,7 @@ All application API endpoints are versioned under `/api/v1` and documented with 
 
 ## Bootstrap & Authentication (`/api/v1/bootstrap/*`, `/api/v1/auth/*`)
 
-> **Note:** In Milestone 1, protected bootstrap is implemented via the API endpoints below and OIDC is configured via environment variables (`OIDC_*`). The `/setup` web UI and OIDC web setup wizard are not implemented yet.
+> **Note:** Protected bootstrap is available via `/setup` in the web UI and the API endpoints below. OIDC provider settings remain configured via environment variables (`OIDC_*`).
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
@@ -52,11 +52,31 @@ All `/api/v1/library` routes derive `userId` strictly from the authenticated ses
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/library` | Session | Paginated list of caller's personal library entries (`status`, `inWatchlist` filters) |
+| `GET` | `/api/v1/library` | Session | Paginated list of caller's personal library entries (`status`, `inWatchlist`, `q`, `sort` filters + joined `mediaItem` summary) |
 | `POST` | `/api/v1/library` | Session | Add a catalog item to caller's library |
 | `GET` | `/api/v1/library/:entryId` | Session | Get single library entry (`404` if not owned by caller) |
 | `PATCH` | `/api/v1/library/:entryId` | Session | Update status, watchlist flag, rating (`0.0–10.0`), or notes |
 | `DELETE` | `/api/v1/library/:entryId` | Session | Remove entry from caller's library |
+
+## Movies & TMDB Discovery (`/api/v1/movies/*`)
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/movies/search` | Session | Search TMDB movies (`q`, `page`, optional `year`), annotating matches already imported locally + TMDB attribution |
+| `GET` | `/api/v1/movies/tmdb/:tmdbId` | Session | Fetch live TMDB movie preview with genres, directors, and top 15 cast |
+| `POST` | `/api/v1/movies/tmdb/:tmdbId/import` | Session | Idempotently persist TMDB movie, external IDs, genres, and credits into global catalog tables |
+| `GET` | `/api/v1/movies/:mediaItemId` | Session | Get full local movie detail (`item`, `genres`, `directors`, `cast`), caller's `libraryEntry`, and caller's watch count & recent watches |
+
+## Append-Only Watch History (`/api/v1/activity/*`)
+
+All `/api/v1/activity` routes derive `userId` strictly from the authenticated session, reject forged `userId` (`400`), and execute inside PostgreSQL RLS transactions on `media_activity`.
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/activity` | Session | Paginated chronological watch timeline for the caller (`mediaItemId` filter optional) |
+| `POST` | `/api/v1/activity` | Session | Append a watch or rewatch event (`watchedAt`, auto/explicit `isRewatch`, `notes`, optional `idempotencyKey`, optional `markCompleted`) |
+| `PATCH` | `/api/v1/activity/:activityId` | Session | Update watch timestamp, `isRewatch`, or notes (`404` if not owned by caller) |
+| `DELETE` | `/api/v1/activity/:activityId` | Session | Delete a single watch event (`404` if not owned by caller) |
 
 
 ## Security & Client Conventions

@@ -8,6 +8,7 @@ import { createCsrfMiddleware } from "./middleware/csrf.ts";
 import { createErrorHandler, handleNotFound } from "./middleware/error-handler.ts";
 import { createRateLimitMiddleware } from "./middleware/rate-limit.ts";
 import { createRequestLoggerMiddleware } from "./middleware/request-logger.ts";
+import { registerActivityRoutes } from "./modules/activity/routes.ts";
 import type { OidcProviderClient } from "./modules/auth/oidc.ts";
 import { registerAuthRoutes } from "./modules/auth/routes.ts";
 import { AuthService } from "./modules/auth/service.ts";
@@ -15,6 +16,8 @@ import { createRequireAuthMiddleware } from "./modules/authorization/middleware.
 import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerLibraryRoutes } from "./modules/library/routes.ts";
+import { registerMoviesRoutes } from "./modules/movies/routes.ts";
+import { type TmdbAdapterClient, TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
 import { registerUsersRoutes } from "./modules/users/routes.ts";
 import type { AppEnv } from "./types.ts";
 
@@ -32,6 +35,7 @@ export interface CreateAppOptions {
   db?: OryvenDatabase;
   oidcProvider?: OidcProviderClient;
   oidcRedirectUri?: string;
+  tmdbAdapter?: TmdbAdapterClient;
   dataDir?: string;
   sessionCookieName?: string;
   sessionCookieSecure?: boolean;
@@ -141,6 +145,17 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       db: options.db,
       requireAuth,
     });
+
+    registerMoviesRoutes(app, {
+      db: options.db,
+      tmdb: options.tmdbAdapter ?? new TmdbProviderAdapter(),
+      requireAuth,
+    });
+
+    registerActivityRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
   }
 
   app.doc("/api/v1/openapi.json", {
@@ -149,7 +164,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       title: "Oryven API",
       version: options.version,
       description:
-        "Self-hosted, multi-user media tracking platform API. Milestone 1 adds OIDC authentication, session lifecycle, RBAC, global catalog, and RLS-isolated personal libraries.",
+        "Self-hosted, multi-user media tracking platform API. Milestone 2 delivers TMDB movie search & metadata, personal movie libraries, and append-only watch/rewatch history.",
     },
     servers: [{ url: "/" }],
   });

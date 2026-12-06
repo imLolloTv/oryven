@@ -4,8 +4,8 @@
 
 Oryven is an open-source, self-hosted, multi-user platform for organizing, cataloging, and tracking personal media consumption.
 
-> **Project status:** Milestone 1 — Authentication & Core.
-> Backend APIs for protected bootstrap (`UNINITIALIZED` → `INITIALIZED`), OIDC PKCE authentication (`(issuer, subject)` binding via env configuration), hashed server-side sessions, RBAC (`ADMIN`/`USER`), registration gating, global catalog deduplication, and multi-user library CRUD with PostgreSQL RLS are implemented. The `/setup` bootstrap web UI, OIDC web setup wizard, and TMDB movie tracking are not implemented yet.
+> **Project status:** Milestone 2 — Movies.
+> Protected setup (`/setup`), OIDC PKCE authentication (`(issuer, subject)` via `OIDC_*` env vars), multi-user library CRUD with PostgreSQL RLS, TMDB movie search/import & movie detail pages, and append-only watch/rewatch history (`/history`, `media_activity`) are implemented. TV shows, anime, collections/deep statistics, social features, Ryot importer, and the telemetry collector remain planned for future milestones.
 
 ---
 

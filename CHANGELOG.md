@@ -2,6 +2,16 @@
 
 All notable changes to Oryven will be documented in this file.
 
+## [0.1.0-m2] — Milestone 2 (Movies, TMDB Catalog & Watch History)
+
+### Added
+- Frontend auth onboarding & route protection: `/setup` bootstrap flow, `/login` OIDC sign-in with expiry/error handling, and `/settings` profile & active session revocation UI.
+- `TmdbProviderAdapter` (`apps/api/src/modules/movies/tmdb.ts`) supporting TMDB v3/v4 credentials, request timeouts, `404`/`429`/`503` handling, and required TMDB attribution.
+- Normalized global catalog extensions (`media_genres`, `media_item_genres`, `media_people`, `media_credits`) and concurrency-safe idempotent TMDB import (`/api/v1/movies/*`).
+- Enhanced personal library endpoints & `/library` UI with poster-first grid, status tabs, watchlist toggle, 0–10 ratings, private notes, search (`q`), and sorting (`sort`).
+- Append-only watch & rewatch history (`media_activity` with forced PostgreSQL RLS `0006_media_activity_rls.sql` and `ON DELETE RESTRICT`), `/api/v1/activity` endpoints with idempotency keys, and `/history` timeline UI.
+- Comprehensive unit, PostgreSQL RLS (`oryven_app`), multi-user isolation, and Playwright E2E browser tests.
+
 ## [0.1.0-m1] — Milestone 1 (Authentication & Core)
 
 ### Added

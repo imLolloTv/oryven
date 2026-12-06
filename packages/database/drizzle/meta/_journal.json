@@ -36,6 +36,20 @@
       "when": 1796559174901,
       "tag": "0004_runtime_app_role_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796562264451,
+      "tag": "0005_bored_ezekiel_stane",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796562265316,
+      "tag": "0006_media_activity_rls",
+      "breakpoints": true
     }
   ]
 }

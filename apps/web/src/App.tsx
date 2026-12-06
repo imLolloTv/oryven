@@ -1,13 +1,64 @@
 import type { ReadinessResponse, SystemInfoResponse } from "@oryven/shared";
-import { BarChart3, Compass, FolderKanban, Library, Settings } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BarChart3, Compass, FolderKanban } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell.tsx";
+import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
 import { apiClient } from "./lib/api.ts";
+import { DiscoverPage } from "./pages/DiscoverPage.tsx";
+import { HistoryPage } from "./pages/HistoryPage.tsx";
+import { LibraryPage } from "./pages/LibraryPage.tsx";
+import { LoginPage } from "./pages/LoginPage.tsx";
+import { MovieDetailPage } from "./pages/MovieDetailPage.tsx";
 import { OverviewPage } from "./pages/OverviewPage.tsx";
 import { SectionPlaceholderPage } from "./pages/SectionPlaceholderPage.tsx";
+import { SettingsPage } from "./pages/SettingsPage.tsx";
+import { SetupPage } from "./pages/SetupPage.tsx";
 
-export function App() {
+function ProtectedShell({
+  children,
+  apiStatus,
+  milestone,
+}: {
+  children: ReactNode;
+  apiStatus: "loading" | "connected" | "degraded" | "offline";
+  milestone?: string;
+}) {
+  const { loading, bootstrapStatus, user, logout } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-zinc-400">
+        Loading Oryven…
+      </div>
+    );
+  }
+
+  if (bootstrapStatus?.status === "UNINITIALIZED") {
+    return <Navigate to="/setup" replace />;
+  }
+
+  if (!user) {
+    return (
+      <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />
+    );
+  }
+
+  return (
+    <AppShell
+      apiStatus={apiStatus}
+      milestone={milestone}
+      user={user}
+      onLogout={() => void logout()}
+    >
+      {children}
+    </AppShell>
+  );
+}
+
+function AppRoutes() {
+  const { user } = useAuth();
   const [systemInfo, setSystemInfo] = useState<SystemInfoResponse | null>(null);
   const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -33,8 +84,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void loadStatus();
-  }, [loadStatus]);
+    if (user) {
+      void loadStatus();
+    }
+  }, [user, loadStatus]);
 
   const apiStatus = loading
     ? "loading"
@@ -44,121 +97,137 @@ export function App() {
         ? "connected"
         : "degraded";
 
+  const milestone = systemInfo?.milestone;
+
+  return (
+    <Routes>
+      <Route path="/setup" element={<SetupPage />} />
+      <Route path="/login" element={<LoginPage />} />
+
+      <Route
+        path="/"
+        element={
+          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+            <OverviewPage
+              systemInfo={systemInfo}
+              readiness={readiness}
+              loading={loading}
+              error={error}
+              onRefresh={() => void loadStatus()}
+            />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/library"
+        element={
+          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+            <LibraryPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/discover"
+        element={
+          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+            <DiscoverPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/history"
+        element={
+          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+            <HistoryPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/movies/tmdb/:tmdbId"
+        element={
+          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+            <MovieDetailPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/movies/:mediaItemId"
+        element={
+          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+            <MovieDetailPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/collections"
+        element={
+          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+            <SectionPlaceholderPage
+              title="Collections"
+              subtitle="Curate ordered personal lists across your tracked media."
+              milestone="Milestone 3"
+              icon={FolderKanban}
+              plannedCapabilities={[
+                "Custom personal collections",
+                "Stable manual & rule-based ordering",
+                "Private visibility by default",
+                "Preserved during Ryot migration",
+              ]}
+            />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/statistics"
+        element={
+          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+            <SectionPlaceholderPage
+              title="Statistics"
+              subtitle="Understand your watching habits, milestones, and yearly timelines."
+              milestone="Milestone 3"
+              icon={BarChart3}
+              plannedCapabilities={[
+                "Watch-time & genre breakdowns",
+                "Activity timeline & rewatch insights",
+                "Rating distribution charts",
+                "Full portable data exports",
+              ]}
+            />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+            <SettingsPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="*"
+        element={
+          <ProtectedShell apiStatus={apiStatus} milestone={milestone}>
+            <SectionPlaceholderPage
+              title="Page not found"
+              subtitle="The requested route does not exist in Oryven."
+              milestone="Navigation"
+              icon={Compass}
+              plannedCapabilities={["Use the sidebar to return to Overview"]}
+            />
+          </ProtectedShell>
+        }
+      />
+    </Routes>
+  );
+}
+
+export function App() {
   return (
     <BrowserRouter>
-      <AppShell apiStatus={apiStatus}>
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <OverviewPage
-                systemInfo={systemInfo}
-                readiness={readiness}
-                loading={loading}
-                error={error}
-                onRefresh={() => void loadStatus()}
-              />
-            }
-          />
-          <Route
-            path="/library"
-            element={
-              <SectionPlaceholderPage
-                title="Library"
-                subtitle="Your personal media universe, strictly isolated per user account."
-                milestone="Milestone 1 & 2"
-                icon={Library}
-                plannedCapabilities={[
-                  "Poster-first responsive grid",
-                  "Watchlist & personal statuses",
-                  "0–10 ratings and personal notes",
-                  "Append-only watch & rewatch history",
-                ]}
-              />
-            }
-          />
-          <Route
-            path="/discover"
-            element={
-              <SectionPlaceholderPage
-                title="Discover"
-                subtitle="Search and inspect global catalog metadata powered by external provider adapters."
-                milestone="Milestone 2"
-                icon={Compass}
-                plannedCapabilities={[
-                  "TMDB movie search & metadata",
-                  "Rich film details, cast, crew, runtime",
-                  "One-click add to personal library",
-                  "Future adapters: AniList, IGDB, Open Library",
-                ]}
-              />
-            }
-          />
-          <Route
-            path="/collections"
-            element={
-              <SectionPlaceholderPage
-                title="Collections"
-                subtitle="Curate ordered personal lists across your tracked media."
-                milestone="Milestone 3"
-                icon={FolderKanban}
-                plannedCapabilities={[
-                  "Custom personal collections",
-                  "Stable manual & rule-based ordering",
-                  "Private visibility by default",
-                  "Preserved during Ryot migration",
-                ]}
-              />
-            }
-          />
-          <Route
-            path="/statistics"
-            element={
-              <SectionPlaceholderPage
-                title="Statistics"
-                subtitle="Understand your watching habits, milestones, and yearly timelines."
-                milestone="Milestone 3"
-                icon={BarChart3}
-                plannedCapabilities={[
-                  "Watch-time & genre breakdowns",
-                  "Activity timeline & rewatch insights",
-                  "Rating distribution charts",
-                  "Full portable data exports",
-                ]}
-              />
-            }
-          />
-          <Route
-            path="/settings"
-            element={
-              <SectionPlaceholderPage
-                title="Settings"
-                subtitle="Account identity, OIDC sessions, provider configuration, and plugin permissions."
-                milestone="Milestone 1–4"
-                icon={Settings}
-                plannedCapabilities={[
-                  "OIDC identity & session management",
-                  "Admin provider API keys & registration policy",
-                  "Plugin permissions & lifecycle controls",
-                  "Ryot import & personal data export",
-                ]}
-              />
-            }
-          />
-          <Route
-            path="*"
-            element={
-              <SectionPlaceholderPage
-                title="Page not found"
-                subtitle="The requested route does not exist in Oryven."
-                milestone="Navigation"
-                icon={Compass}
-                plannedCapabilities={["Use the sidebar to return to Overview"]}
-              />
-            }
-          />
-        </Routes>
-      </AppShell>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
     </BrowserRouter>
   );
 }

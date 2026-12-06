@@ -65,7 +65,7 @@ services:
     environment:
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      APP_VERSION: ${APP_VERSION:-0.1.0-m1}
+      APP_VERSION: ${APP_VERSION:-0.1.0-m2}
       API_HOST: 0.0.0.0
       API_PORT: 3001
       DATABASE_URL: postgres://${POSTGRES_APP_USER:-oryven_app}:${POSTGRES_APP_PASSWORD:-oryven_app_change_me}@oryven-postgres:5432/${POSTGRES_DB:-oryven}
@@ -84,6 +84,10 @@ services:
       SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-oryven_session}
       SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-604800}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      TMDB_API_BASE_URL: ${TMDB_API_BASE_URL:-https://api.themoviedb.org/3}
+      TMDB_IMAGE_BASE_URL: ${TMDB_IMAGE_BASE_URL:-https://image.tmdb.org/t/p}
+      TMDB_REQUEST_TIMEOUT_MS: ${TMDB_REQUEST_TIMEOUT_MS:-8000}
       AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-20}
       RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-120}
       RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}

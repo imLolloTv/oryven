@@ -8,7 +8,7 @@ All runtime environment variables are validated at startup via `@oryven/config` 
 | --- | --- | --- | --- |
 | `NODE_ENV` | No | `development` | `development`, `test`, or `production` |
 | `LOG_LEVEL` | No | `info` | `debug`, `info`, `warn`, or `error` |
-| `APP_VERSION` | No | `0.1.0-m0` | Version reported by health and system endpoints |
+| `APP_VERSION` | No | `0.1.0-m2` | Version reported by health and system endpoints |
 | `APP_URL` | No | `http://localhost:8080` | External public URL of Oryven |
 | `CORS_ORIGIN` | No | `http://localhost:5173` | Comma-separated allowed CORS origins |
 
@@ -34,7 +34,11 @@ All runtime environment variables are validated at startup via `@oryven/config` 
 | `ORYVEN_DATA_DIR` | No | `./storage` | Directory for local instance files such as `setup-token.txt` (`/var/lib/oryven` in Docker) |
 | `AUTH_RATE_LIMIT_MAX` | No | `20` | Stricter per-window rate limit for `/api/v1/auth/login`, `/callback`, and `/bootstrap/*` |
 | `TELEMETRY_ENABLED` | No | `true` | Enables opt-out anonymous instance telemetry (`false` disables) |
-| `TELEMETRY_ENDPOINT` | No | — | Optional collector URL override (empty in M0–M1; future hardcoded collector default will remain non-blocking & fail-silent) |
+| `TELEMETRY_ENDPOINT` | No | — | Optional collector URL override (collector unimplemented in M0–M2; future hardcoded collector default will remain non-blocking & fail-silent) |
+| `TMDB_API_KEY` | For TMDB | — | TMDB v3 API key or v4 Read Access Token for movie search and metadata import (`503` if unset) |
+| `TMDB_API_BASE_URL` | No | `https://api.themoviedb.org/3` | TMDB REST API base URL |
+| `TMDB_IMAGE_BASE_URL` | No | `https://image.tmdb.org/t/p` | TMDB image CDN base URL for posters, backdrops, and cast photos |
+| `TMDB_REQUEST_TIMEOUT_MS` | No | `8000` | Request timeout in milliseconds for outbound TMDB API calls |
 | `OIDC_ISSUER_URL` | For login | — | OIDC provider discovery issuer URL |
 | `OIDC_CLIENT_ID` | For login | — | OIDC client ID |
 | `OIDC_CLIENT_SECRET` | Optional | — | OIDC client secret (omit for public PKCE clients) |

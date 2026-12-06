@@ -1,0 +1,145 @@
+import { type OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import type { OryvenDatabase } from "@oryven/database";
+import {
+  apiErrorSchema,
+  movieDetailResponseSchema,
+  tmdbMoviePreviewSchema,
+  tmdbSearchQuerySchema,
+  tmdbSearchResponseSchema,
+} from "@oryven/shared";
+import type { MiddlewareHandler } from "hono";
+import type { AppEnv } from "../../types.ts";
+import { getAuthContext } from "../authorization/middleware.ts";
+import { MoviesService } from "./service.ts";
+import type { TmdbAdapterClient } from "./tmdb.ts";
+
+export interface MoviesRoutesDeps {
+  db: OryvenDatabase;
+  tmdb: TmdbAdapterClient;
+  requireAuth: MiddlewareHandler<AppEnv>;
+}
+
+export function registerMoviesRoutes(app: OpenAPIHono<AppEnv>, deps: MoviesRoutesDeps): void {
+  const service = new MoviesService(deps.db, deps.tmdb);
+
+  app.use("/api/v1/movies/*", deps.requireAuth);
+
+  const searchMoviesRoute = createRoute({
+    method: "get",
+    path: "/api/v1/movies/search",
+    tags: ["Movies"],
+    summary: "Search movies via TMDB provider adapter",
+    request: {
+      query: tmdbSearchQuerySchema,
+    },
+    responses: {
+      200: {
+        description: "TMDB search results annotated with local catalog presence",
+        content: { "application/json": { schema: tmdbSearchResponseSchema } },
+      },
+      503: {
+        description: "TMDB provider unavailable or not configured",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(searchMoviesRoute, async (c) => {
+    const query = c.req.valid("query");
+    const results = await service.searchTmdbMovies(query);
+    return c.json(results, 200);
+  });
+
+  const tmdbPreviewRoute = createRoute({
+    method: "get",
+    path: "/api/v1/movies/tmdb/{tmdbId}",
+    tags: ["Movies"],
+    summary: "Fetch TMDB movie preview details without mutating the local catalog",
+    request: {
+      params: z.object({ tmdbId: z.string().regex(/^\d+$/) }),
+    },
+    responses: {
+      200: {
+        description: "TMDB movie preview",
+        content: { "application/json": { schema: tmdbMoviePreviewSchema } },
+      },
+      404: {
+        description: "Movie not found on TMDB",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(tmdbPreviewRoute, async (c) => {
+    const { tmdbId } = c.req.valid("param");
+    const preview = await service.getTmdbPreview(tmdbId);
+    return c.json(preview, 200);
+  });
+
+  const importTmdbMovieRoute = createRoute({
+    method: "post",
+    path: "/api/v1/movies/tmdb/{tmdbId}/import",
+    tags: ["Movies"],
+    summary: "Persist or refresh a TMDB movie into the local deduplicated catalog",
+    request: {
+      params: z.object({ tmdbId: z.string().regex(/^\d+$/) }),
+    },
+    responses: {
+      200: {
+        description: "Imported local movie details",
+        content: { "application/json": { schema: movieDetailResponseSchema } },
+      },
+      404: {
+        description: "Movie not found on TMDB",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(importTmdbMovieRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const { tmdbId } = c.req.valid("param");
+    const detail = await service.importTmdbMovie(tmdbId, auth.user.id);
+    return c.json(detail, 200);
+  });
+
+  const getLocalMovieRoute = createRoute({
+    method: "get",
+    path: "/api/v1/movies/{mediaItemId}",
+    tags: ["Movies"],
+    summary:
+      "Fetch full movie details along with caller's personal library state and watch history",
+    request: {
+      params: z.object({ mediaItemId: z.string().uuid() }),
+    },
+    responses: {
+      200: {
+        description: "Movie details",
+        content: { "application/json": { schema: movieDetailResponseSchema } },
+      },
+      404: {
+        description: "Movie not found in local catalog",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(getLocalMovieRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const { mediaItemId } = c.req.valid("param");
+    const detail = await service.getLocalMovieDetails(mediaItemId, auth.user.id);
+    if (!detail) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Movie not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+    return c.json(detail, 200);
+  });
+}

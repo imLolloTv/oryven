@@ -3,6 +3,7 @@ import { createDatabase } from "@oryven/database";
 import { createApp } from "./app.ts";
 import { ensureInstanceBootstrapState } from "./modules/auth/bootstrap.ts";
 import { OpenIdClientProvider } from "./modules/auth/oidc.ts";
+import { TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
 
 const env = parseApiEnv();
 const logger = createLogger({
@@ -28,6 +29,13 @@ const oidcProvider = new OpenIdClientProvider({
   scopes: env.OIDC_SCOPES,
 });
 
+const tmdbAdapter = new TmdbProviderAdapter({
+  apiKey: env.TMDB_API_KEY,
+  apiBaseUrl: env.TMDB_API_BASE_URL,
+  imageBaseUrl: env.TMDB_IMAGE_BASE_URL,
+  timeoutMs: env.TMDB_REQUEST_TIMEOUT_MS,
+});
+
 const app = createApp({
   version: env.APP_VERSION,
   appUrl: env.APP_URL,
@@ -42,6 +50,7 @@ const app = createApp({
   db: database.db,
   oidcProvider,
   oidcRedirectUri,
+  tmdbAdapter,
   dataDir: env.ORYVEN_DATA_DIR,
   sessionCookieName: env.SESSION_COOKIE_NAME,
   sessionCookieSecure: env.SESSION_COOKIE_SECURE ?? env.NODE_ENV === "production",

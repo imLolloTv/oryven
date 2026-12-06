@@ -47,7 +47,7 @@ export const apiEnvSchema = baseEnvSchema.extend({
   DATABASE_URL: postgresUrlSchema,
   CORS_ORIGIN: z.string().min(1).default("http://localhost:5173"),
   APP_URL: z.string().url().default("http://localhost:8080"),
-  APP_VERSION: z.string().min(1).default("0.1.0-m1"),
+  APP_VERSION: z.string().min(1).default("0.1.0-m2"),
   PUBLIC_REGISTRATION_ENABLED: booleanStringSchema.default("false"),
   TELEMETRY_ENABLED: booleanStringSchema.default("true"),
   TELEMETRY_ENDPOINT: optionalUrlSchema,
@@ -67,6 +67,10 @@ export const apiEnvSchema = baseEnvSchema.extend({
     .union([z.literal(""), booleanStringSchema])
     .optional()
     .transform((value) => (typeof value === "boolean" ? value : undefined)),
+  TMDB_API_KEY: optionalNonEmptyStringSchema,
+  TMDB_API_BASE_URL: z.string().url().default("https://api.themoviedb.org/3"),
+  TMDB_IMAGE_BASE_URL: z.string().url().default("https://image.tmdb.org/t/p"),
+  TMDB_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(8000),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(120),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),

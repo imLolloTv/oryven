@@ -1,10 +1,13 @@
+import type { UserProfile } from "@oryven/shared";
 import { cn } from "@oryven/ui";
 import {
   BarChart3,
+  Clock,
   Compass,
   FolderKanban,
   LayoutGrid,
   Library,
+  LogOut,
   Menu,
   Settings,
   X,
@@ -22,6 +25,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { to: "/", label: "Overview", icon: LayoutGrid },
   { to: "/library", label: "Library", icon: Library },
   { to: "/discover", label: "Discover", icon: Compass },
+  { to: "/history", label: "History", icon: Clock },
   { to: "/collections", label: "Collections", icon: FolderKanban },
   { to: "/statistics", label: "Statistics", icon: BarChart3 },
   { to: "/settings", label: "Settings", icon: Settings },
@@ -30,6 +34,9 @@ const NAV_ITEMS: readonly NavItem[] = [
 export interface AppShellProps {
   children: ReactNode;
   apiStatus?: "loading" | "connected" | "degraded" | "offline";
+  milestone?: string;
+  user?: UserProfile | null;
+  onLogout?: () => void;
 }
 
 function OryvenLogoMark() {
@@ -48,7 +55,13 @@ function OryvenLogoMark() {
   );
 }
 
-export function AppShell({ children, apiStatus = "loading" }: AppShellProps) {
+export function AppShell({
+  children,
+  apiStatus = "loading",
+  milestone = "Milestone 2 — Movies",
+  user,
+  onLogout,
+}: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -113,18 +126,43 @@ export function AppShell({ children, apiStatus = "loading" }: AppShellProps) {
           {renderNavLinks()}
         </div>
 
-        <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-400">Instance</span>
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200">
-              <span className={cn("h-2 w-2 rounded-full", statusConfig.dot)} />
-              {statusConfig.text}
-            </span>
+        <div className="space-y-3">
+          {user && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5">
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium text-white">
+                  {user.displayName ?? user.username}
+                </div>
+                <div className="truncate text-[11px] text-zinc-400">
+                  @{user.username} · {user.role}
+                </div>
+              </div>
+              {onLogout && (
+                <button
+                  type="button"
+                  aria-label="Sign out"
+                  title="Sign out"
+                  onClick={onLogout}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 transition-colors hover:bg-white/[0.09] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-zinc-400">Instance</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                <span className={cn("h-2 w-2 rounded-full", statusConfig.dot)} />
+                {statusConfig.text}
+              </span>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+              {milestone} — Movies catalog, personal library & watch history.
+            </p>
           </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
-            Milestone 0 — Foundation shell. Authentication and personal libraries begin in Milestone
-            1.
-          </p>
         </div>
       </aside>
 
@@ -164,6 +202,29 @@ export function AppShell({ children, apiStatus = "loading" }: AppShellProps) {
               </button>
             </div>
             {renderNavLinks(() => setMobileMenuOpen(false))}
+            {user && (
+              <div className="mt-6 flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium text-white">
+                    {user.displayName ?? user.username}
+                  </div>
+                  <div className="truncate text-[11px] text-zinc-400">@{user.username}</div>
+                </div>
+                {onLogout && (
+                  <button
+                    type="button"
+                    aria-label="Sign out"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onLogout();
+                    }}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.09] hover:text-white"
+                  >
+                    <LogOut className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

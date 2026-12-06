@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { paginationMetaSchema } from "./api.ts";
-import { catalogItemSchema } from "./catalog.ts";
-import { libraryStatusSchema } from "./media.ts";
+import { libraryStatusSchema, mediaTypeSchema } from "./media.ts";
 
 const ratingSchema = z
   .number()
@@ -35,6 +34,19 @@ export const updateLibraryEntrySchema = z
   .strict();
 export type UpdateLibraryEntryInput = z.infer<typeof updateLibraryEntrySchema>;
 
+export const libraryMediaSummarySchema = z.object({
+  id: z.string().uuid(),
+  mediaType: mediaTypeSchema,
+  title: z.string(),
+  originalTitle: z.string().nullable(),
+  overview: z.string().nullable(),
+  releaseDate: z.string().nullable(),
+  posterUrl: z.string().nullable(),
+  backdropUrl: z.string().nullable(),
+  runtimeMinutes: z.number().int().nullable(),
+});
+export type LibraryMediaSummary = z.infer<typeof libraryMediaSummarySchema>;
+
 export const libraryEntrySchema = z.object({
   id: z.string().uuid(),
   userId: z.string().uuid(),
@@ -43,11 +55,19 @@ export const libraryEntrySchema = z.object({
   inWatchlist: z.boolean(),
   rating: z.number().nullable(),
   notes: z.string().nullable(),
-  mediaItem: catalogItemSchema.optional(),
+  mediaItem: libraryMediaSummarySchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type LibraryEntry = z.infer<typeof libraryEntrySchema>;
+
+export const librarySortSchema = z.enum([
+  "updated_desc",
+  "created_desc",
+  "rating_desc",
+  "title_asc",
+]);
+export type LibrarySort = z.infer<typeof librarySortSchema>;
 
 export const libraryListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -57,6 +77,8 @@ export const libraryListQuerySchema = z.object({
     .enum(["true", "false"])
     .optional()
     .transform((value) => (value === undefined ? undefined : value === "true")),
+  q: z.string().trim().max(200).optional(),
+  sort: librarySortSchema.default("updated_desc"),
 });
 export type LibraryListQuery = z.infer<typeof libraryListQuerySchema>;
 
