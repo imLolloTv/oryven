@@ -18,6 +18,7 @@ import {
   Search,
   Settings,
   User,
+  Users,
   X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -65,6 +66,12 @@ const NAV_SECTIONS: readonly NavSection[] = [
         label: "Statistics",
         icon: BarChart3,
         match: (p) => p.startsWith("/statistics"),
+      },
+      {
+        to: "/community",
+        label: "Community",
+        icon: Users,
+        match: (p) => p.startsWith("/community"),
       },
     ],
   },

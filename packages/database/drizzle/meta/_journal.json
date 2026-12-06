@@ -85,6 +85,20 @@
       "when": 1796576079995,
       "tag": "0011_goals_and_invites_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796576646953,
+      "tag": "0012_tan_patch",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796576647955,
+      "tag": "0013_community_rls_and_grants",
+      "breakpoints": true
     }
   ]
 }

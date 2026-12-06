@@ -37,12 +37,20 @@ function toCollectionSummary(
   itemCount: number,
   previewPosters: Array<string | null>,
 ): CollectionSummary {
+  const visibility: "private" | "friends" | "followers" | "community" =
+    row.visibility === "friends"
+      ? "friends"
+      : row.visibility === "followers"
+        ? "followers"
+        : row.visibility === "community"
+          ? "community"
+          : "private";
   return {
     id: row.id,
     userId: row.userId,
     name: row.name,
     description: row.description,
-    visibility: "private",
+    visibility,
     itemCount,
     previewPosters,
     createdAt: row.createdAt.toISOString(),
@@ -235,7 +243,7 @@ export function registerCollectionsRoutes(
           userId: auth.user.id,
           name: body.name,
           description: body.description ?? null,
-          visibility: "private",
+          visibility: body.visibility ?? "private",
         })
         .returning();
       return row;
@@ -353,6 +361,7 @@ export function registerCollectionsRoutes(
         .set({
           name: body.name ?? existing.name,
           description: body.description !== undefined ? body.description : existing.description,
+          visibility: body.visibility ?? existing.visibility,
           updatedAt: new Date(),
         })
         .where(and(eq(collections.id, collectionId), eq(collections.userId, auth.user.id)))

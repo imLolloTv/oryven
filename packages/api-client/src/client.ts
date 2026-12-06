@@ -16,9 +16,15 @@ import {
   type CollectionItem,
   type CollectionListResponse,
   type CollectionSummary,
+  type CommunityFeedResponse,
+  type CommunityMemberSummary,
+  type CommunityProfileResponse,
   type CreateCatalogItemInput,
   type CreateCollectionInput,
+  type CreateCommentInput,
   type CreateGoalInput,
+  type CreateModerationReportInput,
+  type CreatePollInput,
   type CreateRegistrationInviteInput,
   type CreatedRegistrationInviteResponse,
   type DiscoverSearchQuery,
@@ -37,26 +43,34 @@ import {
   type PaginatedActivityResponse,
   type PaginatedCatalogResponse,
   type PaginatedLibraryResponse,
+  type PollDetail,
   type PortableExportResponse,
+  type PrivacySettings,
   type ReadinessResponse,
   type RegistrationInviteListResponse,
   type ReorderCollectionItemsInput,
+  type ReviewItem,
   type SessionListResponse,
+  type SocialComment,
   type StatisticsOverviewResponse,
   type SystemInfoResponse,
   type TmdbMoviePreview,
   type TmdbSearchQuery,
   type TmdbSearchResponse,
   type TmdbTvShowPreview,
+  type ToggleReactionInput,
   type TvSeasonDetailResponse,
   type TvShowDetailResponse,
   type UpdateActivityInput,
   type UpdateCollectionInput,
   type UpdateGoalInput,
   type UpdateLibraryEntryInput,
+  type UpdatePrivacySettingsInput,
   type UpdateProfileInput,
+  type UpsertReviewInput,
   type UserProfile,
   type UsernameAvailabilityResponse,
+  type VotePollInput,
   activityEntrySchema,
   adminRegistrationSettingsSchema,
   apiErrorSchema,
@@ -69,26 +83,38 @@ import {
   collectionItemSchema,
   collectionListResponseSchema,
   collectionSummarySchema,
+  communityFeedResponseSchema,
+  communityMemberListResponseSchema,
+  communityProfileResponseSchema,
   createdRegistrationInviteResponseSchema,
   discoverSearchResponseSchema,
   goalListResponseSchema,
   goalProgressSchema,
   healthResponseSchema,
+  idResponseSchema,
   libraryEntrySchema,
+  moderationReportCreatedResponseSchema,
   movieDetailResponseSchema,
   nextUpResponseSchema,
   paginatedActivityResponseSchema,
   paginatedCatalogResponseSchema,
   paginatedLibraryResponseSchema,
+  pollDetailSchema,
+  pollListResponseSchema,
   portableExportResponseSchema,
+  privacySettingsSchema,
   readinessResponseSchema,
   registrationInviteListResponseSchema,
+  reviewListResponseSchema,
   sessionListResponseSchema,
+  socialCommentListResponseSchema,
+  socialCommentSchema,
   statisticsOverviewResponseSchema,
   systemInfoResponseSchema,
   tmdbMoviePreviewSchema,
   tmdbSearchResponseSchema,
   tmdbTvShowPreviewSchema,
+  toggleReactionResponseSchema,
   tvSeasonDetailResponseSchema,
   tvShowDetailResponseSchema,
   userProfileSchema,
@@ -601,6 +627,137 @@ export class OryvenApiClient {
   async updateAdminUser(userId: string, input: AdminUpdateUserInput): Promise<UserProfile> {
     return this.request(`/api/v1/admin/users/${encodeURIComponent(userId)}`, userProfileSchema, {
       method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async getPrivacySettings(): Promise<PrivacySettings> {
+    return this.request("/api/v1/community/privacy", privacySettingsSchema);
+  }
+
+  async updatePrivacySettings(input: UpdatePrivacySettingsInput): Promise<PrivacySettings> {
+    return this.request("/api/v1/community/privacy", privacySettingsSchema, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async listCommunityMembers(q?: string): Promise<{ items: CommunityMemberSummary[] }> {
+    const qs = q ? `?q=${encodeURIComponent(q)}` : "";
+    return this.request(`/api/v1/community/members${qs}`, communityMemberListResponseSchema);
+  }
+
+  async getCommunityProfile(username: string): Promise<CommunityProfileResponse> {
+    return this.request(
+      `/api/v1/community/profiles/${encodeURIComponent(username)}`,
+      communityProfileResponseSchema,
+    );
+  }
+
+  async followUser(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/follow`, null, {
+      method: "POST",
+    });
+  }
+
+  async unfollowUser(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/follow`, null, {
+      method: "DELETE",
+    });
+  }
+
+  async requestFriend(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/friend`, null, {
+      method: "POST",
+    });
+  }
+
+  async blockUser(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/block`, null, {
+      method: "POST",
+    });
+  }
+
+  async muteUser(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/mute`, null, {
+      method: "POST",
+    });
+  }
+
+  async getCommunityFeed(query?: {
+    mode?: "chronological" | "ranked";
+    scope?: "following" | "discover";
+  }): Promise<CommunityFeedResponse> {
+    const params = new URLSearchParams();
+    if (query?.mode) params.set("mode", query.mode);
+    if (query?.scope) params.set("scope", query.scope);
+    const qs = params.toString();
+    return this.request(`/api/v1/community/feed${qs ? `?${qs}` : ""}`, communityFeedResponseSchema);
+  }
+
+  async listReviews(mediaItemId?: string): Promise<{ items: ReviewItem[] }> {
+    const qs = mediaItemId ? `?mediaItemId=${encodeURIComponent(mediaItemId)}` : "";
+    return this.request(`/api/v1/community/reviews${qs}`, reviewListResponseSchema);
+  }
+
+  async upsertReview(input: UpsertReviewInput): Promise<{ id: string }> {
+    return this.request("/api/v1/community/reviews", idResponseSchema, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async listComments(
+    targetType: "review" | "collection" | "poll",
+    targetId: string,
+  ): Promise<{ items: SocialComment[] }> {
+    return this.request(
+      `/api/v1/community/comments?targetType=${targetType}&targetId=${encodeURIComponent(targetId)}`,
+      socialCommentListResponseSchema,
+    );
+  }
+
+  async createComment(input: CreateCommentInput): Promise<SocialComment> {
+    return this.request("/api/v1/community/comments", socialCommentSchema, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async toggleReaction(input: ToggleReactionInput): Promise<{ active: boolean }> {
+    return this.request("/api/v1/community/reactions/toggle", toggleReactionResponseSchema, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async listPolls(): Promise<{ items: PollDetail[] }> {
+    return this.request("/api/v1/community/polls", pollListResponseSchema);
+  }
+
+  async createPoll(input: CreatePollInput): Promise<PollDetail> {
+    return this.request("/api/v1/community/polls", pollDetailSchema, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async votePoll(pollId: string, input: VotePollInput): Promise<PollDetail> {
+    return this.request(
+      `/api/v1/community/polls/${encodeURIComponent(pollId)}/vote`,
+      pollDetailSchema,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async createModerationReport(
+    input: CreateModerationReportInput,
+  ): Promise<{ id: string; status: string }> {
+    return this.request("/api/v1/moderation/reports", moderationReportCreatedResponseSchema, {
+      method: "POST",
       body: JSON.stringify(input),
     });
   }

@@ -1,0 +1,422 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createLogger } from "@oryven/config";
+import {
+  collectionCollaborators,
+  collectionItems,
+  collections,
+  createDatabase,
+  instanceState,
+  mediaActivity,
+  mediaCredits,
+  mediaExternalIds,
+  mediaGenres,
+  mediaItemGenres,
+  mediaItems,
+  mediaPeople,
+  moderationActions,
+  moderationAppeals,
+  moderationReports,
+  movieDetails,
+  oidcAuthStates,
+  pollOptions,
+  pollVotes,
+  polls,
+  registrationInvites,
+  reviews,
+  runMigrations,
+  socialComments,
+  socialReactions,
+  tvEpisodes,
+  tvSeasons,
+  tvShowDetails,
+  userBlocks,
+  userFollows,
+  userFriendships,
+  userGoals,
+  userIdentities,
+  userMedia,
+  userMutes,
+  userPrivacySettings,
+  userSessions,
+  users,
+  withSystemBypassRls,
+} from "@oryven/database";
+import { TMDB_ATTRIBUTION_TEXT } from "@oryven/shared";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { ensureInstanceBootstrapState } from "../modules/auth/bootstrap.ts";
+import type { OidcIdentityClaims, OidcProviderClient } from "../modules/auth/oidc.ts";
+import type { TmdbAdapterClient, TmdbMovieData, TmdbSearchPage } from "../modules/movies/tmdb.ts";
+
+const OWNER_DATABASE_URL =
+  process.env.DATABASE_MIGRATE_URL ??
+  process.env.DATABASE_URL ??
+  "postgres://oryven:oryven@127.0.0.1:5432/oryven";
+const APP_ROLE_PASSWORD = process.env.POSTGRES_APP_PASSWORD ?? "oryven_app_dev";
+
+function buildAppRoleUrl(ownerUrl: string, appUser: string, appPassword: string): string {
+  const parsed = new URL(ownerUrl);
+  parsed.username = appUser;
+  parsed.password = appPassword;
+  return parsed.toString();
+}
+
+class TestOidcProvider implements OidcProviderClient {
+  readonly isConfigured = true;
+  private counter = 0;
+  private readonly codeToClaims = new Map<string, OidcIdentityClaims>();
+
+  queueNextIdentity(code: string, claims: OidcIdentityClaims): void {
+    this.codeToClaims.set(code, claims);
+  }
+  async createAuthorizationRequest() {
+    this.counter += 1;
+    const state = `m5_state_${this.counter}_${crypto.randomUUID()}`;
+    return {
+      authorizationUrl: `https://idp.example.test/authorize?state=${state}`,
+      state,
+      nonce: `m5_nonce_${this.counter}`,
+      codeVerifier: `m5_verifier_${this.counter}`,
+    };
+  }
+  async exchangeCode(params: { callbackUrl: URL }): Promise<OidcIdentityClaims> {
+    const code = params.callbackUrl.searchParams.get("code") ?? "";
+    const claims = this.codeToClaims.get(code);
+    if (!claims) throw new Error(`Unknown code: ${code}`);
+    return claims;
+  }
+}
+
+class FakeTmdbAdapter implements TmdbAdapterClient {
+  readonly providerId = "tmdb";
+  readonly supportedMediaTypes = ["movie", "tv_show"] as const;
+  readonly isConfigured = true;
+  readonly attribution = TMDB_ATTRIBUTION_TEXT;
+  async search() {
+    return [];
+  }
+  async getDetails() {
+    return null;
+  }
+  async searchMovies(): Promise<TmdbSearchPage> {
+    return { items: [], page: 1, totalPages: 0, totalResults: 0 };
+  }
+  async getMovieDetails(tmdbId: string): Promise<TmdbMovieData | null> {
+    if (tmdbId !== "27205") return null;
+    return {
+      tmdbId: "27205",
+      imdbId: "tt1375666",
+      title: "Inception",
+      originalTitle: "Inception",
+      overview: "Dream heist.",
+      releaseDate: "2010-07-16",
+      runtimeMinutes: 148,
+      tagline: null,
+      status: "Released",
+      posterUrl: null,
+      backdropUrl: null,
+      genres: [],
+      directors: [],
+      cast: [],
+    };
+  }
+}
+
+function extractCookieValue(setCookieHeader: string | null, cookieName: string): string {
+  if (!setCookieHeader) throw new Error("Missing Set-Cookie header");
+  const match = new RegExp(`${cookieName}=([^;]+)`).exec(setCookieHeader);
+  if (!match?.[1]) throw new Error(`Cookie ${cookieName} not found`);
+  return match[1];
+}
+
+describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & Moderation", () => {
+  const ownerConn = createDatabase(OWNER_DATABASE_URL, { maxConnections: 2 });
+  const appConn = createDatabase(
+    buildAppRoleUrl(OWNER_DATABASE_URL, "oryven_app", APP_ROLE_PASSWORD),
+    { maxConnections: 5 },
+  );
+  const oidcProvider = new TestOidcProvider();
+  const tmdbAdapter = new FakeTmdbAdapter();
+  const logger = createLogger({ service: "oryven-api-m5-test", level: "error", sink: () => {} });
+  let tempDataDir = "";
+
+  function buildApp() {
+    return createApp({
+      version: "0.1.0-m5-test",
+      appUrl: "http://localhost:8080",
+      corsOrigin: "http://localhost:5173",
+      publicRegistrationEnabled: true,
+      telemetryEnabled: true,
+      rateLimitMax: 500,
+      authRateLimitMax: 100,
+      rateLimitWindowMs: 60_000,
+      logger,
+      checkDatabase: appConn.checkConnection,
+      db: appConn.db,
+      oidcProvider,
+      oidcRedirectUri: "http://localhost:8080/api/v1/auth/callback",
+      tmdbAdapter,
+      dataDir: tempDataDir,
+      sessionCookieName: "oryven_session",
+      sessionCookieSecure: false,
+      sessionTtlSeconds: 3600,
+    });
+  }
+
+  async function cleanDatabase(): Promise<string> {
+    await withSystemBypassRls(ownerConn.db, async (tx) => {
+      await tx.delete(moderationAppeals);
+      await tx.delete(moderationActions);
+      await tx.delete(moderationReports);
+      await tx.delete(pollVotes);
+      await tx.delete(pollOptions);
+      await tx.delete(polls);
+      await tx.delete(socialReactions);
+      await tx.delete(socialComments);
+      await tx.delete(reviews);
+      await tx.delete(collectionCollaborators);
+      await tx.delete(userMutes);
+      await tx.delete(userBlocks);
+      await tx.delete(userFriendships);
+      await tx.delete(userFollows);
+      await tx.delete(userPrivacySettings);
+      await tx.delete(userGoals);
+      await tx.delete(registrationInvites);
+      await tx.delete(collectionItems);
+      await tx.delete(collections);
+      await tx.delete(mediaActivity);
+      await tx.delete(tvEpisodes);
+      await tx.delete(tvSeasons);
+      await tx.delete(tvShowDetails);
+      await tx.delete(userMedia);
+      await tx.delete(mediaCredits);
+      await tx.delete(mediaItemGenres);
+      await tx.delete(mediaExternalIds);
+      await tx.delete(movieDetails);
+      await tx.delete(mediaGenres);
+      await tx.delete(mediaPeople);
+      await tx.delete(mediaItems);
+      await tx.delete(userSessions);
+      await tx.delete(userIdentities);
+      await tx.delete(oidcAuthStates);
+      await tx.delete(instanceState);
+      await tx.delete(users);
+    });
+    await ensureInstanceBootstrapState({ db: appConn.db, dataDir: tempDataDir, logger });
+    return (await readFile(join(tempDataDir, "setup-token.txt"), "utf8")).trim();
+  }
+
+  async function loginAs(
+    app: ReturnType<typeof buildApp>,
+    code: string,
+    username: string,
+    setupToken?: string,
+  ): Promise<{ cookie: string; userId: string }> {
+    oidcProvider.queueNextIdentity(code, {
+      issuer: "https://idp.example.test",
+      subject: `sub-${username}`,
+      preferredUsername: username,
+      displayName: username,
+      email: null,
+      avatarUrl: null,
+    });
+    let cbRes: Response;
+    if (setupToken) {
+      const startRes = await app.request("/api/v1/bootstrap/start", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ setupToken }),
+      });
+      const state =
+        new URL(
+          ((await startRes.json()) as { authorizationUrl: string }).authorizationUrl,
+        ).searchParams.get("state") ?? "";
+      cbRes = await app.request(`/api/v1/auth/callback?code=${code}&state=${state}`);
+    } else {
+      const loginRes = await app.request("/api/v1/auth/login");
+      const state = new URL(loginRes.headers.get("location") ?? "").searchParams.get("state") ?? "";
+      cbRes = await app.request(`/api/v1/auth/callback?code=${code}&state=${state}`);
+    }
+    const cookie = extractCookieValue(cbRes.headers.get("set-cookie"), "oryven_session");
+    const me = (await (
+      await app.request("/api/v1/auth/me", { headers: { cookie: `oryven_session=${cookie}` } })
+    ).json()) as { user: { id: string } };
+    return { cookie, userId: me.user.id };
+  }
+
+  const hdrs = (cookie: string, json = true) => ({
+    cookie: `oryven_session=${cookie}`,
+    origin: "http://localhost:8080",
+    ...(json ? { "content-type": "application/json" } : {}),
+  });
+
+  beforeAll(async () => {
+    tempDataDir = await mkdtemp(join(tmpdir(), "oryven-m5-test-"));
+    await runMigrations(OWNER_DATABASE_URL, {
+      appRoleName: "oryven_app",
+      appRolePassword: APP_ROLE_PASSWORD,
+    });
+  });
+
+  afterAll(async () => {
+    await cleanDatabase().catch(() => {});
+    await rm(tempDataDir, { recursive: true, force: true });
+    await appConn.close();
+    await ownerConn.close();
+  });
+
+  it("enforces X-Robots-Tag, zero anonymous access, section privacy, strict reciprocal block, polls, ranked feed, and moderation", async () => {
+    const setupToken = await cleanDatabase();
+    const app = buildApp();
+
+    // Zero anonymous access & X-Robots-Tag header (PD-028)
+    const anonFeed = await app.request("/api/v1/community/feed");
+    expect(anonFeed.status).toBe(401);
+    expect(anonFeed.headers.get("x-robots-tag")).toBe("noindex, nofollow, noarchive");
+
+    const alice = await loginAs(app, "m5_alice", "alice_m5", setupToken);
+    const bob = await loginAs(app, "m5_bob", "bob_m5");
+
+    // 1. Default privacy: profile=community, library/activity/reviews/lists=private, autoPublishActivity=false
+    const privRes = await app.request("/api/v1/community/privacy", {
+      headers: { cookie: `oryven_session=${bob.cookie}` },
+    });
+    const priv = (await privRes.json()) as {
+      profileVisibility: string;
+      libraryVisibility: string;
+      reviewsVisibility: string;
+      autoPublishActivity: boolean;
+    };
+    expect(priv.profileVisibility).toBe("community");
+    expect(priv.libraryVisibility).toBe("private");
+    expect(priv.reviewsVisibility).toBe("private");
+    expect(priv.autoPublishActivity).toBe(false);
+
+    // 2. Bob enables community reviews + follow approval (PD-030), publishes review + poll
+    await app.request("/api/v1/community/privacy", {
+      method: "PATCH",
+      headers: hdrs(bob.cookie),
+      body: JSON.stringify({ reviewsVisibility: "community", requireFollowApproval: true }),
+    });
+
+    const followRes = await app.request(`/api/v1/community/users/${bob.userId}/follow`, {
+      method: "POST",
+      headers: hdrs(alice.cookie, false),
+    });
+    expect(((await followRes.json()) as { status: string }).status).toBe("pending");
+
+    const imp = await app.request("/api/v1/movies/tmdb/27205/import", {
+      method: "POST",
+      headers: hdrs(bob.cookie, false),
+    });
+    const movieId = ((await imp.json()) as { item: { id: string } }).item.id;
+
+    const revRes = await app.request("/api/v1/community/reviews", {
+      method: "POST",
+      headers: hdrs(bob.cookie),
+      body: JSON.stringify({
+        mediaItemId: movieId,
+        rating: 9.0,
+        body: "Brilliant puzzle-box cinema.",
+        visibility: "community",
+      }),
+    });
+    expect(revRes.status).toBe(200);
+    const reviewId = ((await revRes.json()) as { id: string }).id;
+
+    // Ranked feed returns explainable rankReason (PD-032)
+    const feedRes = await app.request("/api/v1/community/feed?mode=ranked&scope=discover", {
+      headers: { cookie: `oryven_session=${alice.cookie}` },
+    });
+    const feedJson = (await feedRes.json()) as {
+      items: Array<{ targetId: string; rankReason: string | null }>;
+    };
+    expect(feedJson.items.some((i) => i.targetId === reviewId && Boolean(i.rankReason))).toBe(true);
+
+    // 3. Advanced Poll (PD-037: after_vote visibility, no vote change)
+    const pollRes = await app.request("/api/v1/community/polls", {
+      method: "POST",
+      headers: hdrs(bob.cookie),
+      body: JSON.stringify({
+        question: "Best Nolan film?",
+        options: ["Inception", "Interstellar"],
+        allowMultiple: false,
+        allowVoteChange: false,
+        resultsVisibility: "after_vote",
+      }),
+    });
+    expect(pollRes.status).toBe(201);
+    const poll = (await pollRes.json()) as {
+      id: string;
+      resultsVisible: boolean;
+      options: Array<{ id: string; voteCount: number | null }>;
+    };
+    expect(poll.resultsVisible).toBe(false);
+    expect(poll.options[0]?.voteCount).toBeNull();
+
+    const voteRes = await app.request(`/api/v1/community/polls/${poll.id}/vote`, {
+      method: "POST",
+      headers: hdrs(alice.cookie),
+      body: JSON.stringify({ optionIds: [poll.options[0]?.id] }),
+    });
+    expect(voteRes.status).toBe(200);
+    const votedPoll = (await voteRes.json()) as { resultsVisible: boolean; totalVotes: number };
+    expect(votedPoll.resultsVisible).toBe(true);
+    expect(votedPoll.totalVotes).toBe(1);
+
+    // Changing vote rejected when allowVoteChange=false
+    const changeVote = await app.request(`/api/v1/community/polls/${poll.id}/vote`, {
+      method: "POST",
+      headers: hdrs(alice.cookie),
+      body: JSON.stringify({ optionIds: [poll.options[1]?.id] }),
+    });
+    expect(changeVote.status).toBe(403);
+
+    // 4. Moderation (PD-038): Alice reports Bob's review -> Admin hides review & logs audit -> Bob appeals
+    const repRes = await app.request("/api/v1/moderation/reports", {
+      method: "POST",
+      headers: hdrs(alice.cookie),
+      body: JSON.stringify({
+        targetType: "review",
+        targetId: reviewId,
+        category: "spoilers",
+        reason: "Unmarked ending spoiler",
+      }),
+    });
+    expect(repRes.status).toBe(201);
+    const reportId = ((await repRes.json()) as { id: string }).id;
+
+    const resolveRes = await app.request(`/api/v1/moderation/reports/${reportId}/resolve`, {
+      method: "POST",
+      headers: hdrs(alice.cookie),
+      body: JSON.stringify({ action: "hide_content", reason: "Confirmed unmarked spoiler" }),
+    });
+    expect(resolveRes.status).toBe(200);
+    const actionId = ((await resolveRes.json()) as { actionId: string }).actionId;
+
+    const appealRes = await app.request("/api/v1/moderation/appeals", {
+      method: "POST",
+      headers: hdrs(bob.cookie),
+      body: JSON.stringify({ actionId, reason: "I will add spoiler tag" }),
+    });
+    expect(appealRes.status).toBe(201);
+
+    // 5. Strict reciprocal block (PD-031): Bob blocks Alice -> mutual invisibility
+    await app.request(`/api/v1/community/users/${alice.userId}/block`, {
+      method: "POST",
+      headers: hdrs(bob.cookie, false),
+    });
+
+    const aliceViewsBob = await app.request("/api/v1/community/profiles/bob_m5", {
+      headers: { cookie: `oryven_session=${alice.cookie}` },
+    });
+    expect(aliceViewsBob.status).toBe(404);
+
+    const bobViewsAlice = await app.request("/api/v1/community/profiles/alice_m5", {
+      headers: { cookie: `oryven_session=${bob.cookie}` },
+    });
+    expect(bobViewsAlice.status).toBe(404);
+  });
+});

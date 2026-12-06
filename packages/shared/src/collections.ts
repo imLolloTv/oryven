@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { mediaTypeSchema } from "./media.ts";
 
-export const collectionVisibilitySchema = z.enum(["private"]);
+export const collectionVisibilitySchema = z.enum(["private", "friends", "followers", "community"]);
 export type CollectionVisibility = z.infer<typeof collectionVisibilitySchema>;
 
 export const createCollectionSchema = z
   .object({
     name: z.string().trim().min(1, "Collection name is required").max(128),
     description: z.string().trim().max(2000).nullable().optional(),
+    visibility: collectionVisibilitySchema.optional(),
   })
   .strict();
 export type CreateCollectionInput = z.infer<typeof createCollectionSchema>;
@@ -16,6 +17,7 @@ export const updateCollectionSchema = z
   .object({
     name: z.string().trim().min(1).max(128).optional(),
     description: z.string().trim().max(2000).nullable().optional(),
+    visibility: collectionVisibilitySchema.optional(),
   })
   .strict();
 export type UpdateCollectionInput = z.infer<typeof updateCollectionSchema>;

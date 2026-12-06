@@ -14,6 +14,7 @@ import { AppShell } from "./components/layout/AppShell.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
 import { CollectionDetailPage } from "./pages/CollectionDetailPage.tsx";
 import { CollectionsPage } from "./pages/CollectionsPage.tsx";
+import { CommunityPage } from "./pages/CommunityPage.tsx";
 import { DiscoverPage } from "./pages/DiscoverPage.tsx";
 import { HistoryPage } from "./pages/HistoryPage.tsx";
 import { LibraryPage } from "./pages/LibraryPage.tsx";
@@ -173,6 +174,14 @@ function AppRoutes() {
         element={
           <ProtectedShell>
             <StatisticsPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/community"
+        element={
+          <ProtectedShell>
+            <CommunityPage />
           </ProtectedShell>
         }
       />

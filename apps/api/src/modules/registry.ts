@@ -67,9 +67,16 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
   },
   {
     name: "reviews",
-    status: "planned",
-    milestone: "M2",
-    description: "Personal notes and written reviews",
+    status: "implemented",
+    milestone: "M5",
+    description: "Optional text reviews, independent ratings, reactions, and comments",
+  },
+  {
+    name: "community",
+    status: "implemented",
+    milestone: "M5",
+    description:
+      "Instance-local profiles, privacy controls, relations, feed, polls, and moderation",
   },
   {
     name: "statistics",

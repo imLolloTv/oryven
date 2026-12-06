@@ -15,6 +15,7 @@ import { AuthService } from "./modules/auth/service.ts";
 import { createRequireAuthMiddleware } from "./modules/authorization/middleware.ts";
 import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
 import { registerCollectionsRoutes } from "./modules/collections/routes.ts";
+import { registerCommunityRoutes } from "./modules/community/routes.ts";
 import { registerExportRoutes } from "./modules/export/routes.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerLibraryRoutes } from "./modules/library/routes.ts";
@@ -69,6 +70,11 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
   });
 
   app.use("*", secureHeaders());
+  // Enforce non-indexability header across all responses (PD-028)
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("X-Robots-Tag", "noindex, nofollow, noarchive");
+  });
   app.use(
     "*",
     cors({
@@ -184,6 +190,11 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       db: options.db,
       requireAuth,
     });
+
+    registerCommunityRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
   }
 
   app.doc("/api/v1/openapi.json", {
@@ -192,7 +203,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       title: "Oryven API",
       version: options.version,
       description:
-        "Self-hosted, multi-user media tracking platform API. Milestone 4 delivers personal statistics, streaks, goals, portable data exports, and configurable registration modes.",
+        "Self-hosted, multi-user media tracking platform API. Milestone 5 delivers local instance community, section privacy, relations, reviews, reactions, polls, and moderation.",
     },
     servers: [{ url: "/" }],
   });

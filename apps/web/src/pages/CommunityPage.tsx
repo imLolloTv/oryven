@@ -1,0 +1,673 @@
+import { OryvenApiError } from "@oryven/api-client";
+import type {
+  CommunityFeedItem,
+  CommunityMemberSummary,
+  PollDetail,
+  PollResultsVisibility,
+  PrivacySettings,
+  SectionVisibility,
+} from "@oryven/shared";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Dialog,
+  EmptyState,
+  Input,
+  ProgressBar,
+  Select,
+  Skeleton,
+  Tabs,
+  Textarea,
+  useToast,
+} from "@oryven/ui";
+import {
+  AlertCircle,
+  Ban,
+  BarChart2,
+  Check,
+  Lock,
+  MessageSquare,
+  Plus,
+  Search,
+  Shield,
+  Sparkles,
+  Star,
+  UserCheck,
+  UserPlus,
+  Users,
+  VolumeX,
+} from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../contexts/AuthContext.tsx";
+import { apiClient } from "../lib/api.ts";
+import { formatDisplayDate, mediaDetailPath } from "../lib/media.ts";
+
+type CommunityTab = "feed" | "polls" | "members" | "privacy";
+
+const VISIBILITY_OPTIONS: readonly { value: SectionVisibility; label: string }[] = [
+  { value: "private", label: "Private (only me)" },
+  { value: "friends", label: "Friends only" },
+  { value: "followers", label: "Followers & Friends" },
+  { value: "community", label: "Instance community" },
+];
+
+export function CommunityPage() {
+  const { markSessionExpired } = useAuth();
+  const { notify } = useToast();
+
+  const [activeTab, setActiveTab] = useState<CommunityTab>("feed");
+  const [feedMode, setFeedMode] = useState<"chronological" | "ranked">("chronological");
+  const [feedScope, setFeedScope] = useState<"following" | "discover">("discover");
+  const [feedItems, setFeedItems] = useState<CommunityFeedItem[]>([]);
+  const [polls, setPolls] = useState<PollDetail[]>([]);
+  const [members, setMembers] = useState<CommunityMemberSummary[]>([]);
+  const [memberQuery, setMemberQuery] = useState("");
+  const [privacy, setPrivacy] = useState<PrivacySettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Create poll modal
+  const [pollOpen, setPollOpen] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollDesc, setPollDesc] = useState("");
+  const [pollOptionsText, setPollOptionsText] = useState("Sci-Fi Marathon\nClassic Noir");
+  const [pollAnonymous, setPollAnonymous] = useState(false);
+  const [pollMultiple, setPollMultiple] = useState(false);
+  const [pollResultsVis, setPollResultsVis] = useState<PollResultsVisibility>("always");
+  const [creatingPoll, setCreatingPoll] = useState(false);
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      if (activeTab === "feed") {
+        const res = await apiClient.getCommunityFeed({ mode: feedMode, scope: feedScope });
+        setFeedItems(res.items);
+      } else if (activeTab === "polls") {
+        const res = await apiClient.listPolls();
+        setPolls(res.items);
+      } else if (activeTab === "members") {
+        const res = await apiClient.listCommunityMembers(memberQuery.trim() || undefined);
+        setMembers(res.items);
+      } else if (activeTab === "privacy") {
+        const res = await apiClient.getPrivacySettings();
+        setPrivacy(res);
+      }
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Failed to load community data.");
+    } finally {
+      setLoading(false);
+    }
+  }, [activeTab, feedMode, feedScope, memberQuery, markSessionExpired]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const handleCreatePoll = async (event: FormEvent) => {
+    event.preventDefault();
+    const options = pollOptionsText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (!pollQuestion.trim() || options.length < 2) {
+      notify("Enter a question and at least 2 options (one per line).", "error");
+      return;
+    }
+
+    setCreatingPoll(true);
+    try {
+      await apiClient.createPoll({
+        question: pollQuestion.trim(),
+        description: pollDesc.trim() ? pollDesc.trim() : null,
+        options,
+        isAnonymous: pollAnonymous,
+        allowMultiple: pollMultiple,
+        allowVoteChange: true,
+        resultsVisibility: pollResultsVis,
+      });
+      setPollQuestion("");
+      setPollDesc("");
+      setPollOpen(false);
+      notify("Poll published to community.", "success");
+      await loadData();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to create poll.", "error");
+    } finally {
+      setCreatingPoll(false);
+    }
+  };
+
+  const handleVote = async (poll: PollDetail, optionId: string) => {
+    const nextIds = poll.allowMultiple
+      ? poll.myOptionIds.includes(optionId)
+        ? poll.myOptionIds.filter((id) => id !== optionId)
+        : [...poll.myOptionIds, optionId]
+      : [optionId];
+    if (nextIds.length === 0) return;
+
+    try {
+      const updated = await apiClient.votePoll(poll.id, { optionIds: nextIds });
+      setPolls((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      notify("Vote recorded.", "success");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to cast vote.", "error");
+    }
+  };
+
+  const handleSavePrivacy = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!privacy) return;
+    setSavingPrivacy(true);
+    try {
+      const updated = await apiClient.updatePrivacySettings(privacy);
+      setPrivacy(updated);
+      notify("Privacy preferences saved.", "success");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to save privacy settings.", "error");
+    } finally {
+      setSavingPrivacy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-7">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+            Community
+          </h1>
+          <p className="text-sm text-[#9c9caa]">
+            Instance-local feed, polls, members, and per-section privacy controls.
+          </p>
+        </div>
+
+        <Button onClick={() => setPollOpen(true)}>
+          <Plus className="h-4 w-4" />
+          New poll
+        </Button>
+      </header>
+
+      <Tabs
+        ariaLabel="Community sections"
+        value={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { value: "feed", label: "Feed", icon: <Sparkles className="h-3.5 w-3.5" /> },
+          { value: "polls", label: "Polls", icon: <BarChart2 className="h-3.5 w-3.5" /> },
+          { value: "members", label: "Members", icon: <Users className="h-3.5 w-3.5" /> },
+          { value: "privacy", label: "Privacy", icon: <Shield className="h-3.5 w-3.5" /> },
+        ]}
+      />
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4]"
+        >
+          <AlertCircle className="h-4 w-4 text-[#eba1a1]" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Feed Tab */}
+      {activeTab === "feed" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <Select
+              aria-label="Feed ordering"
+              value={feedMode}
+              onChange={(e) => setFeedMode(e.target.value as "chronological" | "ranked")}
+              className="w-48"
+            >
+              <option value="chronological">Chronological</option>
+              <option value="ranked">Explainable Ranked</option>
+            </Select>
+            <Select
+              aria-label="Feed scope"
+              value={feedScope}
+              onChange={(e) => setFeedScope(e.target.value as "following" | "discover")}
+              className="w-48"
+            >
+              <option value="discover">All Instance</option>
+              <option value="following">Friends &amp; Following</option>
+            </Select>
+          </div>
+
+          {loading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-28 w-full rounded-2xl" />
+              <Skeleton className="h-28 w-full rounded-2xl" />
+            </div>
+          ) : feedItems.length === 0 ? (
+            <EmptyState
+              icon={<MessageSquare className="h-5 w-5" />}
+              title="No community updates yet"
+              description="Publish a review, create a poll, or follow members on your instance to see updates here."
+            />
+          ) : (
+            <div className="space-y-3">
+              {feedItems.map((item) => (
+                <Card key={item.id}>
+                  <CardContent className="space-y-2.5 pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <Avatar
+                          src={item.author.avatarUrl}
+                          name={item.author.displayName ?? item.author.username}
+                          size="sm"
+                        />
+                        <div>
+                          <div className="text-sm font-semibold text-[#f4f4f6]">
+                            {item.author.displayName ?? item.author.username}{" "}
+                            <span className="font-normal text-[#9c9caa]">
+                              @{item.author.username}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#6b6b7a]">
+                            {formatDisplayDate(item.createdAt)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {item.rankReason && <Badge variant="accent">{item.rankReason}</Badge>}
+                        {item.rating !== null && (
+                          <Badge variant="warning">
+                            <Star className="h-3 w-3 fill-[#d9a441] text-[#d9a441]" />
+                            {item.rating.toFixed(1)}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="text-sm font-medium text-[#f4f4f6]">
+                      {item.mediaItem ? (
+                        <Link
+                          to={mediaDetailPath(item.mediaItem.id, item.mediaItem.mediaType)}
+                          className="hover:text-[#c4b8f8]"
+                        >
+                          {item.title}
+                        </Link>
+                      ) : (
+                        item.title
+                      )}
+                    </div>
+                    {item.summary && (
+                      <p className="text-xs leading-relaxed text-[#d4d4dc]">{item.summary}</p>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Polls Tab */}
+      {activeTab === "polls" && (
+        <div className="space-y-4">
+          {loading ? (
+            <Skeleton className="h-44 w-full rounded-2xl" />
+          ) : polls.length === 0 ? (
+            <EmptyState
+              icon={<BarChart2 className="h-5 w-5" />}
+              title="No community polls yet"
+              description="Start a poll to pick the next group watch night or vote on favorites."
+              action={
+                <Button size="sm" onClick={() => setPollOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  Create poll
+                </Button>
+              }
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {polls.map((poll) => (
+                <Card key={poll.id}>
+                  <CardHeader>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <CardTitle>{poll.question}</CardTitle>
+                        <CardDescription>
+                          By @{poll.creator.username} · {poll.totalVotes}{" "}
+                          {poll.totalVotes === 1 ? "vote" : "votes"}
+                        </CardDescription>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {poll.isAnonymous && <Badge variant="neutral">Anonymous</Badge>}
+                        {poll.allowMultiple && <Badge variant="info">Multi-choice</Badge>}
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-2.5">
+                    {poll.options.map((opt) => {
+                      const selected = poll.myOptionIds.includes(opt.id);
+                      const pct =
+                        poll.resultsVisible && poll.totalVotes > 0 && opt.voteCount !== null
+                          ? Math.round((opt.voteCount / poll.totalVotes) * 100)
+                          : 0;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={poll.isClosed}
+                          onClick={() => void handleVote(poll, opt.id)}
+                          className="w-full cursor-pointer space-y-1.5 rounded-xl border border-white/[0.08] bg-[#0c0c12] p-3 text-left transition-colors hover:border-[#8c7ae6]/50"
+                        >
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="flex items-center gap-1.5 font-medium text-[#f4f4f6]">
+                              {selected && <Check className="h-3.5 w-3.5 text-[#8ad8d0]" />}
+                              {opt.label}
+                            </span>
+                            {poll.resultsVisible && opt.voteCount !== null && (
+                              <span className="text-[#9c9caa]">
+                                {opt.voteCount} ({pct}%)
+                              </span>
+                            )}
+                          </div>
+                          {poll.resultsVisible && (
+                            <ProgressBar value={pct} label={`${opt.label} votes`} />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Members Tab */}
+      {activeTab === "members" && (
+        <div className="space-y-4">
+          <div className="relative max-w-md">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+            <Input
+              type="search"
+              value={memberQuery}
+              onChange={(e) => setMemberQuery(e.target.value)}
+              placeholder="Find members on this instance…"
+              className="pl-10"
+            />
+          </div>
+
+          {loading ? (
+            <Skeleton className="h-32 w-full rounded-2xl" />
+          ) : members.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Users className="h-5 w-5" />}
+              title="No matching members"
+              description="Only non-blocked members with visible profiles appear here."
+            />
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {members.map((member) => (
+                <Card key={member.id}>
+                  <CardContent className="flex items-center justify-between gap-3 pt-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar
+                        src={member.avatarUrl}
+                        name={member.displayName ?? member.username}
+                        size="md"
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-[#f4f4f6]">
+                          {member.displayName ?? member.username}
+                        </div>
+                        <div className="truncate text-xs text-[#9c9caa]">@{member.username}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant={member.isFollowing ? "subtle" : "secondary"}
+                        onClick={() =>
+                          void (
+                            member.isFollowing
+                              ? apiClient.unfollowUser(member.id)
+                              : apiClient.followUser(member.id)
+                          ).then(() => loadData())
+                        }
+                      >
+                        {member.isFollowing ? (
+                          <>
+                            <UserCheck className="h-3.5 w-3.5" />
+                            Following
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="h-3.5 w-3.5" />
+                            {member.followPending ? "Requested" : "Follow"}
+                          </>
+                        )}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Mute ${member.username}`}
+                        onClick={() =>
+                          void apiClient.muteUser(member.id).then(() => {
+                            notify(`Muted @${member.username}.`, "info");
+                            return loadData();
+                          })
+                        }
+                      >
+                        <VolumeX className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Block ${member.username}`}
+                        onClick={() =>
+                          void apiClient.blockUser(member.id).then(() => {
+                            notify(`Blocked @${member.username}.`, "info");
+                            return loadData();
+                          })
+                        }
+                        className="text-[#eba1a1]"
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Privacy Tab */}
+      {activeTab === "privacy" && privacy && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Lock className="h-4 w-4 text-[#c4b8f8]" />
+              Per-Section Privacy (PD-026 / PD-027)
+            </CardTitle>
+            <CardDescription>
+              Personal sections stay private by default. Auto-publishing activity only works when
+              your Activity section is not set to Private.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={(e) => void handleSavePrivacy(e)} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {(
+                  [
+                    ["profileVisibility", "Profile visibility"],
+                    ["libraryVisibility", "Library visibility"],
+                    ["activityVisibility", "Activity visibility"],
+                    ["reviewsVisibility", "Reviews visibility"],
+                    ["listsVisibility", "Lists visibility"],
+                  ] as const
+                ).map(([field, label]) => (
+                  <div key={field} className="space-y-1.5">
+                    <label htmlFor={field} className="block text-xs font-medium text-[#d4d4dc]">
+                      {label}
+                    </label>
+                    <Select
+                      id={field}
+                      value={privacy[field]}
+                      onChange={(e) =>
+                        setPrivacy({ ...privacy, [field]: e.target.value as SectionVisibility })
+                      }
+                    >
+                      {VISIBILITY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="privacy-bio" className="block text-xs font-medium text-[#d4d4dc]">
+                  Community Bio
+                </label>
+                <Textarea
+                  id="privacy-bio"
+                  rows={2}
+                  maxLength={500}
+                  value={privacy.bio ?? ""}
+                  onChange={(e) => setPrivacy({ ...privacy, bio: e.target.value || null })}
+                  placeholder="Favorite genres, directors, or current marathon…"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+                  <input
+                    type="checkbox"
+                    checked={privacy.requireFollowApproval}
+                    onChange={(e) =>
+                      setPrivacy({ ...privacy, requireFollowApproval: e.target.checked })
+                    }
+                    className="h-4 w-4 rounded accent-[#8c7ae6]"
+                  />
+                  Require manual approval for new followers (PD-030)
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+                  <input
+                    type="checkbox"
+                    checked={privacy.autoPublishActivity}
+                    onChange={(e) =>
+                      setPrivacy({ ...privacy, autoPublishActivity: e.target.checked })
+                    }
+                    className="h-4 w-4 rounded accent-[#8c7ae6]"
+                  />
+                  Automatically publish watch activity to community feed (PD-036, only when Activity
+                  is shared)
+                </label>
+              </div>
+
+              <Button type="submit" disabled={savingPrivacy}>
+                {savingPrivacy ? "Saving…" : "Save privacy settings"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Create Poll Dialog */}
+      <Dialog
+        open={pollOpen}
+        onClose={() => setPollOpen(false)}
+        title="Create community poll"
+        description="Visible only to authenticated members on this Oryven instance."
+      >
+        <form onSubmit={(e) => void handleCreatePoll(e)} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="poll-q" className="block text-xs font-medium text-[#d4d4dc]">
+              Question
+            </label>
+            <Input
+              id="poll-q"
+              required
+              maxLength={280}
+              value={pollQuestion}
+              onChange={(e) => setPollQuestion(e.target.value)}
+              placeholder="What should we watch this weekend?"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="poll-opts" className="block text-xs font-medium text-[#d4d4dc]">
+              Options (one per line)
+            </label>
+            <Textarea
+              id="poll-opts"
+              rows={4}
+              value={pollOptionsText}
+              onChange={(e) => setPollOptionsText(e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="poll-vis" className="block text-xs font-medium text-[#d4d4dc]">
+              Results visibility
+            </label>
+            <Select
+              id="poll-vis"
+              value={pollResultsVis}
+              onChange={(e) => setPollResultsVis(e.target.value as PollResultsVisibility)}
+            >
+              <option value="always">Always visible</option>
+              <option value="after_vote">Visible after voting</option>
+              <option value="after_close">Visible after poll closes</option>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-[#d4d4dc]">
+              <input
+                type="checkbox"
+                checked={pollAnonymous}
+                onChange={(e) => setPollAnonymous(e.target.checked)}
+                className="h-4 w-4 rounded accent-[#8c7ae6]"
+              />
+              Anonymous voting
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-[#d4d4dc]">
+              <input
+                type="checkbox"
+                checked={pollMultiple}
+                onChange={(e) => setPollMultiple(e.target.checked)}
+                className="h-4 w-4 rounded accent-[#8c7ae6]"
+              />
+              Allow multiple choices
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setPollOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={creatingPoll}>
+              {creatingPoll ? "Publishing…" : "Publish poll"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </div>
+  );
+}
