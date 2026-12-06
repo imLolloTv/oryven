@@ -8,6 +8,7 @@ import {
   type ApiErrorResponse,
   type AuthMeResponse,
   type AuthProvidersResponse,
+  type BootstrapLocalRequest,
   type BootstrapStartResponse,
   type BootstrapStatusResponse,
   type CatalogItem,
@@ -36,6 +37,9 @@ import {
   type HealthResponse,
   type LibraryEntry,
   type LibraryListQuery,
+  type LocalAuthResponse,
+  type LocalLoginRequest,
+  type LocalRegisterRequest,
   type LogActivityInput,
   type MarkSeasonWatchedInput,
   type MovieDetailResponse,
@@ -93,6 +97,7 @@ import {
   healthResponseSchema,
   idResponseSchema,
   libraryEntrySchema,
+  localAuthResponseSchema,
   moderationReportCreatedResponseSchema,
   movieDetailResponseSchema,
   nextUpResponseSchema,
@@ -253,6 +258,27 @@ export class OryvenApiClient {
     return this.request("/api/v1/bootstrap/start", bootstrapStartResponseSchema, {
       method: "POST",
       body: JSON.stringify({ setupToken, redirectTo }),
+    });
+  }
+
+  async bootstrapLocal(input: BootstrapLocalRequest): Promise<LocalAuthResponse> {
+    return this.request("/api/v1/bootstrap/local", localAuthResponseSchema, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async loginLocal(input: LocalLoginRequest): Promise<LocalAuthResponse> {
+    return this.request("/api/v1/auth/login/local", localAuthResponseSchema, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async registerLocal(input: LocalRegisterRequest): Promise<LocalAuthResponse> {
+    return this.request("/api/v1/auth/register", localAuthResponseSchema, {
+      method: "POST",
+      body: JSON.stringify(input),
     });
   }
 

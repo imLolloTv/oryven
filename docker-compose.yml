@@ -29,6 +29,7 @@ services:
         max-file: "5"
 
   oryven_migrate:
+    image: ghcr.io/imlollotv/oryven-api:${ORYVEN_VERSION:-v1.0.0-rc.1}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.api
@@ -52,6 +53,7 @@ services:
         max-file: "5"
 
   oryven_api:
+    image: ghcr.io/imlollotv/oryven-api:${ORYVEN_VERSION:-v1.0.0-rc.1}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.api
@@ -65,7 +67,7 @@ services:
     environment:
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      APP_VERSION: ${APP_VERSION:-0.1.0-m2}
+      APP_VERSION: ${ORYVEN_VERSION:-v1.0.0-rc.1}
       API_HOST: 0.0.0.0
       API_PORT: 3001
       DATABASE_URL: postgres://${POSTGRES_APP_USER:-oryven_app}:${POSTGRES_APP_PASSWORD:-oryven_app_change_me}@oryven_postgres:5432/${POSTGRES_DB:-oryven}
@@ -81,6 +83,7 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
       OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
+      OIDC_TOKEN_AUTH_METHOD: ${OIDC_TOKEN_AUTH_METHOD:-}
       SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-oryven_session}
       SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-604800}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
@@ -114,6 +117,7 @@ services:
         max-file: "5"
 
   oryven_worker:
+    image: ghcr.io/imlollotv/oryven-worker:${ORYVEN_VERSION:-v1.0.0-rc.1}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.worker
@@ -157,6 +161,7 @@ services:
         max-file: "5"
 
   oryven_web:
+    image: ghcr.io/imlollotv/oryven-web:${ORYVEN_VERSION:-v1.0.0-rc.1}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.web

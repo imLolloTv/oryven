@@ -17,8 +17,10 @@ import { removeSetupTokenFile } from "./bootstrap.ts";
 import {
   constantTimeEqual,
   generateRandomToken,
+  hashPassword,
   sanitizeRedirectPath,
   sha256Hex,
+  verifyPassword,
 } from "./crypto.ts";
 import type { OidcIdentityClaims, OidcProviderClient } from "./oidc.ts";
 
@@ -634,6 +636,299 @@ export class AuthService {
         .where(and(eq(userSessions.userId, userId), isNull(userSessions.revokedAt)))
         .returning({ id: userSessions.id });
       return updated.length;
+    });
+  }
+
+  async bootstrapLocalAdmin(input: {
+    setupToken: string;
+    username: string;
+    password: string;
+    displayName?: string | null;
+    email?: string | null;
+    userAgent: string | null;
+    ipAddress: string | null;
+  }): Promise<{ rawToken: string; expiresAt: Date; user: AuthenticatedUser }> {
+    const candidateHash = await sha256Hex(input.setupToken.trim());
+    const passwordHash = await hashPassword(input.password);
+    const rawToken = generateRandomToken(32);
+    const sessionTokenHash = await sha256Hex(rawToken);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + this.options.sessionTtlSeconds * 1000);
+
+    const user = await withSystemBypassRls(this.options.db, async (tx) => {
+      const lockedState = await tx.execute<{
+        status: InstallationStatus;
+        setup_token_hash: string | null;
+      }>(sql`SELECT status, setup_token_hash FROM instance_state WHERE id = 1 FOR UPDATE`);
+
+      const current = lockedState[0];
+      if (!current || current.status === "INITIALIZED") {
+        throw new HTTPException(409, {
+          message: "Oryven instance is already initialized",
+        });
+      }
+
+      if (
+        !current.setup_token_hash ||
+        !constantTimeEqual(candidateHash, current.setup_token_hash)
+      ) {
+        throw new HTTPException(403, {
+          message: "Invalid bootstrap setup token",
+        });
+      }
+
+      const existingUser = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(sql`LOWER(${users.username}) = ${input.username}`)
+        .limit(1);
+      if (existingUser.length > 0) {
+        throw new HTTPException(409, { message: "Username is already taken" });
+      }
+
+      const inserted = await tx
+        .insert(users)
+        .values({
+          username: input.username,
+          usernameConfirmed: true,
+          displayName: input.displayName?.trim() || input.username,
+          email: input.email?.trim() || null,
+          passwordHash,
+          role: "ADMIN",
+          isActive: true,
+          approvalStatus: "approved",
+        })
+        .returning();
+
+      const adminUser = inserted[0];
+      if (!adminUser) {
+        throw new HTTPException(500, { message: "Failed to create administrator account" });
+      }
+
+      await tx
+        .update(instanceState)
+        .set({
+          status: "INITIALIZED",
+          setupTokenHash: null,
+          initializedAt: now,
+          initializedByUserId: adminUser.id,
+          updatedAt: now,
+        })
+        .where(eq(instanceState.id, 1));
+
+      await tx.insert(userSessions).values({
+        userId: adminUser.id,
+        tokenHash: sessionTokenHash,
+        expiresAt,
+        userAgent: input.userAgent,
+        ipAddress: input.ipAddress,
+        lastSeenAt: now,
+      });
+
+      return adminUser;
+    });
+
+    if (this.options.dataDir) {
+      await removeSetupTokenFile(this.options.dataDir);
+    }
+
+    return { rawToken, expiresAt, user };
+  }
+
+  async loginLocal(input: {
+    identifier: string;
+    password: string;
+    userAgent: string | null;
+    ipAddress: string | null;
+  }): Promise<{ rawToken: string; expiresAt: Date; user: AuthenticatedUser }> {
+    const status = await this.getBootstrapStatus();
+    if (status.status !== "INITIALIZED") {
+      throw new HTTPException(403, {
+        message: "Instance is not initialized yet. Complete /setup first.",
+      });
+    }
+
+    const normalized = input.identifier.trim().toLowerCase();
+    const matched = await withSystemBypassRls(this.options.db, async (tx) => {
+      const rows = await tx
+        .select()
+        .from(users)
+        .where(
+          or(
+            sql`LOWER(${users.username}) = ${normalized}`,
+            sql`LOWER(${users.email}) = ${normalized}`,
+          ),
+        )
+        .limit(1);
+      return rows[0] ?? null;
+    });
+
+    // Constant-work verification even if user does not exist or is OIDC-only
+    const DUMMY_HASH =
+      "scrypt$00000000000000000000000000000000$000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
+    const passwordOk = await verifyPassword(input.password, matched?.passwordHash ?? DUMMY_HASH);
+
+    if (!matched || !matched.passwordHash || !passwordOk) {
+      throw new HTTPException(401, {
+        message: "Invalid username/email or password",
+      });
+    }
+
+    if (!matched.isActive) {
+      throw new HTTPException(403, {
+        message: "This account has been deactivated",
+      });
+    }
+
+    if (matched.approvalStatus === "pending") {
+      throw new HTTPException(403, {
+        message: "Your account is pending administrator approval",
+      });
+    }
+
+    if (matched.approvalStatus === "rejected") {
+      throw new HTTPException(403, {
+        message: "Your registration request was not approved",
+      });
+    }
+
+    const rawToken = generateRandomToken(32);
+    const sessionTokenHash = await sha256Hex(rawToken);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + this.options.sessionTtlSeconds * 1000);
+
+    await withSystemBypassRls(this.options.db, async (tx) => {
+      await tx.insert(userSessions).values({
+        userId: matched.id,
+        tokenHash: sessionTokenHash,
+        expiresAt,
+        userAgent: input.userAgent,
+        ipAddress: input.ipAddress,
+        lastSeenAt: now,
+      });
+    });
+
+    return { rawToken, expiresAt, user: matched };
+  }
+
+  async registerLocal(input: {
+    username: string;
+    password: string;
+    displayName?: string | null;
+    email?: string | null;
+    inviteToken?: string | null;
+    userAgent: string | null;
+    ipAddress: string | null;
+  }): Promise<{
+    rawToken: string | null;
+    expiresAt: Date | null;
+    user: AuthenticatedUser;
+    pendingApproval: boolean;
+  }> {
+    const status = await this.getBootstrapStatus();
+    if (status.status !== "INITIALIZED") {
+      throw new HTTPException(403, {
+        message: "Instance is not initialized yet. Complete /setup first.",
+      });
+    }
+
+    const registrationMode = await this.getEffectiveRegistrationMode();
+    const trimmedInvite = input.inviteToken?.trim() || null;
+    const inviteTokenHash = trimmedInvite ? await sha256Hex(trimmedInvite) : null;
+    const passwordHash = await hashPassword(input.password);
+    const now = new Date();
+
+    return withSystemBypassRls(this.options.db, async (tx) => {
+      let consumedInvite = false;
+
+      if (inviteTokenHash) {
+        const invites = await tx
+          .select()
+          .from(registrationInvites)
+          .where(eq(registrationInvites.tokenHash, inviteTokenHash))
+          .limit(1);
+        const inv = invites[0];
+        if (
+          !inv ||
+          inv.revokedAt ||
+          (inv.expiresAt && inv.expiresAt <= now) ||
+          inv.useCount >= inv.maxUses
+        ) {
+          throw new HTTPException(403, {
+            message: "Invalid, expired, or already used invite token",
+          });
+        }
+        await tx
+          .update(registrationInvites)
+          .set({ useCount: sql`${registrationInvites.useCount} + 1` })
+          .where(eq(registrationInvites.id, inv.id));
+        consumedInvite = true;
+      } else if (registrationMode === "invite_only") {
+        throw new HTTPException(403, {
+          message: "Registration requires a valid invite token on this instance",
+        });
+      }
+
+      const existingUser = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(sql`LOWER(${users.username}) = ${input.username}`)
+        .limit(1);
+      if (existingUser.length > 0) {
+        throw new HTTPException(409, { message: "Username is already taken" });
+      }
+
+      if (input.email?.trim()) {
+        const normalizedEmail = input.email.trim().toLowerCase();
+        const existingEmail = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(sql`LOWER(${users.email}) = ${normalizedEmail}`)
+          .limit(1);
+        if (existingEmail.length > 0) {
+          throw new HTTPException(409, { message: "Email address is already in use" });
+        }
+      }
+
+      const pendingApproval = registrationMode === "approval_required" && !consumedInvite;
+
+      const inserted = await tx
+        .insert(users)
+        .values({
+          username: input.username,
+          usernameConfirmed: true,
+          displayName: input.displayName?.trim() || input.username,
+          email: input.email?.trim() || null,
+          passwordHash,
+          role: "USER",
+          isActive: true,
+          approvalStatus: pendingApproval ? "pending" : "approved",
+        })
+        .returning();
+
+      const newUser = inserted[0];
+      if (!newUser) {
+        throw new HTTPException(500, { message: "Failed to create user account" });
+      }
+
+      if (pendingApproval) {
+        return { rawToken: null, expiresAt: null, user: newUser, pendingApproval: true };
+      }
+
+      const rawToken = generateRandomToken(32);
+      const sessionTokenHash = await sha256Hex(rawToken);
+      const expiresAt = new Date(now.getTime() + this.options.sessionTtlSeconds * 1000);
+
+      await tx.insert(userSessions).values({
+        userId: newUser.id,
+        tokenHash: sessionTokenHash,
+        expiresAt,
+        userAgent: input.userAgent,
+        ipAddress: input.ipAddress,
+        lastSeenAt: now,
+      });
+
+      return { rawToken, expiresAt, user: newUser, pendingApproval: false };
     });
   }
 }

@@ -3,9 +3,13 @@ import {
   apiErrorSchema,
   authMeResponseSchema,
   authProvidersResponseSchema,
+  bootstrapLocalRequestSchema,
   bootstrapStartRequestSchema,
   bootstrapStartResponseSchema,
   bootstrapStatusResponseSchema,
+  localAuthResponseSchema,
+  localLoginRequestSchema,
+  localRegisterRequestSchema,
   sessionListResponseSchema,
 } from "@oryven/shared";
 import type { MiddlewareHandler } from "hono";
@@ -101,11 +105,60 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     return c.json({ authorizationUrl }, 200);
   });
 
+  const bootstrapLocalRoute = createRoute({
+    method: "post",
+    path: "/api/v1/bootstrap/local",
+    tags: ["Bootstrap"],
+    summary:
+      "Bootstrap the first local ADMIN user with setup token and password (no OIDC required)",
+    request: {
+      body: {
+        required: true,
+        content: { "application/json": { schema: bootstrapLocalRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: "First local administrator created and signed in",
+        content: { "application/json": { schema: localAuthResponseSchema } },
+      },
+      403: {
+        description: "Invalid setup token",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      409: {
+        description: "Instance already initialized or username conflict",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(bootstrapLocalRoute, async (c) => {
+    const body = c.req.valid("json");
+    const ipAddress =
+      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? null;
+    const result = await deps.authService.bootstrapLocalAdmin({
+      ...body,
+      userAgent: c.req.header("user-agent") ?? null,
+      ipAddress,
+    });
+
+    setCookie(c, deps.sessionCookieName, result.rawToken, {
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/",
+      secure: deps.sessionCookieSecure,
+      expires: result.expiresAt,
+    });
+
+    return c.json({ user: toUserProfileDto(result.user), pendingApproval: false }, 201);
+  });
+
   const providersRoute = createRoute({
     method: "get",
     path: "/api/v1/auth/providers",
     tags: ["Authentication"],
-    summary: "Check OIDC authentication availability and registration policy",
+    summary: "Check local and OIDC authentication availability and registration policy",
     responses: {
       200: {
         description: "Authentication configuration status",
@@ -119,11 +172,113 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     return c.json(
       {
         oidcEnabled: deps.authService.isOidcConfigured,
+        localAuthEnabled: true,
         publicRegistrationEnabled: registrationMode === "open",
         registrationMode,
         loginPath: "/api/v1/auth/login",
       },
       200,
+    );
+  });
+
+  const localLoginRoute = createRoute({
+    method: "post",
+    path: "/api/v1/auth/login/local",
+    tags: ["Authentication"],
+    summary: "Authenticate with local username or email and password",
+    request: {
+      body: {
+        required: true,
+        content: { "application/json": { schema: localLoginRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: "Authenticated and session cookie issued",
+        content: { "application/json": { schema: localAuthResponseSchema } },
+      },
+      401: {
+        description: "Invalid credentials",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      403: {
+        description: "Account inactive, pending approval, or instance uninitialized",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(localLoginRoute, async (c) => {
+    const body = c.req.valid("json");
+    const ipAddress =
+      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? null;
+    const result = await deps.authService.loginLocal({
+      ...body,
+      userAgent: c.req.header("user-agent") ?? null,
+      ipAddress,
+    });
+
+    setCookie(c, deps.sessionCookieName, result.rawToken, {
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/",
+      secure: deps.sessionCookieSecure,
+      expires: result.expiresAt,
+    });
+
+    return c.json({ user: toUserProfileDto(result.user), pendingApproval: false }, 200);
+  });
+
+  const localRegisterRoute = createRoute({
+    method: "post",
+    path: "/api/v1/auth/register",
+    tags: ["Authentication"],
+    summary: "Register a local user account with password (respects registration mode)",
+    request: {
+      body: {
+        required: true,
+        content: { "application/json": { schema: localRegisterRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: "User registered (and signed in unless approval is required)",
+        content: { "application/json": { schema: localAuthResponseSchema } },
+      },
+      403: {
+        description: "Registration restricted or invite token invalid",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      409: {
+        description: "Username or email already in use",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(localRegisterRoute, async (c) => {
+    const body = c.req.valid("json");
+    const ipAddress =
+      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? null;
+    const result = await deps.authService.registerLocal({
+      ...body,
+      userAgent: c.req.header("user-agent") ?? null,
+      ipAddress,
+    });
+
+    if (result.rawToken && result.expiresAt) {
+      setCookie(c, deps.sessionCookieName, result.rawToken, {
+        httpOnly: true,
+        sameSite: "Lax",
+        path: "/",
+        secure: deps.sessionCookieSecure,
+        expires: result.expiresAt,
+      });
+    }
+
+    return c.json(
+      { user: toUserProfileDto(result.user), pendingApproval: result.pendingApproval },
+      201,
     );
   });
 

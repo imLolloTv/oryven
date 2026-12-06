@@ -1,4 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+
+const scryptAsync = promisify(scrypt);
+const SCRYPT_KEY_LENGTH = 64;
 
 /**
  * Generates a cryptographically strong URL-safe random token.
@@ -42,4 +46,34 @@ export function sanitizeRedirectPath(rawPath: string | undefined | null): string
     return "/";
   }
   return trimmed;
+}
+
+/**
+ * Hashes a user password using scrypt with a 16-byte random salt.
+ * Format: scrypt$<saltHex>$<derivedKeyHex>
+ */
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16).toString("hex");
+  const derived = (await scryptAsync(password, salt, SCRYPT_KEY_LENGTH)) as Buffer;
+  return `scrypt$${salt}$${derived.toString("hex")}`;
+}
+
+/**
+ * Verifies a plaintext password against a stored scrypt hash in constant time.
+ */
+export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+  const parts = storedHash.split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") {
+    return false;
+  }
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) {
+    return false;
+  }
+  const expectedBuf = Buffer.from(expectedHex, "hex");
+  if (expectedBuf.length !== SCRYPT_KEY_LENGTH) {
+    return false;
+  }
+  const derived = (await scryptAsync(password, salt, SCRYPT_KEY_LENGTH)) as Buffer;
+  return timingSafeEqual(derived, expectedBuf);
 }

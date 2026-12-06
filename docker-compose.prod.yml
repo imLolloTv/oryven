@@ -1,0 +1,188 @@
+services:
+  oryven_postgres:
+    image: postgres:18-alpine
+    container_name: oryven_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-oryven}
+      POSTGRES_USER: ${POSTGRES_USER:-oryven}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oryven}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks:
+      - oryven_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-oryven} -d ${POSTGRES_DB:-oryven}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  oryven_migrate:
+    image: ghcr.io/imlollotv/oryven-api:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    container_name: oryven_migrate
+    restart: "no"
+    depends_on:
+      oryven_postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-oryven}:${POSTGRES_PASSWORD:-oryven}@oryven_postgres:5432/${POSTGRES_DB:-oryven}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-oryven_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-oryven_app_change_me}
+      MIGRATIONS_DIR: /app/drizzle
+    command: ["bun", "./dist/migrate.js"]
+    networks:
+      - oryven_internal
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  oryven_api:
+    image: ghcr.io/imlollotv/oryven-api:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    container_name: oryven_api
+    restart: unless-stopped
+    depends_on:
+      oryven_postgres:
+        condition: service_healthy
+      oryven_migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_VERSION: ${ORYVEN_VERSION:-v1.0.0-rc.1}
+      API_HOST: 0.0.0.0
+      API_PORT: 3001
+      DATABASE_URL: postgres://${POSTGRES_APP_USER:-oryven_app}:${POSTGRES_APP_PASSWORD:-oryven_app_change_me}@oryven_postgres:5432/${POSTGRES_DB:-oryven}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      PUBLIC_REGISTRATION_ENABLED: ${PUBLIC_REGISTRATION_ENABLED:-false}
+      ORYVEN_SETUP_TOKEN: ${ORYVEN_SETUP_TOKEN:-}
+      ORYVEN_DATA_DIR: /var/lib/oryven
+      TELEMETRY_ENABLED: ${TELEMETRY_ENABLED:-true}
+      TELEMETRY_ENDPOINT: ${TELEMETRY_ENDPOINT:-}
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
+      OIDC_TOKEN_AUTH_METHOD: ${OIDC_TOKEN_AUTH_METHOD:-}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-oryven_session}
+      SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-604800}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      TMDB_API_BASE_URL: ${TMDB_API_BASE_URL:-https://api.themoviedb.org/3}
+      TMDB_IMAGE_BASE_URL: ${TMDB_IMAGE_BASE_URL:-https://image.tmdb.org/t/p}
+      TMDB_REQUEST_TIMEOUT_MS: ${TMDB_REQUEST_TIMEOUT_MS:-8000}
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-20}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-120}
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
+    volumes:
+      - storage-data:/var/lib/oryven
+    networks:
+      - oryven_internal
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3001/ready"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  oryven_worker:
+    image: ghcr.io/imlollotv/oryven-worker:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    container_name: oryven_worker
+    restart: unless-stopped
+    depends_on:
+      oryven_postgres:
+        condition: service_healthy
+      oryven_migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${POSTGRES_APP_USER:-oryven_app}:${POSTGRES_APP_PASSWORD:-oryven_app_change_me}@oryven_postgres:5432/${POSTGRES_DB:-oryven}
+      WORKER_ID: ${WORKER_ID:-oryven_worker-1}
+      WORKER_POLL_INTERVAL_MS: ${WORKER_POLL_INTERVAL_MS:-2000}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      WORKER_HEALTH_HOST: 0.0.0.0
+      WORKER_HEALTH_PORT: 3002
+      WORKER_SHUTDOWN_TIMEOUT_MS: ${WORKER_SHUTDOWN_TIMEOUT_MS:-15000}
+    volumes:
+      - storage-data:/var/lib/oryven
+    networks:
+      - oryven_internal
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3002/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  oryven_web:
+    image: ghcr.io/imlollotv/oryven-web:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    container_name: oryven_web
+    restart: unless-stopped
+    depends_on:
+      oryven_api:
+        condition: service_healthy
+    ports:
+      - "${ORYVEN_BIND_ADDRESS:-127.0.0.1}:${ORYVEN_PORT:-8080}:80"
+    networks:
+      - oryven_internal
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  oryven_internal:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  storage-data:

@@ -1,0 +1,175 @@
+name: Release & Publish Docker Images
+
+on:
+  push:
+    tags:
+      - "v*"
+  release:
+    types: [published, prereleased]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag to publish (e.g. v1.0.0-rc.1)"
+        required: false
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  verify:
+    name: Verify Build & Static Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Build all workspaces
+        run: bun run build
+
+      - name: Validate Docker Compose files
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.prod.yml config --quiet
+
+  docker:
+    name: Build & Push GHCR (${{ matrix.service }})
+    needs: verify
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: api
+            dockerfile: infrastructure/docker/Dockerfile.api
+          - service: worker
+            dockerfile: infrastructure/docker/Dockerfile.worker
+          - service: web
+            dockerfile: infrastructure/docker/Dockerfile.web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version & prerelease status
+        id: version
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.tag }}" ]]; then
+            RAW_TAG="${{ inputs.tag }}"
+          elif [[ "${{ github.event_name }}" == "release" ]]; then
+            RAW_TAG="${{ github.event.release.tag_name }}"
+          else
+            RAW_TAG="${GITHUB_REF_NAME}"
+          fi
+          CLEAN_VER="${RAW_TAG#v}"
+          IS_PRERELEASE="false"
+          if [[ "$RAW_TAG" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "raw_tag=${RAW_TAG}" >> "$GITHUB_OUTPUT"
+          echo "clean_ver=${CLEAN_VER}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${OWNER_LOWER}/oryven-${{ matrix.service }}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build image tags
+        id: tags
+        shell: bash
+        run: |
+          IMG="${{ steps.version.outputs.image }}"
+          RAW="${{ steps.version.outputs.raw_tag }}"
+          VER="${{ steps.version.outputs.clean_ver }}"
+          if [[ "${{ steps.version.outputs.is_prerelease }}" == "true" ]]; then
+            TAGS="${IMG}:${RAW},${IMG}:${VER},${IMG}:prerelease"
+          else
+            MAJOR_MINOR="${VER%.*}"
+            TAGS="${IMG}:${RAW},${IMG}:${VER},${IMG}:${MAJOR_MINOR},${IMG}:latest"
+          fi
+          echo "list=${TAGS}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Oryven self-hosted media tracking platform (${{ matrix.service }})
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.version=${{ steps.version.outputs.raw_tag }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  github-release:
+    name: Publish GitHub Release
+    needs: docker
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect pre-release flag
+        id: meta
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          IS_PRE="false"
+          if [[ "$TAG" == *-* ]]; then
+            IS_PRE="true"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "owner_lower=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Oryven ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          generate_release_notes: true
+          body: |
+            ## Oryven `${{ steps.meta.outputs.tag }}`
+
+            ### Container Images (GHCR)
+            - `ghcr.io/${{ steps.meta.outputs.owner_lower }}/oryven-api:${{ steps.meta.outputs.tag }}`
+            - `ghcr.io/${{ steps.meta.outputs.owner_lower }}/oryven-worker:${{ steps.meta.outputs.tag }}`
+            - `ghcr.io/${{ steps.meta.outputs.owner_lower }}/oryven-web:${{ steps.meta.outputs.tag }}`
+
+            ### Quick Deploy (Docker Compose / Portainer)
+            Use `docker-compose.prod.yml` with `ORYVEN_VERSION=${{ steps.meta.outputs.tag }}`.

@@ -163,6 +163,7 @@ export type SessionInfo = z.infer<typeof sessionInfoSchema>;
 
 export const authProvidersResponseSchema = z.object({
   oidcEnabled: z.boolean(),
+  localAuthEnabled: z.boolean().default(true),
   publicRegistrationEnabled: z.boolean(),
   registrationMode: registrationModeSchema.default("invite_only"),
   loginPath: z.string(),
@@ -240,3 +241,39 @@ export const bootstrapStartResponseSchema = z.object({
   authorizationUrl: z.string().url(),
 });
 export type BootstrapStartResponse = z.infer<typeof bootstrapStartResponseSchema>;
+
+export const bootstrapLocalRequestSchema = z
+  .object({
+    setupToken: z.string().min(16).max(256),
+    username: usernameSchema,
+    password: z.string().min(8, "Password must be at least 8 characters long.").max(128),
+    displayName: z.string().trim().min(1).max(128).nullable().optional(),
+    email: z.string().trim().email().max(320).nullable().optional(),
+  })
+  .strict();
+export type BootstrapLocalRequest = z.infer<typeof bootstrapLocalRequestSchema>;
+
+export const localLoginRequestSchema = z
+  .object({
+    identifier: z.string().trim().min(1, "Username or email is required.").max(320),
+    password: z.string().min(1, "Password is required.").max(128),
+  })
+  .strict();
+export type LocalLoginRequest = z.infer<typeof localLoginRequestSchema>;
+
+export const localRegisterRequestSchema = z
+  .object({
+    username: usernameSchema,
+    password: z.string().min(8, "Password must be at least 8 characters long.").max(128),
+    displayName: z.string().trim().min(1).max(128).nullable().optional(),
+    email: z.string().trim().email().max(320).nullable().optional(),
+    inviteToken: z.string().trim().max(256).nullable().optional(),
+  })
+  .strict();
+export type LocalRegisterRequest = z.infer<typeof localRegisterRequestSchema>;
+
+export const localAuthResponseSchema = z.object({
+  user: userProfileSchema,
+  pendingApproval: z.boolean().default(false),
+});
+export type LocalAuthResponse = z.infer<typeof localAuthResponseSchema>;
