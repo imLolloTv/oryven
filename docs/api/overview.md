@@ -83,4 +83,4 @@ All `/api/v1/activity` routes derive `userId` strictly from the authenticated se
 
 - **CSRF Protection (Browser Sessions):** Cookie-authenticated mutative requests (`POST`, `PUT`, `PATCH`, `DELETE`) enforce fail-closed CSRF checks verifying `Origin`, `Referer`, and `Sec-Fetch-Site` against `APP_URL` and `CORS_ORIGIN`. Requests missing verifiable origin headers are rejected with `403 FORBIDDEN`.
 - **Non-Browser Clients:** CLI tools, scripts, and external integrations should authenticate using `Authorization: Bearer <sessionToken>` without sending browser cookies; Bearer-only requests are exempt from browser CSRF checks.
-- **Rate Limiting:** Global rate limit (`RATE_LIMIT_MAX`) plus stricter auth/bootstrap rate limit (`AUTH_RATE_LIMIT_MAX`, default `20`) on `/api/v1/auth/login`, `/api/v1/auth/callback`, and `/api/v1/bootstrap/*`.
+- **Rate Limiting:** Global rate limit (`RATE_LIMIT_MAX`) plus stricter auth/bootstrap rate limit (`AUTH_RATE_LIMIT_MAX`, default `20`) on `/api/v1/auth/login`, `/api/v1/auth/callback`, and `/api/v1/bootstrap/start`.

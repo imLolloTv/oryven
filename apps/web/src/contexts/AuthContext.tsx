@@ -24,7 +24,8 @@ export interface AuthContextValue {
   session: SessionInfo | null;
   authError: string | null;
   sessionExpired: boolean;
-  refreshAuth: () => Promise<void>;
+  refreshAuth: (options?: { silent?: boolean }) => Promise<void>;
+  setUserProfile: (updated: UserProfile) => void;
   markSessionExpired: () => void;
   clearSessionExpired: () => void;
   logout: () => Promise<void>;
@@ -42,8 +43,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
 
-  const refreshAuth = useCallback(async () => {
-    setLoading(true);
+  const refreshAuth = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) {
+      setLoading(true);
+    }
     setAuthError(null);
     try {
       const [bootstrap, providers] = await Promise.all([
@@ -82,6 +85,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refreshAuth();
   }, [refreshAuth]);
+
+  const setUserProfile = useCallback((updated: UserProfile) => {
+    setUser(updated);
+  }, []);
 
   const markSessionExpired = useCallback(() => {
     setUser(null);
@@ -131,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authError,
       sessionExpired,
       refreshAuth,
+      setUserProfile,
       markSessionExpired,
       clearSessionExpired,
       logout,
@@ -145,6 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authError,
       sessionExpired,
       refreshAuth,
+      setUserProfile,
       markSessionExpired,
       clearSessionExpired,
       logout,

@@ -1,7 +1,7 @@
 import type { ReadinessResponse, SystemInfoResponse } from "@oryven/shared";
 import { BarChart3, Compass, FolderKanban } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
 import { apiClient } from "./lib/api.ts";
@@ -26,6 +26,7 @@ function ProtectedShell({
 }) {
   const { loading, bootstrapStatus, user, logout } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
   if (loading) {
     return (
@@ -45,13 +46,13 @@ function ProtectedShell({
     );
   }
 
+  const handleLogout = () => {
+    navigate("/login", { replace: true });
+    void logout();
+  };
+
   return (
-    <AppShell
-      apiStatus={apiStatus}
-      milestone={milestone}
-      user={user}
-      onLogout={() => void logout()}
-    >
+    <AppShell apiStatus={apiStatus} milestone={milestone} user={user} onLogout={handleLogout}>
       {children}
     </AppShell>
   );

@@ -101,9 +101,12 @@ export function SetupPage() {
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                 <div>
-                  OIDC environment variables (`OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`,
-                  `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`) must be configured on the API before
-                  bootstrap can complete.
+                  OIDC environment variables (
+                  <code className="text-amber-100">OIDC_ISSUER_URL</code>,{" "}
+                  <code className="text-amber-100">OIDC_CLIENT_ID</code>,{" "}
+                  <code className="text-amber-100">OIDC_CLIENT_SECRET</code>,{" "}
+                  <code className="text-amber-100">OIDC_REDIRECT_URI</code>) must be configured on
+                  the API before bootstrap can complete.
                 </div>
               </div>
             )}
@@ -113,8 +116,10 @@ export function SetupPage() {
                 <Terminal className="h-3.5 w-3.5 text-violet-300" />
                 Where to find your setup token
               </div>
-              Check the `oryven-api` startup logs for the bootstrap token notice, or inspect the
-              server bootstrap file configured via `SETUP_TOKEN_FILE`.
+              Check the <code className="text-zinc-200">oryven-api</code> startup logs for the
+              bootstrap notice, inspect <code className="text-zinc-200">setup-token.txt</code>{" "}
+              inside <code className="text-zinc-200">ORYVEN_DATA_DIR</code>, or set{" "}
+              <code className="text-zinc-200">ORYVEN_SETUP_TOKEN</code>.
             </div>
 
             {error && (

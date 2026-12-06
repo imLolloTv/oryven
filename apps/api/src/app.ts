@@ -104,7 +104,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
 
     app.use("/api/v1/auth/login", authRateLimiter);
     app.use("/api/v1/auth/callback", authRateLimiter);
-    app.use("/api/v1/bootstrap/*", authRateLimiter);
+    app.use("/api/v1/bootstrap/start", authRateLimiter);
     app.use(
       "/api/v1/*",
       createCsrfMiddleware({

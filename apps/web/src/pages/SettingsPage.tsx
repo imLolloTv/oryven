@@ -15,7 +15,7 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 export function SettingsPage() {
-  const { user, refreshAuth, markSessionExpired, logoutAll } = useAuth();
+  const { user, setUserProfile, markSessionExpired, logoutAll } = useAuth();
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
   const [savingProfile, setSavingProfile] = useState(false);
@@ -60,11 +60,11 @@ export function SettingsPage() {
     setProfileSaved(false);
     setProfileError(null);
     try {
-      await apiClient.updateMyProfile({
+      const updated = await apiClient.updateMyProfile({
         displayName: displayName.trim() ? displayName.trim() : null,
         avatarUrl: avatarUrl.trim() ? avatarUrl.trim() : null,
       });
-      await refreshAuth();
+      setUserProfile(updated);
       setProfileSaved(true);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
