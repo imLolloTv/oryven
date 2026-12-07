@@ -123,6 +123,8 @@ export function AdminPage() {
   const [inviteLabel, setInviteLabel] = useState("");
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [latestInviteUrl, setLatestInviteUrl] = useState<string | null>(null);
+  const [telemetryEnabled, setTelemetryEnabled] = useState(true);
+  const [savingTelemetry, setSavingTelemetry] = useState(false);
 
   // Users & Pending Approvals state
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
@@ -175,16 +177,44 @@ export function AdminPage() {
 
   const loadAdminRegistration = useCallback(async () => {
     try {
-      const [reg, invList] = await Promise.all([
+      const [reg, invList, telRes] = await Promise.all([
         apiClient.getAdminRegistrationSettings(),
         apiClient.listRegistrationInvites(),
+        fetch("/api/v1/admin/telemetry", { credentials: "include" })
+          .then((r) => (r.ok ? (r.json() as Promise<{ telemetryEnabled: boolean }>) : null))
+          .catch(() => null),
       ]);
       setRegistrationMode(reg.registrationMode);
       setInvites(invList.items);
+      if (telRes) setTelemetryEnabled(telRes.telemetryEnabled);
     } catch {
       // Optional in minimal mock environments
     }
   }, []);
+
+  const handleToggleTelemetry = async () => {
+    const next = !telemetryEnabled;
+    setSavingTelemetry(true);
+    try {
+      const res = await fetch("/api/v1/admin/telemetry", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ telemetryEnabled: next }),
+      });
+      if (!res.ok) {
+        notify("Failed to update telemetry preference.", "error");
+        return;
+      }
+      setTelemetryEnabled(next);
+      notify(
+        next ? "Anonymous telemetry preference enabled." : "Anonymous telemetry disabled.",
+        "info",
+      );
+    } finally {
+      setSavingTelemetry(false);
+    }
+  };
 
   // ── Users loader ───────────────────────────────────────────────────────────
   const loadUsers = useCallback(async () => {
@@ -710,9 +740,14 @@ export function AdminPage() {
                   </div>
                   <div className="flex items-center justify-between rounded-lg bg-[#0c0c12] px-3 py-2">
                     <span>Anonymous telemetry</span>
-                    <span className="font-medium text-[#f4f4f6]">
-                      {systemInfo.telemetryEnabled ? "Enabled (opt-out)" : "Disabled"}
-                    </span>
+                    <Button
+                      size="sm"
+                      variant={telemetryEnabled ? "secondary" : "ghost"}
+                      disabled={savingTelemetry}
+                      onClick={() => void handleToggleTelemetry()}
+                    >
+                      {telemetryEnabled ? "Enabled (opt-out)" : "Disabled"}
+                    </Button>
                   </div>
                 </div>
               </CardContent>

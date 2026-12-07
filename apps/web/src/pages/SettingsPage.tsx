@@ -13,13 +13,45 @@ import {
   Tabs,
   useToast,
 } from "@oryven/ui";
-import { AlertCircle, Check, Download, Laptop, LogOut, Shield, Trash2, User } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Download,
+  KeyRound,
+  Laptop,
+  LogOut,
+  Plus,
+  Shield,
+  Trash2,
+  User,
+} from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { UsernameField } from "../components/profile/UsernameField.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
-type SettingsTab = "account" | "sessions";
+type SettingsTab = "account" | "sessions" | "api-keys";
+
+interface PersonalApiKeyItem {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+const API_KEY_SCOPES = [
+  "library:read",
+  "library:write",
+  "activity:read",
+  "activity:write",
+  "collections:read",
+  "collections:write",
+] as const;
 
 export function SettingsPage() {
   const { user, setUserProfile, markSessionExpired, logoutAll } = useAuth();
@@ -43,6 +75,76 @@ export function SettingsPage() {
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [exportingData, setExportingData] = useState(false);
+
+  // Personal API Keys state (#14)
+  const [apiKeys, setApiKeys] = useState<PersonalApiKeyItem[]>([]);
+  const [loadingKeys, setLoadingKeys] = useState(false);
+  const [newKeyName, setNewKeyName] = useState("");
+  const [newKeyScopes, setNewKeyScopes] = useState<string[]>(["library:read", "activity:read"]);
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [latestCreatedToken, setLatestCreatedToken] = useState<string | null>(null);
+
+  const loadApiKeys = useCallback(async () => {
+    setLoadingKeys(true);
+    try {
+      const res = await fetch("/api/v1/api-keys", { credentials: "include" });
+      if (res.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      if (res.ok) {
+        const data = (await res.json()) as { items: PersonalApiKeyItem[] };
+        setApiKeys(data.items);
+      }
+    } finally {
+      setLoadingKeys(false);
+    }
+  }, [markSessionExpired]);
+
+  useEffect(() => {
+    if (activeTab === "api-keys") {
+      void loadApiKeys();
+    }
+  }, [activeTab, loadApiKeys]);
+
+  const handleCreateApiKey = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!newKeyName.trim()) return;
+    setCreatingKey(true);
+    try {
+      const res = await fetch("/api/v1/api-keys", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: newKeyName.trim(),
+          scopes: newKeyScopes.length > 0 ? newKeyScopes : ["library:read"],
+        }),
+      });
+      if (!res.ok) {
+        notify("Failed to create API key.", "error");
+        return;
+      }
+      const data = (await res.json()) as { token: string };
+      setLatestCreatedToken(data.token);
+      setNewKeyName("");
+      notify("Personal API key created. Copy it now — it won't be shown again.", "success");
+      await loadApiKeys();
+    } finally {
+      setCreatingKey(false);
+    }
+  };
+
+  const handleRevokeApiKey = async (keyId: string) => {
+    const res = await fetch(`/api/v1/api-keys/${encodeURIComponent(keyId)}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (res.ok) {
+      notify("API key revoked.", "info");
+      await loadApiKeys();
+    }
+  };
 
   useEffect(() => {
     setUsername(user?.username ?? "");
@@ -163,6 +265,11 @@ export function SettingsPage() {
       value: "sessions" as const,
       label: "Security & Sessions",
       icon: <Shield className="h-3.5 w-3.5" />,
+    },
+    {
+      value: "api-keys" as const,
+      label: "API Keys & Apps",
+      icon: <KeyRound className="h-3.5 w-3.5" />,
     },
   ];
 
@@ -371,6 +478,133 @@ export function SettingsPage() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {/* Personal API Keys & Connected Apps Tab (#14) */}
+      {activeTab === "api-keys" && (
+        <div className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle>Personal API Keys</CardTitle>
+              <CardDescription>
+                Create scoped, revocable Bearer tokens (<code>ory_pat_…</code>) for plugins,
+                scripts, webhooks, and MCP clients. Tokens are stored hashed with SHA-256 and shown
+                only once.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <form onSubmit={(e) => void handleCreateApiKey(e)} className="space-y-4">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    value={newKeyName}
+                    onChange={(e) => setNewKeyName(e.target.value)}
+                    placeholder="Key label (e.g. MCP Client, Jellyfin Sync)"
+                    aria-label="API key name"
+                    maxLength={128}
+                    required
+                  />
+                  <Button type="submit" disabled={creatingKey || !newKeyName.trim()}>
+                    <Plus className="h-4 w-4" />
+                    {creatingKey ? "Creating…" : "Create API key"}
+                  </Button>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {API_KEY_SCOPES.map((scope) => {
+                    const checked = newKeyScopes.includes(scope);
+                    return (
+                      <label
+                        key={scope}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0c0c12] px-2.5 py-1.5 text-xs text-[#d4d4dc]"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setNewKeyScopes((prev) =>
+                              checked ? prev.filter((s) => s !== scope) : [...prev, scope],
+                            )
+                          }
+                          className="h-3.5 w-3.5 rounded accent-[#8c7ae6]"
+                        />
+                        <code>{scope}</code>
+                      </label>
+                    );
+                  })}
+                </div>
+              </form>
+
+              {latestCreatedToken && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#8c7ae6]/40 bg-[#8c7ae6]/10 p-3 text-xs text-[#f4f4f6]">
+                  <code className="truncate">{latestCreatedToken}</code>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(latestCreatedToken);
+                      notify("API key copied to clipboard.", "success");
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy
+                  </Button>
+                </div>
+              )}
+
+              {loadingKeys ? (
+                <Skeleton className="h-16 w-full rounded-xl" />
+              ) : apiKeys.length === 0 ? (
+                <p className="text-xs text-[#9c9caa]">No personal API keys created yet.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {apiKeys.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#0c0c12] p-3.5 text-xs sm:flex-row sm:items-center"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-[#f4f4f6]">{item.name}</span>
+                          <code className="text-[#9c9caa]">{item.keyPrefix}…</code>
+                          {item.revokedAt ? (
+                            <Badge variant="danger">Revoked</Badge>
+                          ) : (
+                            <Badge variant="success">Active</Badge>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {item.scopes.map((s) => (
+                            <Badge key={s} variant="neutral">
+                              {s}
+                            </Badge>
+                          ))}
+                        </div>
+                        <div className="text-[11px] text-[#6b6b7a]">
+                          Created {new Date(item.createdAt).toLocaleDateString()}
+                          {item.lastUsedAt
+                            ? ` · Last used ${new Date(item.lastUsedAt).toLocaleString()}`
+                            : " · Never used"}
+                        </div>
+                      </div>
+
+                      {!item.revokedAt && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-[#eba1a1]"
+                          onClick={() => void handleRevokeApiKey(item.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Revoke
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       )}
     </div>
   );

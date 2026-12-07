@@ -4,6 +4,7 @@ import {
   instanceState,
   oidcAuthStates,
   registrationInvites,
+  userApiKeys,
   userIdentities,
   userSessions,
   users,
@@ -540,6 +541,60 @@ export class AuthService {
 
     const tokenHash = await sha256Hex(rawToken);
     const now = new Date();
+
+    if (rawToken.startsWith("ory_pat_")) {
+      return withSystemBypassRls(this.options.db, async (tx) => {
+        const keyRows = await tx
+          .select({
+            apiKey: userApiKeys,
+            user: users,
+          })
+          .from(userApiKeys)
+          .innerJoin(users, eq(userApiKeys.userId, users.id))
+          .where(
+            and(
+              eq(userApiKeys.keyHash, tokenHash),
+              isNull(userApiKeys.revokedAt),
+              or(isNull(userApiKeys.expiresAt), gt(userApiKeys.expiresAt, now)),
+            ),
+          )
+          .limit(1);
+
+        const match = keyRows[0];
+        if (!match || !match.user.isActive) {
+          return null;
+        }
+
+        await tx
+          .update(userApiKeys)
+          .set({ lastUsedAt: now })
+          .where(eq(userApiKeys.id, match.apiKey.id));
+
+        return {
+          user: {
+            id: match.user.id,
+            username: match.user.username,
+            usernameConfirmed: match.user.usernameConfirmed,
+            displayName: match.user.displayName,
+            email: match.user.email,
+            avatarUrl: match.user.avatarUrl,
+            role: match.user.role,
+            isActive: match.user.isActive,
+            approvalStatus: match.user.approvalStatus as "approved" | "pending" | "rejected",
+            createdAt: match.user.createdAt,
+            updatedAt: match.user.updatedAt,
+          },
+          session: {
+            id: match.apiKey.id,
+            userAgent: `API Key (${match.apiKey.name})`,
+            ipAddress: null,
+            lastSeenAt: now,
+            expiresAt: match.apiKey.expiresAt ?? new Date(now.getTime() + 365 * 86_400_000),
+            createdAt: match.apiKey.createdAt,
+          },
+        };
+      });
+    }
 
     return withSystemBypassRls(this.options.db, async (tx) => {
       const rows = await tx
