@@ -5,7 +5,7 @@
 Oryven is an open-source, self-hosted, multi-user platform for organizing, cataloging, and tracking personal media consumption.
 
 > **Project status:** `v1.0.0-rc.1` — Release Candidate (Milestones M0–M7 completed).
-> Protected setup (`/setup`), OIDC PKCE authentication (`(issuer, subject)` via `OIDC_*` env vars) with configurable registration modes (`PD-029`), TMDB movies & TV shows with episodic tracking and Next Up, private & collaborative collections, personal statistics/goals & portable JSON export, local privacy-first community (`X-Robots-Tag: noindex, nofollow, noarchive`, strict reciprocal blocks, polls, moderation), and isolated out-of-process plugin host with dedicated Ryot importer (`PD-042`) are implemented and verified end-to-end.
+> Protected setup (`/setup`), local username/email + password authentication alongside optional OIDC PKCE (`(issuer, subject)` via `OIDC_*` env vars) with configurable registration modes (`PD-029`), TMDB movies & TV shows with episodic tracking and Next Up, private & collaborative collections, personal statistics/goals & portable JSON export, local privacy-first community (`X-Robots-Tag: noindex, nofollow, noarchive`, strict reciprocal blocks, polls, moderation), and isolated out-of-process plugin host with dedicated Ryot importer (`PD-042`) are implemented and verified end-to-end.
 
 ---
 
@@ -15,7 +15,7 @@ Oryven is an open-source, self-hosted, multi-user platform for organizing, catal
 - **Data ownership** — Your libraries, ratings, watch history, and collections belong to you.
 - **Self-hosted first** — Zero mandatory cloud dependencies; runs via Docker Compose with PostgreSQL.
 - **Modular monolith** — Clear domain boundaries without premature microservice overhead.
-- **Multi-user isolation** — OIDC identity binding (`issuer` + `subject`) and server-side authorization.
+- **Multi-user isolation** — Local password authentication and optional OIDC identity binding (`issuer` + `subject`), server-side authorization, and forced PostgreSQL Row Level Security.
 - **Extensible by design** — Official TypeScript Plugin SDK, manifest validation, permission scopes, and out-of-process runtime model.
 
 ---
@@ -97,7 +97,7 @@ See [Getting Started](docs/development/getting-started.md), [OIDC Setup](docs/de
 ## Product & Architecture Documentation
 
 - [Product Requirements Document (PRD v2.1)](docs/product/PRD-v2.md)
-- [Product Decisions Log (`PD-001`–`PD-042`)](docs/product/PRODUCT-DECISIONS.md)
+- [Product Decisions Log (`PD-001`–`PD-043`)](docs/product/PRODUCT-DECISIONS.md)
 - [Milestone 2 Roadmap](docs/product/M2-ROADMAP.md) & [Milestone 3 Roadmap](docs/product/M3-ROADMAP.md)
 - [Architecture Overview](docs/architecture/overview.md) & [Plugin Architecture](docs/architecture/plugin-architecture.md)
 - [Database Schema Design](docs/database/schema-design.md) & [API Overview](docs/api/overview.md)
@@ -113,7 +113,7 @@ See [Getting Started](docs/development/getting-started.md), [OIDC Setup](docs/de
 - **Milestone 4 — Statistics, Goals, Portable Export & Registration Modes** *(Completed)*: Personal statistics (`/statistics`), watch streaks, yearly/monthly goals (`user_goals` with RLS), portable v1.0 JSON export (`/api/v1/export`), and configurable registration policies (`open`, `invite_only`, `approval_required`, `disabled`).
 - **Milestone 5 — Local Community, Section Privacy, Polls & Moderation** *(Completed)*: Per-section privacy (`PD-026`, `PD-027`), `X-Robots-Tag: noindex, nofollow, noarchive` (`PD-028`), relations & strict reciprocal block (`PD-030`, `PD-031`), chronological & explainable ranked feed (`PD-032`), reviews/comments/reactions/collaborative lists/polls (`PD-033`–`PD-037`), and moderation reports/actions/appeals (`PD-038`, `PD-039`).
 - **Milestone 6 — Out-of-Process Plugin Host & Dedicated Ryot Importer** *(Completed)*: Manifest validation, explicit permission approval, revocable SHA-256 scoped tokens, UI extension points, worker event dispatch, and dedicated `oryven-plugin-ryot-importer` with dry-run & idempotency (`PD-042`).
-- **Milestone 7 — Release Candidate `v1.0.0-rc.1`** *(Completed)*: Full RLS verification across all 9 personal tables, E2E & Docker Compose live stack verification, Upgrade Guide, and [Release Readiness Report](docs/product/RELEASE-READINESS.md).
+- **Milestone 7 — Release Candidate `v1.0.0-rc.1`** *(Completed)*: Local username/email + password authentication & local bootstrap alongside OIDC (`PD-043`), versioned GHCR Docker release workflow, full RLS verification across all 9 personal tables, E2E & Docker Compose live stack verification, Upgrade Guide, and [Release Readiness Report](docs/product/RELEASE-READINESS.md).
 
 ---
 
