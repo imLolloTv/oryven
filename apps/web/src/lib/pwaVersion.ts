@@ -206,8 +206,13 @@ export function initPwaVersionWatcher(): () => void {
     });
   };
 
-  // Immediate check on app open
+  // Immediate check on app open; register lightweight PWA service worker once version is up-to-date
   triggerCheck(true);
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
+      // Ignore SW registration failures in unsupported/private contexts
+    });
+  }
 
   const onVisibilityChange = () => {
     if (document.visibilityState === "visible") {
