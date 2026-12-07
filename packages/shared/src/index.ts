@@ -9,5 +9,6 @@ export * from "./discover.ts";
 export * from "./library.ts";
 export * from "./media.ts";
 export * from "./movies.ts";
+export * from "./notifications.ts";
 export * from "./statistics.ts";
 export * from "./tv.ts";

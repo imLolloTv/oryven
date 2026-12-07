@@ -141,6 +141,20 @@
       "when": 1796642032993,
       "tag": "0019_user_api_keys_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796662800000,
+      "tag": "0020_notifications_and_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796662801000,
+      "tag": "0021_notifications_rls",
+      "breakpoints": true
     }
   ]
 }

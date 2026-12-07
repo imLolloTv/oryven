@@ -7,6 +7,7 @@ export * from "./goals.ts";
 export * from "./instance.ts";
 export * from "./jobs.ts";
 export * from "./library.ts";
+export * from "./notifications.ts";
 export * from "./outbox.ts";
 export * from "./plugins.ts";
 export * from "./sessions.ts";

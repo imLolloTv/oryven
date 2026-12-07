@@ -15,6 +15,7 @@ import {
 } from "@oryven/ui";
 import {
   AlertCircle,
+  Bell,
   Check,
   Copy,
   Download,
@@ -27,11 +28,12 @@ import {
   User,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { NotificationChannelsPanel } from "../components/notifications/NotificationChannelsPanel.tsx";
 import { UsernameField } from "../components/profile/UsernameField.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
-type SettingsTab = "account" | "sessions" | "api-keys";
+type SettingsTab = "account" | "sessions" | "api-keys" | "notifications";
 
 interface PersonalApiKeyItem {
   id: string;
@@ -270,6 +272,11 @@ export function SettingsPage() {
       value: "api-keys" as const,
       label: "API Keys & Apps",
       icon: <KeyRound className="h-3.5 w-3.5" />,
+    },
+    {
+      value: "notifications" as const,
+      label: "Notifications",
+      icon: <Bell className="h-3.5 w-3.5" />,
     },
   ];
 
@@ -602,6 +609,7 @@ export function SettingsPage() {
           </Card>
         </div>
       )}
+      {activeTab === "notifications" && <NotificationChannelsPanel />}
     </div>
   );
 }

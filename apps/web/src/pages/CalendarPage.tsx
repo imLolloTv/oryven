@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { MediaRemindersPanel } from "../components/notifications/MediaRemindersPanel.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { mediaDetailPath } from "../lib/media.ts";
@@ -352,6 +353,8 @@ export function CalendarPage() {
           </div>
         </div>
       )}
+
+      <MediaRemindersPanel />
     </div>
   );
 }
