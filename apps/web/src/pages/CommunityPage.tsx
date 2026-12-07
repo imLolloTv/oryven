@@ -2,6 +2,7 @@ import { OryvenApiError } from "@oryven/api-client";
 import type {
   CommunityFeedItem,
   CommunityMemberSummary,
+  CommunitySafetyResponse,
   PollDetail,
   PollResultsVisibility,
   PrivacySettings,
@@ -17,6 +18,9 @@ import {
   CardHeader,
   CardTitle,
   Dialog,
+  DropdownItem,
+  DropdownMenu,
+  DropdownSeparator,
   EmptyState,
   Input,
   ProgressBar,
@@ -33,6 +37,7 @@ import {
   Check,
   Lock,
   MessageSquare,
+  MoreHorizontal,
   Plus,
   Search,
   Shield,
@@ -41,6 +46,7 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Volume2,
   VolumeX,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
@@ -70,6 +76,7 @@ export function CommunityPage() {
   const [members, setMembers] = useState<CommunityMemberSummary[]>([]);
   const [memberQuery, setMemberQuery] = useState("");
   const [privacy, setPrivacy] = useState<PrivacySettings | null>(null);
+  const [safety, setSafety] = useState<CommunitySafetyResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,8 +105,12 @@ export function CommunityPage() {
         const res = await apiClient.listCommunityMembers(memberQuery.trim() || undefined);
         setMembers(res.items);
       } else if (activeTab === "privacy") {
-        const res = await apiClient.getPrivacySettings();
-        setPrivacy(res);
+        const [privRes, safetyRes] = await Promise.all([
+          apiClient.getPrivacySettings(),
+          apiClient.getCommunitySafety().catch(() => ({ mutedUsers: [], blockedUsers: [] })),
+        ]);
+        setPrivacy(privRes);
+        setSafety(safetyRes);
       }
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
@@ -463,33 +474,77 @@ export function CommunityPage() {
                           </>
                         )}
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Mute ${member.username}`}
-                        onClick={() =>
-                          void apiClient.muteUser(member.id).then(() => {
-                            notify(`Muted @${member.username}.`, "info");
-                            return loadData();
-                          })
-                        }
+                      <DropdownMenu
+                        align="right"
+                        trigger={({ open, toggle }) => (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-haspopup="menu"
+                            aria-expanded={open}
+                            aria-label={`More actions for ${member.username}`}
+                            onClick={toggle}
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        )}
                       >
-                        <VolumeX className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Block ${member.username}`}
-                        onClick={() =>
-                          void apiClient.blockUser(member.id).then(() => {
-                            notify(`Blocked @${member.username}.`, "info");
-                            return loadData();
-                          })
-                        }
-                        className="text-[#eba1a1]"
-                      >
-                        <Ban className="h-3.5 w-3.5" />
-                      </Button>
+                        {(close) => (
+                          <>
+                            <div className="px-3 py-1.5 text-[11px] text-[#9c9caa]">
+                              {member.isMuted
+                                ? "Muted — posts hidden from your feed."
+                                : "Mute hides posts from your feed without blocking."}
+                            </div>
+                            <DropdownItem
+                              icon={
+                                member.isMuted ? (
+                                  <Volume2 className="h-3.5 w-3.5" />
+                                ) : (
+                                  <VolumeX className="h-3.5 w-3.5" />
+                                )
+                              }
+                              onClick={() => {
+                                close();
+                                void (
+                                  member.isMuted
+                                    ? apiClient.unmuteUser(member.id)
+                                    : apiClient.muteUser(member.id)
+                                ).then(() => {
+                                  notify(
+                                    member.isMuted
+                                      ? `Unmuted @${member.username}.`
+                                      : `Muted @${member.username}. Their posts are hidden from your feed.`,
+                                    "info",
+                                  );
+                                  return loadData();
+                                });
+                              }}
+                            >
+                              {member.isMuted
+                                ? `Unmute @${member.username}`
+                                : `Mute @${member.username}`}
+                            </DropdownItem>
+                            <DropdownSeparator />
+                            <DropdownItem
+                              danger
+                              icon={<Ban className="h-3.5 w-3.5" />}
+                              onClick={() => {
+                                close();
+                                void apiClient.blockUser(member.id).then(() => {
+                                  notify(
+                                    `Blocked @${member.username}. You can unblock them in Community → Privacy.`,
+                                    "info",
+                                  );
+                                  return loadData();
+                                });
+                              }}
+                            >
+                              Block @{member.username}
+                            </DropdownItem>
+                          </>
+                        )}
+                      </DropdownMenu>
                     </div>
                   </CardContent>
                 </Card>
@@ -501,97 +556,194 @@ export function CommunityPage() {
 
       {/* Privacy Tab */}
       {activeTab === "privacy" && privacy && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Lock className="h-4 w-4 text-[#c4b8f8]" />
-              Per-Section Privacy (PD-026 / PD-027)
-            </CardTitle>
-            <CardDescription>
-              Personal sections stay private by default. Auto-publishing activity only works when
-              your Activity section is not set to Private.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={(e) => void handleSavePrivacy(e)} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                {(
-                  [
-                    ["profileVisibility", "Profile visibility"],
-                    ["libraryVisibility", "Library visibility"],
-                    ["activityVisibility", "Activity visibility"],
-                    ["reviewsVisibility", "Reviews visibility"],
-                    ["listsVisibility", "Lists visibility"],
-                  ] as const
-                ).map(([field, label]) => (
-                  <div key={field} className="space-y-1.5">
-                    <label htmlFor={field} className="block text-xs font-medium text-[#d4d4dc]">
-                      {label}
-                    </label>
-                    <Select
-                      id={field}
-                      value={privacy[field]}
+        <div className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Lock className="h-4 w-4 text-[#c4b8f8]" />
+                Per-Section Privacy (PD-026 / PD-027)
+              </CardTitle>
+              <CardDescription>
+                Control who on this instance can see each section of your profile. Auto-publishing
+                activity only works when your Activity section is not set to Private.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={(e) => void handleSavePrivacy(e)} className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {(
+                    [
+                      ["profileVisibility", "Profile visibility"],
+                      ["libraryVisibility", "Library visibility"],
+                      ["activityVisibility", "Activity visibility"],
+                      ["reviewsVisibility", "Reviews visibility"],
+                      ["listsVisibility", "Lists visibility"],
+                    ] as const
+                  ).map(([field, label]) => (
+                    <div key={field} className="space-y-1.5">
+                      <label htmlFor={field} className="block text-xs font-medium text-[#d4d4dc]">
+                        {label}
+                      </label>
+                      <Select
+                        id={field}
+                        value={privacy[field]}
+                        onChange={(e) =>
+                          setPrivacy({ ...privacy, [field]: e.target.value as SectionVisibility })
+                        }
+                      >
+                        {VISIBILITY_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="privacy-bio" className="block text-xs font-medium text-[#d4d4dc]">
+                    Community Bio
+                  </label>
+                  <Textarea
+                    id="privacy-bio"
+                    rows={2}
+                    maxLength={500}
+                    value={privacy.bio ?? ""}
+                    onChange={(e) => setPrivacy({ ...privacy, bio: e.target.value || null })}
+                    placeholder="Favorite genres, directors, or current marathon…"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+                    <input
+                      type="checkbox"
+                      checked={privacy.requireFollowApproval}
                       onChange={(e) =>
-                        setPrivacy({ ...privacy, [field]: e.target.value as SectionVisibility })
+                        setPrivacy({ ...privacy, requireFollowApproval: e.target.checked })
                       }
-                    >
-                      {VISIBILITY_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                ))}
-              </div>
+                      className="h-4 w-4 rounded accent-[#8c7ae6]"
+                    />
+                    Require manual approval for new followers (PD-030)
+                  </label>
 
-              <div className="space-y-1.5">
-                <label htmlFor="privacy-bio" className="block text-xs font-medium text-[#d4d4dc]">
-                  Community Bio
-                </label>
-                <Textarea
-                  id="privacy-bio"
-                  rows={2}
-                  maxLength={500}
-                  value={privacy.bio ?? ""}
-                  onChange={(e) => setPrivacy({ ...privacy, bio: e.target.value || null })}
-                  placeholder="Favorite genres, directors, or current marathon…"
-                />
-              </div>
+                  <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+                    <input
+                      type="checkbox"
+                      checked={privacy.autoPublishActivity}
+                      onChange={(e) =>
+                        setPrivacy({ ...privacy, autoPublishActivity: e.target.checked })
+                      }
+                      className="h-4 w-4 rounded accent-[#8c7ae6]"
+                    />
+                    Automatically publish watch activity to community feed (PD-036, only when
+                    Activity is shared)
+                  </label>
+                </div>
 
+                <Button type="submit" disabled={savingPrivacy}>
+                  {savingPrivacy ? "Saving…" : "Save privacy settings"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Shield className="h-4 w-4 text-[#9c9caa]" />
+                Muted &amp; Blocked Accounts
+              </CardTitle>
+              <CardDescription>
+                Muted users stay hidden from your feed without notifying them. Blocked users are
+                mutually hidden across the instance until you unblock them.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
               <div className="space-y-2">
-                <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
-                  <input
-                    type="checkbox"
-                    checked={privacy.requireFollowApproval}
-                    onChange={(e) =>
-                      setPrivacy({ ...privacy, requireFollowApproval: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded accent-[#8c7ae6]"
-                  />
-                  Require manual approval for new followers (PD-030)
-                </label>
-
-                <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
-                  <input
-                    type="checkbox"
-                    checked={privacy.autoPublishActivity}
-                    onChange={(e) =>
-                      setPrivacy({ ...privacy, autoPublishActivity: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded accent-[#8c7ae6]"
-                  />
-                  Automatically publish watch activity to community feed (PD-036, only when Activity
-                  is shared)
-                </label>
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#9c9caa]">
+                  Muted ({safety?.mutedUsers.length ?? 0})
+                </div>
+                {!safety || safety.mutedUsers.length === 0 ? (
+                  <p className="text-xs text-[#6b6b7a]">You have not muted anyone.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {safety.mutedUsers.map((u) => (
+                      <li
+                        key={u.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Avatar src={u.avatarUrl} name={u.displayName ?? u.username} size="sm" />
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-medium text-[#f4f4f6]">
+                              {u.displayName ?? u.username}
+                            </div>
+                            <div className="truncate text-[11px] text-[#9c9caa]">@{u.username}</div>
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            void apiClient.unmuteUser(u.id).then(() => {
+                              notify(`Unmuted @${u.username}.`, "info");
+                              return loadData();
+                            })
+                          }
+                        >
+                          <Volume2 className="h-3.5 w-3.5" />
+                          Unmute
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
-              <Button type="submit" disabled={savingPrivacy}>
-                {savingPrivacy ? "Saving…" : "Save privacy settings"}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+              <div className="space-y-2 border-t border-white/[0.06] pt-4">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#9c9caa]">
+                  Blocked ({safety?.blockedUsers.length ?? 0})
+                </div>
+                {!safety || safety.blockedUsers.length === 0 ? (
+                  <p className="text-xs text-[#6b6b7a]">You have not blocked anyone.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {safety.blockedUsers.map((u) => (
+                      <li
+                        key={u.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Avatar src={u.avatarUrl} name={u.displayName ?? u.username} size="sm" />
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-medium text-[#f4f4f6]">
+                              {u.displayName ?? u.username}
+                            </div>
+                            <div className="truncate text-[11px] text-[#9c9caa]">@{u.username}</div>
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            void apiClient.unblockUser(u.id).then(() => {
+                              notify(`Unblocked @${u.username}.`, "info");
+                              return loadData();
+                            })
+                          }
+                        >
+                          Unblock
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       {/* Create Poll Dialog */}

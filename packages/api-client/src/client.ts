@@ -21,6 +21,7 @@ import {
   type CommunityFeedResponse,
   type CommunityMemberSummary,
   type CommunityProfileResponse,
+  type CommunitySafetyResponse,
   type CreateCatalogItemInput,
   type CreateCollectionInput,
   type CreateCommentInput,
@@ -92,6 +93,7 @@ import {
   communityFeedResponseSchema,
   communityMemberListResponseSchema,
   communityProfileResponseSchema,
+  communitySafetyResponseSchema,
   createdRegistrationInviteResponseSchema,
   discoverSearchResponseSchema,
   goalListResponseSchema,
@@ -714,10 +716,26 @@ export class OryvenApiClient {
     });
   }
 
+  async unblockUser(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/block`, null, {
+      method: "DELETE",
+    });
+  }
+
   async muteUser(userId: string): Promise<void> {
     await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/mute`, null, {
       method: "POST",
     });
+  }
+
+  async unmuteUser(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/mute`, null, {
+      method: "DELETE",
+    });
+  }
+
+  async getCommunitySafety(): Promise<CommunitySafetyResponse> {
+    return this.request("/api/v1/community/safety", communitySafetyResponseSchema);
   }
 
   async getCommunityFeed(query?: {

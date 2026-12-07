@@ -521,6 +521,58 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     return c.body(null, 204);
   });
 
+  app.get("/api/v1/community/safety", async (c) => {
+    const auth = getAuthContext(c);
+    const [mutedRows, blockedRows] = await Promise.all([
+      withUserContext(deps.db, auth.user.id, async (tx) =>
+        tx
+          .select({
+            id: users.id,
+            username: users.username,
+            displayName: users.displayName,
+            avatarUrl: users.avatarUrl,
+            createdAt: userMutes.createdAt,
+          })
+          .from(userMutes)
+          .innerJoin(users, eq(users.id, userMutes.mutedId))
+          .where(eq(userMutes.muterId, auth.user.id))
+          .orderBy(desc(userMutes.createdAt)),
+      ),
+      deps.db
+        .select({
+          id: users.id,
+          username: users.username,
+          displayName: users.displayName,
+          avatarUrl: users.avatarUrl,
+          createdAt: userBlocks.createdAt,
+        })
+        .from(userBlocks)
+        .innerJoin(users, eq(users.id, userBlocks.blockedId))
+        .where(eq(userBlocks.blockerId, auth.user.id))
+        .orderBy(desc(userBlocks.createdAt)),
+    ]);
+
+    return c.json(
+      {
+        mutedUsers: mutedRows.map((r) => ({
+          id: r.id,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarUrl,
+          createdAt: r.createdAt.toISOString(),
+        })),
+        blockedUsers: blockedRows.map((r) => ({
+          id: r.id,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarUrl,
+          createdAt: r.createdAt.toISOString(),
+        })),
+      },
+      200,
+    );
+  });
+
   // ── Reviews, Comments, Reactions (PD-033, PD-034) ──────────────────────────
   const listReviewsRoute = createRoute({
     method: "get",
