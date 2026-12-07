@@ -6,12 +6,14 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  EmptyState,
   Skeleton,
-  Textarea,
-  useToast,
 } from "@oryven/ui";
-import { Check, Upload } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { ArrowRight, History, Puzzle, Shield } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../contexts/AuthContext.tsx";
+import { usePluginUiExtensions } from "../hooks/usePluginUiExtensions.ts";
 
 interface ImportJobItem {
   id: string;
@@ -26,16 +28,14 @@ interface ImportJobItem {
 }
 
 export function PluginsImportPage() {
-  const { notify } = useToast();
+  const { user } = useAuth();
+  const { extensions, loading: loadingExtensions } = usePluginUiExtensions();
 
   const [jobs, setJobs] = useState<ImportJobItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [ryotJsonText, setRyotJsonText] = useState("");
-  const [dryRun, setDryRun] = useState(true);
-  const [importing, setImporting] = useState(false);
+  const [loadingJobs, setLoadingJobs] = useState(true);
 
   const loadJobs = useCallback(async () => {
-    setLoading(true);
+    setLoadingJobs(true);
     try {
       const jobsRes = await fetch("/api/v1/imports/jobs", { credentials: "include" });
       if (jobsRes.ok) {
@@ -43,7 +43,7 @@ export function PluginsImportPage() {
         setJobs(data.items);
       }
     } finally {
-      setLoading(false);
+      setLoadingJobs(false);
     }
   }, []);
 
@@ -51,43 +51,7 @@ export function PluginsImportPage() {
     void loadJobs();
   }, [loadJobs]);
 
-  const handleRunRyotImport = async (event: FormEvent) => {
-    event.preventDefault();
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(ryotJsonText);
-    } catch {
-      notify("Paste valid Ryot export JSON first.", "error");
-      return;
-    }
-
-    setImporting(true);
-    try {
-      const res = await fetch("/api/v1/imports/ryot", {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ payload: parsed, dryRun }),
-      });
-      const json = (await res.json()) as {
-        importedItems?: number;
-        skippedItems?: number;
-        failedItems?: number;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        notify(json.error?.message ?? "Import failed.", "error");
-        return;
-      }
-      notify(
-        `${dryRun ? "Dry run" : "Import"} complete: ${json.importedItems ?? 0} imported, ${json.skippedItems ?? 0} skipped, ${json.failedItems ?? 0} failed.`,
-        "success",
-      );
-      await loadJobs();
-    } finally {
-      setImporting(false);
-    }
-  };
+  const isAdmin = user?.role === "ADMIN" || (user?.role as string | undefined) === "OWNER";
 
   return (
     <div className="mx-auto max-w-4xl space-y-7">
@@ -96,78 +60,119 @@ export function PluginsImportPage() {
           Plugins &amp; Importers
         </h1>
         <p className="text-sm text-ink-secondary">
-          Import your personal media library and watch history idempotently via installed importer
-          plugins (PD-042).
+          Active plugin pages and your personal import job history. Importers are installed as
+          separate out-of-process plugins rather than bundled into Oryven core.
         </p>
       </header>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Upload className="h-4 w-4 text-ink" />
-            Import from Ryot (JSON)
+            <Puzzle className="h-4 w-4 text-accent" />
+            Active Plugin Pages
           </CardTitle>
           <CardDescription>
-            Paste your Ryot JSON export below. Run a Dry Run first to preview counts before writing
-            idempotently to your personal library.
+            Plugins with approved <code>ui.register</code> permissions appear here with their own
+            dedicated workspace.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={(e) => void handleRunRyotImport(e)} className="space-y-4">
-            <Textarea
-              rows={6}
-              value={ryotJsonText}
-              onChange={(e) => setRyotJsonText(e.target.value)}
-              placeholder='{"media": [{"source_id": "27205", "lot": "movie", "title": "Inception", "seen_history": [{"ended_on": "2025-01-10T20:00:00Z"}]}]}'
+          {loadingExtensions ? (
+            <Skeleton className="h-24 w-full rounded-xl" />
+          ) : extensions.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Puzzle className="h-5 w-5" />}
+              title="No active plugin pages"
+              description="Install and activate external plugins (such as importers or integrations) from a GitHub repository or ZIP archive in Administration."
+              action={
+                isAdmin ? (
+                  <Link to="/admin?section=plugins">
+                    <Button size="sm" variant="secondary">
+                      <Shield className="h-3.5 w-3.5" />
+                      Manage Plugins in Admin
+                    </Button>
+                  </Link>
+                ) : undefined
+              }
             />
-            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink-subtle">
-              <input
-                type="checkbox"
-                checked={dryRun}
-                onChange={(e) => setDryRun(e.target.checked)}
-                className="h-4 w-4 rounded accent-ink"
-              />
-              Dry run only (preview without saving)
-            </label>
-            <Button type="submit" disabled={importing || !ryotJsonText.trim()}>
-              <Check className="h-4 w-4" />
-              {importing ? "Processing…" : dryRun ? "Run dry-run preview" : "Run idempotent import"}
-            </Button>
-          </form>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {extensions.map((ext) => {
+                const targetPath = `/plugins/${encodeURIComponent(ext.pluginId)}/${encodeURIComponent(ext.id)}`;
+                return (
+                  <Link
+                    key={`${ext.pluginId}:${ext.id}`}
+                    to={targetPath}
+                    className="group flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 transition-colors hover:border-accent/40 hover:bg-surface-hover"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-ink">{ext.title}</span>
+                        <Badge variant="neutral">{ext.point}</Badge>
+                      </div>
+                      <p className="text-xs text-ink-secondary">
+                        {ext.description ?? ext.pluginDescription ?? ext.pluginName}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-ink-muted">
+                      <span>
+                        {ext.pluginName}
+                        {ext.pluginVersion ? ` v${ext.pluginVersion}` : ""}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-medium text-accent group-hover:translate-x-0.5 transition-transform">
+                        Open
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
       {/* Import History */}
-      {loading ? (
-        <Skeleton className="h-24 w-full rounded-xl" />
-      ) : (
-        jobs.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Recent Import Jobs</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <History className="h-4 w-4 text-ink-secondary" />
+            Import History
+          </CardTitle>
+          <CardDescription>
+            Idempotent import runs executed by installed importer plugins for your account.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loadingJobs ? (
+            <Skeleton className="h-24 w-full rounded-xl" />
+          ) : jobs.length === 0 ? (
+            <p className="text-xs text-ink-muted">No import jobs recorded yet.</p>
+          ) : (
+            <div className="space-y-2">
               {jobs.map((job) => (
                 <div
                   key={job.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs tabular-nums"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-xs"
                 >
                   <div className="flex items-center gap-2">
-                    <Badge variant={job.dryRun ? "info" : "success"}>
-                      {job.dryRun ? "Dry Run" : job.source.toUpperCase()}
-                    </Badge>
-                    <span className="text-ink">
+                    <Badge variant="neutral">{job.source}</Badge>
+                    {job.dryRun && <Badge variant="warning">Dry run</Badge>}
+                    <span className="text-ink-subtle tabular-nums">
                       {job.importedItems} imported · {job.skippedItems} skipped · {job.failedItems}{" "}
                       failed
                     </span>
                   </div>
-                  <span className="text-ink-muted">{new Date(job.createdAt).toLocaleString()}</span>
+                  <span className="text-ink-muted tabular-nums">
+                    {new Date(job.createdAt).toLocaleString()}
+                  </span>
                 </div>
               ))}
-            </CardContent>
-          </Card>
-        )
-      )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

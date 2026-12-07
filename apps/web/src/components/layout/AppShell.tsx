@@ -1,4 +1,4 @@
-import type { UserProfile } from "@oryven/shared";
+import { type UserProfile, isAdminRole } from "@oryven/shared";
 import { Avatar, DropdownItem, DropdownMenu, DropdownSeparator, Tooltip, cn } from "@oryven/ui";
 import {
   BarChart3,
@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { usePluginUiExtensions } from "../../hooks/usePluginUiExtensions.ts";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 import type { TranslationKey } from "../../i18n/I18nContext.tsx";
 
@@ -207,6 +208,8 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { t } = useI18n();
+  const { extensions: pluginExtensions } = usePluginUiExtensions(Boolean(user));
+  const pluginNavItems = pluginExtensions.filter((ext) => ext.point === "navigation.item");
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const moreSheetRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState(() => {
@@ -347,7 +350,55 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
         </div>
       ))}
 
-      {user?.role === "ADMIN" && (
+      {pluginNavItems.length > 0 && (
+        <div className="space-y-1 border-t border-ink/[0.08] pt-4">
+          {!isCompact && (
+            <div className="px-2.5 pb-1 text-[10px] font-semibold tracking-wider text-ink-muted uppercase">
+              Plugins
+            </div>
+          )}
+          {pluginNavItems.map((ext) => {
+            const targetPath = `/plugins/${encodeURIComponent(ext.pluginId)}/${encodeURIComponent(ext.id)}`;
+            const isExtActive = location.pathname === targetPath;
+            const extLink = (
+              <Link
+                to={targetPath}
+                aria-current={isExtActive ? "page" : undefined}
+                className={cn(
+                  "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink",
+                  isCompact && "justify-center px-0",
+                  isExtActive
+                    ? "bg-ink/[0.13] text-ink"
+                    : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
+                )}
+              >
+                <Puzzle
+                  className={cn(
+                    "h-[18px] w-[18px] shrink-0 transition-colors",
+                    isExtActive ? "text-ink" : "text-ink-muted group-hover:text-ink-subtle",
+                  )}
+                />
+                {!isCompact && <span className="truncate">{ext.title}</span>}
+              </Link>
+            );
+            if (isCompact) {
+              return (
+                <Tooltip
+                  key={`${ext.pluginId}:${ext.id}`}
+                  label={ext.title}
+                  side="right"
+                  className="w-full"
+                >
+                  {extLink}
+                </Tooltip>
+              );
+            }
+            return <div key={`${ext.pluginId}:${ext.id}`}>{extLink}</div>;
+          })}
+        </div>
+      )}
+
+      {isAdminRole(user?.role) && (
         <div className="space-y-1 border-t border-ink/[0.08] pt-4">
           {(() => {
             const isAdminActive = location.pathname.startsWith("/admin");
@@ -775,7 +826,29 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                       </Link>
                     );
                   })}
-                  {user?.role === "ADMIN" && (
+                  {pluginNavItems.map((ext) => {
+                    const targetPath = `/plugins/${encodeURIComponent(ext.pluginId)}/${encodeURIComponent(ext.id)}`;
+                    const isExtActive = location.pathname === targetPath;
+                    return (
+                      <Link
+                        key={`mobile-${ext.pluginId}:${ext.id}`}
+                        to={targetPath}
+                        onClick={() => setMoreSheetOpen(false)}
+                        aria-current={isExtActive ? "page" : undefined}
+                        className={cn(
+                          "flex min-h-[48px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-colors",
+                          isExtActive
+                            ? "border-accent/40 bg-accent/15 text-accent-hover"
+                            : "border-ink/[0.08] bg-surface text-ink-subtle hover:bg-surface-hover",
+                        )}
+                      >
+                        <Puzzle className="h-[18px] w-[18px] shrink-0 text-accent" />
+                        <span className="truncate">{ext.title}</span>
+                      </Link>
+                    );
+                  })}
+
+                  {isAdminRole(user?.role) && (
                     <Link
                       to="/admin"
                       onClick={() => setMoreSheetOpen(false)}

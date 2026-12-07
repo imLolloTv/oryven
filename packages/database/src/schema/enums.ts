@@ -1,6 +1,6 @@
 import { pgEnum } from "drizzle-orm/pg-core";
 
-export const userRoleEnum = pgEnum("user_role", ["ADMIN", "USER"]);
+export const userRoleEnum = pgEnum("user_role", ["OWNER", "ADMIN", "USER"]);
 
 export const mediaTypeEnum = pgEnum("media_type", [
   "movie",

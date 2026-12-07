@@ -8,11 +8,89 @@ import {
   CardTitle,
   Input,
 } from "@oryven/ui";
-import { AlertCircle, CheckCircle2, Lock, LogIn, RefreshCw, ShieldAlert, User } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Lock,
+  LogIn,
+  RefreshCw,
+  ShieldAlert,
+  User,
+} from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { OidcProviderButton } from "../components/auth/OidcProviderButton.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
+
+interface AuthStatusBanner {
+  tone: "pending" | "warning" | "danger";
+  title: string;
+  message: string;
+}
+
+function getAuthStatusBanner(status: string | null): AuthStatusBanner | null {
+  switch (status) {
+    case "pending_approval":
+      return {
+        tone: "pending",
+        title: "Account pending administrator approval",
+        message:
+          "Your account request has been received. You will be able to sign in as soon as an administrator approves it.",
+      };
+    case "account_rejected":
+      return {
+        tone: "danger",
+        title: "Registration request declined",
+        message: "Your registration request was declined by an administrator on this instance.",
+      };
+    case "account_disabled":
+      return {
+        tone: "danger",
+        title: "Account suspended",
+        message:
+          "This account has been deactivated by an administrator. Contact your instance owner for help.",
+      };
+    case "invite_required":
+      return {
+        tone: "warning",
+        title: "Invitation required",
+        message:
+          "Public registration is disabled on this Oryven instance. Ask your administrator for an invite link.",
+      };
+    case "invite_invalid":
+      return {
+        tone: "danger",
+        title: "Invalid or expired invite",
+        message:
+          "This registration invite link is invalid, expired, or has already reached its limit.",
+      };
+    case "invalid_state":
+      return {
+        tone: "warning",
+        title: "Sign-in session expired",
+        message: "Your sign-in flow expired or was already completed. Please try signing in again.",
+      };
+    case "oidc_not_configured":
+      return {
+        tone: "warning",
+        title: "OIDC sign-in unavailable",
+        message:
+          "Single sign-on is not currently configured on this instance. Sign in with local credentials instead.",
+      };
+    case "oidc_error":
+      return {
+        tone: "danger",
+        title: "Single sign-on failed",
+        message: "The identity provider could not complete sign-in. Please try again.",
+      };
+    default:
+      return null;
+  }
+}
 
 export function LoginPage() {
   const { loading, bootstrapStatus, authProviders, user, authError, sessionExpired, refreshAuth } =
@@ -32,6 +110,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [pendingNotice, setPendingNotice] = useState<string | null>(null);
+  const [copiedRequestId, setCopiedRequestId] = useState(false);
 
   if (!loading && bootstrapStatus?.status === "UNINITIALIZED") {
     return <Navigate to="/setup" replace />;
@@ -48,13 +127,32 @@ export function LoginPage() {
   }
 
   const callbackError = searchParams.get("error");
+  const statusParam = searchParams.get("status");
+  const requestIdParam = searchParams.get("requestId");
+  const statusBanner = getAuthStatusBanner(statusParam);
   const oidcEnabled = authProviders?.oidcEnabled ?? false;
   const registrationMode =
     authProviders?.registrationMode ??
     (authProviders?.publicRegistrationEnabled ? "open" : "invite_only");
+  const canSignup =
+    Boolean(initialInvite.trim()) ||
+    (Boolean(authProviders) &&
+      (registrationMode === "open" || registrationMode === "approval_required"));
+  const effectiveMode: "signin" | "register" = canSignup ? mode : "signin";
   const loginHref = `${authProviders?.loginPath ?? "/api/v1/auth/login"}?redirectTo=${encodeURIComponent(fromPath)}${
     inviteToken.trim() ? `&invite=${encodeURIComponent(inviteToken.trim())}` : ""
   }`;
+
+  const handleCopyRequestId = async () => {
+    if (!requestIdParam) return;
+    try {
+      await navigator.clipboard.writeText(requestIdParam);
+      setCopiedRequestId(true);
+      window.setTimeout(() => setCopiedRequestId(false), 2000);
+    } catch {
+      // Clipboard may be unavailable.
+    }
+  };
 
   const handleLocalLogin = async (event: FormEvent) => {
     event.preventDefault();
@@ -122,7 +220,7 @@ export function LoginPage() {
         <Card elevated>
           <CardHeader className="space-y-1.5">
             <CardTitle className="text-xl">
-              {mode === "signin" ? "Sign in to Oryven" : "Create your Oryven account"}
+              {effectiveMode === "signin" ? "Sign in to Oryven" : "Create your Oryven account"}
             </CardTitle>
             <CardDescription>
               Your library, watchlist, ratings, and watch history stay private to your account.
@@ -142,6 +240,53 @@ export function LoginPage() {
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-state-emerald" />
                 <span>{pendingNotice}</span>
               </output>
+            )}
+
+            {statusBanner && (
+              <div
+                role={statusBanner.tone === "pending" ? "status" : "alert"}
+                className={`space-y-2 rounded-xl border p-3.5 text-xs ${
+                  statusBanner.tone === "pending"
+                    ? "border-accent/35 bg-accent/10 text-ink"
+                    : statusBanner.tone === "warning"
+                      ? "border-state-amber/35 bg-state-amber/10 text-ink"
+                      : "border-state-crimson/35 bg-state-crimson/10 text-state-crimson-pale"
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {statusBanner.tone === "pending" ? (
+                    <Clock className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
+                  )}
+                  <div className="space-y-1">
+                    <p className="font-semibold text-ink">{statusBanner.title}</p>
+                    <p className="text-ink-subtle">{statusBanner.message}</p>
+                  </div>
+                </div>
+                {requestIdParam && (
+                  <div className="flex items-center justify-between gap-2 border-t border-ink/[0.08] pt-2 text-[11px] text-ink-muted">
+                    <span className="truncate font-mono">Ref: {requestIdParam}</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyRequestId()}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-ink-subtle hover:text-ink"
+                    >
+                      {copiedRequestId ? (
+                        <>
+                          <Check className="h-3 w-3 text-state-emerald" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy ID
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {callbackError && (
@@ -177,44 +322,48 @@ export function LoginPage() {
               </div>
             )}
 
-            <div
-              role="tablist"
-              aria-label="Authentication mode"
-              className="grid grid-cols-2 gap-1.5 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === "signin"}
-                onClick={() => {
-                  setMode("signin");
-                  setFormError(null);
-                }}
-                className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                  mode === "signin" ? "bg-ink text-accent-ink" : "text-ink-secondary hover:text-ink"
-                }`}
+            {canSignup && (
+              <div
+                role="tablist"
+                aria-label="Authentication mode"
+                className="grid grid-cols-2 gap-1.5 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-1"
               >
-                Sign in
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === "register"}
-                onClick={() => {
-                  setMode("register");
-                  setFormError(null);
-                }}
-                className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                  mode === "register"
-                    ? "bg-ink text-accent-ink"
-                    : "text-ink-secondary hover:text-ink"
-                }`}
-              >
-                Create account
-              </button>
-            </div>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveMode === "signin"}
+                  onClick={() => {
+                    setMode("signin");
+                    setFormError(null);
+                  }}
+                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                    effectiveMode === "signin"
+                      ? "bg-ink text-accent-ink"
+                      : "text-ink-secondary hover:text-ink"
+                  }`}
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveMode === "register"}
+                  onClick={() => {
+                    setMode("register");
+                    setFormError(null);
+                  }}
+                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                    effectiveMode === "register"
+                      ? "bg-ink text-accent-ink"
+                      : "text-ink-secondary hover:text-ink"
+                  }`}
+                >
+                  Create account
+                </button>
+              </div>
+            )}
 
-            {mode === "signin" ? (
+            {effectiveMode === "signin" ? (
               <form onSubmit={(e) => void handleLocalLogin(e)} className="space-y-3.5">
                 <div className="space-y-1.5">
                   <label
@@ -377,17 +526,11 @@ export function LoginPage() {
                   <div className="flex-grow border-t border-ink/[0.09]" />
                 </div>
 
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  className="w-full"
-                  disabled={loading}
+                <OidcProviderButton
+                  provider={authProviders?.oidcProvider}
+                  loading={loading}
                   onClick={() => window.location.assign(loginHref)}
-                >
-                  <LogIn className="h-4 w-4" />
-                  {loading ? "Checking instance…" : "Continue with OIDC"}
-                </Button>
+                />
               </>
             )}
 

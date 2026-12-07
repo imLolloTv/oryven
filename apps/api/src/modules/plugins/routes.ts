@@ -21,6 +21,7 @@ import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import { MoviesService } from "../movies/service.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
 import { TvService } from "../tv/service.ts";
+import { extractPluginManifestFromZip, fetchGitHubPluginManifest } from "./installer.ts";
 import { RYOT_IMPORTER_MANIFEST, parseRyotExport } from "./ryot-importer.ts";
 
 export interface PluginsRoutesDeps {
@@ -100,6 +101,8 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       .select({
         id: installedPlugins.id,
         name: installedPlugins.name,
+        version: installedPlugins.version,
+        description: installedPlugins.description,
         manifestJson: installedPlugins.manifestJson,
         approvedPermissions: installedPlugins.approvedPermissions,
       })
@@ -114,6 +117,8 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         extensions.push({
           pluginId: plugin.id,
           pluginName: plugin.name,
+          pluginVersion: plugin.version,
+          pluginDescription: plugin.description,
           ...ext,
         });
       }
@@ -130,7 +135,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
 
     return c.json(
       {
-        availableBuiltins: [RYOT_IMPORTER_MANIFEST],
+        availableBuiltins: [],
         items: plugins.map((p) => ({
           id: p.id,
           name: p.name,
@@ -157,15 +162,62 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     );
   });
 
+  async function installValidatedPlugin(
+    manifest: ReturnType<typeof validatePluginManifest>,
+    actorUserId: string,
+    sourceMeta: Record<string, unknown>,
+  ) {
+    await deps.db.transaction(async (tx) => {
+      await tx
+        .insert(installedPlugins)
+        .values({
+          id: manifest.id,
+          name: manifest.name,
+          version: manifest.version,
+          description: manifest.description,
+          author: manifest.author.name,
+          status: "installed",
+          manifestJson: manifest,
+          approvedPermissions: [],
+          configJson: { _source: sourceMeta },
+          tokenHash: null,
+          installedByUserId: actorUserId,
+        })
+        .onConflictDoUpdate({
+          target: installedPlugins.id,
+          set: {
+            name: manifest.name,
+            version: manifest.version,
+            description: manifest.description,
+            author: manifest.author.name,
+            manifestJson: manifest,
+            configJson: { _source: sourceMeta },
+            status: "installed",
+            tokenHash: null,
+            updatedAt: new Date(),
+          },
+        });
+
+      await tx.insert(pluginAuditLogs).values({
+        pluginId: manifest.id,
+        actorUserId,
+        action: "install",
+        details: {
+          version: manifest.version,
+          requestedPermissions: manifest.permissions,
+          source: sourceMeta,
+        },
+      });
+    });
+  }
+
   app.post("/api/v1/admin/plugins/install", async (c) => {
     const auth = getAuthContext(c);
-    const body = (await c.req.json()) as { manifest?: unknown; builtinId?: string };
-    const candidate =
-      body.builtinId === RYOT_IMPORTER_MANIFEST.id ? RYOT_IMPORTER_MANIFEST : body.manifest;
+    const body = (await c.req.json()) as { manifest?: unknown };
 
     let manifest: ReturnType<typeof validatePluginManifest>;
     try {
-      manifest = validatePluginManifest(candidate);
+      manifest = validatePluginManifest(body.manifest);
     } catch (err) {
       return c.json(
         {
@@ -179,41 +231,117 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
-    await deps.db.transaction(async (tx) => {
-      await tx
-        .insert(installedPlugins)
-        .values({
-          id: manifest.id,
-          name: manifest.name,
-          version: manifest.version,
-          description: manifest.description,
-          author: manifest.author.name,
-          status: "installed",
-          manifestJson: manifest,
-          approvedPermissions: [],
-          configJson: {},
-          tokenHash: null,
-          installedByUserId: auth.user.id,
-        })
-        .onConflictDoUpdate({
-          target: installedPlugins.id,
-          set: {
-            name: manifest.name,
-            version: manifest.version,
-            description: manifest.description,
-            manifestJson: manifest,
-            status: "installed",
-            tokenHash: null,
-            updatedAt: new Date(),
-          },
-        });
+    await installValidatedPlugin(manifest, auth.user.id, { type: "manifest" });
 
-      await tx.insert(pluginAuditLogs).values({
-        pluginId: manifest.id,
-        actorUserId: auth.user.id,
-        action: "install",
-        details: { version: manifest.version, requestedPermissions: manifest.permissions },
-      });
+    return c.json(
+      {
+        id: manifest.id,
+        name: manifest.name,
+        version: manifest.version,
+        status: "installed",
+        requestedPermissions: manifest.permissions,
+      },
+      201,
+    );
+  });
+
+  app.post("/api/v1/admin/plugins/install/github", async (c) => {
+    const auth = getAuthContext(c);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      repositoryUrl?: string;
+      ref?: string;
+    };
+
+    if (!body.repositoryUrl?.trim()) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "repositoryUrl is required (e.g. https://github.com/owner/repo)",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    let fetched: Awaited<ReturnType<typeof fetchGitHubPluginManifest>>;
+    try {
+      fetched = await fetchGitHubPluginManifest(body.repositoryUrl, body.ref);
+    } catch (err) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: err instanceof Error ? err.message : "Failed to fetch plugin from GitHub",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    await installValidatedPlugin(fetched.manifest, auth.user.id, {
+      type: "github",
+      repositoryUrl: fetched.repo.normalizedUrl,
+      ref: fetched.resolvedRef,
+    });
+
+    return c.json(
+      {
+        id: fetched.manifest.id,
+        name: fetched.manifest.name,
+        version: fetched.manifest.version,
+        status: "installed",
+        source: {
+          type: "github",
+          repositoryUrl: fetched.repo.normalizedUrl,
+          ref: fetched.resolvedRef,
+        },
+        requestedPermissions: fetched.manifest.permissions,
+      },
+      201,
+    );
+  });
+
+  app.post("/api/v1/admin/plugins/install/zip", async (c) => {
+    const auth = getAuthContext(c);
+    const formData = await c.req.formData().catch(() => null);
+    const fileEntry = formData?.get("file");
+
+    if (!(fileEntry instanceof File)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Missing 'file' field containing a plugin .zip archive",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    let manifest: ReturnType<typeof validatePluginManifest>;
+    try {
+      const bytes = new Uint8Array(await fileEntry.arrayBuffer());
+      manifest = extractPluginManifestFromZip(bytes);
+    } catch (err) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: err instanceof Error ? err.message : "Invalid plugin ZIP archive",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    await installValidatedPlugin(manifest, auth.user.id, {
+      type: "zip",
+      filename: fileEntry.name,
     });
 
     return c.json(
@@ -222,6 +350,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         name: manifest.name,
         version: manifest.version,
         status: "installed",
+        source: { type: "zip", filename: fileEntry.name },
         requestedPermissions: manifest.permissions,
       },
       201,

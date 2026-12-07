@@ -95,8 +95,12 @@ export const usernameSchema = z
     }
   });
 
-export const userRoleSchema = z.enum(["ADMIN", "USER"]);
+export const userRoleSchema = z.enum(["OWNER", "ADMIN", "USER"]);
 export type UserRole = z.infer<typeof userRoleSchema>;
+
+export function isAdminRole(role: string | null | undefined): boolean {
+  return role === "OWNER" || role === "ADMIN";
+}
 
 export const registrationModeSchema = z.enum(["open", "invite_only", "approval_required"]);
 export type RegistrationMode = z.infer<typeof registrationModeSchema>;
@@ -143,7 +147,7 @@ export type UsernameAvailabilityResponse = z.infer<typeof usernameAvailabilityRe
 
 export const adminUpdateUserSchema = z
   .object({
-    role: userRoleSchema.optional(),
+    role: z.enum(["ADMIN", "USER"]).optional(),
     isActive: z.boolean().optional(),
     approvalStatus: approvalStatusSchema.optional(),
     displayName: z.string().trim().min(1).max(128).nullable().optional(),
@@ -168,8 +172,76 @@ export const sessionInfoSchema = z.object({
 });
 export type SessionInfo = z.infer<typeof sessionInfoSchema>;
 
+export const oidcProviderIdSchema = z.enum([
+  "authentik",
+  "authelia",
+  "pocket_id",
+  "keycloak",
+  "google",
+  "microsoft",
+  "okta",
+  "auth0",
+  "zitadel",
+  "github",
+  "gitlab",
+  "generic",
+]);
+export type OidcProviderId = z.infer<typeof oidcProviderIdSchema>;
+
+export const oidcProviderBrandingSchema = z.object({
+  id: oidcProviderIdSchema,
+  displayName: z.string(),
+});
+export type OidcProviderBranding = z.infer<typeof oidcProviderBrandingSchema>;
+
+export function detectOidcProviderBranding(
+  issuerUrl?: string | null,
+  explicitName?: string | null,
+): OidcProviderBranding {
+  const normalizedUrl = (issuerUrl ?? "").trim().toLowerCase();
+  const normalizedName = (explicitName ?? "").trim();
+
+  const matchers: Array<{ id: OidcProviderId; displayName: string; pattern: RegExp }> = [
+    { id: "authentik", displayName: "Authentik", pattern: /authentik|\/application\/o\//i },
+    { id: "authelia", displayName: "Authelia", pattern: /authelia/i },
+    { id: "pocket_id", displayName: "Pocket ID", pattern: /pocket[-_.\s]?id/i },
+    { id: "keycloak", displayName: "Keycloak", pattern: /keycloak|\/realms\//i },
+    { id: "google", displayName: "Google", pattern: /accounts\.google\.com/i },
+    {
+      id: "microsoft",
+      displayName: "Microsoft",
+      pattern: /login\.microsoftonline\.com|sts\.windows\.net|microsoft/i,
+    },
+    {
+      id: "okta",
+      displayName: "Okta",
+      pattern: /\.okta(?:preview|-emea)?\.com|\/oauth2\/default/i,
+    },
+    { id: "auth0", displayName: "Auth0", pattern: /\.auth0\.com/i },
+    { id: "zitadel", displayName: "Zitadel", pattern: /zitadel/i },
+    { id: "github", displayName: "GitHub", pattern: /github\.com/i },
+    { id: "gitlab", displayName: "GitLab", pattern: /gitlab/i },
+  ];
+
+  const probe = `${normalizedUrl} ${normalizedName.toLowerCase()}`;
+  for (const matcher of matchers) {
+    if (matcher.pattern.test(probe)) {
+      return {
+        id: matcher.id,
+        displayName: normalizedName || matcher.displayName,
+      };
+    }
+  }
+
+  return {
+    id: "generic",
+    displayName: normalizedName || "OIDC",
+  };
+}
+
 export const authProvidersResponseSchema = z.object({
   oidcEnabled: z.boolean(),
+  oidcProvider: oidcProviderBrandingSchema.nullable().optional(),
   localAuthEnabled: z.boolean().default(true),
   publicRegistrationEnabled: z.boolean(),
   registrationMode: registrationModeSchema.default("invite_only"),

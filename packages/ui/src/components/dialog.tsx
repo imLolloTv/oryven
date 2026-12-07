@@ -68,7 +68,7 @@ export function Dialog({ open, onClose, title, description, children, className 
       aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-end justify-center border-0 bg-transparent p-0 text-inherit sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 text-inherit sm:items-center sm:p-4"
     >
       <button
         type="button"

@@ -1,0 +1,228 @@
+import type { MediaReminderDto } from "@oryven/shared";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Input,
+  Skeleton,
+  useToast,
+} from "@oryven/ui";
+import { Bell, CalendarClock, Check, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+
+type ReminderBucket = "upcoming" | "needs_scheduling" | "history";
+
+export function MediaRemindersPanel() {
+  const { notify } = useToast();
+  const [bucket, setBucket] = useState<ReminderBucket>("upcoming");
+  const [reminders, setReminders] = useState<MediaReminderDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [scheduleInputs, setScheduleInputs] = useState<Record<string, string>>({});
+
+  const loadReminders = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/v1/reminders?bucket=${bucket}`, { credentials: "include" });
+      if (res.ok) {
+        const data = (await res.json()) as { items?: MediaReminderDto[] };
+        setReminders(data.items ?? []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [bucket]);
+
+  useEffect(() => {
+    void loadReminders();
+  }, [loadReminders]);
+
+  const handleSchedule = async (reminderId: string) => {
+    const raw = scheduleInputs[reminderId];
+    if (!raw) return;
+    const iso = new Date(raw).toISOString();
+    const res = await fetch(`/api/v1/reminders/${encodeURIComponent(reminderId)}`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ remindAt: iso, status: "upcoming" }),
+    });
+    if (res.ok) {
+      notify("Reminder scheduled.", "success");
+      await loadReminders();
+    } else {
+      notify("Failed to schedule reminder.", "error");
+    }
+  };
+
+  const handleDismiss = async (reminderId: string) => {
+    const res = await fetch(`/api/v1/reminders/${encodeURIComponent(reminderId)}`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status: "dismissed" }),
+    });
+    if (res.ok) {
+      notify("Reminder moved to history.", "info");
+      await loadReminders();
+    }
+  };
+
+  const handleDelete = async (reminderId: string) => {
+    const res = await fetch(`/api/v1/reminders/${encodeURIComponent(reminderId)}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (res.ok) {
+      notify("Reminder deleted.", "info");
+      await loadReminders();
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Bell className="h-4 w-4 text-accent" />
+              Media Reminders
+            </CardTitle>
+            <CardDescription>
+              Schedule personal reminders on movies and TV shows. Manage notification channels in{" "}
+              <Link to="/settings" className="text-accent hover:underline">
+                Settings
+              </Link>
+              .
+            </CardDescription>
+          </div>
+          <div className="inline-flex gap-1 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-1">
+            {(
+              [
+                { id: "upcoming", label: "Upcoming" },
+                { id: "needs_scheduling", label: "Needs scheduling" },
+                { id: "history", label: "History" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setBucket(tab.id)}
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  bucket === tab.id ? "bg-ink text-accent-ink" : "text-ink-secondary hover:text-ink"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </CardHeader>
+
+      <CardContent>
+        {loading ? (
+          <Skeleton className="h-20 w-full rounded-xl" />
+        ) : reminders.length === 0 ? (
+          <p className="text-xs text-ink-muted">
+            {bucket === "upcoming"
+              ? "No upcoming reminders scheduled."
+              : bucket === "needs_scheduling"
+                ? "No unscheduled reminders waiting for a date."
+                : "No past or dismissed reminders yet."}
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {reminders.map((rem) => (
+              <div
+                key={rem.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-xs"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to={
+                        rem.mediaItem.mediaType === "tv_show"
+                          ? `/tv/${rem.mediaItemId}`
+                          : `/movies/${rem.mediaItemId}`
+                      }
+                      className="truncate text-sm font-semibold text-ink hover:text-accent-hover"
+                    >
+                      {rem.mediaItem.title}
+                    </Link>
+                    <Badge
+                      variant={
+                        rem.status === "upcoming"
+                          ? "accent"
+                          : rem.status === "needs_scheduling"
+                            ? "warning"
+                            : "neutral"
+                      }
+                    >
+                      {rem.status.replace("_", " ")}
+                    </Badge>
+                  </div>
+                  {rem.note && <p className="text-ink-subtle">{rem.note}</p>}
+                  {rem.remindAt && (
+                    <p className="text-ink-muted tabular-nums">
+                      Scheduled: {new Date(rem.remindAt).toLocaleString()}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {rem.status === "needs_scheduling" && (
+                    <>
+                      <Input
+                        type="datetime-local"
+                        aria-label={`Schedule reminder for ${rem.mediaItem.title}`}
+                        value={scheduleInputs[rem.id] ?? ""}
+                        onChange={(e) =>
+                          setScheduleInputs((prev) => ({ ...prev, [rem.id]: e.target.value }))
+                        }
+                        className="h-8 w-48 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!scheduleInputs[rem.id]}
+                        onClick={() => void handleSchedule(rem.id)}
+                      >
+                        <CalendarClock className="h-3.5 w-3.5" />
+                        Schedule
+                      </Button>
+                    </>
+                  )}
+                  {rem.status === "upcoming" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void handleDismiss(rem.id)}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Dismiss
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-state-crimson-soft"
+                    aria-label={`Delete reminder for ${rem.mediaItem.title}`}
+                    onClick={() => void handleDelete(rem.id)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

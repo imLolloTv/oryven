@@ -141,6 +141,34 @@
       "when": 1796642032993,
       "tag": "0019_user_api_keys_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796659200000,
+      "tag": "0020_add_owner_role_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796659201000,
+      "tag": "0021_promote_bootstrap_owner",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796662800000,
+      "tag": "0022_notifications_and_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796662801000,
+      "tag": "0023_notifications_rls",
+      "breakpoints": true
     }
   ]
 }

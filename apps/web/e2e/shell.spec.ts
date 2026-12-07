@@ -150,10 +150,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
         };
         return route.fulfill({ json: currentUser });
       }
-      if (url.pathname === "/api/v1/activity/next-up") {
+      if (url.pathname === "/api/v1/watches/next-up") {
         return route.fulfill({ json: { items: [] } });
       }
-      if (url.pathname === "/api/v1/library" || url.pathname === "/api/v1/activity") {
+      if (url.pathname === "/api/v1/library" || url.pathname === "/api/v1/watches") {
         return route.fulfill({
           json: { items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } },
         });
@@ -545,10 +545,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
-      if (url.pathname === "/api/v1/activity/next-up") {
+      if (url.pathname === "/api/v1/watches/next-up") {
         return route.fulfill({ json: { items: [] } });
       }
-      if (url.pathname === "/api/v1/activity" && method === "GET") {
+      if (url.pathname === "/api/v1/watches" && method === "GET") {
         return route.fulfill({
           json: {
             items: activities,
@@ -556,7 +556,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
-      if (url.pathname === "/api/v1/activity" && method === "POST") {
+      if (url.pathname === "/api/v1/watches" && method === "POST") {
         const body = route.request().postDataJSON() as {
           watchedAt?: string;
           isRewatch?: boolean;
@@ -731,10 +731,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/auth/me") {
         return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
       }
-      if (url.pathname === "/api/v1/activity/next-up") {
+      if (url.pathname === "/api/v1/watches/next-up") {
         return route.fulfill({ json: { items: [] } });
       }
-      if (url.pathname === "/api/v1/library" || url.pathname === "/api/v1/activity") {
+      if (url.pathname === "/api/v1/library" || url.pathname === "/api/v1/watches") {
         return route.fulfill({
           json: { items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } },
         });
@@ -925,6 +925,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/auth/me") {
         return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
       }
+      if (url.pathname === "/api/v1/plugins/ui-extensions") {
+        return route.fulfill({ json: { items: [] } });
+      }
       if (
         url.pathname === "/api/v1/discover/trending" ||
         url.pathname === "/api/v1/discover/search"
@@ -1020,7 +1023,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
-      if (url.pathname === "/api/v1/activity" && method === "POST") {
+      if (url.pathname === "/api/v1/watches" && method === "POST") {
         const body = route.request().postDataJSON() as {
           tvEpisodeId?: string;
           isRewatch?: boolean;
@@ -1061,7 +1064,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
         activityEntries.unshift(entry);
         return route.fulfill({ status: 201, json: entry });
       }
-      if (url.pathname === "/api/v1/activity/next-up" && method === "GET") {
+      if (url.pathname === "/api/v1/watches/next-up" && method === "GET") {
         if (!importedTv || ep1Watches === 0 || ep2Watches > 0) {
           return route.fulfill({ json: { items: [] } });
         }
@@ -1089,7 +1092,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
-      if (url.pathname === "/api/v1/activity" && method === "GET") {
+      if (url.pathname === "/api/v1/watches" && method === "GET") {
         return route.fulfill({
           json: {
             items: activityEntries,
@@ -1807,7 +1810,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
-      if (url.pathname === "/api/v1/activity") {
+      if (url.pathname === "/api/v1/watches") {
         return route.fulfill({
           json: { items: [], pagination: { page: 1, pageSize: 8, totalItems: 0, totalPages: 0 } },
         });

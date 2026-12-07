@@ -22,10 +22,11 @@ import {
   usernameAvailabilityResponseSchema,
   validateUsername,
 } from "@oryven/shared";
-import { and, count, desc, eq, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
+import { probeOidcDiscovery } from "../auth/oidc-wizard.ts";
 import { toUserProfileDto } from "../auth/routes.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 
@@ -43,8 +44,31 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   app.use("/api/v1/admin/users/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/registration", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/telemetry", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/oidc/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites/*", deps.requireAuth, requireRole("ADMIN"));
+
+  app.post("/api/v1/admin/oidc/test", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      issuerUrl?: string;
+      hasClientSecret?: boolean;
+    };
+    if (!body.issuerUrl?.trim()) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "issuerUrl is required",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const result = await probeOidcDiscovery(body.issuerUrl.trim(), Boolean(body.hasClientSecret));
+    return c.json(result, 200);
+  });
 
   const getMeRoute = createRoute({
     method: "get",
@@ -139,6 +163,10 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       200: {
         description: "Updated user profile",
         content: { "application/json": { schema: userProfileSchema } },
+      },
+      403: {
+        description: "Cannot demote, deactivate, or reject the instance OWNER",
+        content: { "application/json": { schema: apiErrorSchema } },
       },
       404: {
         description: "User not found",
@@ -299,6 +327,10 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         description: "Updated user",
         content: { "application/json": { schema: userProfileSchema } },
       },
+      403: {
+        description: "Cannot demote, deactivate, or reject the instance OWNER",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
       404: {
         description: "User not found",
         content: { "application/json": { schema: apiErrorSchema } },
@@ -321,6 +353,17 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         return { kind: "not_found" as const };
       }
 
+      if (target.role === "OWNER") {
+        const isDestructiveOwnerChange =
+          input.role !== undefined ||
+          input.isActive === false ||
+          input.approvalStatus === "rejected" ||
+          input.approvalStatus === "pending";
+        if (isDestructiveOwnerChange) {
+          return { kind: "owner_protected" as const };
+        }
+      }
+
       const willRemoveAdminPrivilege =
         target.role === "ADMIN" &&
         target.isActive &&
@@ -330,7 +373,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         const activeAdminsResult = await tx
           .select({ value: count() })
           .from(users)
-          .where(and(eq(users.role, "ADMIN"), eq(users.isActive, true)));
+          .where(and(inArray(users.role, ["OWNER", "ADMIN"]), eq(users.isActive, true)));
         const activeAdmins = Number(activeAdminsResult[0]?.value ?? 0);
         if (activeAdmins <= 1) {
           return { kind: "last_admin" as const };
@@ -371,6 +414,19 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
           },
         },
         404,
+      );
+    }
+
+    if (outcome.kind === "owner_protected") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message: "The instance OWNER account cannot be demoted, suspended, or rejected",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
       );
     }
 

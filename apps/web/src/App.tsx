@@ -1,3 +1,4 @@
+import { isAdminRole } from "@oryven/shared";
 import { EmptyState, Skeleton, ToastProvider, buttonVariants } from "@oryven/ui";
 import { Compass } from "lucide-react";
 import { type ReactNode, Suspense, lazy, useEffect } from "react";
@@ -50,6 +51,9 @@ const OnboardingPage = lazy(() =>
 const OverviewPage = lazy(() =>
   import("./pages/OverviewPage.tsx").then((m) => ({ default: m.OverviewPage })),
 );
+const PluginExtensionPage = lazy(() =>
+  import("./pages/PluginExtensionPage.tsx").then((m) => ({ default: m.PluginExtensionPage })),
+);
 const PluginsImportPage = lazy(() =>
   import("./pages/PluginsImportPage.tsx").then((m) => ({ default: m.PluginsImportPage })),
 );
@@ -67,6 +71,9 @@ const SetupPage = lazy(() =>
 );
 const StatisticsPage = lazy(() =>
   import("./pages/StatisticsPage.tsx").then((m) => ({ default: m.StatisticsPage })),
+);
+const StatusErrorPage = lazy(() =>
+  import("./pages/StatusErrorPage.tsx").then((m) => ({ default: m.StatusErrorPage })),
 );
 const TvShowDetailPage = lazy(() =>
   import("./pages/TvShowDetailPage.tsx").then((m) => ({ default: m.TvShowDetailPage })),
@@ -124,7 +131,7 @@ function ProtectedShell({ children }: { children: ReactNode }) {
 
 function AdminShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  if (user && user.role !== "ADMIN") {
+  if (user && !isAdminRole(user.role)) {
     return (
       <EmptyState
         icon={<Compass className="h-5 w-5" />}
@@ -168,6 +175,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/setup" element={<SetupPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/error" element={<StatusErrorPage />} />
         <Route path="/onboarding" element={<OnboardingPage />} />
 
         <Route
@@ -303,6 +311,22 @@ function AppRoutes() {
           element={
             <ProtectedShell>
               <PublicProfilePage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/plugins/:pluginId"
+          element={
+            <ProtectedShell>
+              <PluginExtensionPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/plugins/:pluginId/:extensionId"
+          element={
+            <ProtectedShell>
+              <PluginExtensionPage />
             </ProtectedShell>
           }
         />

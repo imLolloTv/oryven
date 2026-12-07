@@ -15,9 +15,11 @@ import {
 } from "@oryven/ui";
 import {
   AlertCircle,
+  Bell,
   Check,
   Copy,
   Download,
+  Globe,
   KeyRound,
   Laptop,
   LogOut,
@@ -27,11 +29,13 @@ import {
   User,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { NotificationChannelsPanel } from "../components/notifications/NotificationChannelsPanel.tsx";
 import { UsernameField } from "../components/profile/UsernameField.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
-type SettingsTab = "account" | "sessions" | "api-keys";
+type SettingsTab = "account" | "sessions" | "api-keys" | "notifications";
 
 interface PersonalApiKeyItem {
   id: string;
@@ -55,6 +59,7 @@ const API_KEY_SCOPES = [
 
 export function SettingsPage() {
   const { user, setUserProfile, markSessionExpired, logoutAll } = useAuth();
+  const { locale, setLocale, t } = useI18n();
   const { notify } = useToast();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>("account");
@@ -271,6 +276,11 @@ export function SettingsPage() {
       label: "API Keys & Apps",
       icon: <KeyRound className="h-3.5 w-3.5" />,
     },
+    {
+      value: "notifications" as const,
+      label: "Notifications",
+      icon: <Bell className="h-3.5 w-3.5" />,
+    },
   ];
 
   return (
@@ -372,6 +382,41 @@ export function SettingsPage() {
                 )}
               </div>
             </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {activeTab === "account" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Globe className="h-4 w-4 text-accent" />
+              {t("settings.languageTitle")}
+            </CardTitle>
+            <CardDescription>{t("settings.languageDesc")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <fieldset className="flex flex-wrap gap-2 border-0 p-0">
+              <legend className="sr-only">{t("settings.languageLabel")}</legend>
+              {SUPPORTED_LOCALES.map((entry) => {
+                const selected = locale === entry.code;
+                return (
+                  <Button
+                    key={entry.code}
+                    type="button"
+                    aria-pressed={selected}
+                    variant={selected ? "primary" : "secondary"}
+                    size="sm"
+                    onClick={() => {
+                      setLocale(entry.code as SupportedLocale);
+                      notify(t("settings.languageUpdated", { language: entry.label }), "success");
+                    }}
+                  >
+                    {entry.label} ({entry.code.toUpperCase()})
+                  </Button>
+                );
+              })}
+            </fieldset>
           </CardContent>
         </Card>
       )}
@@ -602,6 +647,7 @@ export function SettingsPage() {
           </Card>
         </div>
       )}
+      {activeTab === "notifications" && <NotificationChannelsPanel />}
     </div>
   );
 }
