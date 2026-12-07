@@ -12,6 +12,7 @@ import {
   activityEntrySchema,
   activityListQuerySchema,
   apiErrorSchema,
+  batchLogActivitySchema,
   logActivitySchema,
   nextUpResponseSchema,
   paginatedActivityResponseSchema,
@@ -555,6 +556,119 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
       }
 
       return c.body(null, 204);
+    });
+
+    const batchLogActivityRoute = createRoute({
+      method: "post",
+      path: `${basePath}/batch`,
+      tags: ["Activity"],
+      summary: "Batch-log up to 200 idempotent watch/rewatch entries in a single request",
+      request: {
+        body: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: batchLogActivitySchema,
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: "Batch watch logging summary",
+          content: {
+            "application/json": {
+              schema: z.object({
+                inserted: z.number().int().nonnegative(),
+                skipped: z.number().int().nonnegative(),
+              }),
+            },
+          },
+        },
+      },
+    });
+
+    app.openapi(batchLogActivityRoute, async (c) => {
+      const auth = getAuthContext(c);
+      const { items } = c.req.valid("json");
+
+      const result = await withUserContext(deps.db, auth.user.id, async (tx) => {
+        let insertedCount = 0;
+        let skippedCount = 0;
+        const tvShowIdsToSync = new Set<string>();
+        const movieIdsToComplete = new Set<string>();
+
+        const mediaTypeCache = new Map<string, string>();
+
+        for (const item of items) {
+          let mediaType = mediaTypeCache.get(item.mediaItemId);
+          if (!mediaType) {
+            const [cat] = await tx
+              .select({ mediaType: mediaItems.mediaType })
+              .from(mediaItems)
+              .where(eq(mediaItems.id, item.mediaItemId))
+              .limit(1);
+            if (!cat) {
+              skippedCount += 1;
+              continue;
+            }
+            mediaType = cat.mediaType;
+            mediaTypeCache.set(item.mediaItemId, mediaType);
+          }
+
+          const resolvedWatchedAt =
+            item.dateUnknown === true || item.watchedAt === null ? null : new Date(item.watchedAt);
+
+          const inserted = await tx
+            .insert(mediaActivity)
+            .values({
+              userId: auth.user.id,
+              mediaItemId: item.mediaItemId,
+              tvEpisodeId: item.tvEpisodeId ?? null,
+              watchedAt: resolvedWatchedAt,
+              isRewatch: item.isRewatch ?? false,
+              notes: item.notes ?? null,
+              idempotencyKey: item.idempotencyKey ?? null,
+            })
+            .onConflictDoNothing()
+            .returning({ id: mediaActivity.id });
+
+          if (inserted.length > 0) {
+            insertedCount += 1;
+            if (item.markCompleted) {
+              if (mediaType === "tv_show") {
+                tvShowIdsToSync.add(item.mediaItemId);
+              } else {
+                movieIdsToComplete.add(item.mediaItemId);
+              }
+            }
+          } else {
+            skippedCount += 1;
+          }
+        }
+
+        for (const showId of tvShowIdsToSync) {
+          await syncTvLibraryStatusAfterWatch(tx, auth.user.id, showId);
+        }
+
+        for (const movieId of movieIdsToComplete) {
+          await tx
+            .insert(userMedia)
+            .values({
+              userId: auth.user.id,
+              mediaItemId: movieId,
+              status: "completed",
+            })
+            .onConflictDoUpdate({
+              target: [userMedia.userId, userMedia.mediaItemId],
+              set: { status: "completed", updatedAt: new Date() },
+            });
+        }
+
+        return { inserted: insertedCount, skipped: skippedCount };
+      });
+
+      return c.json(result, 200);
     });
   };
 
