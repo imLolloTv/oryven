@@ -266,7 +266,7 @@ describe("Milestone 6 — Out-of-Process Plugin Host, Scoped Tokens & Dedicated 
     const installRes = await app.request("/api/v1/admin/plugins/install", {
       method: "POST",
       headers: hdrs(adminCookie),
-      body: JSON.stringify({ builtinId: RYOT_IMPORTER_MANIFEST.id }),
+      body: JSON.stringify({ manifest: RYOT_IMPORTER_MANIFEST }),
     });
     expect(installRes.status).toBe(201);
 

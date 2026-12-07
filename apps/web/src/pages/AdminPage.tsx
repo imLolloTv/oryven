@@ -137,6 +137,10 @@ export function AdminPage() {
   const [plugins, setPlugins] = useState<InstalledPluginItem[]>([]);
   const [pluginsLoading, setPluginsLoading] = useState(false);
   const [pluginsError, setPluginsError] = useState<string | null>(null);
+  const [pluginGitHubUrl, setPluginGitHubUrl] = useState("");
+  const [pluginGitHubRef, setPluginGitHubRef] = useState("");
+  const [pluginZipFile, setPluginZipFile] = useState<File | null>(null);
+  const [installingPlugin, setInstallingPlugin] = useState(false);
 
   // Moderation state
   const [reports, setReports] = useState<ModerationReportItem[]>([]);
@@ -377,18 +381,74 @@ export function AdminPage() {
   };
 
   // ── Plugin admin handlers ──────────────────────────────────────────────────
-  const handleInstallRyotPlugin = async () => {
-    const res = await fetch("/api/v1/admin/plugins/install", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ builtinId: "oryven-plugin-ryot-importer" }),
-    });
-    if (res.ok) {
-      notify("Ryot Importer plugin installed. Approve permissions to activate.", "success");
-      await loadPlugins();
-    } else {
-      notify("Failed to install plugin.", "error");
+  const handleInstallPluginFromGitHub = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!pluginGitHubUrl.trim()) return;
+    setInstallingPlugin(true);
+    setPluginsError(null);
+    try {
+      const res = await fetch("/api/v1/admin/plugins/install/github", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          repositoryUrl: pluginGitHubUrl.trim(),
+          ref: pluginGitHubRef.trim() || undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        name?: string;
+        error?: { message?: string };
+      };
+      if (res.ok) {
+        notify(
+          `Installed "${data.name ?? "plugin"}" from GitHub. Approve permissions to activate.`,
+          "success",
+        );
+        setPluginGitHubUrl("");
+        setPluginGitHubRef("");
+        await loadPlugins();
+      } else {
+        const msg = data.error?.message ?? "Failed to install plugin from GitHub.";
+        setPluginsError(msg);
+        notify(msg, "error");
+      }
+    } finally {
+      setInstallingPlugin(false);
+    }
+  };
+
+  const handleInstallPluginFromZip = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!pluginZipFile) return;
+    setInstallingPlugin(true);
+    setPluginsError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", pluginZipFile);
+      const res = await fetch("/api/v1/admin/plugins/install/zip", {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        name?: string;
+        error?: { message?: string };
+      };
+      if (res.ok) {
+        notify(
+          `Installed "${data.name ?? "plugin"}" from ZIP archive. Approve permissions to activate.`,
+          "success",
+        );
+        setPluginZipFile(null);
+        await loadPlugins();
+      } else {
+        const msg = data.error?.message ?? "Failed to install plugin from ZIP.";
+        setPluginsError(msg);
+        notify(msg, "error");
+      }
+    } finally {
+      setInstallingPlugin(false);
     }
   };
 
@@ -958,100 +1018,156 @@ export function AdminPage() {
 
       {/* ── PLUGINS TAB ─────────────────────────────────────────────────────── */}
       {activeSection === "plugins" && (
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <CardTitle className="flex items-center gap-2">
-                  <Puzzle className="h-4 w-4 text-ink" />
-                  Installed Plugins
-                </CardTitle>
-                <CardDescription>
-                  Plugins run out-of-process against <code>/api/v1</code> with revocable scoped
-                  tokens and zero direct database access.
-                </CardDescription>
-              </div>
-              {!plugins.some((p) => p.id === "oryven-plugin-ryot-importer") && (
-                <Button size="sm" onClick={() => void handleInstallRyotPlugin()}>
-                  Install Ryot Importer Plugin
-                </Button>
-              )}
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {pluginsError && (
-              <div
-                role="alert"
-                className="rounded-xl border border-state-crimson/30 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Puzzle className="h-4 w-4 text-accent" />
+                Install External Plugin
+              </CardTitle>
+              <CardDescription>
+                Oryven ships with zero built-in plugins. Install or update plugins from a public
+                GitHub repository URL or a packaged <code>.zip</code> archive containing{" "}
+                <code>oryven-plugin.json</code>.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-5 md:grid-cols-2">
+              <form
+                onSubmit={(e) => void handleInstallPluginFromGitHub(e)}
+                className="space-y-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
               >
-                {pluginsError}
-              </div>
-            )}
-
-            {pluginsLoading ? (
-              <Skeleton className="h-24 w-full rounded-xl" />
-            ) : plugins.length === 0 ? (
-              <EmptyState
-                compact
-                icon={<Puzzle className="h-5 w-5" />}
-                title="No plugins installed"
-                description="Install the dedicated first-party Ryot Importer plugin above to enable Ryot migrations."
-              />
-            ) : (
-              plugins.map((plugin) => (
-                <div
-                  key={plugin.id}
-                  className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
+                <div className="text-xs font-semibold text-ink">From GitHub Repository</div>
+                <Input
+                  value={pluginGitHubUrl}
+                  onChange={(e) => setPluginGitHubUrl(e.target.value)}
+                  placeholder="https://github.com/owner/oryven-plugin-..."
+                  aria-label="GitHub repository URL"
+                  required
+                />
+                <Input
+                  value={pluginGitHubRef}
+                  onChange={(e) => setPluginGitHubRef(e.target.value)}
+                  placeholder="Branch or tag (optional, default: main)"
+                  aria-label="Git branch or tag"
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={installingPlugin || !pluginGitHubUrl.trim()}
                 >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-ink">{plugin.name}</span>
-                      <Badge variant={plugin.status === "active" ? "success" : "neutral"}>
-                        {plugin.status}
-                      </Badge>
-                      <span className="text-xs text-ink-muted">v{plugin.version}</span>
-                    </div>
-                    <p className="text-xs text-ink-secondary">{plugin.description}</p>
-                    <div className="flex flex-wrap gap-1 pt-1">
-                      {plugin.manifest.permissions.map((perm) => (
-                        <Badge key={perm} variant="neutral">
-                          <ShieldCheck className="h-2.5 w-2.5" />
-                          {perm}
+                  {installingPlugin ? "Installing…" : "Install from GitHub"}
+                </Button>
+              </form>
+
+              <form
+                onSubmit={(e) => void handleInstallPluginFromZip(e)}
+                className="space-y-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
+              >
+                <div className="text-xs font-semibold text-ink">From ZIP Archive</div>
+                <input
+                  type="file"
+                  accept=".zip,application/zip"
+                  aria-label="Plugin ZIP archive"
+                  onChange={(e) => setPluginZipFile(e.target.files?.[0] ?? null)}
+                  className="block w-full cursor-pointer rounded-xl border border-ink/[0.12] bg-surface px-3 py-2 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-ink/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink hover:file:bg-ink/20"
+                />
+                <p className="text-[11px] text-ink-muted">
+                  The archive must contain <code>oryven-plugin.json</code> or{" "}
+                  <code>plugin.json</code>.
+                </p>
+                <Button type="submit" size="sm" disabled={installingPlugin || !pluginZipFile}>
+                  {installingPlugin ? "Uploading…" : "Upload & Install ZIP"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Puzzle className="h-4 w-4 text-ink" />
+                Installed Plugins
+              </CardTitle>
+              <CardDescription>
+                Plugins run out-of-process against <code>/api/v1</code> with revocable scoped tokens
+                and zero direct database access.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {pluginsError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-state-crimson/30 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
+                >
+                  {pluginsError}
+                </div>
+              )}
+
+              {pluginsLoading ? (
+                <Skeleton className="h-24 w-full rounded-xl" />
+              ) : plugins.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<Puzzle className="h-5 w-5" />}
+                  title="No plugins installed"
+                  description="Install a plugin from a GitHub repository URL or ZIP archive above to extend Oryven."
+                />
+              ) : (
+                plugins.map((plugin) => (
+                  <div
+                    key={plugin.id}
+                    className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-ink">{plugin.name}</span>
+                        <Badge variant={plugin.status === "active" ? "success" : "neutral"}>
+                          {plugin.status}
                         </Badge>
-                      ))}
+                        <span className="text-xs text-ink-muted">v{plugin.version}</span>
+                      </div>
+                      <p className="text-xs text-ink-secondary">{plugin.description}</p>
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {plugin.manifest.permissions.map((perm) => (
+                          <Badge key={perm} variant="neutral">
+                            <ShieldCheck className="h-2.5 w-2.5" />
+                            {perm}
+                          </Badge>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {plugin.status !== "active" ? (
-                      <Button size="sm" onClick={() => void handleActivatePlugin(plugin)}>
-                        <Power className="h-3.5 w-3.5" />
-                        Approve &amp; Activate
-                      </Button>
-                    ) : (
+                    <div className="flex shrink-0 items-center gap-2">
+                      {plugin.status !== "active" ? (
+                        <Button size="sm" onClick={() => void handleActivatePlugin(plugin)}>
+                          <Power className="h-3.5 w-3.5" />
+                          Approve &amp; Activate
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void handleDeactivatePlugin(plugin.id)}
+                        >
+                          <PowerOff className="h-3.5 w-3.5" />
+                          Deactivate
+                        </Button>
+                      )}
                       <Button
                         size="sm"
-                        variant="secondary"
-                        onClick={() => void handleDeactivatePlugin(plugin.id)}
+                        variant="ghost"
+                        onClick={() => void handleUninstallPlugin(plugin.id)}
+                        className="text-state-crimson-soft"
+                        aria-label={`Uninstall ${plugin.name}`}
                       >
-                        <PowerOff className="h-3.5 w-3.5" />
-                        Deactivate
+                        <Trash2 className="h-3.5 w-3.5" />
                       </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void handleUninstallPlugin(plugin.id)}
-                      className="text-state-crimson-soft"
-                      aria-label={`Uninstall ${plugin.name}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    </div>
                   </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       {/* ── MODERATION TAB ──────────────────────────────────────────────────── */}
