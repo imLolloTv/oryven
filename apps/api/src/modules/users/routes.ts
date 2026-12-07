@@ -26,6 +26,7 @@ import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
+import { probeOidcDiscovery } from "../auth/oidc-wizard.ts";
 import { toUserProfileDto } from "../auth/routes.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 
@@ -43,8 +44,31 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   app.use("/api/v1/admin/users/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/registration", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/telemetry", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/oidc/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites/*", deps.requireAuth, requireRole("ADMIN"));
+
+  app.post("/api/v1/admin/oidc/test", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      issuerUrl?: string;
+      hasClientSecret?: boolean;
+    };
+    if (!body.issuerUrl?.trim()) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "issuerUrl is required",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const result = await probeOidcDiscovery(body.issuerUrl.trim(), Boolean(body.hasClientSecret));
+    return c.json(result, 200);
+  });
 
   const getMeRoute = createRoute({
     method: "get",

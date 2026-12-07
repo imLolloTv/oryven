@@ -48,6 +48,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { OidcSetupWizard } from "../components/admin/OidcSetupWizard.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
@@ -104,7 +105,7 @@ function parseAdminSection(raw: string | undefined): AdminSection {
 }
 
 export function AdminPage() {
-  const { user, markSessionExpired } = useAuth();
+  const { user, authProviders, markSessionExpired } = useAuth();
   const { notify } = useToast();
   const { section } = useParams<{ section?: string }>();
   const navigate = useNavigate();
@@ -749,6 +750,8 @@ export function AdminPage() {
               </CardContent>
             </Card>
           )}
+
+          <OidcSetupWizard oidcCurrentlyEnabled={authProviders?.oidcEnabled} />
         </div>
       )}
 
