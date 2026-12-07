@@ -1628,4 +1628,199 @@ test.describe("Oryven Complete UI/UX Flows", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("renders full personal /profile showcase and public member profile /u/:username", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
+
+    let followingBob = false;
+    const bobId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+    await page.route("**/api/v1/**", async (route) => {
+      const url = new URL(route.request().url());
+      const method = route.request().method();
+
+      if (url.pathname === "/api/v1/bootstrap/status") {
+        return route.fulfill({ json: { status: "INITIALIZED", oidcConfigured: true } });
+      }
+      if (url.pathname === "/api/v1/auth/providers") {
+        return route.fulfill({
+          json: {
+            oidcEnabled: true,
+            publicRegistrationEnabled: true,
+            loginPath: "/api/v1/auth/login",
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/auth/me") {
+        return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
+      }
+      if (url.pathname === "/api/v1/community/privacy") {
+        return route.fulfill({
+          json: {
+            bio: "Sci-fi and cinema enthusiast.",
+            profileVisibility: "community",
+            libraryVisibility: "private",
+            activityVisibility: "private",
+            reviewsVisibility: "community",
+            listsVisibility: "private",
+            requireFollowApproval: true,
+            autoPublishActivity: false,
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/community/profiles/cinephile") {
+        return route.fulfill({
+          json: {
+            member: {
+              id: BASE_USER.id,
+              username: BASE_USER.username,
+              displayName: BASE_USER.displayName,
+              avatarUrl: null,
+              bio: "Sci-fi and cinema enthusiast.",
+              isFollowing: false,
+              followPending: false,
+              isFriend: false,
+              friendRequestPending: false,
+              isMuted: false,
+            },
+            stats: { followersCount: 4, followingCount: 3, friendsCount: 2, reviewsCount: 1 },
+            visibleSections: { library: true, activity: true, reviews: true, lists: true },
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/community/profiles/bob_cinema") {
+        return route.fulfill({
+          json: {
+            member: {
+              id: bobId,
+              username: "bob_cinema",
+              displayName: "Bob Cinema",
+              avatarUrl: null,
+              bio: "Classic noir fan.",
+              isFollowing: followingBob,
+              followPending: false,
+              isFriend: false,
+              friendRequestPending: false,
+              isMuted: false,
+            },
+            stats: {
+              followersCount: followingBob ? 6 : 5,
+              followingCount: 2,
+              friendsCount: 1,
+              reviewsCount: 3,
+            },
+            visibleSections: { library: false, activity: false, reviews: true, lists: false },
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/community/profiles/hidden_user") {
+        return route.fulfill({
+          status: 404,
+          json: { error: { code: "NOT_FOUND", message: "Profile not found" } },
+        });
+      }
+      if (url.pathname === `/api/v1/community/users/${bobId}/follow` && method === "POST") {
+        followingBob = true;
+        return route.fulfill({ status: 204 });
+      }
+      if (url.pathname === "/api/v1/statistics") {
+        return route.fulfill({
+          json: {
+            year: null,
+            watchTime: {
+              totalMinutes: 420,
+              movieMinutes: 300,
+              tvMinutes: 120,
+              missingRuntimeEvents: 0,
+            },
+            counts: {
+              totalWatches: 7,
+              movieWatches: 4,
+              episodeWatches: 3,
+              rewatches: 1,
+              uniqueMoviesWatched: 3,
+              uniqueShowsWatched: 1,
+              completedSeasons: 0,
+              libraryMovies: 5,
+              libraryTvShows: 2,
+              watchlistCount: 1,
+              averageRating: 8.5,
+            },
+            streaks: {
+              currentStreakDays: 3,
+              longestStreakDays: 10,
+              activeDays: 15,
+              lastWatchDate: "2026-03-01",
+            },
+            topGenres: [],
+            monthlyTimeline: [],
+            goals: [],
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/library") {
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                id: LIBRARY_ID,
+                userId: BASE_USER.id,
+                mediaItemId: MOVIE_ID,
+                status: "completed",
+                inWatchlist: false,
+                rating: 9,
+                notes: null,
+                createdAt: "2026-01-01T00:00:00.000Z",
+                updatedAt: "2026-01-01T00:00:00.000Z",
+                mediaItem: {
+                  id: MOVIE_ID,
+                  mediaType: "movie",
+                  title: "Inception",
+                  originalTitle: "Inception",
+                  overview: "Dreams within dreams.",
+                  releaseDate: "2010-07-16",
+                  posterUrl: null,
+                  backdropUrl: null,
+                  runtimeMinutes: 148,
+                },
+              },
+            ],
+            pagination: { page: 1, pageSize: 8, totalItems: 1, totalPages: 1 },
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/activity") {
+        return route.fulfill({
+          json: { items: [], pagination: { page: 1, pageSize: 8, totalItems: 0, totalPages: 0 } },
+        });
+      }
+      if (url.pathname === "/api/v1/collections") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/community/reviews") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      return route.fulfill({ status: 404, json: {} });
+    });
+
+    await page.goto("/profile");
+    await expect(page.getByRole("heading", { name: "Ada Cinephile" })).toBeVisible();
+    await expect(page.getByText("Sci-fi and cinema enthusiast.")).toBeVisible();
+    await expect(page.getByText("7h")).toBeVisible();
+    await expect(page.getByText("Inception")).toBeVisible();
+
+    await page.goto("/u/bob_cinema");
+    await expect(page.getByRole("heading", { name: "Bob Cinema" })).toBeVisible();
+    await expect(page.getByText("Classic noir fan.")).toBeVisible();
+    await page.getByRole("button", { name: /^Follow$/i }).click();
+    await expect(page.getByRole("button", { name: /Following/i })).toBeVisible();
+
+    await page.goto("/u/hidden_user");
+    await expect(page.getByText(/Profile unavailable/i)).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
 });

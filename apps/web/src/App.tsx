@@ -25,6 +25,7 @@ import { OnboardingPage } from "./pages/OnboardingPage.tsx";
 import { OverviewPage } from "./pages/OverviewPage.tsx";
 import { PluginsImportPage } from "./pages/PluginsImportPage.tsx";
 import { ProfilePage } from "./pages/ProfilePage.tsx";
+import { PublicProfilePage } from "./pages/PublicProfilePage.tsx";
 import { SettingsPage } from "./pages/SettingsPage.tsx";
 import { SetupPage } from "./pages/SetupPage.tsx";
 import { StatisticsPage } from "./pages/StatisticsPage.tsx";
@@ -219,6 +220,22 @@ function AppRoutes() {
         element={
           <ProtectedShell>
             <ProfilePage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/u/:username"
+        element={
+          <ProtectedShell>
+            <PublicProfilePage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/profile/:username"
+        element={
+          <ProtectedShell>
+            <PublicProfilePage />
           </ProtectedShell>
         }
       />

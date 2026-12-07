@@ -263,14 +263,17 @@ export function CommunityPage() {
                 <Card key={item.id}>
                   <CardContent className="space-y-2.5 pt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
+                      <Link
+                        to={`/u/${encodeURIComponent(item.author.username)}`}
+                        className="group flex items-center gap-2.5"
+                      >
                         <Avatar
                           src={item.author.avatarUrl}
                           name={item.author.displayName ?? item.author.username}
                           size="sm"
                         />
                         <div>
-                          <div className="text-sm font-semibold text-[#f4f4f6]">
+                          <div className="text-sm font-semibold text-[#f4f4f6] group-hover:text-[#c4b8f8]">
                             {item.author.displayName ?? item.author.username}{" "}
                             <span className="font-normal text-[#9c9caa]">
                               @{item.author.username}
@@ -280,7 +283,7 @@ export function CommunityPage() {
                             {formatDisplayDate(item.createdAt)}
                           </div>
                         </div>
-                      </div>
+                      </Link>
                       <div className="flex items-center gap-1.5">
                         {item.rankReason && <Badge variant="accent">{item.rankReason}</Badge>}
                         {item.rating !== null && (
@@ -419,19 +422,22 @@ export function CommunityPage() {
               {members.map((member) => (
                 <Card key={member.id}>
                   <CardContent className="flex items-center justify-between gap-3 pt-4">
-                    <div className="flex min-w-0 items-center gap-3">
+                    <Link
+                      to={`/u/${encodeURIComponent(member.username)}`}
+                      className="group flex min-w-0 items-center gap-3"
+                    >
                       <Avatar
                         src={member.avatarUrl}
                         name={member.displayName ?? member.username}
                         size="md"
                       />
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-[#f4f4f6]">
+                        <div className="truncate text-sm font-semibold text-[#f4f4f6] group-hover:text-[#c4b8f8]">
                           {member.displayName ?? member.username}
                         </div>
                         <div className="truncate text-xs text-[#9c9caa]">@{member.username}</div>
                       </div>
-                    </div>
+                    </Link>
 
                     <div className="flex shrink-0 items-center gap-1.5">
                       <Button
