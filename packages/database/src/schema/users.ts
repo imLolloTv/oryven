@@ -1,6 +1,7 @@
 import {
   boolean,
   index,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -48,7 +49,31 @@ export const userIdentities = pgTable(
   ],
 );
 
+/**
+ * Personal user-scoped API keys (SHA-256 hashed, revocable, RLS-protected) for plugins, scripts, webhooks & MCP (#14).
+ */
+export const userApiKeys = pgTable(
+  "user_api_keys",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 128 }).notNull(),
+    keyPrefix: varchar("key_prefix", { length: 24 }).notNull(),
+    keyHash: varchar("key_hash", { length: 64 }).notNull().unique(),
+    scopes: jsonb("scopes").$type<string[]>().default([]).notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("user_api_keys_user_id_idx").on(table.userId)],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
 export type UserIdentityRow = typeof userIdentities.$inferSelect;
 export type NewUserIdentityRow = typeof userIdentities.$inferInsert;
+export type UserApiKeyRow = typeof userApiKeys.$inferSelect;
+export type NewUserApiKeyRow = typeof userApiKeys.$inferInsert;

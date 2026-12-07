@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  timestamp,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
 import { installationStatusEnum } from "./enums.ts";
 import { users } from "./users.ts";
 
@@ -15,6 +24,7 @@ export const instanceState = pgTable(
     status: installationStatusEnum("status").default("UNINITIALIZED").notNull(),
     setupTokenHash: varchar("setup_token_hash", { length: 64 }),
     registrationMode: varchar("registration_mode", { length: 32 }),
+    telemetryEnabled: boolean("telemetry_enabled").default(true).notNull(),
     initializedAt: timestamp("initialized_at", { withTimezone: true }),
     initializedByUserId: uuid("initialized_by_user_id").references(() => users.id, {
       onDelete: "set null",

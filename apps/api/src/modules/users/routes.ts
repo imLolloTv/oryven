@@ -3,8 +3,10 @@ import {
   type OryvenDatabase,
   instanceState,
   registrationInvites,
+  userApiKeys,
   users,
   withSystemBypassRls,
+  withUserContext,
 } from "@oryven/database";
 import {
   adminRegistrationSettingsSchema,
@@ -35,9 +37,12 @@ export interface UsersRoutesDeps {
 
 export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesDeps): void {
   app.use("/api/v1/users/*", deps.requireAuth);
+  app.use("/api/v1/api-keys", deps.requireAuth);
+  app.use("/api/v1/api-keys/*", deps.requireAuth);
   app.use("/api/v1/admin/users", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/users/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/registration", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/telemetry", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites/*", deps.requireAuth, requireRole("ADMIN"));
 
@@ -595,5 +600,133 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     }
 
     return c.body(null, 204);
+  });
+
+  // ── Personal Scoped API Keys (#14) ─────────────────────────────────────────
+  app.get("/api/v1/api-keys", async (c) => {
+    const auth = getAuthContext(c);
+    const rows = await withUserContext(deps.db, auth.user.id, async (tx) =>
+      tx
+        .select()
+        .from(userApiKeys)
+        .where(eq(userApiKeys.userId, auth.user.id))
+        .orderBy(desc(userApiKeys.createdAt)),
+    );
+    return c.json(
+      {
+        items: rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          keyPrefix: r.keyPrefix,
+          scopes: r.scopes,
+          lastUsedAt: r.lastUsedAt ? r.lastUsedAt.toISOString() : null,
+          expiresAt: r.expiresAt ? r.expiresAt.toISOString() : null,
+          revokedAt: r.revokedAt ? r.revokedAt.toISOString() : null,
+          createdAt: r.createdAt.toISOString(),
+        })),
+      },
+      200,
+    );
+  });
+
+  app.post("/api/v1/api-keys", async (c) => {
+    const auth = getAuthContext(c);
+    const body = (await c.req.json()) as {
+      name?: string;
+      scopes?: string[];
+      expiresInDays?: number | null;
+    };
+    const name = body.name?.trim();
+    if (!name || name.length > 128) {
+      return c.json(
+        { error: { code: "VALIDATION_ERROR", message: "Valid key name required" } },
+        400,
+      );
+    }
+    const scopes =
+      Array.isArray(body.scopes) && body.scopes.length > 0 ? body.scopes : ["library:read"];
+    const rawKey = `ory_pat_${generateRandomToken(24)}`;
+    const keyPrefix = rawKey.slice(0, 16);
+    const keyHash = await sha256Hex(rawKey);
+    const expiresAt =
+      typeof body.expiresInDays === "number" && body.expiresInDays > 0
+        ? new Date(Date.now() + body.expiresInDays * 86_400_000)
+        : null;
+
+    const [created] = await withUserContext(deps.db, auth.user.id, async (tx) =>
+      tx
+        .insert(userApiKeys)
+        .values({
+          userId: auth.user.id,
+          name,
+          keyPrefix,
+          keyHash,
+          scopes,
+          expiresAt,
+        })
+        .returning(),
+    );
+
+    if (!created) {
+      throw new Error("Failed to create personal API key");
+    }
+
+    return c.json(
+      {
+        apiKey: {
+          id: created.id,
+          name: created.name,
+          keyPrefix: created.keyPrefix,
+          scopes: created.scopes,
+          lastUsedAt: null,
+          expiresAt: created.expiresAt ? created.expiresAt.toISOString() : null,
+          revokedAt: null,
+          createdAt: created.createdAt.toISOString(),
+        },
+        token: rawKey,
+      },
+      201,
+    );
+  });
+
+  app.delete("/api/v1/api-keys/:keyId", async (c) => {
+    const auth = getAuthContext(c);
+    const keyId = c.req.param("keyId");
+    const updated = await withUserContext(deps.db, auth.user.id, async (tx) =>
+      tx
+        .update(userApiKeys)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(userApiKeys.id, keyId), eq(userApiKeys.userId, auth.user.id)))
+        .returning({ id: userApiKeys.id }),
+    );
+    if (updated.length === 0) {
+      return c.json({ error: { code: "NOT_FOUND", message: "API key not found" } }, 404);
+    }
+    return c.body(null, 204);
+  });
+
+  // ── Writable Admin Telemetry Toggle (#24) ──────────────────────────────────
+  app.get("/api/v1/admin/telemetry", async (c) => {
+    const rows = await deps.db
+      .select({ telemetryEnabled: instanceState.telemetryEnabled })
+      .from(instanceState)
+      .where(eq(instanceState.id, 1))
+      .limit(1);
+    return c.json({ telemetryEnabled: rows[0]?.telemetryEnabled ?? true }, 200);
+  });
+
+  app.patch("/api/v1/admin/telemetry", async (c) => {
+    const body = (await c.req.json()) as { telemetryEnabled?: boolean };
+    if (typeof body.telemetryEnabled !== "boolean") {
+      return c.json(
+        { error: { code: "VALIDATION_ERROR", message: "telemetryEnabled boolean is required" } },
+        400,
+      );
+    }
+    await deps.db
+      .update(instanceState)
+      .set({ telemetryEnabled: body.telemetryEnabled, updatedAt: new Date() })
+      .where(eq(instanceState.id, 1));
+    return c.json({ telemetryEnabled: body.telemetryEnabled }, 200);
   });
 }
