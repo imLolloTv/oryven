@@ -142,7 +142,13 @@ export function ProfilePage() {
                 <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
                   {displayName}
                 </h1>
-                <Badge variant={user.role === "ADMIN" ? "accent" : "neutral"}>{user.role}</Badge>
+                <Badge
+                  variant={
+                    user.role === "OWNER" ? "warning" : user.role === "ADMIN" ? "accent" : "neutral"
+                  }
+                >
+                  {user.role}
+                </Badge>
               </div>
               <p className="text-sm text-ink-secondary">@{user.username}</p>
               {bio ? (

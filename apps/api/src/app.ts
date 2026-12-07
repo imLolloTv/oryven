@@ -5,7 +5,7 @@ import type { ApiErrorResponse } from "@oryven/shared";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { createCsrfMiddleware } from "./middleware/csrf.ts";
-import { createErrorHandler, handleNotFound } from "./middleware/error-handler.ts";
+import { createErrorHandler, createNotFoundHandler } from "./middleware/error-handler.ts";
 import { createRateLimitMiddleware } from "./middleware/rate-limit.ts";
 import { createRequestLoggerMiddleware } from "./middleware/request-logger.ts";
 import { registerActivityRoutes } from "./modules/activity/routes.ts";
@@ -96,8 +96,8 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     }),
   );
 
-  app.notFound(handleNotFound);
-  app.onError(createErrorHandler(options.logger));
+  app.notFound(createNotFoundHandler(options.appUrl));
+  app.onError(createErrorHandler(options.logger, options.appUrl));
 
   registerHealthRoutes(app, {
     version: options.version,

@@ -491,9 +491,9 @@ export function AdminPage() {
             <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
               Administration
             </h1>
-            <Badge variant="accent">
+            <Badge variant={user?.role === "OWNER" ? "warning" : "accent"}>
               <ShieldAlert className="h-3 w-3" />
-              ADMIN
+              {user?.role === "OWNER" ? "OWNER" : "ADMIN"}
             </Badge>
           </div>
           <p className="text-sm text-ink-secondary">
@@ -841,7 +841,15 @@ export function AdminPage() {
                               {member.displayName ?? member.username}
                             </span>
                             <span className="text-xs text-ink-secondary">@{member.username}</span>
-                            <Badge variant={member.role === "ADMIN" ? "accent" : "neutral"}>
+                            <Badge
+                              variant={
+                                member.role === "OWNER"
+                                  ? "warning"
+                                  : member.role === "ADMIN"
+                                    ? "accent"
+                                    : "neutral"
+                              }
+                            >
                               {member.role}
                             </Badge>
                             {member.approvalStatus === "pending" && (
@@ -897,54 +905,59 @@ export function AdminPage() {
                           </>
                         )}
 
-                        {member.approvalStatus !== "pending" && !isSelf && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={busy}
-                              onClick={() =>
-                                void handleUpdateUser(
-                                  member,
-                                  { role: member.role === "ADMIN" ? "USER" : "ADMIN" },
-                                  `Updated @${member.username} role.`,
-                                )
-                              }
-                            >
-                              {member.role === "ADMIN" ? "Demote to USER" : "Promote to ADMIN"}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={busy}
-                              className={
-                                member.isActive
-                                  ? "text-state-crimson-soft hover:bg-state-crimson/15 hover:text-white"
-                                  : "text-state-emerald"
-                              }
-                              onClick={() =>
-                                void handleUpdateUser(
-                                  member,
-                                  { isActive: !member.isActive },
+                        {member.role === "OWNER" ? (
+                          <Badge variant="neutral">Protected owner</Badge>
+                        ) : (
+                          member.approvalStatus !== "pending" &&
+                          !isSelf && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleUpdateUser(
+                                    member,
+                                    { role: member.role === "ADMIN" ? "USER" : "ADMIN" },
+                                    `Updated @${member.username} role.`,
+                                  )
+                                }
+                              >
+                                {member.role === "ADMIN" ? "Demote to USER" : "Promote to ADMIN"}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy}
+                                className={
                                   member.isActive
-                                    ? `Suspended @${member.username}.`
-                                    : `Reactivated @${member.username}.`,
-                                )
-                              }
-                            >
-                              {member.isActive ? (
-                                <>
-                                  <UserX className="h-3.5 w-3.5" />
-                                  Suspend
-                                </>
-                              ) : (
-                                <>
-                                  <UserCheck className="h-3.5 w-3.5" />
-                                  Activate
-                                </>
-                              )}
-                            </Button>
-                          </>
+                                    ? "text-state-crimson-soft hover:bg-state-crimson/15 hover:text-white"
+                                    : "text-state-emerald"
+                                }
+                                onClick={() =>
+                                  void handleUpdateUser(
+                                    member,
+                                    { isActive: !member.isActive },
+                                    member.isActive
+                                      ? `Suspended @${member.username}.`
+                                      : `Reactivated @${member.username}.`,
+                                  )
+                                }
+                              >
+                                {member.isActive ? (
+                                  <>
+                                    <UserX className="h-3.5 w-3.5" />
+                                    Suspend
+                                  </>
+                                ) : (
+                                  <>
+                                    <UserCheck className="h-3.5 w-3.5" />
+                                    Activate
+                                  </>
+                                )}
+                              </Button>
+                            </>
+                          )
                         )}
                       </div>
                     </li>

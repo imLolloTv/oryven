@@ -102,6 +102,10 @@ export class AuthService {
     return this.options.oidcProvider.isConfigured;
   }
 
+  get oidcIssuerUrl(): string | null {
+    return this.options.oidcProvider.issuerUrl ?? null;
+  }
+
   get publicRegistrationEnabled(): boolean {
     return this.options.publicRegistrationEnabled;
   }
@@ -347,7 +351,7 @@ export class AuthService {
             displayName: claims.displayName ?? username,
             email: claims.email,
             avatarUrl: claims.avatarUrl,
-            role: "ADMIN",
+            role: "OWNER",
             isActive: true,
           })
           .returning();
@@ -429,78 +433,118 @@ export class AuthService {
         }
         resolvedUser = matched.user;
       } else {
-        const storedMode = currentInstance[0]?.registrationMode;
-        const effectiveMode: RegistrationMode =
-          storedMode === "open" ||
-          storedMode === "invite_only" ||
-          storedMode === "approval_required"
-            ? storedMode
-            : this.options.publicRegistrationEnabled
-              ? "open"
-              : "invite_only";
+        // #30: Auto-link OIDC identity to an existing account when the provider verifies the email.
+        const normalizedClaimEmail = claims.email?.trim().toLowerCase() ?? "";
+        let linkedExistingUser: AuthenticatedUser | null = null;
+        if (normalizedClaimEmail && claims.emailVerified === true) {
+          const emailMatches = await tx
+            .select()
+            .from(users)
+            .where(sql`LOWER(${users.email}) = ${normalizedClaimEmail}`)
+            .limit(2);
+          if (emailMatches.length === 1 && emailMatches[0]) {
+            const candidate = emailMatches[0];
+            if (candidate.approvalStatus === "pending") {
+              throw new HTTPException(403, {
+                message: "Your account request is pending administrator approval.",
+              });
+            }
+            if (candidate.approvalStatus === "rejected") {
+              throw new HTTPException(403, {
+                message: "Your registration request was declined by an administrator.",
+              });
+            }
+            if (!candidate.isActive) {
+              throw new HTTPException(403, {
+                message: "This user account has been deactivated by an administrator",
+              });
+            }
+            await tx.insert(userIdentities).values({
+              userId: candidate.id,
+              issuer: claims.issuer,
+              subject: claims.subject,
+              email: claims.email,
+            });
+            linkedExistingUser = candidate;
+          }
+        }
 
-        let usedValidInvite = false;
-        if (consumedState.inviteTokenHash) {
-          const consumedInvite = await tx
-            .update(registrationInvites)
-            .set({ useCount: sql`${registrationInvites.useCount} + 1` })
-            .where(
-              and(
-                eq(registrationInvites.tokenHash, consumedState.inviteTokenHash),
-                isNull(registrationInvites.revokedAt),
-                or(isNull(registrationInvites.expiresAt), gt(registrationInvites.expiresAt, now)),
-                lt(registrationInvites.useCount, registrationInvites.maxUses),
-              ),
-            )
-            .returning({ id: registrationInvites.id });
-          if (consumedInvite.length === 0) {
+        if (linkedExistingUser) {
+          resolvedUser = linkedExistingUser;
+        } else {
+          const storedMode = currentInstance[0]?.registrationMode;
+          const effectiveMode: RegistrationMode =
+            storedMode === "open" ||
+            storedMode === "invite_only" ||
+            storedMode === "approval_required"
+              ? storedMode
+              : this.options.publicRegistrationEnabled
+                ? "open"
+                : "invite_only";
+
+          let usedValidInvite = false;
+          if (consumedState.inviteTokenHash) {
+            const consumedInvite = await tx
+              .update(registrationInvites)
+              .set({ useCount: sql`${registrationInvites.useCount} + 1` })
+              .where(
+                and(
+                  eq(registrationInvites.tokenHash, consumedState.inviteTokenHash),
+                  isNull(registrationInvites.revokedAt),
+                  or(isNull(registrationInvites.expiresAt), gt(registrationInvites.expiresAt, now)),
+                  lt(registrationInvites.useCount, registrationInvites.maxUses),
+                ),
+              )
+              .returning({ id: registrationInvites.id });
+            if (consumedInvite.length === 0) {
+              throw new HTTPException(403, {
+                message:
+                  "This registration invite link is invalid, expired, or has reached its limit.",
+              });
+            }
+            usedValidInvite = true;
+          }
+
+          if (!usedValidInvite && effectiveMode === "invite_only") {
             throw new HTTPException(403, {
-              message:
-                "This registration invite link is invalid, expired, or has reached its limit.",
+              message: "Public registration is disabled on this Oryven instance",
             });
           }
-          usedValidInvite = true;
-        }
 
-        if (!usedValidInvite && effectiveMode === "invite_only") {
-          throw new HTTPException(403, {
-            message: "Public registration is disabled on this Oryven instance",
-          });
-        }
+          const requiresApproval = !usedValidInvite && effectiveMode === "approval_required";
+          const username = await allocateUniqueUsername(tx, claims);
+          const insertedUsers = await tx
+            .insert(users)
+            .values({
+              username,
+              usernameConfirmed: false,
+              displayName: claims.displayName ?? username,
+              email: claims.email,
+              avatarUrl: claims.avatarUrl,
+              role: "USER",
+              isActive: !requiresApproval,
+              approvalStatus: requiresApproval ? "pending" : "approved",
+            })
+            .returning();
 
-        const requiresApproval = !usedValidInvite && effectiveMode === "approval_required";
-        const username = await allocateUniqueUsername(tx, claims);
-        const insertedUsers = await tx
-          .insert(users)
-          .values({
-            username,
-            usernameConfirmed: false,
-            displayName: claims.displayName ?? username,
+          const createdUser = insertedUsers[0];
+          if (!createdUser) {
+            throw new Error("Failed to create user record");
+          }
+
+          await tx.insert(userIdentities).values({
+            userId: createdUser.id,
+            issuer: claims.issuer,
+            subject: claims.subject,
             email: claims.email,
-            avatarUrl: claims.avatarUrl,
-            role: "USER",
-            isActive: !requiresApproval,
-            approvalStatus: requiresApproval ? "pending" : "approved",
-          })
-          .returning();
+          });
 
-        const createdUser = insertedUsers[0];
-        if (!createdUser) {
-          throw new Error("Failed to create user record");
+          if (requiresApproval) {
+            return { kind: "pending_approval" as const };
+          }
+
+          resolvedUser = createdUser;
         }
-
-        await tx.insert(userIdentities).values({
-          userId: createdUser.id,
-          issuer: claims.issuer,
-          subject: claims.subject,
-          email: claims.email,
-        });
-
-        if (requiresApproval) {
-          return { kind: "pending_approval" as const };
-        }
-
-        resolvedUser = createdUser;
       }
 
       await tx.insert(userSessions).values({
@@ -749,7 +793,7 @@ export class AuthService {
           displayName: input.displayName?.trim() || input.username,
           email: input.email?.trim() || null,
           passwordHash,
-          role: "ADMIN",
+          role: "OWNER",
           isActive: true,
           approvalStatus: "approved",
         })

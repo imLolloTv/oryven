@@ -1,3 +1,4 @@
+import { isAdminRole } from "@oryven/shared";
 import { EmptyState, Skeleton, ToastProvider, buttonVariants } from "@oryven/ui";
 import { Compass } from "lucide-react";
 import { type ReactNode, Suspense, lazy, useEffect } from "react";
@@ -68,6 +69,9 @@ const SetupPage = lazy(() =>
 const StatisticsPage = lazy(() =>
   import("./pages/StatisticsPage.tsx").then((m) => ({ default: m.StatisticsPage })),
 );
+const StatusErrorPage = lazy(() =>
+  import("./pages/StatusErrorPage.tsx").then((m) => ({ default: m.StatusErrorPage })),
+);
 const TvShowDetailPage = lazy(() =>
   import("./pages/TvShowDetailPage.tsx").then((m) => ({ default: m.TvShowDetailPage })),
 );
@@ -124,7 +128,7 @@ function ProtectedShell({ children }: { children: ReactNode }) {
 
 function AdminShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  if (user && user.role !== "ADMIN") {
+  if (user && !isAdminRole(user.role)) {
     return (
       <EmptyState
         icon={<Compass className="h-5 w-5" />}
@@ -168,6 +172,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/setup" element={<SetupPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/error" element={<StatusErrorPage />} />
         <Route path="/onboarding" element={<OnboardingPage />} />
 
         <Route

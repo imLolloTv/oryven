@@ -1729,6 +1729,10 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         description: "Report resolved & action logged",
         content: { "application/json": { schema: z.object({ actionId: z.string().uuid() }) } },
       },
+      403: {
+        description: "Cannot suspend the instance OWNER account",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
       404: {
         description: "Report not found",
         content: { "application/json": { schema: apiErrorSchema } },
@@ -1758,6 +1762,26 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         },
         404,
       );
+    }
+
+    if (body.action === "suspend_user" && report.targetType === "user") {
+      const [targetUser] = await deps.db
+        .select({ role: users.role })
+        .from(users)
+        .where(eq(users.id, report.targetId))
+        .limit(1);
+      if (targetUser?.role === "OWNER") {
+        return c.json(
+          {
+            error: {
+              code: "FORBIDDEN" as const,
+              message: "Cannot suspend the instance OWNER account",
+              requestId: c.get("requestId"),
+            },
+          },
+          403,
+        );
+      }
     }
 
     const actionId = await deps.db.transaction(async (tx) => {

@@ -7,16 +7,62 @@ import {
   bootstrapStartRequestSchema,
   bootstrapStartResponseSchema,
   bootstrapStatusResponseSchema,
+  detectOidcProviderBranding,
   localAuthResponseSchema,
   localLoginRequestSchema,
   localRegisterRequestSchema,
   sessionListResponseSchema,
 } from "@oryven/shared";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
+import { HTTPException } from "hono/http-exception";
 import type { AppEnv, AuthenticatedUser } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
 import type { AuthService } from "./service.ts";
+
+function prefersBrowserHtml(c: Context<AppEnv>): boolean {
+  const secFetchMode = c.req.header("sec-fetch-mode")?.toLowerCase();
+  if (secFetchMode === "navigate") {
+    return true;
+  }
+  const accept = c.req.header("accept")?.toLowerCase() ?? "";
+  return accept.includes("text/html") && !accept.includes("application/json");
+}
+
+function mapAuthErrorToUiStatus(statusCode: number, message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("uninitialized")) return "instance_uninitialized";
+  if (lower.includes("pending administrator approval")) return "pending_approval";
+  if (lower.includes("declined") || lower.includes("rejected")) return "account_rejected";
+  if (lower.includes("deactivated") || lower.includes("suspended")) return "account_disabled";
+  if (lower.includes("invite link is invalid") || lower.includes("invite")) return "invite_invalid";
+  if (lower.includes("public registration is disabled")) return "invite_required";
+  if (lower.includes("not configured")) return "oidc_not_configured";
+  if (lower.includes("state") || lower.includes("expired") || statusCode === 400) {
+    return "invalid_state";
+  }
+  if (statusCode === 503) return "oidc_not_configured";
+  return "oidc_error";
+}
+
+function redirectBrowserAuthError(
+  c: Context<AppEnv>,
+  appUrl: string,
+  statusCode: number,
+  message: string,
+) {
+  const uiStatus = mapAuthErrorToUiStatus(statusCode, message);
+  if (uiStatus === "instance_uninitialized") {
+    return c.redirect(new URL("/setup", appUrl).toString(), 302);
+  }
+  const target = new URL("/login", appUrl);
+  target.searchParams.set("status", uiStatus);
+  const requestId = c.get("requestId");
+  if (requestId) {
+    target.searchParams.set("requestId", requestId);
+  }
+  return c.redirect(target.toString(), 302);
+}
 
 export function toUserProfileDto(user: AuthenticatedUser) {
   const approvalStatus: "approved" | "pending" | "rejected" =
@@ -172,6 +218,9 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     return c.json(
       {
         oidcEnabled: deps.authService.isOidcConfigured,
+        oidcProvider: deps.authService.isOidcConfigured
+          ? detectOidcProviderBranding(deps.authService.oidcIssuerUrl)
+          : null,
         localAuthEnabled: true,
         publicRegistrationEnabled: registrationMode === "open",
         registrationMode,
@@ -308,8 +357,17 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
 
   app.openapi(loginRoute, async (c) => {
     const { redirectTo, invite } = c.req.valid("query");
-    const authorizationUrl = await deps.authService.startLogin(redirectTo, invite);
-    return c.redirect(authorizationUrl, 302);
+    try {
+      const authorizationUrl = await deps.authService.startLogin(redirectTo, invite);
+      return c.redirect(authorizationUrl, 302);
+    } catch (err) {
+      if (prefersBrowserHtml(c)) {
+        const status = err instanceof HTTPException ? err.status : 500;
+        const message = err instanceof Error ? err.message : "Authentication failed";
+        return redirectBrowserAuthError(c, deps.appUrl, status, message);
+      }
+      throw err;
+    }
   });
 
   const callbackRoute = createRoute({
@@ -345,11 +403,15 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
   app.openapi(callbackRoute, async (c) => {
     const query = c.req.valid("query");
     if (query.error) {
+      const message = query.error_description ?? `OIDC provider returned error: ${query.error}`;
+      if (prefersBrowserHtml(c)) {
+        return redirectBrowserAuthError(c, deps.appUrl, 401, message);
+      }
       return c.json(
         {
           error: {
             code: "UNAUTHORIZED" as const,
-            message: query.error_description ?? `OIDC provider returned error: ${query.error}`,
+            message,
             requestId: c.get("requestId"),
           },
         },
@@ -358,11 +420,15 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     }
 
     if (!query.code || !query.state) {
+      const message = "Missing required 'code' or 'state' callback parameters";
+      if (prefersBrowserHtml(c)) {
+        return redirectBrowserAuthError(c, deps.appUrl, 400, message);
+      }
       return c.json(
         {
           error: {
             code: "VALIDATION_ERROR" as const,
-            message: "Missing required 'code' or 'state' callback parameters",
+            message,
             requestId: c.get("requestId"),
           },
         },
@@ -377,12 +443,22 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     const ipAddress =
       c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? null;
 
-    const result = await deps.authService.handleCallback({
-      callbackUrl,
-      state: query.state,
-      userAgent: c.req.header("user-agent") ?? null,
-      ipAddress,
-    });
+    let result: Awaited<ReturnType<AuthService["handleCallback"]>>;
+    try {
+      result = await deps.authService.handleCallback({
+        callbackUrl,
+        state: query.state,
+        userAgent: c.req.header("user-agent") ?? null,
+        ipAddress,
+      });
+    } catch (err) {
+      if (prefersBrowserHtml(c)) {
+        const status = err instanceof HTTPException ? err.status : 500;
+        const message = err instanceof Error ? err.message : "Authentication failed";
+        return redirectBrowserAuthError(c, deps.appUrl, status, message);
+      }
+      throw err;
+    }
 
     setCookie(c, deps.sessionCookieName, result.rawToken, {
       httpOnly: true,

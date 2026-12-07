@@ -1,4 +1,4 @@
-import type { UserProfile } from "@oryven/shared";
+import { type UserProfile, isAdminRole } from "@oryven/shared";
 import { Avatar, DropdownItem, DropdownMenu, DropdownSeparator, Tooltip, cn } from "@oryven/ui";
 import {
   BarChart3,
@@ -347,7 +347,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
         </div>
       ))}
 
-      {user?.role === "ADMIN" && (
+      {isAdminRole(user?.role) && (
         <div className="space-y-1 border-t border-ink/[0.08] pt-4">
           {(() => {
             const isAdminActive = location.pathname.startsWith("/admin");
@@ -775,7 +775,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                       </Link>
                     );
                   })}
-                  {user?.role === "ADMIN" && (
+                  {isAdminRole(user?.role) && (
                     <Link
                       to="/admin"
                       onClick={() => setMoreSheetOpen(false)}
