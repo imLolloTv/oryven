@@ -30,13 +30,43 @@ import {
   users,
   withSystemBypassRls,
 } from "@oryven/database";
+import { PLUGIN_SDK_VERSION, type PluginManifest } from "@oryven/plugin-sdk";
 import { TMDB_ATTRIBUTION_TEXT } from "@oryven/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { ensureInstanceBootstrapState } from "../modules/auth/bootstrap.ts";
 import type { OidcIdentityClaims, OidcProviderClient } from "../modules/auth/oidc.ts";
 import type { TmdbAdapterClient, TmdbMovieData, TmdbSearchPage } from "../modules/movies/tmdb.ts";
-import { RYOT_IMPORTER_MANIFEST } from "../modules/plugins/ryot-importer.ts";
+
+const SAMPLE_PLUGIN_MANIFEST: PluginManifest = {
+  id: "oryven-plugin-sample-importer",
+  name: "Sample Importer",
+  description: "Sample out-of-process importer plugin for lifecycle testing.",
+  version: "1.0.0",
+  author: { name: "Oryven Test Suite" },
+  oryvenVersion: { min: "0.1.0" },
+  sdkVersion: PLUGIN_SDK_VERSION,
+  permissions: [
+    "media.read",
+    "media.write",
+    "library.write",
+    "activity.write",
+    "collections.write",
+    "ui.register",
+  ],
+  configSchema: [],
+  events: [],
+  jobs: [],
+  uiExtensions: [
+    {
+      id: "sample-importer-panel",
+      point: "settings.page",
+      title: "Sample Importer",
+      route: "/plugins",
+    },
+  ],
+  dependencies: [],
+};
 
 const OWNER_DATABASE_URL =
   process.env.DATABASE_MIGRATE_URL ??
@@ -118,7 +148,7 @@ function extractCookieValue(setCookieHeader: string | null, cookieName: string):
   return match[1];
 }
 
-describe("Milestone 6 — Out-of-Process Plugin Host, Scoped Tokens & Dedicated Ryot Importer (PD-042)", () => {
+describe("Milestone 6 — Out-of-Process Plugin Host & Scoped Tokens", () => {
   const ownerConn = createDatabase(OWNER_DATABASE_URL, { maxConnections: 2 });
   const appConn = createDatabase(
     buildAppRoleUrl(OWNER_DATABASE_URL, "oryven_app", APP_ROLE_PASSWORD),
@@ -225,7 +255,7 @@ describe("Milestone 6 — Out-of-Process Plugin Host, Scoped Tokens & Dedicated 
     await ownerConn.close();
   });
 
-  it("enforces manifest validation, explicit permission approval, revocable scoped tokens, idempotent Ryot import, and data preservation on uninstall", async () => {
+  it("enforces manifest validation, explicit permission approval, revocable scoped tokens, UI extensions, and clean uninstall", async () => {
     const setupToken = await cleanDatabase();
     const app = buildApp();
     const adminCookie = await bootstrapAdmin(app, setupToken);
@@ -238,40 +268,16 @@ describe("Milestone 6 — Out-of-Process Plugin Host, Scoped Tokens & Dedicated 
     });
     expect(badInstall.status).toBe(400);
 
-    // 2. Ryot import blocked before plugin is installed & activated (PD-042)
-    const ryotPayload = {
-      media: [
-        {
-          source_id: "27205",
-          lot: "movie",
-          title: "Inception",
-          seen_history: [
-            { ended_on: "2024-05-01T20:00:00Z" },
-            { ended_on: "2025-02-14T21:00:00Z" },
-          ],
-          reviews: [{ rating: 90, review: { text: "Imported from Ryot" } }],
-          collections: ["Watchlist", "Mind Benders"],
-        },
-      ],
-    };
-
-    const blockedImport = await app.request("/api/v1/imports/ryot", {
-      method: "POST",
-      headers: hdrs(adminCookie),
-      body: JSON.stringify({ payload: ryotPayload, dryRun: false }),
-    });
-    expect(blockedImport.status).toBe(403);
-
-    // 3. Install Ryot importer -> requires explicit permission approval before activation
+    // 2. Install plugin -> requires explicit permission approval before activation
     const installRes = await app.request("/api/v1/admin/plugins/install", {
       method: "POST",
       headers: hdrs(adminCookie),
-      body: JSON.stringify({ manifest: RYOT_IMPORTER_MANIFEST }),
+      body: JSON.stringify({ manifest: SAMPLE_PLUGIN_MANIFEST }),
     });
     expect(installRes.status).toBe(201);
 
     const partialApprove = await app.request(
-      `/api/v1/admin/plugins/${RYOT_IMPORTER_MANIFEST.id}/activate`,
+      `/api/v1/admin/plugins/${SAMPLE_PLUGIN_MANIFEST.id}/activate`,
       {
         method: "POST",
         headers: hdrs(adminCookie),
@@ -281,18 +287,18 @@ describe("Milestone 6 — Out-of-Process Plugin Host, Scoped Tokens & Dedicated 
     expect(partialApprove.status).toBe(400);
 
     const activateRes = await app.request(
-      `/api/v1/admin/plugins/${RYOT_IMPORTER_MANIFEST.id}/activate`,
+      `/api/v1/admin/plugins/${SAMPLE_PLUGIN_MANIFEST.id}/activate`,
       {
         method: "POST",
         headers: hdrs(adminCookie),
-        body: JSON.stringify({ approvedPermissions: RYOT_IMPORTER_MANIFEST.permissions }),
+        body: JSON.stringify({ approvedPermissions: SAMPLE_PLUGIN_MANIFEST.permissions }),
       },
     );
     expect(activateRes.status).toBe(200);
     const { scopedToken } = (await activateRes.json()) as { scopedToken: string };
     expect(scopedToken.startsWith("oryven_plg_")).toBe(true);
 
-    // 4. Scoped plugin token authenticates against /api/v1/plugins/self and UI extension is exposed
+    // 3. Scoped plugin token authenticates against /api/v1/plugins/self and UI extension is exposed
     const selfRes = await app.request("/api/v1/plugins/self", {
       headers: { authorization: `Bearer ${scopedToken}` },
     });
@@ -305,42 +311,20 @@ describe("Milestone 6 — Out-of-Process Plugin Host, Scoped Tokens & Dedicated 
     const uiExts = (await uiExtRes.json()) as { items: Array<{ pluginId: string; point: string }> };
     expect(
       uiExts.items.some(
-        (e) => e.pluginId === RYOT_IMPORTER_MANIFEST.id && e.point === "settings.page",
+        (e) => e.pluginId === SAMPLE_PLUGIN_MANIFEST.id && e.point === "settings.page",
       ),
     ).toBe(true);
 
-    // 5. Dry-run preview followed by TWO real imports -> 100% idempotent (2 watches, not 4!)
-    const dryRes = await app.request("/api/v1/imports/ryot", {
-      method: "POST",
-      headers: hdrs(adminCookie),
-      body: JSON.stringify({ payload: ryotPayload, dryRun: true }),
+    // 4. Import jobs endpoint works and is isolated per user
+    const jobsRes = await app.request("/api/v1/imports/jobs", {
+      headers: { cookie: `oryven_session=${adminCookie}` },
     });
-    expect(dryRes.status).toBe(200);
-    expect(((await dryRes.json()) as { importedItems: number }).importedItems).toBe(1);
+    expect(jobsRes.status).toBe(200);
+    const jobsBody = (await jobsRes.json()) as { items: unknown[] };
+    expect(Array.isArray(jobsBody.items)).toBe(true);
 
-    const run1 = await app.request("/api/v1/imports/ryot", {
-      method: "POST",
-      headers: hdrs(adminCookie),
-      body: JSON.stringify({ payload: ryotPayload, dryRun: false }),
-    });
-    expect(run1.status).toBe(200);
-
-    const run2 = await app.request("/api/v1/imports/ryot", {
-      method: "POST",
-      headers: hdrs(adminCookie),
-      body: JSON.stringify({ payload: ryotPayload, dryRun: false }),
-    });
-    expect(run2.status).toBe(200);
-
-    const acts = (await (
-      await app.request("/api/v1/activity", {
-        headers: { cookie: `oryven_session=${adminCookie}` },
-      })
-    ).json()) as { items: unknown[] };
-    expect(acts.items).toHaveLength(2);
-
-    // 6. Deactivate revokes scoped token immediately; uninstall preserves imported user data
-    await app.request(`/api/v1/admin/plugins/${RYOT_IMPORTER_MANIFEST.id}/deactivate`, {
+    // 5. Deactivate revokes scoped token immediately; uninstall cleans up plugin registration
+    await app.request(`/api/v1/admin/plugins/${SAMPLE_PLUGIN_MANIFEST.id}/deactivate`, {
       method: "POST",
       headers: hdrs(adminCookie, false),
     });
@@ -349,18 +333,10 @@ describe("Milestone 6 — Out-of-Process Plugin Host, Scoped Tokens & Dedicated 
     });
     expect(revokedRes.status).toBe(401);
 
-    const uninstallRes = await app.request(`/api/v1/admin/plugins/${RYOT_IMPORTER_MANIFEST.id}`, {
+    const uninstallRes = await app.request(`/api/v1/admin/plugins/${SAMPLE_PLUGIN_MANIFEST.id}`, {
       method: "DELETE",
       headers: hdrs(adminCookie, false),
     });
     expect(uninstallRes.status).toBe(204);
-
-    // Imported user library & watch history remain intact after uninstall
-    const actsAfterUninstall = (await (
-      await app.request("/api/v1/activity", {
-        headers: { cookie: `oryven_session=${adminCookie}` },
-      })
-    ).json()) as { items: unknown[] };
-    expect(actsAfterUninstall.items).toHaveLength(2);
   });
 });

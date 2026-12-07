@@ -1,28 +1,19 @@
-import { type OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import type { OpenAPIHono } from "@hono/zod-openapi";
 import {
   type OryvenDatabase,
-  collectionItems,
-  collections,
-  importErrors,
   importJobs,
   installedPlugins,
-  mediaActivity,
   pluginAuditLogs,
-  userMedia,
   withUserContext,
 } from "@oryven/database";
 import { validatePluginManifest } from "@oryven/plugin-sdk";
-import { apiErrorSchema } from "@oryven/shared";
 import { and, desc, eq } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
-import { MoviesService } from "../movies/service.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
-import { TvService } from "../tv/service.ts";
 import { extractPluginManifestFromZip, fetchGitHubPluginManifest } from "./installer.ts";
-import { RYOT_IMPORTER_MANIFEST, parseRyotExport } from "./ryot-importer.ts";
 
 export interface PluginsRoutesDeps {
   db: OryvenDatabase;
@@ -38,9 +29,6 @@ export interface PluginsRoutesDeps {
  * - Import jobs & errors strictly isolated per user under PostgreSQL RLS.
  */
 export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRoutesDeps): void {
-  const moviesService = new MoviesService(deps.db, deps.tmdb);
-  const tvService = new TvService(deps.db, deps.tmdb);
-
   app.use("/api/v1/admin/plugins", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/plugins/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/plugins/ui-extensions", deps.requireAuth);
@@ -478,7 +466,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     return c.body(null, 204);
   });
 
-  // ── User-Isolated Idempotent Import Jobs & Dedicated Ryot Importer (PD-042) ─
+  // ── User-Isolated Import Jobs ──────────────────────────────────────────────
   app.get("/api/v1/imports/jobs", async (c) => {
     const auth = getAuthContext(c);
     const rows = await withUserContext(deps.db, auth.user.id, async (tx) =>
@@ -506,245 +494,6 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           createdAt: r.createdAt.toISOString(),
           completedAt: r.completedAt ? r.completedAt.toISOString() : null,
         })),
-      },
-      200,
-    );
-  });
-
-  const ryotImportRoute = createRoute({
-    method: "post",
-    path: "/api/v1/imports/ryot",
-    tags: ["Imports"],
-    summary: "Run idempotent Ryot JSON import via the dedicated Ryot Importer plugin (PD-042)",
-    request: {
-      body: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: z.object({
-              payload: z.unknown(),
-              dryRun: z.boolean().default(false),
-            }),
-          },
-        },
-      },
-    },
-    responses: {
-      200: {
-        description: "Import job summary",
-        content: {
-          "application/json": {
-            schema: z.object({
-              jobId: z.string().uuid(),
-              dryRun: z.boolean(),
-              totalItems: z.number().int(),
-              importedItems: z.number().int(),
-              skippedItems: z.number().int(),
-              failedItems: z.number().int(),
-              errors: z.array(
-                z.object({
-                  itemIndex: z.number(),
-                  itemTitle: z.string().nullable(),
-                  errorMessage: z.string(),
-                }),
-              ),
-            }),
-          },
-        },
-      },
-      400: {
-        description: "Invalid Ryot payload",
-        content: { "application/json": { schema: apiErrorSchema } },
-      },
-      403: {
-        description: "Ryot importer plugin is not active",
-        content: { "application/json": { schema: apiErrorSchema } },
-      },
-    },
-  });
-
-  app.openapi(ryotImportRoute, async (c) => {
-    const auth = getAuthContext(c);
-    const { payload, dryRun } = c.req.valid("json");
-
-    // Require dedicated Ryot importer plugin to be installed and active (PD-042)
-    const [plugin] = await deps.db
-      .select({ status: installedPlugins.status })
-      .from(installedPlugins)
-      .where(eq(installedPlugins.id, RYOT_IMPORTER_MANIFEST.id))
-      .limit(1);
-
-    if (plugin?.status !== "active") {
-      return c.json(
-        {
-          error: {
-            code: "FORBIDDEN" as const,
-            message:
-              "The dedicated Ryot Importer plugin (oryven-plugin-ryot-importer) must be installed and activated by an administrator first.",
-            requestId: c.get("requestId"),
-          },
-        },
-        403,
-      );
-    }
-
-    let parsed: ReturnType<typeof parseRyotExport>;
-    try {
-      parsed = parseRyotExport(payload);
-    } catch (err) {
-      return c.json(
-        {
-          error: {
-            code: "VALIDATION_ERROR" as const,
-            message: err instanceof Error ? err.message : "Invalid Ryot export JSON",
-            requestId: c.get("requestId"),
-          },
-        },
-        400,
-      );
-    }
-
-    const totalItems = parsed.records.length + parsed.unsupportedCount;
-    const jobId = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const [job] = await tx
-        .insert(importJobs)
-        .values({
-          userId: auth.user.id,
-          source: "ryot",
-          pluginId: RYOT_IMPORTER_MANIFEST.id,
-          status: "running",
-          dryRun,
-          totalItems,
-        })
-        .returning({ id: importJobs.id });
-      return job?.id ?? crypto.randomUUID();
-    });
-
-    let importedItems = 0;
-    const skippedItems = parsed.unsupportedCount;
-    let failedItems = 0;
-    const errors: Array<{ itemIndex: number; itemTitle: string | null; errorMessage: string }> = [];
-
-    if (!dryRun) {
-      for (const [idx, record] of parsed.records.entries()) {
-        try {
-          const mediaItemId =
-            record.mediaType === "movie"
-              ? (await moviesService.importTmdbMovie(record.tmdbId, auth.user.id)).item.id
-              : (await tvService.importTmdbTvShow(record.tmdbId, auth.user.id)).item.id;
-
-          await withUserContext(deps.db, auth.user.id, async (tx) => {
-            // Upsert library entry
-            await tx
-              .insert(userMedia)
-              .values({
-                userId: auth.user.id,
-                mediaItemId,
-                status: record.watches.length > 0 ? "completed" : "planned",
-                inWatchlist: record.inWatchlist,
-                rating: record.rating !== null ? record.rating.toFixed(1) : null,
-                notes: record.notes,
-              })
-              .onConflictDoUpdate({
-                target: [userMedia.userId, userMedia.mediaItemId],
-                set: {
-                  inWatchlist: record.inWatchlist,
-                  ...(record.rating !== null ? { rating: record.rating.toFixed(1) } : {}),
-                  ...(record.notes ? { notes: record.notes } : {}),
-                  updatedAt: new Date(),
-                },
-              });
-
-            // Idempotent append-only watches
-            for (const [wIdx, w] of record.watches.entries()) {
-              await tx
-                .insert(mediaActivity)
-                .values({
-                  userId: auth.user.id,
-                  mediaItemId,
-                  watchedAt: new Date(w.watchedAt),
-                  isRewatch: wIdx > 0,
-                  idempotencyKey: w.idempotencyKey,
-                })
-                .onConflictDoNothing();
-            }
-
-            // Custom collections
-            for (const collName of record.collections) {
-              const existingColl = await tx
-                .select({ id: collections.id })
-                .from(collections)
-                .where(and(eq(collections.userId, auth.user.id), eq(collections.name, collName)))
-                .limit(1);
-              let collId = existingColl[0]?.id;
-              if (!collId) {
-                const [newColl] = await tx
-                  .insert(collections)
-                  .values({ userId: auth.user.id, name: collName, visibility: "private" })
-                  .returning({ id: collections.id });
-                collId = newColl?.id;
-              }
-              if (collId) {
-                await tx
-                  .insert(collectionItems)
-                  .values({
-                    collectionId: collId,
-                    userId: auth.user.id,
-                    mediaItemId,
-                    position: 0,
-                  })
-                  .onConflictDoNothing();
-              }
-            }
-          });
-
-          importedItems += 1;
-        } catch (err) {
-          failedItems += 1;
-          const msg = err instanceof Error ? err.message : "Import item failed";
-          errors.push({ itemIndex: idx, itemTitle: record.title, errorMessage: msg });
-        }
-      }
-    } else {
-      importedItems = parsed.records.length;
-    }
-
-    await withUserContext(deps.db, auth.user.id, async (tx) => {
-      if (errors.length > 0) {
-        await tx.insert(importErrors).values(
-          errors.map((e) => ({
-            jobId,
-            userId: auth.user.id,
-            itemIndex: e.itemIndex,
-            itemTitle: e.itemTitle,
-            errorMessage: e.errorMessage,
-          })),
-        );
-      }
-
-      await tx
-        .update(importJobs)
-        .set({
-          status: "completed",
-          processedItems: totalItems,
-          importedItems,
-          skippedItems,
-          failedItems,
-          completedAt: new Date(),
-          summaryJson: { dryRun, unsupportedCount: parsed.unsupportedCount },
-        })
-        .where(eq(importJobs.id, jobId));
-    });
-
-    return c.json(
-      {
-        jobId,
-        dryRun,
-        totalItems,
-        importedItems,
-        skippedItems,
-        failedItems,
-        errors,
       },
       200,
     );

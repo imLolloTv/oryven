@@ -194,8 +194,8 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
       const insertedJobs = await tx
         .insert(importJobs)
         .values([
-          { userId: userAId, source: "ryot", status: "completed", totalItems: 2 },
-          { userId: userBId, source: "ryot", status: "completed", totalItems: 3 },
+          { userId: userAId, source: "external-importer", status: "completed", totalItems: 2 },
+          { userId: userBId, source: "external-importer", status: "completed", totalItems: 3 },
         ])
         .returning({ id: importJobs.id });
       importJobAId = insertedJobs[0]?.id ?? "";
@@ -471,7 +471,7 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
       withUserContext(appConn.db, userAId, async (tx) => {
         await tx.insert(importJobs).values({
           userId: userBId,
-          source: "ryot",
+          source: "external-importer",
           status: "completed",
         });
       }),

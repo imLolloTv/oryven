@@ -231,7 +231,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       title: "Oryven API",
       version: options.version,
       description:
-        "Self-hosted, multi-user media tracking platform API (v1.0.0-rc.1). Complete personal tracking, statistics, exports, local community, moderation, out-of-process plugin host, and Ryot importer.",
+        "Self-hosted, multi-user media tracking platform API (v1.0.0-rc.1). Complete personal tracking, statistics, exports, local community, moderation, and out-of-process plugin host.",
     },
     servers: [{ url: "/" }],
   });

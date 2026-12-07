@@ -91,8 +91,7 @@ export interface ImportExecutionResult {
 }
 
 /**
- * Architectural contract for external library importers (e.g. future Ryot importer).
- * Concrete Ryot parsing logic is deferred until real export samples are analyzed in Milestone 6.
+ * Architectural contract for external library importer plugins.
  */
 export interface MediaImporter<TSourceInput = unknown> {
   readonly sourceId: string;

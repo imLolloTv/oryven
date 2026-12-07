@@ -28,10 +28,10 @@ const SAMPLE_MANIFEST = {
 
 describe("Plugin GitHub & ZIP installer (#16)", () => {
   it("parses valid GitHub URLs and blocks non-GitHub / SSRF URLs", () => {
-    expect(parseGitHubRepoUrl("https://github.com/imLolloTv/oryven-plugin-ryot.git")).toEqual({
+    expect(parseGitHubRepoUrl("https://github.com/imLolloTv/oryven-plugin-sample.git")).toEqual({
       owner: "imLolloTv",
-      repo: "oryven-plugin-ryot",
-      normalizedUrl: "https://github.com/imLolloTv/oryven-plugin-ryot",
+      repo: "oryven-plugin-sample",
+      normalizedUrl: "https://github.com/imLolloTv/oryven-plugin-sample",
     });
 
     expect(() => parseGitHubRepoUrl("http://127.0.0.1:8080/owner/repo")).toThrow(/github\.com/i);
