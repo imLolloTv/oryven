@@ -13,6 +13,7 @@ import type { OidcProviderClient } from "./modules/auth/oidc.ts";
 import { registerAuthRoutes } from "./modules/auth/routes.ts";
 import { AuthService } from "./modules/auth/service.ts";
 import { createRequireAuthMiddleware } from "./modules/authorization/middleware.ts";
+import { registerCalendarRoutes } from "./modules/calendar/routes.ts";
 import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
 import { registerCollectionsRoutes } from "./modules/collections/routes.ts";
 import { registerCommunityRoutes } from "./modules/community/routes.ts";
@@ -181,6 +182,11 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     });
 
     registerCollectionsRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
+
+    registerCalendarRoutes(app, {
       db: options.db,
       requireAuth,
     });

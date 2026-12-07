@@ -13,6 +13,7 @@ import {
 import { AppShell } from "./components/layout/AppShell.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
 import { AdminPage } from "./pages/AdminPage.tsx";
+import { CalendarPage } from "./pages/CalendarPage.tsx";
 import { CollectionDetailPage } from "./pages/CollectionDetailPage.tsx";
 import { CollectionsPage } from "./pages/CollectionsPage.tsx";
 import { CommunityPage } from "./pages/CommunityPage.tsx";
@@ -140,6 +141,14 @@ function AppRoutes() {
         element={
           <ProtectedShell>
             <HistoryPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/calendar"
+        element={
+          <ProtectedShell>
+            <CalendarPage />
           </ProtectedShell>
         }
       />
