@@ -9,6 +9,9 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  DropdownItem,
+  DropdownMenu,
+  DropdownSeparator,
   EmptyState,
   Skeleton,
   useToast,
@@ -19,10 +22,12 @@ import {
   Eye,
   EyeOff,
   Lock,
+  MoreHorizontal,
   Settings,
   UserCheck,
   UserPlus,
   Users,
+  Volume2,
   VolumeX,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -252,36 +257,69 @@ export function PublicProfilePage() {
                   </Button>
                 )}
 
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busyAction}
-                  aria-label={`Mute ${member.username}`}
-                  onClick={() =>
-                    void runRelationAction(
-                      () => apiClient.muteUser(member.id),
-                      `Muted @${member.username}.`,
-                    )
-                  }
+                <DropdownMenu
+                  align="right"
+                  trigger={({ open, toggle }) => (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busyAction}
+                      aria-haspopup="menu"
+                      aria-expanded={open}
+                      aria-label={`More actions for ${member.username}`}
+                      onClick={toggle}
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  )}
                 >
-                  <VolumeX className="h-3.5 w-3.5" />
-                </Button>
-
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busyAction}
-                  aria-label={`Block ${member.username}`}
-                  className="text-[#eba1a1]"
-                  onClick={() =>
-                    void runRelationAction(
-                      () => apiClient.blockUser(member.id),
-                      `Blocked @${member.username}.`,
-                    )
-                  }
-                >
-                  <Ban className="h-3.5 w-3.5" />
-                </Button>
+                  {(close) => (
+                    <>
+                      <div className="px-3 py-1.5 text-[11px] text-[#9c9caa]">
+                        {member.isMuted
+                          ? "Muted — their posts are hidden from your feed."
+                          : "Mute hides posts from your feed without blocking."}
+                      </div>
+                      <DropdownItem
+                        icon={
+                          member.isMuted ? (
+                            <Volume2 className="h-3.5 w-3.5" />
+                          ) : (
+                            <VolumeX className="h-3.5 w-3.5" />
+                          )
+                        }
+                        onClick={() => {
+                          close();
+                          void runRelationAction(
+                            () =>
+                              member.isMuted
+                                ? apiClient.unmuteUser(member.id)
+                                : apiClient.muteUser(member.id),
+                            member.isMuted
+                              ? `Unmuted @${member.username}.`
+                              : `Muted @${member.username}. Their posts are now hidden from your feed.`,
+                          );
+                        }}
+                      >
+                        {member.isMuted ? `Unmute @${member.username}` : `Mute @${member.username}`}
+                      </DropdownItem>
+                      <DropdownSeparator />
+                      <DropdownItem
+                        danger
+                        icon={<Ban className="h-3.5 w-3.5" />}
+                        onClick={() => {
+                          close();
+                          void runRelationAction(
+                            () => apiClient.blockUser(member.id),
+                            `Blocked @${member.username}. You can unblock them anytime in Community → Privacy.`,
+                          );
+                        }}
+                      >
+                        Block @{member.username}
+                      </DropdownItem>
+                    </>
+                  )}
+                </DropdownMenu>
               </>
             )}
           </div>

@@ -279,19 +279,23 @@ describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & M
     const alice = await loginAs(app, "m5_alice", "alice_m5", setupToken);
     const bob = await loginAs(app, "m5_bob", "bob_m5");
 
-    // 1. Default privacy: profile=community, library/activity/reviews/lists=private, autoPublishActivity=false
+    // 1. Default privacy (#36): profile/activity/reviews=community, library=followers, lists=friends, autoPublishActivity=false
     const privRes = await app.request("/api/v1/community/privacy", {
       headers: { cookie: `oryven_session=${bob.cookie}` },
     });
     const priv = (await privRes.json()) as {
       profileVisibility: string;
       libraryVisibility: string;
+      activityVisibility: string;
       reviewsVisibility: string;
+      listsVisibility: string;
       autoPublishActivity: boolean;
     };
     expect(priv.profileVisibility).toBe("community");
-    expect(priv.libraryVisibility).toBe("private");
-    expect(priv.reviewsVisibility).toBe("private");
+    expect(priv.libraryVisibility).toBe("followers");
+    expect(priv.activityVisibility).toBe("community");
+    expect(priv.reviewsVisibility).toBe("community");
+    expect(priv.listsVisibility).toBe("friends");
     expect(priv.autoPublishActivity).toBe(false);
 
     // 2. Bob enables community reviews + follow approval (PD-030), publishes review + poll

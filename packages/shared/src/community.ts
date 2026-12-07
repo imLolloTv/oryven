@@ -286,6 +286,21 @@ export type CreateModerationAppealInput = z.infer<typeof createModerationAppealS
 export const communityMemberListResponseSchema = z.object({
   items: z.array(communityMemberSummarySchema),
 });
+
+export const communitySafetyUserSchema = z.object({
+  id: z.string().uuid(),
+  username: z.string(),
+  displayName: z.string().nullable(),
+  avatarUrl: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type CommunitySafetyUser = z.infer<typeof communitySafetyUserSchema>;
+
+export const communitySafetyResponseSchema = z.object({
+  mutedUsers: z.array(communitySafetyUserSchema),
+  blockedUsers: z.array(communitySafetyUserSchema),
+});
+export type CommunitySafetyResponse = z.infer<typeof communitySafetyResponseSchema>;
 export const reviewListResponseSchema = z.object({
   items: z.array(reviewItemSchema),
 });
