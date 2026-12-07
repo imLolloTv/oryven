@@ -23,6 +23,7 @@ import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerLibraryRoutes } from "./modules/library/routes.ts";
 import { registerMoviesRoutes } from "./modules/movies/routes.ts";
 import { type TmdbAdapterClient, TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
+import { registerNotificationsRoutes } from "./modules/notifications/routes.ts";
 import { registerPluginsRoutes } from "./modules/plugins/routes.ts";
 import { registerStatisticsRoutes } from "./modules/statistics/routes.ts";
 import { registerTvRoutes } from "./modules/tv/routes.ts";
@@ -193,6 +194,11 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     });
 
     registerCalendarRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
+
+    registerNotificationsRoutes(app, {
       db: options.db,
       requireAuth,
     });
