@@ -33,14 +33,35 @@ import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatReleaseYear } from "../lib/media.ts";
 
+type DiscoverTabFilter = DiscoverMediaTypeFilter | "anime";
+
+interface AnimeDiscoverItem {
+  anilistId: string;
+  mediaType: "anime";
+  title: string;
+  releaseDate: string | null;
+  posterUrl: string | null;
+  episodes: number | null;
+  averageScore: number | null;
+  localMediaItemId: string | null;
+}
+
+interface AnimeDiscoverResponse {
+  provider: string;
+  items: AnimeDiscoverItem[];
+  pagination: { page: number; pageSize: number; totalItems: number; totalPages: number };
+  attribution: string;
+}
+
 const MEDIA_TYPE_TABS = [
   { value: "all" as const, label: "All", icon: <Sparkles className="h-3.5 w-3.5" /> },
   { value: "movie" as const, label: "Movies", icon: <Film className="h-3.5 w-3.5" /> },
   { value: "tv_show" as const, label: "TV Shows", icon: <Tv className="h-3.5 w-3.5" /> },
+  { value: "anime" as const, label: "Anime", icon: <Sparkles className="h-3.5 w-3.5" /> },
 ];
 
-function parseMediaType(raw: string | null): DiscoverMediaTypeFilter {
-  if (raw === "movie" || raw === "tv_show") return raw;
+function parseMediaType(raw: string | null): DiscoverTabFilter {
+  if (raw === "movie" || raw === "tv_show" || raw === "anime") return raw;
   return "all";
 }
 
@@ -59,26 +80,53 @@ export function DiscoverPage() {
   const [queryInput, setQueryInput] = useState(activeQuery);
   const [yearInput, setYearInput] = useState(activeYearRaw);
   const [results, setResults] = useState<DiscoverSearchResponse | null>(null);
+  const [animeResults, setAnimeResults] = useState<AnimeDiscoverResponse | null>(null);
+  const [importingAnilistId, setImportingAnilistId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadResults = useCallback(
-    async (q: string, type: DiscoverMediaTypeFilter, page: number, yearStr: string) => {
+    async (q: string, type: DiscoverTabFilter, page: number, yearStr: string) => {
       setLoading(true);
       setError(null);
       try {
-        if (!q) {
-          const trending = await apiClient.getTrendingDiscover({ type, page });
-          setResults(trending);
+        if (type === "anime") {
+          setResults(null);
+          const params = new URLSearchParams();
+          params.set("page", String(page));
+          if (q) params.set("q", q);
+          if (yearStr) params.set("year", yearStr);
+          const endpoint = q
+            ? `/api/v1/anime/search?${params.toString()}`
+            : `/api/v1/anime/trending?${params.toString()}`;
+          const res = await fetch(endpoint, { credentials: "include" });
+          if (res.status === 401) {
+            markSessionExpired();
+            return;
+          }
+          if (!res.ok) {
+            const errBody = (await res.json().catch(() => ({}))) as {
+              error?: { message?: string };
+            };
+            throw new Error(errBody.error?.message ?? "Failed to query AniList catalog.");
+          }
+          const data = (await res.json()) as AnimeDiscoverResponse;
+          setAnimeResults(data);
         } else {
-          const yearNum = yearStr ? Number.parseInt(yearStr, 10) : undefined;
-          const data = await apiClient.searchDiscover({
-            q,
-            type,
-            page,
-            year: yearNum && Number.isFinite(yearNum) ? yearNum : undefined,
-          });
-          setResults(data);
+          setAnimeResults(null);
+          if (!q) {
+            const trending = await apiClient.getTrendingDiscover({ type, page });
+            setResults(trending);
+          } else {
+            const yearNum = yearStr ? Number.parseInt(yearStr, 10) : undefined;
+            const data = await apiClient.searchDiscover({
+              q,
+              type,
+              page,
+              year: yearNum && Number.isFinite(yearNum) ? yearNum : undefined,
+            });
+            setResults(data);
+          }
         }
       } catch (err) {
         if (err instanceof OryvenApiError && err.status === 401) {
@@ -86,17 +134,46 @@ export function DiscoverPage() {
           return;
         }
         setResults(null);
-        setError(
-          err instanceof OryvenApiError
-            ? err.message
-            : "Failed to query TMDB catalog. Please try again.",
-        );
+        setAnimeResults(null);
+        setError(err instanceof Error ? err.message : "Failed to query catalog. Please try again.");
       } finally {
         setLoading(false);
       }
     },
     [markSessionExpired],
   );
+
+  const handleOpenAnime = async (item: AnimeDiscoverItem) => {
+    if (item.localMediaItemId) {
+      navigate(`/tv/${item.localMediaItemId}`);
+      return;
+    }
+    setImportingAnilistId(item.anilistId);
+    try {
+      const res = await fetch(
+        `/api/v1/anime/import/anilist/${encodeURIComponent(item.anilistId)}`,
+        {
+          method: "POST",
+          credentials: "include",
+        },
+      );
+      if (res.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        mediaItemId?: string;
+        error?: { message?: string };
+      };
+      if (!res.ok || !data.mediaItemId) {
+        notify(data.error?.message ?? "Failed to import anime from AniList.", "error");
+        return;
+      }
+      navigate(`/tv/${data.mediaItemId}`);
+    } finally {
+      setImportingAnilistId(null);
+    }
+  };
 
   useEffect(() => {
     setQueryInput(activeQuery);
@@ -106,7 +183,7 @@ export function DiscoverPage() {
 
   const updateParams = (next: {
     q?: string;
-    type?: DiscoverMediaTypeFilter;
+    type?: DiscoverTabFilter;
     year?: string;
     page?: number;
   }) => {
@@ -335,8 +412,54 @@ export function DiscoverPage() {
         </div>
       )}
 
+      {!loading && activeType === "anime" && animeResults && animeResults.items.length > 0 && (
+        <div className="space-y-6">
+          <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {animeResults.items.map((item) => {
+              const year = formatReleaseYear(item.releaseDate);
+              const subtitleParts = [
+                year,
+                item.episodes ? `${item.episodes} ep` : null,
+                importingAnilistId === item.anilistId ? "Importing…" : null,
+              ].filter(Boolean);
+              return (
+                <MediaCard
+                  key={`anime-${item.anilistId}`}
+                  to={item.localMediaItemId ? `/tv/${item.localMediaItemId}` : "#"}
+                  onClick={(e) => {
+                    if (!item.localMediaItemId) {
+                      e.preventDefault();
+                      if (importingAnilistId !== item.anilistId) {
+                        void handleOpenAnime(item);
+                      }
+                    }
+                  }}
+                  title={item.title}
+                  subtitle={subtitleParts.join(" · ") || "Anime"}
+                  posterUrl={item.posterUrl}
+                  mediaType="anime"
+                  rating={item.averageScore}
+                  isLocal={Boolean(item.localMediaItemId)}
+                  className={importingAnilistId === item.anilistId ? "opacity-60" : undefined}
+                />
+              );
+            })}
+          </div>
+
+          <Pagination
+            page={animeResults.pagination.page}
+            totalPages={animeResults.pagination.totalPages}
+            totalItems={animeResults.pagination.totalItems}
+            itemLabel="anime"
+            onPageChange={(nextPage) => updateParams({ page: nextPage })}
+          />
+        </div>
+      )}
+
       <footer className="border-t border-ink/[0.08] pt-4 text-xs text-ink-muted">
-        {results?.attribution ?? TMDB_ATTRIBUTION_TEXT}
+        {activeType === "anime"
+          ? (animeResults?.attribution ?? "Anime metadata powered by AniList.")
+          : (results?.attribution ?? TMDB_ATTRIBUTION_TEXT)}
       </footer>
     </div>
   );
