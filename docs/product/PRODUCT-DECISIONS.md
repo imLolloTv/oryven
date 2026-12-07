@@ -31,7 +31,7 @@ Oryven deve essere il prodotto che l'autore avrebbe voluto utilizzare e che cons
 ### PD-002 — Problemi percepiti nelle alternative
 **Stato:** APPROVATA come motivazione
 
-Criticità riportate dall'autore su Ryot, Trakt, Must e Letterboxd (motivazioni storiche, non valutazioni tecniche indipendenti).
+Criticità riportate dall'autore su tracker esistenti come Trakt, Must e Letterboxd (motivazioni storiche, non valutazioni tecniche indipendenti).
 
 ### PD-003 — Priorità di prodotto
 **Stato:** APPROVATA
@@ -262,10 +262,10 @@ La v1 delle statistiche prevede: tempo di visione, generi, formati, timeline, se
 
 TMDB è il primo provider di metadati attivo; l'architettura predispone adapter multipli senza obbligare a integrare più provider nella prima release.
 
-### PD-042 — Import Ryot come plugin dedicato
+### PD-042 — Importer esterni come plugin dedicati
 **Stato:** APPROVATA
 
-L'import da Ryot sarà realizzato come **plugin dedicato** dopo il primo rilascio utilizzabile di Oryven (fuori da M2).
+L'import da tracker esterni è realizzato esclusivamente come **plugin esterno dedicato** fuori dal core di Oryven.
 
 ### PD-043 — Autenticazione locale con password accanto a OIDC
 **Stato:** APPROVATA *(supera la regola M1 "nessuna password locale amministrativa / solo OIDC")*

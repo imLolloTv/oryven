@@ -1338,7 +1338,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     expect(errors).toEqual([]);
   });
 
-  test("navigates Statistics, Community, and Plugins & Ryot Import cleanly without console errors", async ({
+  test("navigates Statistics, Community, and Plugins cleanly without console errors", async ({
     page,
   }) => {
     const errors: string[] = [];

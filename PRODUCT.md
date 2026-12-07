@@ -8,7 +8,7 @@ web
 
 ## Users
 
-- **Primary user:** Self-hosting media enthusiasts (solo users, households, or small friend groups) who organize and track movies, TV shows, and anime, and want a noticeably better everyday UX than existing trackers such as Ryot, Trakt, or Letterboxd without giving up privacy or self-hosting control.
+- **Primary user:** Self-hosting media enthusiasts (solo users, households, or small friend groups) who organize and track movies, TV shows, and anime, and want a noticeably better everyday UX than existing trackers such as Trakt or Letterboxd without giving up privacy or self-hosting control.
 - **Secondary users:**
   - **Instance administrators** running a self-hosted instance for themselves, a family, or a private group (managing setup, registration modes, user roles, diagnostics, and moderation of published community content).
   - **Local community members** on shared instances who optionally share profiles, reviews, collections, or polls with people on the same installation.
@@ -24,13 +24,13 @@ It exists to solve the UX, completeness, freedom, and maintenance gaps in existi
 - **Complete open-source core with zero paywalls or mandatory cloud dependencies:** Runs autonomously via Docker Compose + PostgreSQL with no reliance on centralized Oryven servers or author-owned infrastructure.
 - **True multi-user privacy isolation:** Forced PostgreSQL Row Level Security isolates personal libraries, watch history, ratings, notes, goals, and private collections—even instance `ADMIN` accounts cannot inspect users' private data.
 - **Privacy-first local community:** Community features live inside each installation, are excluded from search indexing (`X-Robots-Tag: noindex, nofollow, noarchive`), enforce per-section visibility and strict reciprocal blocks, and remain strictly subordinate to the personal tracking experience.
-- **Portable and extensible:** Includes portable JSON export, an official TypeScript Plugin SDK (`@oryven/plugin-sdk`) with out-of-process permissioned execution, and a dedicated Ryot importer for migration.
+- **Portable and extensible:** Includes portable JSON export and an official TypeScript Plugin SDK (`@oryven/plugin-sdk`) with out-of-process permissioned execution for external importers and integrations.
 
 ## Operating Context
 
 - **Deployment & infrastructure:** Self-hosted via Docker Compose with PostgreSQL 17 (including background job queue via `FOR UPDATE SKIP LOCKED`, no Redis in v1) and optional external reverse proxy.
 - **Authentication & onboarding:** Protected initial instance setup (`/setup`), local username/email + password authentication, optional OIDC PKCE (`(issuer, subject)`), and configurable registration policies (`open`, `invite_only`, `approval_required`, `disabled`).
-- **Catalog & migration workflows:** Shared per-instance metadata catalog powered primarily by TMDB (on-demand season/episode sync), append-only watch/rewatch history, and migration from existing trackers (such as Ryot) plus portable JSON export/backup.
+- **Catalog & migration workflows:** Shared per-instance metadata catalog powered primarily by TMDB (on-demand season/episode sync), append-only watch/rewatch history, and plugin-based migration from existing trackers plus portable JSON export/backup.
 - **Monorepo UI scope:** Shared product truth applies across both the main web application (`apps/web`) and the shared UI primitives package (`packages/ui`).
 
 ## Capabilities and Constraints
@@ -39,7 +39,7 @@ It exists to solve the UX, completeness, freedom, and maintenance gaps in existi
   - Movies and TV shows via TMDB with episodic watch/rewatch history, Season 0 specials excluded from automatic completion, *Mark season watched*, and *Next Up*.
   - Unified personal library, watch history, calendar, private and collaborative collections, personal statistics, streaks, yearly/monthly goals, and portable v1.0 JSON export.
   - Local community with profiles, per-section privacy, chronological and explainable ranked feed, reviews, comments, reactions, polls, strict reciprocal blocks, and moderation/appeals.
-  - Out-of-process plugin host with manifest validation, explicit permission approval, scoped tokens, UI extension points, and the Ryot importer plugin.
+  - Out-of-process plugin host with manifest validation, explicit permission approval, scoped tokens, and UI extension points.
 - **Confirmed constraints:**
   - **Multi-language / i18n is required** (e.g., English and Italian); UI copy and layouts must accommodate translation expansion and avoid hardcoded single-language assumptions.
   - **Self-hosted independence:** Zero mandatory external cloud services, author domains, or paywalled tiers.

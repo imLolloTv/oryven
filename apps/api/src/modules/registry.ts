@@ -94,7 +94,7 @@ export const BACKEND_MODULES: readonly ModuleStatus[] = [
     name: "imports",
     status: "implemented",
     milestone: "M6",
-    description: "Idempotent external library importers including dedicated Ryot importer plugin",
+    description: "Idempotent external library importer contracts and job tracking",
   },
   {
     name: "exports",

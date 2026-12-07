@@ -65,7 +65,7 @@ Consegnare la prima **vertical slice personale completa e utilizzabile** di Oryv
 - Flussi dedicati Anime (salvo compatibilità di schema ove già esistente).
 - Community, feed, follow, amicizie, block/mute, commenti, reazioni, recensioni social, liste collaborative, sondaggi e moderazione.
 - Dashboard statistiche approfondita (M2 si limita a preservare eventi affidabili).
-- Plugin di import Ryot (`PD-042` — sarà un plugin dedicato dopo il primo rilascio utilizzabile).
+- Plugin di import esterni (`PD-042` — realizzati come plugin esterni dedicati fuori dal core).
 - Runtime/marketplace completo dei plugin, salvo salvaguardare i contratti di `@oryven/plugin-sdk`.
 - Provider di metadati aggiuntivi oltre TMDB.
 

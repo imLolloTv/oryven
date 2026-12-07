@@ -137,7 +137,7 @@ All `/api/v1/community/*` routes require authentication (zero anonymous access) 
 | `GET` / `POST` | `/api/v1/community/polls` | Session | List/create community polls and submit votes (`POST /api/v1/community/polls/:pollId/vote`) |
 | `POST` / `GET` | `/api/v1/community/moderation/*` | Session / `ADMIN` | Submit moderation reports, review reports, record admin actions, and file appeals |
 
-## Plugins & Dedicated Ryot Importer (`/api/v1/admin/plugins/*`, `/api/v1/plugins/*`, `/api/v1/imports/*`)
+## Plugins & Import Jobs (`/api/v1/admin/plugins/*`, `/api/v1/plugins/*`, `/api/v1/imports/*`)
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
@@ -147,7 +147,6 @@ All `/api/v1/community/*` routes require authentication (zero anonymous access) 
 | `GET` | `/api/v1/plugins/self` | Plugin Bearer | Token introspection returning plugin identity and granted scopes |
 | `GET` | `/api/v1/plugins/ui-extensions` | Session | Active UI extension slot descriptors declared by enabled plugins |
 | `GET` | `/api/v1/imports/jobs` | Session | List caller's import jobs & errors (PostgreSQL RLS on `import_jobs` & `import_errors`) |
-| `POST` | `/api/v1/imports/ryot` | Session / Plugin | Idempotent Ryot JSON import with `dryRun` preview (requires enabled `oryven-plugin-ryot-importer` plugin) |
 
 ## Security & Client Conventions
 
