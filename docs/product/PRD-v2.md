@@ -1,8 +1,8 @@
 # Oryven — Product Requirements Document
 
-**Versione:** 2.1 — baseline consolidata dopo il secondo ciclo di Product Grilling  
-**Data:** 6 dicembre 2026  
-**Stato:** direzione di prodotto e baseline M2 consolidate; implementazione M2 non avviata  
+**Versione:** 2.2 — allineata allo stato `v1.0.0-rc.1` (M0–M7 completate + autenticazione locale)  
+**Data:** 7 dicembre 2026  
+**Stato:** `v1.0.0-rc.1` — Milestone M0–M7 completate (vedi Sezione 21 per lo stato implementativo reale)  
 **Nome:** Oryven  
 **Repository:** `oryven`  
 **Tagline proposta:** "Your media, your universe."  
@@ -92,7 +92,7 @@ L'amministratore può configurare la modalità di registrazione dell'istanza sce
 - registrazione solo su invito;
 - registrazione con approvazione dell'amministratore.
 
-*(Nota tecnica: fino all'implementazione delle modalità invito e approvazione nelle milestone successive, la configurazione booleana `PUBLIC_REGISTRATION_ENABLED` resta il controllo binario iniziale del core.)*
+*(Nota tecnica: dalla Milestone 4 tutte e quattro le modalità — `open`, `invite_only`, `approval_required`, `disabled` — sono implementate in `instance_state.registration_mode` insieme agli inviti monouso. L'accesso supporta sia l'autenticazione locale con username/email e password sia OIDC PKCE opzionale, `PD-043`.)*
 
 Ogni utente possiede dati personali isolati, inclusi:
 - libreria;
@@ -525,8 +525,8 @@ Il PRD non costituisce certificazione di implementazione. Stato verificabile nel
   - **M6 (Milestone 6 — Out-of-Process Plugin Host & Dedicated Ryot Importer — `PD-042`):**
     - **Plugin Host & Scoped Tokens:** `installed_plugins`, `plugin_audit_logs`, `import_jobs`, `import_errors` (`0014_marvelous_the_call.sql`, `0015_plugins_and_imports_rls.sql` con PostgreSQL RLS su `import_jobs` e `import_errors`), validazione manifest `@oryven/plugin-sdk`, approvazione esplicita permessi, token scoped revocabili SHA-256, `/api/v1/plugins/self`, `/api/v1/plugins/ui-extensions`, worker handlers `outbox.dispatch` e `plugin.job.execute`.
     - **Plugin Ryot Importer dedicato (`PD-042`):** manifest `oryven-plugin-ryot-importer`, runner out-of-process (`plugins/oryven-plugin-ryot-importer/src/runner.ts`) senza accesso diretto al DB, `/api/v1/imports/ryot` con dry-run, idempotenza e preservazione dati alla disinstallazione; pagina `/plugins`.
-  - **M7 (v1.0.0-rc.1 — Release Candidate Hardening):**
-    - Rimozione placeholder residui, `X-Robots-Tag` su Nginx, copertura PostgreSQL RLS su tutte le 9 tabelle personali (`oryven_app`), test unit/integration/RLS/Playwright E2E e collaudo stack Docker Compose live.
+  - **M7 (v1.0.0-rc.1 — Release Candidate Hardening & Auth locale):**
+    - Autenticazione locale con username/email e password (`0016_neat_doctor_octopus.sql`, `PD-043`) e bootstrap amministratore locale (`/api/v1/bootstrap/local`, `/api/v1/auth/local/*`) affiancati a OIDC PKCE opzionale, workflow release GHCR versionato (`release.yml`), rimozione placeholder residui, `X-Robots-Tag` su Nginx, copertura PostgreSQL RLS su tutte le 9 tabelle personali (`oryven_app`), test unit/integration/RLS/Playwright E2E e collaudo stack Docker Compose live.
 - **Fuori perimetro v1.0.0-rc.1 (rinviati a post-1.0):**
   - Wizard web di configurazione OIDC in-app (OIDC è configurato tramite variabili ambiente `OIDC_*`).
   - Provider aggiuntivi oltre TMDB (es. AniList/IGDB/OpenLibrary), plugin esterni aggiuntivi (`oryven-plugin-streamvault`, Jellyfin/Trakt), collector telemetria esterno.

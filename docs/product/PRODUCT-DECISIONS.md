@@ -267,6 +267,13 @@ TMDB è il primo provider di metadati attivo; l'architettura predispone adapter 
 
 L'import da Ryot sarà realizzato come **plugin dedicato** dopo il primo rilascio utilizzabile di Oryven (fuori da M2).
 
+### PD-043 — Autenticazione locale con password accanto a OIDC
+**Stato:** APPROVATA *(supera la regola M1 "nessuna password locale amministrativa / solo OIDC")*
+
+- **Decisione precedente (M1):** Solo autenticazione OIDC PKCE (`(issuer, subject)`), nessuna password locale amministrativa o credenziali locali gestite dal core.
+- **Motivo della modifica (6 dicembre 2026):** Rendere Oryven realmente self-hostable out-of-the-box anche senza un Identity Provider OIDC esterno (es. Pocket ID, Authentik, Keycloak), riducendo l'attrito iniziale per singoli utenti e famiglie.
+- **Decisione attuale:** Oryven supporta nativamente l'autenticazione locale tramite username/email e password (hashing sicuro server-side in `users.password_hash`, migration `0016_neat_doctor_octopus.sql`) e il bootstrap locale del primo amministratore protetto dal setup token monouso (`POST /api/v1/bootstrap/local`), mantenendo OIDC PKCE come metodo di accesso opzionale di prima classe accanto al login locale e preservando tutte le modalità di registrazione (`PD-029`), gli inviti e il flusso di approvazione admin.
+
 ---
 
 ## 6. Assunzioni tecniche conservative adottate in v1.0.0-rc.1 (non modificano le decisioni approvate)
