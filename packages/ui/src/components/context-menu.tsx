@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "../utils.ts";
 
 export interface ContextMenuAction {
@@ -125,66 +126,22 @@ export function ContextMenu({
     >
       {children}
 
-      {menu?.mode === "desktop" && (
-        <div
-          ref={menuRef}
-          role="menu"
-          aria-label={title ?? "Context menu"}
-          style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
-          className="animate-fade-in fixed z-50 w-58 overflow-hidden rounded-xl border border-ink/[0.12] bg-surface p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.68)]"
-        >
-          {title && (
-            <div className="truncate border-b border-ink/[0.08] px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary">
-              {title}
-            </div>
-          )}
-          <div className="pt-0.5">
-            {items.map((item) => (
-              <div key={item.id}>
-                {item.separatorBefore && <div className="my-1 h-px bg-ink/[0.08]" />}
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={item.disabled}
-                  onClick={() => {
-                    close();
-                    item.onSelect();
-                  }}
-                  className={cn(
-                    "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45",
-                    item.danger
-                      ? "text-state-crimson-soft hover:bg-state-crimson/15 hover:text-ink"
-                      : "text-ink-subtle hover:bg-ink/[0.07] hover:text-ink",
-                  )}
-                >
-                  {item.icon && <span className="shrink-0 opacity-80">{item.icon}</span>}
-                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {menu?.mode === "sheet" && (
-        <dialog
-          open
-          aria-modal="true"
-          aria-label={title ?? "Actions"}
-          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-end justify-center border-0 bg-black/75 p-3 text-inherit backdrop-blur-[2px]"
-        >
+      {menu?.mode === "desktop" &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
             ref={menuRef}
             role="menu"
-            aria-label={title ?? "Actions"}
-            className="animate-sheet-up pb-safe w-full max-w-md overflow-hidden rounded-2xl border border-ink/[0.12] bg-surface p-2 shadow-2xl"
+            aria-label={title ?? "Context menu"}
+            style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
+            className="animate-fade-in fixed z-50 w-58 overflow-hidden rounded-xl border border-ink/[0.12] bg-surface p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.68)]"
           >
             {title && (
-              <div className="truncate border-b border-ink/[0.08] px-3 py-2.5 text-xs font-semibold text-ink-secondary">
+              <div className="truncate border-b border-ink/[0.08] px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary">
                 {title}
               </div>
             )}
-            <div className="space-y-0.5 py-1">
+            <div className="pt-0.5">
               {items.map((item) => (
                 <div key={item.id}>
                   {item.separatorBefore && <div className="my-1 h-px bg-ink/[0.08]" />}
@@ -197,28 +154,78 @@ export function ContextMenu({
                       item.onSelect();
                     }}
                     className={cn(
-                      "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium transition-colors disabled:opacity-45",
+                      "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45",
                       item.danger
-                        ? "text-state-crimson-soft hover:bg-state-crimson/15"
-                        : "text-ink hover:bg-ink/[0.07]",
+                        ? "text-state-crimson-soft hover:bg-state-crimson/15 hover:text-ink"
+                        : "text-ink-subtle hover:bg-ink/[0.07] hover:text-ink",
                     )}
                   >
-                    {item.icon && <span className="shrink-0 opacity-85">{item.icon}</span>}
+                    {item.icon && <span className="shrink-0 opacity-80">{item.icon}</span>}
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   </button>
                 </div>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={close}
-              className="mt-1 min-h-11 w-full rounded-xl bg-ink/[0.07] py-2.5 text-center text-sm font-medium text-ink-subtle hover:bg-ink/[0.12]"
+          </div>,
+          document.body,
+        )}
+
+      {menu?.mode === "sheet" &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <dialog
+            open
+            aria-modal="true"
+            aria-label={title ?? "Actions"}
+            className="fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-black/75 p-3 text-inherit backdrop-blur-[2px]"
+          >
+            <div
+              ref={menuRef}
+              role="menu"
+              aria-label={title ?? "Actions"}
+              className="animate-sheet-up pb-safe w-full max-w-md overflow-hidden rounded-2xl border border-ink/[0.12] bg-surface p-2 shadow-2xl"
             >
-              Cancel
-            </button>
-          </div>
-        </dialog>
-      )}
+              {title && (
+                <div className="truncate border-b border-ink/[0.08] px-3 py-2.5 text-xs font-semibold text-ink-secondary">
+                  {title}
+                </div>
+              )}
+              <div className="space-y-0.5 py-1">
+                {items.map((item) => (
+                  <div key={item.id}>
+                    {item.separatorBefore && <div className="my-1 h-px bg-ink/[0.08]" />}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={item.disabled}
+                      onClick={() => {
+                        close();
+                        item.onSelect();
+                      }}
+                      className={cn(
+                        "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium transition-colors disabled:opacity-45",
+                        item.danger
+                          ? "text-state-crimson-soft hover:bg-state-crimson/15"
+                          : "text-ink hover:bg-ink/[0.07]",
+                      )}
+                    >
+                      {item.icon && <span className="shrink-0 opacity-85">{item.icon}</span>}
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={close}
+                className="mt-1 min-h-11 w-full rounded-xl bg-ink/[0.07] py-2.5 text-center text-sm font-medium text-ink-subtle hover:bg-ink/[0.12]"
+              >
+                Cancel
+              </button>
+            </div>
+          </dialog>,
+          document.body,
+        )}
     </div>
   );
 }

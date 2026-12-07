@@ -488,35 +488,38 @@ export class OryvenApiClient {
     if (query?.pageSize) params.set("pageSize", String(query.pageSize));
     if (query?.mediaItemId) params.set("mediaItemId", query.mediaItemId);
     const qs = params.toString();
-    return this.request(`/api/v1/activity${qs ? `?${qs}` : ""}`, paginatedActivityResponseSchema);
+    return this.request(`/api/v1/watches${qs ? `?${qs}` : ""}`, paginatedActivityResponseSchema);
   }
 
   async logActivity(input: LogActivityInput): Promise<ActivityEntry> {
-    return this.request("/api/v1/activity", activityEntrySchema, {
+    return this.request("/api/v1/watches", activityEntrySchema, {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async updateActivity(activityId: string, input: UpdateActivityInput): Promise<ActivityEntry> {
-    return this.request(`/api/v1/activity/${encodeURIComponent(activityId)}`, activityEntrySchema, {
+    return this.request(`/api/v1/watches/${encodeURIComponent(activityId)}`, activityEntrySchema, {
       method: "PATCH",
       body: JSON.stringify(input),
     });
   }
 
   async deleteActivity(activityId: string): Promise<void> {
-    await this.request<void>(`/api/v1/activity/${encodeURIComponent(activityId)}`, null, {
+    await this.request<void>(`/api/v1/watches/${encodeURIComponent(activityId)}`, null, {
       method: "DELETE",
     });
   }
 
   async getNextUp(): Promise<NextUpResponse> {
-    return this.request("/api/v1/activity/next-up", nextUpResponseSchema);
+    return this.request("/api/v1/watches/next-up", nextUpResponseSchema);
   }
 
-  async listCollections(): Promise<CollectionListResponse> {
-    return this.request("/api/v1/collections", collectionListResponseSchema);
+  async listCollections(query?: { mediaItemId?: string }): Promise<CollectionListResponse> {
+    const params = new URLSearchParams();
+    if (query?.mediaItemId) params.set("mediaItemId", query.mediaItemId);
+    const qs = params.toString();
+    return this.request(`/api/v1/collections${qs ? `?${qs}` : ""}`, collectionListResponseSchema);
   }
 
   async createCollection(input: CreateCollectionInput): Promise<CollectionSummary> {

@@ -1,7 +1,7 @@
 import { OryvenApiError } from "@oryven/api-client";
 import type { CollectionSummary } from "@oryven/shared";
-import { Button, Dialog, Input, Skeleton, useToast } from "@oryven/ui";
-import { Check, FolderPlus, Lock, Plus } from "lucide-react";
+import { Badge, Button, Dialog, Input, Skeleton, useToast } from "@oryven/ui";
+import { Check, FolderMinus, FolderPlus, Lock, Plus } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiClient } from "../../lib/api.ts";
@@ -10,6 +10,7 @@ export interface AddToCollectionDialogProps {
   open: boolean;
   onClose: () => void;
   title: string;
+  mediaItemId?: string | null;
   ensureLocalMediaItemId: () => Promise<string>;
   onUnauthorized: () => void;
 }
@@ -18,6 +19,7 @@ export function AddToCollectionDialog({
   open,
   onClose,
   title,
+  mediaItemId = null,
   ensureLocalMediaItemId,
   onUnauthorized,
 }: AddToCollectionDialogProps) {
@@ -25,44 +27,56 @@ export function AddToCollectionDialog({
   const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [addingId, setAddingId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
+  const [resolvedMediaItemId, setResolvedMediaItemId] = useState<string | null>(mediaItemId);
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const loadCollections = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await apiClient.listCollections();
-      setCollections(response.items);
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        onUnauthorized();
-        return;
+  useEffect(() => {
+    setResolvedMediaItemId(mediaItemId);
+  }, [mediaItemId]);
+
+  const loadCollections = useCallback(
+    async (targetMediaItemId?: string | null) => {
+      const lookupId = targetMediaItemId !== undefined ? targetMediaItemId : resolvedMediaItemId;
+      setLoading(true);
+      setError(null);
+      try {
+        const response = await apiClient.listCollections(
+          lookupId ? { mediaItemId: lookupId } : undefined,
+        );
+        setCollections(response.items);
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          onUnauthorized();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load collections.");
+      } finally {
+        setLoading(false);
       }
-      setError(err instanceof Error ? err.message : "Failed to load collections.");
-    } finally {
-      setLoading(false);
-    }
-  }, [onUnauthorized]);
+    },
+    [onUnauthorized, resolvedMediaItemId],
+  );
 
   useEffect(() => {
     if (open) {
       setAddedIds({});
-      void loadCollections();
+      void loadCollections(mediaItemId);
     }
-  }, [open, loadCollections]);
+  }, [open, mediaItemId, loadCollections]);
 
   const handleAddToCollection = async (collection: CollectionSummary) => {
-    setAddingId(collection.id);
+    setBusyId(collection.id);
     setError(null);
     try {
-      const mediaItemId = await ensureLocalMediaItemId();
-      await apiClient.addCollectionItem(collection.id, { mediaItemId });
+      const targetId = await ensureLocalMediaItemId();
+      setResolvedMediaItemId(targetId);
+      await apiClient.addCollectionItem(collection.id, { mediaItemId: targetId });
       setAddedIds((prev) => ({ ...prev, [collection.id]: true }));
       notify(`Added to "${collection.name}".`, "success");
-      await loadCollections();
+      await loadCollections(targetId);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         onUnauthorized();
@@ -71,13 +85,40 @@ export function AddToCollectionDialog({
       if (err instanceof OryvenApiError && err.status === 409) {
         setAddedIds((prev) => ({ ...prev, [collection.id]: true }));
         notify(`Already in "${collection.name}".`, "info");
+        await loadCollections();
         return;
       }
       const message = err instanceof Error ? err.message : "Failed to add item to collection.";
       setError(message);
       notify(message, "error");
     } finally {
-      setAddingId(null);
+      setBusyId(null);
+    }
+  };
+
+  const handleRemoveFromCollection = async (collection: CollectionSummary) => {
+    if (!collection.matchingItemId) return;
+    setBusyId(collection.id);
+    setError(null);
+    try {
+      await apiClient.removeCollectionItem(collection.id, collection.matchingItemId);
+      setAddedIds((prev) => {
+        const next = { ...prev };
+        delete next[collection.id];
+        return next;
+      });
+      notify(`Removed from "${collection.name}".`, "info");
+      await loadCollections();
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Failed to remove item from collection.";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -89,13 +130,14 @@ export function AddToCollectionDialog({
     setCreating(true);
     setError(null);
     try {
-      const mediaItemId = await ensureLocalMediaItemId();
+      const targetId = await ensureLocalMediaItemId();
+      setResolvedMediaItemId(targetId);
       const created = await apiClient.createCollection({ name: trimmed });
-      await apiClient.addCollectionItem(created.id, { mediaItemId });
+      await apiClient.addCollectionItem(created.id, { mediaItemId: targetId });
       setNewName("");
       setAddedIds((prev) => ({ ...prev, [created.id]: true }));
       notify(`Created "${created.name}" and added title.`, "success");
-      await loadCollections();
+      await loadCollections(targetId);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         onUnauthorized();
@@ -152,14 +194,16 @@ export function AddToCollectionDialog({
         ) : (
           <ul className="max-h-64 space-y-2 overflow-y-auto pr-1">
             {collections.map((collection) => {
-              const isAdded = Boolean(addedIds[collection.id]);
+              const isAdded = Boolean(collection.containsMediaItem || addedIds[collection.id]);
+              const canRemove = isAdded && Boolean(collection.matchingItemId);
+              const isBusy = busyId === collection.id;
               return (
                 <li
                   key={collection.id}
                   className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Lock className="h-3 w-3 shrink-0 text-ink-secondary" />
                       <Link
                         to={`/collections/${collection.id}`}
@@ -168,31 +212,50 @@ export function AddToCollectionDialog({
                       >
                         {collection.name}
                       </Link>
+                      {isAdded && (
+                        <Badge variant="success" className="gap-1 px-1.5 py-0 text-[10px]">
+                          <Check className="h-2.5 w-2.5" />
+                          In collection
+                        </Badge>
+                      )}
                     </div>
                     <p className="text-xs text-ink-secondary tabular-nums">
                       {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
                     </p>
                   </div>
 
-                  <Button
-                    type="button"
-                    variant={isAdded ? "subtle" : "secondary"}
-                    size="sm"
-                    disabled={addingId === collection.id || isAdded}
-                    onClick={() => void handleAddToCollection(collection)}
-                  >
-                    {isAdded ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-state-emerald" />
-                        Added
-                      </>
-                    ) : (
-                      <>
-                        <FolderPlus className="h-3.5 w-3.5" />
-                        {addingId === collection.id ? "Adding…" : "Add"}
-                      </>
-                    )}
-                  </Button>
+                  {canRemove ? (
+                    <Button
+                      type="button"
+                      variant="subtle"
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() => void handleRemoveFromCollection(collection)}
+                    >
+                      <FolderMinus className="h-3.5 w-3.5" />
+                      {isBusy ? "Removing…" : "Remove"}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant={isAdded ? "subtle" : "secondary"}
+                      size="sm"
+                      disabled={isBusy || isAdded}
+                      onClick={() => void handleAddToCollection(collection)}
+                    >
+                      {isAdded ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-state-emerald" />
+                          Added
+                        </>
+                      ) : (
+                        <>
+                          <FolderPlus className="h-3.5 w-3.5" />
+                          {isBusy ? "Adding…" : "Add"}
+                        </>
+                      )}
+                    </Button>
+                  )}
                 </li>
               );
             })}

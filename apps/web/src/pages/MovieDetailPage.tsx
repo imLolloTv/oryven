@@ -781,6 +781,7 @@ export function MovieDetailPage() {
         open={collectionDialogOpen}
         onClose={() => setCollectionDialogOpen(false)}
         title={movie.title}
+        mediaItemId={detail?.item.id ?? mediaItemId ?? null}
         ensureLocalMediaItemId={async () => {
           const targetId = await ensureImportedLocalId();
           if (tmdbId && !mediaItemId) {
