@@ -12,6 +12,7 @@ import {
 } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
+import { AdminPage } from "./pages/AdminPage.tsx";
 import { CollectionDetailPage } from "./pages/CollectionDetailPage.tsx";
 import { CollectionsPage } from "./pages/CollectionsPage.tsx";
 import { CommunityPage } from "./pages/CommunityPage.tsx";
@@ -66,6 +67,25 @@ function ProtectedShell({ children }: { children: ReactNode }) {
       {children}
     </AppShell>
   );
+}
+
+function AdminShell({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  if (user && user.role !== "ADMIN") {
+    return (
+      <EmptyState
+        icon={<Compass className="h-5 w-5" />}
+        title="Administrator access required"
+        description="This section is restricted to instance administrators."
+        action={
+          <Link to="/">
+            <Button size="sm">Return Home</Button>
+          </Link>
+        }
+      />
+    );
+  }
+  return <>{children}</>;
 }
 
 function NotFoundView() {
@@ -207,6 +227,26 @@ function AppRoutes() {
         element={
           <ProtectedShell>
             <SettingsPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedShell>
+            <AdminShell>
+              <AdminPage />
+            </AdminShell>
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/admin/:section"
+        element={
+          <ProtectedShell>
+            <AdminShell>
+              <AdminPage />
+            </AdminShell>
           </ProtectedShell>
         }
       />

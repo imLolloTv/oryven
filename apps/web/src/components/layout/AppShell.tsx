@@ -18,6 +18,7 @@ import {
   Puzzle,
   Search,
   Settings,
+  Shield,
   User,
   Users,
   X,
@@ -265,6 +266,62 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           </div>
         </div>
       ))}
+
+      {user?.role === "ADMIN" && (
+        <div className="space-y-1 border-t border-white/[0.06] pt-4">
+          {!isCompact ? (
+            <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8c7ae6]">
+              Administration
+            </div>
+          ) : (
+            <div className="mx-auto my-2 h-px w-6 bg-[#8c7ae6]/30" aria-hidden="true" />
+          )}
+          <div className="space-y-0.5">
+            {(() => {
+              const isAdminActive = location.pathname.startsWith("/admin");
+              const adminLink = (
+                <Link
+                  to="/admin"
+                  onClick={onNavigate}
+                  aria-current={isAdminActive ? "page" : undefined}
+                  className={cn(
+                    "group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70",
+                    isCompact && "justify-center px-0",
+                    isAdminActive
+                      ? "bg-[#1a1a26] text-[#f4f4f6]"
+                      : "text-[#9c9caa] hover:bg-white/[0.04] hover:text-[#f4f4f6]",
+                  )}
+                >
+                  {isAdminActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-[#8c7ae6]"
+                    />
+                  )}
+                  <Shield
+                    className={cn(
+                      "h-[18px] w-[18px] shrink-0 transition-colors",
+                      isAdminActive
+                        ? "text-[#a898f2]"
+                        : "text-[#7a7a8a] group-hover:text-[#c4c4d0]",
+                    )}
+                  />
+                  {!isCompact && <span className="truncate">Admin Console</span>}
+                </Link>
+              );
+
+              if (isCompact) {
+                return (
+                  <Tooltip label="Admin Console" side="right" className="w-full">
+                    {adminLink}
+                  </Tooltip>
+                );
+              }
+              return adminLink;
+            })()}
+          </div>
+        </div>
+      )}
     </nav>
   );
 

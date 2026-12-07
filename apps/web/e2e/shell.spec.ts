@@ -695,8 +695,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
 
     await page.getByRole("tab", { name: /Security & Sessions/i }).click();
     await expect(page.getByText("Chromium Playwright")).toBeVisible();
+    await expect(page.getByRole("tab", { name: /Instance & System/i })).toHaveCount(0);
 
-    await page.getByRole("tab", { name: /Instance & System/i }).click();
+    await page.getByRole("link", { name: "Admin Console", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByText(/Instance Diagnostics/i)).toBeVisible();
 
     // 7. Mid-session 401 expiry redirects cleanly to /login with expired notice
@@ -1485,6 +1487,144 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await page.getByRole("link", { name: "Plugins & Import", exact: true }).click();
     await expect(page).toHaveURL(/\/plugins$/);
     await expect(page.getByRole("heading", { name: /Plugins & Import/i })).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test("manages users, plugins, and moderation in dedicated /admin console and blocks non-admins", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
+
+    const pendingUserId = "99999999-9999-4999-8999-999999999999";
+    const reportId = "88888888-8888-4888-8888-888888888888";
+    let pendingUser = {
+      id: pendingUserId,
+      username: "new_member",
+      usernameConfirmed: true,
+      displayName: "New Member",
+      email: "new@example.test",
+      avatarUrl: null,
+      role: "USER" as const,
+      isActive: false,
+      approvalStatus: "pending" as "pending" | "approved" | "rejected",
+      createdAt: "2026-03-01T00:00:00.000Z",
+      updatedAt: "2026-03-01T00:00:00.000Z",
+    };
+    let reportStatus = "open";
+    let currentRole: "ADMIN" | "USER" = "ADMIN";
+
+    await page.route("**/api/v1/**", async (route) => {
+      const url = new URL(route.request().url());
+      const method = route.request().method();
+
+      if (url.pathname === "/api/v1/bootstrap/status") {
+        return route.fulfill({ json: { status: "INITIALIZED", oidcConfigured: true } });
+      }
+      if (url.pathname === "/api/v1/auth/providers") {
+        return route.fulfill({
+          json: {
+            oidcEnabled: true,
+            publicRegistrationEnabled: false,
+            loginPath: "/api/v1/auth/login",
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/auth/me") {
+        return route.fulfill({
+          json: { user: { ...BASE_USER, role: currentRole }, session: SAMPLE_SESSION },
+        });
+      }
+      if (url.pathname === "/api/v1/system") {
+        return route.fulfill({
+          json: {
+            name: "oryven",
+            version: "1.0.0-rc.1",
+            milestone: "v1.0.0-rc.1",
+            apiVersion: "v1",
+            pluginSdkVersion: "0.1.0",
+            environment: "test",
+            publicRegistrationEnabled: false,
+            telemetryEnabled: true,
+            activeMediaTypes: ["movie", "tv_show"],
+            plannedMediaTypes: ["anime"],
+            modules: [],
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/admin/registration") {
+        return route.fulfill({ json: { registrationMode: "approval_required" } });
+      }
+      if (url.pathname === "/api/v1/admin/invites") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/admin/users" && method === "GET") {
+        return route.fulfill({
+          json: {
+            items: [{ ...BASE_USER, approvalStatus: "approved" }, pendingUser],
+            pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 1 },
+          },
+        });
+      }
+      if (url.pathname === `/api/v1/admin/users/${pendingUserId}` && method === "PATCH") {
+        pendingUser = { ...pendingUser, approvalStatus: "approved", isActive: true };
+        return route.fulfill({ json: pendingUser });
+      }
+      if (url.pathname === "/api/v1/admin/plugins") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/moderation/reports" && method === "GET") {
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                id: reportId,
+                reporterId: BASE_USER.id,
+                targetType: "review",
+                targetId: MOVIE_ID,
+                category: "spam",
+                reason: "Off-topic spam review",
+                status: reportStatus,
+                resolutionNote: reportStatus === "resolved" ? "Removed spam content" : null,
+                createdAt: "2026-03-02T12:00:00.000Z",
+              },
+            ],
+          },
+        });
+      }
+      if (url.pathname === `/api/v1/moderation/reports/${reportId}/resolve` && method === "POST") {
+        reportStatus = "resolved";
+        return route.fulfill({ json: { actionId: "77777777-7777-4777-8777-777777777777" } });
+      }
+      if (url.pathname === "/api/v1/moderation/actions") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/moderation/appeals") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      return route.fulfill({ status: 404, json: {} });
+    });
+
+    await page.goto("/admin/users");
+    await expect(page.getByRole("heading", { name: /^Administration$/i })).toBeVisible();
+    await expect(page.getByText("@new_member")).toBeVisible();
+    await page.getByRole("button", { name: /^Approve$/i }).click();
+    await expect(page.getByText("Pending approval")).toHaveCount(0);
+
+    await page.getByRole("tab", { name: /Moderation/i }).click();
+    await expect(page).toHaveURL(/\/admin\/moderation$/);
+    await expect(page.getByText("Off-topic spam review")).toBeVisible();
+    await page.getByRole("button", { name: /Review & Resolve/i }).click();
+    await page.getByLabel(/Resolution reason/i).fill("Removed spam content");
+    await page.getByRole("button", { name: /Confirm decision/i }).click();
+    await expect(page.getByText("Removed spam content")).toBeVisible();
+
+    // Non-admin user is blocked from /admin
+    currentRole = "USER";
+    await page.goto("/admin");
+    await expect(page.getByText(/Administrator access required/i)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Admin Console", exact: true })).toHaveCount(0);
 
     expect(errors).toEqual([]);
   });

@@ -5,6 +5,7 @@ import {
   type AddLibraryEntryInput,
   type AdminRegistrationSettings,
   type AdminUpdateUserInput,
+  type AdminUserListResponse,
   type ApiErrorResponse,
   type AuthMeResponse,
   type AuthProvidersResponse,
@@ -77,6 +78,7 @@ import {
   type VotePollInput,
   activityEntrySchema,
   adminRegistrationSettingsSchema,
+  adminUserListResponseSchema,
   apiErrorSchema,
   authMeResponseSchema,
   authProvidersResponseSchema,
@@ -648,6 +650,14 @@ export class OryvenApiClient {
     await this.request<void>(`/api/v1/admin/invites/${encodeURIComponent(inviteId)}`, null, {
       method: "DELETE",
     });
+  }
+
+  async listAdminUsers(page = 1, pageSize = 50): Promise<AdminUserListResponse> {
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    return this.request(`/api/v1/admin/users?${params.toString()}`, adminUserListResponseSchema);
   }
 
   async updateAdminUser(userId: string, input: AdminUpdateUserInput): Promise<UserProfile> {
