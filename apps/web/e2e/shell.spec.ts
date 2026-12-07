@@ -763,7 +763,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     // Open mobile More bottom sheet, verify secondary navigation, then navigate to Discover via floating dock
     await page.getByRole("button", { name: "More", exact: true }).click();
     await expect(page.getByRole("link", { name: "Collections", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).last().click();
     await page.getByRole("link", { name: "Discover", exact: true }).click();
     await expect(page).toHaveURL(/\/discover$/);
   });
