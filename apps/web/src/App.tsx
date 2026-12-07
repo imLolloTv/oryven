@@ -50,6 +50,9 @@ const OnboardingPage = lazy(() =>
 const OverviewPage = lazy(() =>
   import("./pages/OverviewPage.tsx").then((m) => ({ default: m.OverviewPage })),
 );
+const PluginExtensionPage = lazy(() =>
+  import("./pages/PluginExtensionPage.tsx").then((m) => ({ default: m.PluginExtensionPage })),
+);
 const PluginsImportPage = lazy(() =>
   import("./pages/PluginsImportPage.tsx").then((m) => ({ default: m.PluginsImportPage })),
 );
@@ -303,6 +306,22 @@ function AppRoutes() {
           element={
             <ProtectedShell>
               <PublicProfilePage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/plugins/:pluginId"
+          element={
+            <ProtectedShell>
+              <PluginExtensionPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/plugins/:pluginId/:extensionId"
+          element={
+            <ProtectedShell>
+              <PluginExtensionPage />
             </ProtectedShell>
           }
         />
