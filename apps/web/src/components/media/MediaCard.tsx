@@ -10,12 +10,13 @@ export interface MediaCardProps {
   title: string;
   subtitle?: string | null;
   posterUrl?: string | null;
-  mediaType?: "movie" | "tv_show";
+  mediaType?: "movie" | "tv_show" | "anime";
   rating?: number | null;
   status?: LibraryStatus | null;
   inWatchlist?: boolean;
   isLocal?: boolean;
   progressPercent?: number | null;
+  onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   className?: string;
 }
 
@@ -38,11 +39,13 @@ export function MediaCard({
   inWatchlist,
   isLocal,
   progressPercent,
+  onClick,
   className,
 }: MediaCardProps) {
   return (
     <Link
       to={to}
+      onClick={onClick}
       className={cn(
         "group flex flex-col rounded-xl transition-transform duration-200 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
         className,
@@ -50,15 +53,19 @@ export function MediaCard({
     >
       <div className="relative overflow-hidden rounded-xl border border-ink/[0.09] bg-surface transition-all duration-200 ease-out group-hover:-translate-y-1 group-hover:border-accent/45 group-hover:shadow-[0_14px_32px_rgba(0,0,0,0.58),0_0_0_1px_rgba(59,130,246,0.2)]">
         <div className="transition-transform duration-300 ease-out group-hover:scale-[1.04]">
-          <MediaPoster src={posterUrl} alt={title} mediaType={mediaType} />
+          <MediaPoster
+            src={posterUrl}
+            alt={title}
+            mediaType={mediaType === "anime" ? "tv_show" : mediaType}
+          />
         </div>
 
         {/* Edge-riding metadata indicators — poster stays untinted */}
         <div className="absolute top-2 left-2 flex items-center gap-1.5">
-          {mediaType === "tv_show" && (
+          {(mediaType === "tv_show" || mediaType === "anime") && (
             <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.12] bg-canvas/88 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-ink uppercase">
               <Tv className="h-2.5 w-2.5 text-ink" />
-              TV
+              {mediaType === "anime" ? "ANIME" : "TV"}
             </span>
           )}
           {inWatchlist && (

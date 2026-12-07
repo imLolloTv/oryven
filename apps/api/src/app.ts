@@ -9,6 +9,7 @@ import { createErrorHandler, handleNotFound } from "./middleware/error-handler.t
 import { createRateLimitMiddleware } from "./middleware/rate-limit.ts";
 import { createRequestLoggerMiddleware } from "./middleware/request-logger.ts";
 import { registerActivityRoutes } from "./modules/activity/routes.ts";
+import { registerAnimeRoutes } from "./modules/anime/routes.ts";
 import type { OidcProviderClient } from "./modules/auth/oidc.ts";
 import { registerAuthRoutes } from "./modules/auth/routes.ts";
 import { AuthService } from "./modules/auth/service.ts";
@@ -173,6 +174,11 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     registerTvRoutes(app, {
       db: options.db,
       tmdb,
+      requireAuth,
+    });
+
+    registerAnimeRoutes(app, {
+      db: options.db,
       requireAuth,
     });
 
