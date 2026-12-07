@@ -4,10 +4,29 @@ import {
   type DiscoverSearchResponse,
   TMDB_ATTRIBUTION_TEXT,
 } from "@oryven/shared";
-import { Button, EmptyState, Input, Pagination, PosterSkeleton, Tabs } from "@oryven/ui";
-import { AlertCircle, Compass, Film, Search, Sparkles, Tv, X } from "lucide-react";
+import {
+  Button,
+  ContextMenu,
+  EmptyState,
+  Input,
+  Pagination,
+  PosterSkeleton,
+  Tabs,
+  useToast,
+} from "@oryven/ui";
+import {
+  AlertCircle,
+  Compass,
+  Copy,
+  ExternalLink,
+  Film,
+  Search,
+  Sparkles,
+  Tv,
+  X,
+} from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { MediaCard } from "../components/media/MediaCard.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
@@ -26,6 +45,8 @@ function parseMediaType(raw: string | null): DiscoverMediaTypeFilter {
 
 export function DiscoverPage() {
   const { markSessionExpired } = useAuth();
+  const { notify } = useToast();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeQuery = searchParams.get("q")?.trim() ?? "";
@@ -269,16 +290,39 @@ export function DiscoverPage() {
                     : `/movies/tmdb/${item.tmdbId}`;
 
               return (
-                <MediaCard
+                <ContextMenu
                   key={`${item.mediaType}-${item.tmdbId}`}
-                  to={targetHref}
                   title={item.title}
-                  subtitle={year ?? (item.mediaType === "tv_show" ? "TV Show" : "Release TBA")}
-                  posterUrl={item.posterUrl}
-                  mediaType={item.mediaType}
-                  rating={item.voteAverage}
-                  isLocal={Boolean(item.localMediaItemId)}
-                />
+                  items={[
+                    {
+                      id: "open",
+                      label: "Open details",
+                      icon: <ExternalLink className="h-3.5 w-3.5" />,
+                      onSelect: () => navigate(targetHref),
+                    },
+                    {
+                      id: "copy",
+                      label: "Copy link",
+                      icon: <Copy className="h-3.5 w-3.5" />,
+                      onSelect: () => {
+                        void navigator.clipboard.writeText(
+                          `${window.location.origin}${targetHref}`,
+                        );
+                        notify("Link copied to clipboard.", "success");
+                      },
+                    },
+                  ]}
+                >
+                  <MediaCard
+                    to={targetHref}
+                    title={item.title}
+                    subtitle={year ?? (item.mediaType === "tv_show" ? "TV Show" : "Release TBA")}
+                    posterUrl={item.posterUrl}
+                    mediaType={item.mediaType}
+                    rating={item.voteAverage}
+                    isLocal={Boolean(item.localMediaItemId)}
+                  />
+                </ContextMenu>
               );
             })}
           </div>

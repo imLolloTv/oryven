@@ -10,6 +10,11 @@ export {
   CardTitle,
   type CardProps,
 } from "./components/card.tsx";
+export {
+  ContextMenu,
+  type ContextMenuAction,
+  type ContextMenuProps,
+} from "./components/context-menu.tsx";
 export { Dialog, type DialogProps } from "./components/dialog.tsx";
 export {
   DropdownItem,
