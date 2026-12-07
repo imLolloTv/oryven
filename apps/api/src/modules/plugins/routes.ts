@@ -1,3 +1,5 @@
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, extname, resolve, sep } from "node:path";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import {
   type OryvenDatabase,
@@ -13,13 +15,29 @@ import type { AppEnv } from "../../types.ts";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
-import { extractPluginManifestFromZip, fetchGitHubPluginManifest } from "./installer.ts";
+import { extractPluginBundleFromZip, fetchGitHubPluginManifest } from "./installer.ts";
+import { ORYVEN_PLUGIN_THEME_CSS } from "./theme.ts";
 
 export interface PluginsRoutesDeps {
   db: OryvenDatabase;
   tmdb: TmdbAdapterClient;
   requireAuth: MiddlewareHandler<AppEnv>;
+  dataDir?: string;
 }
+
+const ASSET_MIME_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+};
 
 /**
  * Out-of-process Plugin Host & Idempotent Importer API (M6, PD-042).
@@ -29,10 +47,119 @@ export interface PluginsRoutesDeps {
  * - Import jobs & errors strictly isolated per user under PostgreSQL RLS.
  */
 export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRoutesDeps): void {
+  const pluginsRootDir = resolve(
+    deps.dataDir ?? process.env.DATA_DIR ?? "/var/lib/oryven",
+    "plugins",
+  );
+
   app.use("/api/v1/admin/plugins", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/plugins/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/plugins/ui-extensions", deps.requireAuth);
+  app.use("/api/v1/plugins/:pluginId/assets/*", deps.requireAuth);
   app.use("/api/v1/imports/*", deps.requireAuth);
+
+  // ── Shared Oryven Plugin Theme Stylesheet ──────────────────────────────────
+  app.get("/api/v1/plugins/theme.css", (c) => {
+    return c.body(ORYVEN_PLUGIN_THEME_CSS, 200, {
+      "content-type": "text/css; charset=utf-8",
+      "cache-control": "no-cache",
+    });
+  });
+
+  // ── Bundled Plugin UI Assets (extracted from uploaded .zip) ────────────────
+  app.get("/api/v1/plugins/:pluginId/assets/*", async (c) => {
+    const pluginId = c.req.param("pluginId");
+    if (!/^[a-z][a-z0-9-]{2,63}$/.test(pluginId)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid plugin ID",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const [plugin] = await deps.db
+      .select({
+        status: installedPlugins.status,
+        approvedPermissions: installedPlugins.approvedPermissions,
+      })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.id, pluginId))
+      .limit(1);
+
+    if (
+      !plugin ||
+      plugin.status !== "active" ||
+      !plugin.approvedPermissions.includes("ui.register")
+    ) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Plugin is not active or lacks ui.register permission",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+
+    const prefix = `/api/v1/plugins/${pluginId}/assets/`;
+    const rawRelPath = decodeURIComponent(c.req.path.slice(prefix.length)).replace(/^\/+/, "");
+    if (!rawRelPath || rawRelPath.includes("..")) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid asset path",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const pluginDir = resolve(pluginsRootDir, pluginId);
+    const targetFile = resolve(pluginDir, rawRelPath);
+    if (!targetFile.startsWith(`${pluginDir}${sep}`)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid asset path",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    try {
+      const content = await readFile(targetFile);
+      const mime =
+        ASSET_MIME_TYPES[extname(targetFile).toLowerCase()] ?? "application/octet-stream";
+      return c.body(content, 200, {
+        "content-type": mime,
+        "cache-control": "no-cache",
+        "x-content-type-options": "nosniff",
+      });
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            message: "Plugin asset not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+  });
 
   // ── Scoped Plugin Token Introspection (for out-of-process plugins) ─────────
   app.get("/api/v1/plugins/self", async (c) => {
@@ -310,10 +437,10 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
-    let manifest: ReturnType<typeof validatePluginManifest>;
+    let bundle: ReturnType<typeof extractPluginBundleFromZip>;
     try {
       const bytes = new Uint8Array(await fileEntry.arrayBuffer());
-      manifest = extractPluginManifestFromZip(bytes);
+      bundle = extractPluginBundleFromZip(bytes);
     } catch (err) {
       return c.json(
         {
@@ -327,9 +454,21 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
+    const { manifest, files } = bundle;
+    const pluginDir = resolve(pluginsRootDir, manifest.id);
+    await rm(pluginDir, { recursive: true, force: true });
+    await mkdir(pluginDir, { recursive: true });
+    for (const [relPath, fileBytes] of files.entries()) {
+      const dest = resolve(pluginDir, relPath);
+      if (!dest.startsWith(`${pluginDir}${sep}`)) continue;
+      await mkdir(dirname(dest), { recursive: true });
+      await writeFile(dest, fileBytes);
+    }
+
     await installValidatedPlugin(manifest, auth.user.id, {
       type: "zip",
       filename: fileEntry.name,
+      bundledFiles: files.size,
     });
 
     return c.json(
@@ -457,6 +596,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         404,
       );
     }
+    await rm(resolve(pluginsRootDir, pluginId), { recursive: true, force: true }).catch(() => {});
     await deps.db.insert(pluginAuditLogs).values({
       pluginId,
       actorUserId: auth.user.id,
@@ -467,6 +607,56 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
   });
 
   // ── User-Isolated Import Jobs ──────────────────────────────────────────────
+  app.post("/api/v1/imports/jobs", async (c) => {
+    const auth = getAuthContext(c);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      source?: string;
+      pluginId?: string;
+      status?: string;
+      dryRun?: boolean;
+      totalItems?: number;
+      processedItems?: number;
+      importedItems?: number;
+      skippedItems?: number;
+      failedItems?: number;
+      summary?: Record<string, unknown>;
+    };
+
+    const source =
+      typeof body.source === "string" && body.source.trim()
+        ? body.source.trim().slice(0, 64)
+        : "plugin";
+    const status =
+      typeof body.status === "string" && body.status.trim()
+        ? body.status.trim().slice(0, 32)
+        : "completed";
+
+    const created = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [row] = await tx
+        .insert(importJobs)
+        .values({
+          userId: auth.user.id,
+          source,
+          pluginId: typeof body.pluginId === "string" ? body.pluginId.slice(0, 128) : null,
+          status,
+          dryRun: Boolean(body.dryRun),
+          totalItems: Math.max(0, Math.trunc(Number(body.totalItems) || 0)),
+          processedItems: Math.max(
+            0,
+            Math.trunc(Number(body.processedItems ?? body.totalItems) || 0),
+          ),
+          importedItems: Math.max(0, Math.trunc(Number(body.importedItems) || 0)),
+          skippedItems: Math.max(0, Math.trunc(Number(body.skippedItems) || 0)),
+          failedItems: Math.max(0, Math.trunc(Number(body.failedItems) || 0)),
+          summaryJson: body.summary ?? {},
+          completedAt: status === "completed" || status === "failed" ? new Date() : null,
+        })
+        .returning({ id: importJobs.id });
+      return row;
+    });
+
+    return c.json({ id: created?.id ?? null }, 201);
+  });
   app.get("/api/v1/imports/jobs", async (c) => {
     const auth = getAuthContext(c);
     const rows = await withUserContext(deps.db, auth.user.id, async (tx) =>

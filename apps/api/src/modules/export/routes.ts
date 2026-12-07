@@ -190,7 +190,7 @@ export function registerExportRoutes(app: OpenAPIHono<AppEnv>, deps: ExportRoute
                   name: r.episode.name,
                 }
               : null,
-          watchedAt: r.activity.watchedAt.toISOString(),
+          watchedAt: r.activity.watchedAt ? r.activity.watchedAt.toISOString() : null,
           isRewatch: r.activity.isRewatch,
           notes: r.activity.notes,
           idempotencyKey: r.activity.idempotencyKey,

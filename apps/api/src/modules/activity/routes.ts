@@ -17,7 +17,7 @@ import {
   paginatedActivityResponseSchema,
   updateActivitySchema,
 } from "@oryven/shared";
-import { and, count, desc, eq, isNull } from "drizzle-orm";
+import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
@@ -53,7 +53,7 @@ function toActivityDto(
     userId: row.userId,
     mediaItemId: row.mediaItemId,
     tvEpisodeId: row.tvEpisodeId ?? null,
-    watchedAt: row.watchedAt.toISOString(),
+    watchedAt: row.watchedAt ? row.watchedAt.toISOString() : null,
     isRewatch: row.isRewatch,
     notes: row.notes,
     idempotencyKey: row.idempotencyKey,
@@ -131,7 +131,7 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
             .innerJoin(mediaItems, eq(mediaActivity.mediaItemId, mediaItems.id))
             .leftJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
             .where(whereClause)
-            .orderBy(desc(mediaActivity.watchedAt), desc(mediaActivity.createdAt))
+            .orderBy(sql`${mediaActivity.watchedAt} DESC NULLS LAST`, desc(mediaActivity.createdAt))
             .limit(pageSize)
             .offset(offset),
         ]);
@@ -359,13 +359,16 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
           isRewatch = Number(priorRows[0]?.value ?? 0) > 0;
         }
 
+        const resolvedWatchedAt =
+          input.dateUnknown === true || input.watchedAt === null ? null : new Date(input.watchedAt);
+
         const inserted = await tx
           .insert(mediaActivity)
           .values({
             userId: auth.user.id,
             mediaItemId: input.mediaItemId,
             tvEpisodeId: input.tvEpisodeId ?? null,
-            watchedAt: new Date(input.watchedAt),
+            watchedAt: resolvedWatchedAt,
             isRewatch,
             notes: input.notes ?? null,
             idempotencyKey: idempotencyKey ?? null,
@@ -481,7 +484,9 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
         const rows = await tx
           .update(mediaActivity)
           .set({
-            ...(input.watchedAt !== undefined ? { watchedAt: new Date(input.watchedAt) } : {}),
+            ...(input.watchedAt !== undefined
+              ? { watchedAt: input.watchedAt === null ? null : new Date(input.watchedAt) }
+              : {}),
             ...(input.isRewatch !== undefined ? { isRewatch: input.isRewatch } : {}),
             ...(input.notes !== undefined ? { notes: input.notes } : {}),
             updatedAt: new Date(),

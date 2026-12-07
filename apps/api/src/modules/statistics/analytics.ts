@@ -65,7 +65,7 @@ export interface AnalyticsActivityEvent {
   title: string;
   mediaType: string;
   posterUrl: string | null;
-  watchedAt: Date;
+  watchedAt: Date | null;
   isRewatch: boolean;
   minutes: number;
   isEpisode: boolean;
@@ -82,6 +82,7 @@ export function computeTimeOfDayDistribution(
   ];
 
   for (const ev of events) {
+    if (!ev.watchedAt) continue;
     const hour = ev.watchedAt.getUTCHours();
     const idx = hour < 6 ? 0 : hour < 12 ? 1 : hour < 18 ? 2 : 3;
     const bucket = buckets[idx];

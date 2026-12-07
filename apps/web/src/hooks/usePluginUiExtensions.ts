@@ -16,6 +16,7 @@ export interface PluginUiExtensionItem {
   description?: string;
   route?: string;
   entryUrl?: string;
+  entryPath?: string;
 }
 
 export function usePluginUiExtensions(enabled = true) {

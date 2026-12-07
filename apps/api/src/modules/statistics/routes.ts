@@ -48,7 +48,7 @@ interface ActivityStatRow {
   posterUrl: string | null;
   mediaType: string;
   tvEpisodeId: string | null;
-  watchedAt: Date;
+  watchedAt: Date | null;
   isRewatch: boolean;
   movieRuntime: number | null;
   episodeRuntime: number | null;
@@ -131,6 +131,7 @@ function computeStreaks(dates: Date[]): {
 
 function evaluateGoalProgress(goal: UserGoalRow, activities: ActivityStatRow[]): GoalProgress {
   const matching = activities.filter((row) => {
+    if (!row.watchedAt) return false;
     const y = row.watchedAt.getUTCFullYear();
     const m = row.watchedAt.getUTCMonth() + 1;
     if (y !== goal.periodYear) return false;
@@ -265,7 +266,9 @@ export function registerStatisticsRoutes(
       const { from: winFrom, to: winTo, previousFrom, previousTo } = window;
       const scopedActivities =
         winFrom && winTo
-          ? allActivities.filter((row) => row.watchedAt >= winFrom && row.watchedAt <= winTo)
+          ? allActivities.filter(
+              (row) => row.watchedAt !== null && row.watchedAt >= winFrom && row.watchedAt <= winTo,
+            )
           : allActivities;
 
       const toAnalyticsEvent = (row: ActivityStatRow): AnalyticsActivityEvent => ({
@@ -285,7 +288,12 @@ export function registerStatisticsRoutes(
           ? computePeriodComparison({
               currentEvents: scopedAnalyticsEvents,
               previousEvents: allActivities
-                .filter((row) => row.watchedAt >= previousFrom && row.watchedAt <= previousTo)
+                .filter(
+                  (row) =>
+                    row.watchedAt !== null &&
+                    row.watchedAt >= previousFrom &&
+                    row.watchedAt <= previousTo,
+                )
                 .map(toAnalyticsEvent),
               previousFrom,
               previousTo,
@@ -318,21 +326,25 @@ export function registerStatisticsRoutes(
         if (missing) missingRuntimeEvents += 1;
         if (row.isRewatch) rewatches += 1;
 
-        const monthKey = toUtcMonthKey(row.watchedAt);
-        const monthBucket = monthlyMap.get(monthKey) ?? {
-          moviesWatched: 0,
-          episodesWatched: 0,
-          rewatches: 0,
-          minutesWatched: 0,
-        };
-        monthBucket.minutesWatched += minutes;
-        if (row.isRewatch) monthBucket.rewatches += 1;
+        const monthKey = row.watchedAt ? toUtcMonthKey(row.watchedAt) : null;
+        const monthBucket = monthKey
+          ? (monthlyMap.get(monthKey) ?? {
+              moviesWatched: 0,
+              episodesWatched: 0,
+              rewatches: 0,
+              minutesWatched: 0,
+            })
+          : null;
+        if (monthBucket) {
+          monthBucket.minutesWatched += minutes;
+          if (row.isRewatch) monthBucket.rewatches += 1;
+        }
 
         if (row.mediaType === "tv_show" || row.tvEpisodeId !== null) {
           episodeWatches += 1;
           tvMinutes += minutes;
           uniqueShows.add(row.mediaItemId);
-          monthBucket.episodesWatched += 1;
+          if (monthBucket) monthBucket.episodesWatched += 1;
           if (row.tvEpisodeId && row.episodeSeasonNumber !== null && row.episodeSeasonNumber > 0) {
             const key = `${row.mediaItemId}:${row.episodeSeasonNumber}`;
             const epSet = watchedEpisodesByShowSeason.get(key) ?? new Set<string>();
@@ -343,9 +355,11 @@ export function registerStatisticsRoutes(
           movieWatches += 1;
           movieMinutes += minutes;
           uniqueMovies.add(row.mediaItemId);
-          monthBucket.moviesWatched += 1;
+          if (monthBucket) monthBucket.moviesWatched += 1;
         }
-        monthlyMap.set(monthKey, monthBucket);
+        if (monthKey && monthBucket) {
+          monthlyMap.set(monthKey, monthBucket);
+        }
 
         const mStat = mediaWatchStats.get(row.mediaItemId) ?? { watches: 0, minutes: 0 };
         mStat.watches += 1;
@@ -439,7 +453,7 @@ export function registerStatisticsRoutes(
         .slice(0, 8);
 
       const contributingRecords = [...scopedActivities]
-        .sort((a, b) => b.watchedAt.getTime() - a.watchedAt.getTime())
+        .sort((a, b) => (b.watchedAt?.getTime() ?? 0) - (a.watchedAt?.getTime() ?? 0))
         .slice(0, 100)
         .map((row) => {
           const { minutes, missing } = resolveActivityMinutes(row);
@@ -448,7 +462,7 @@ export function registerStatisticsRoutes(
             mediaItemId: row.mediaItemId,
             title: row.title,
             mediaType: row.mediaType,
-            watchedAt: row.watchedAt.toISOString(),
+            watchedAt: row.watchedAt ? row.watchedAt.toISOString() : null,
             isRewatch: row.isRewatch,
             minutes,
             missingRuntime: missing,
@@ -484,7 +498,9 @@ export function registerStatisticsRoutes(
           watchlistCount: libraryRows.filter((r) => r.inWatchlist).length,
           averageRating,
         },
-        streaks: computeStreaks(allActivities.map((r) => r.watchedAt)),
+        streaks: computeStreaks(
+          allActivities.map((r) => r.watchedAt).filter((d): d is Date => d !== null),
+        ),
         topGenres,
         monthlyTimeline,
         timeOfDay: computeTimeOfDayDistribution(scopedAnalyticsEvents),

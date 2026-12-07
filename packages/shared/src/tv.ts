@@ -88,8 +88,9 @@ export const markSeasonWatchedInputSchema = z
     watchedAt: z
       .string()
       .datetime({ offset: true })
+      .nullable()
       .optional()
-      .transform((value) => value ?? new Date().toISOString()),
+      .transform((value) => (value === undefined ? new Date().toISOString() : value)),
     forceRewatch: z.boolean().default(false),
     notes: z.string().max(10_000).nullable().optional(),
   })

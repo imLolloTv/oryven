@@ -1490,12 +1490,13 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         const setting = optedInSettings.find((s) => s.userId === row.activity.userId);
         const rel = await getRelationContext(deps.db, auth.user.id, row.activity.userId);
         if (!canViewSection(normalizeVisibility(setting?.activityVisibility), rel)) continue;
-        const hoursOld = Math.max(1, (Date.now() - row.activity.watchedAt.getTime()) / 3_600_000);
+        const activityTime = row.activity.watchedAt ?? row.activity.createdAt;
+        const hoursOld = Math.max(1, (Date.now() - activityTime.getTime()) / 3_600_000);
         const score = (friendSet.has(row.activity.userId) ? 20 : 10) + 70 / hoursOld;
         feedItems.push({
           id: `activity:${row.activity.id}`,
           kind: "activity",
-          createdAt: row.activity.watchedAt.toISOString(),
+          createdAt: activityTime.toISOString(),
           rankReason: mode === "ranked" ? "Recent watch activity" : null,
           author: row.author,
           title: `${row.activity.isRewatch ? "Rewatched" : "Watched"} ${row.media.title}`,
