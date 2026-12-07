@@ -925,6 +925,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/auth/me") {
         return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
       }
+      if (url.pathname === "/api/v1/plugins/ui-extensions") {
+        return route.fulfill({ json: { items: [] } });
+      }
       if (
         url.pathname === "/api/v1/discover/trending" ||
         url.pathname === "/api/v1/discover/search"
