@@ -823,7 +823,7 @@ export function StatisticsPage() {
                     {rec.isRewatch && <Badge variant="accent">Rewatch</Badge>}
                   </div>
                   <div className="text-ink-muted tabular-nums">
-                    {new Date(rec.watchedAt).toLocaleString()}
+                    {rec.watchedAt ? new Date(rec.watchedAt).toLocaleString() : "Unknown date"}
                   </div>
                 </div>
                 <span className="shrink-0 text-ink-secondary tabular-nums">

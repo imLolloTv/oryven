@@ -23,6 +23,11 @@ function isSafeHttpsUrl(raw?: string): boolean {
   }
 }
 
+function isSafeRelativeEntryPath(raw?: string): boolean {
+  if (!raw) return false;
+  return /^[A-Za-z0-9._/-]+$/.test(raw) && !raw.includes("..") && !raw.startsWith("/");
+}
+
 export function PluginExtensionPage() {
   const { pluginId, extensionId } = useParams<{ pluginId: string; extensionId?: string }>();
   const { extensions, loading } = usePluginUiExtensions();
@@ -60,7 +65,13 @@ export function PluginExtensionPage() {
     );
   }
 
+  const hasBundledEntry = isSafeRelativeEntryPath(matched.entryPath);
+  const bundledSrc =
+    hasBundledEntry && matched.entryPath
+      ? `/api/v1/plugins/${encodeURIComponent(matched.pluginId)}/assets/${matched.entryPath}`
+      : null;
   const hasSandboxedEntry = isSafeHttpsUrl(matched.entryUrl);
+  const iframeSrc = bundledSrc ?? (hasSandboxedEntry ? (matched.entryUrl ?? null) : null);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -107,16 +118,20 @@ export function PluginExtensionPage() {
         </div>
       </div>
 
-      {hasSandboxedEntry && matched.entryUrl ? (
-        <Card className="overflow-hidden">
+      {iframeSrc ? (
+        <div className="overflow-hidden rounded-2xl">
           <iframe
             title={`${matched.pluginName} — ${matched.title}`}
-            src={matched.entryUrl}
-            sandbox="allow-scripts allow-forms"
+            src={iframeSrc}
+            sandbox={
+              bundledSrc
+                ? "allow-scripts allow-forms allow-same-origin"
+                : "allow-scripts allow-forms"
+            }
             referrerPolicy="no-referrer"
-            className="h-[72dvh] w-full border-0 bg-canvas"
+            className="h-[78dvh] w-full border-0 bg-transparent"
           />
-        </Card>
+        </div>
       ) : (
         <Card>
           <CardHeader>
@@ -129,8 +144,9 @@ export function PluginExtensionPage() {
           <CardContent className="space-y-3 text-sm text-ink-secondary">
             <p>
               This plugin operates out-of-process against <code>/api/v1</code> using its scoped
-              bearer token. To embed an interactive standalone UI in this workspace, declare an
-              HTTPS <code>entryUrl</code> on this UI extension in <code>oryven-plugin.json</code>.
+              bearer token. To render an interactive UI inside Oryven, bundle a UI page (e.g.{" "}
+              <code>ui/index.html</code>) and declare <code>entryPath</code> (or an HTTPS{" "}
+              <code>entryUrl</code>) on this extension in <code>oryven-plugin.json</code>.
             </p>
           </CardContent>
         </Card>

@@ -128,7 +128,7 @@ export const statisticsContributingRecordSchema = z.object({
   mediaItemId: z.string().uuid(),
   title: z.string(),
   mediaType: z.string(),
-  watchedAt: z.string(),
+  watchedAt: z.string().nullable(),
   isRewatch: z.boolean(),
   minutes: z.number().int().nonnegative(),
   missingRuntime: z.boolean(),
@@ -231,7 +231,7 @@ export const portableExportResponseSchema = z.object({
           name: z.string(),
         })
         .nullable(),
-      watchedAt: z.string(),
+      watchedAt: z.string().nullable(),
       isRewatch: z.boolean(),
       notes: z.string().nullable(),
       idempotencyKey: z.string().nullable(),

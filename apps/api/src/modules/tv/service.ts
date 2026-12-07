@@ -672,7 +672,7 @@ export class TvService {
         }
       }
 
-      const watchedAtDate = new Date(input.watchedAt);
+      const watchedAtDate = input.watchedAt === null ? null : new Date(input.watchedAt);
       for (const ep of synced.episodes) {
         const priorCount = watchedCountMap.get(ep.id) ?? 0;
         if (priorCount === 0 || input.forceRewatch) {

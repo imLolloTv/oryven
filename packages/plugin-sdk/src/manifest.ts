@@ -40,6 +40,15 @@ export const pluginUiExtensionSchema = z.object({
   description: z.string().max(256).optional(),
   route: z.string().max(128).optional(),
   entryUrl: z.string().url().max(2048).optional(),
+  entryPath: z
+    .string()
+    .max(256)
+    .regex(/^[A-Za-z0-9._/-]+$/)
+    .refine(
+      (p) => !p.includes("..") && !p.startsWith("/"),
+      "entryPath must be a safe relative path",
+    )
+    .optional(),
 });
 
 export const pluginDependencySchema = z.object({

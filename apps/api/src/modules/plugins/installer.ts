@@ -97,10 +97,13 @@ function normalizeZipPath(rawPath: string): string {
 }
 
 /**
- * Extracts and validates `oryven-plugin.json` (or `plugin.json`) from a plugin `.zip` archive.
- * Supports root-level manifests and GitHub-style single top-level folder archives.
+ * Extracts and validates `oryven-plugin.json` (or `plugin.json`) along with all bundled files
+ * from a plugin `.zip` archive (stripping an optional single GitHub top-level folder prefix).
  */
-export function extractPluginManifestFromZip(archive: Uint8Array): PluginManifest {
+export function extractPluginBundleFromZip(archive: Uint8Array): {
+  manifest: PluginManifest;
+  files: Map<string, Uint8Array>;
+} {
   const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
   if (archive.byteLength < 22) {
     throw new Error("Invalid plugin ZIP archive: file is too small.");
@@ -128,7 +131,7 @@ export function extractPluginManifestFromZip(archive: Uint8Array): PluginManifes
   const decoder = new TextDecoder("utf-8");
   let offset = centralDirOffset;
   let totalUncompressed = 0;
-  let manifestBytes: Uint8Array | null = null;
+  const rawFiles = new Map<string, Uint8Array>();
 
   for (let idx = 0; idx < totalEntries; idx++) {
     if (offset + 46 > archive.byteLength) {
@@ -161,15 +164,6 @@ export function extractPluginManifestFromZip(archive: Uint8Array): PluginManifes
       throw new Error("Plugin ZIP archive exceeds maximum allowed uncompressed size.");
     }
 
-    const segments = fileName.split("/");
-    const baseName = segments[segments.length - 1]?.toLowerCase();
-    const isManifestCandidate =
-      (baseName === "oryven-plugin.json" || baseName === "plugin.json") && segments.length <= 2;
-
-    if (!isManifestCandidate) {
-      continue;
-    }
-
     if (
       localHeaderOffset + 30 > archive.byteLength ||
       view.getUint32(localHeaderOffset, true) !== ZIP_LOCAL_HEADER_SIG
@@ -186,26 +180,38 @@ export function extractPluginManifestFromZip(archive: Uint8Array): PluginManifes
     }
 
     const payload = archive.subarray(dataStart, dataEnd);
+    let content: Uint8Array;
     if (compressionMethod === 0) {
-      manifestBytes = new Uint8Array(payload);
+      content = new Uint8Array(payload);
     } else if (compressionMethod === 8) {
       const inflated = inflateRawSync(payload, { maxOutputLength: MAX_PLUGIN_ZIP_ENTRY_BYTES });
-      manifestBytes = new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
+      content = new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
     } else {
       throw new Error(`Unsupported ZIP compression method (${compressionMethod}).`);
     }
 
-    if (baseName === "oryven-plugin.json") {
-      break;
+    rawFiles.set(fileName, content);
+  }
+
+  // Locate manifest at root or inside a single top-level folder (GitHub archive style)
+  let manifestPath: string | null = null;
+  let stripPrefix = "";
+  for (const path of rawFiles.keys()) {
+    const segments = path.split("/");
+    const baseName = segments[segments.length - 1]?.toLowerCase();
+    if ((baseName === "oryven-plugin.json" || baseName === "plugin.json") && segments.length <= 2) {
+      manifestPath = path;
+      stripPrefix = segments.length === 2 ? `${segments[0]}/` : "";
+      if (baseName === "oryven-plugin.json") break;
     }
   }
 
+  const manifestBytes = manifestPath ? rawFiles.get(manifestPath) : undefined;
   if (!manifestBytes) {
     throw new Error(
       "Plugin ZIP archive must contain oryven-plugin.json or plugin.json at the archive root.",
     );
   }
-
   let parsedJson: unknown;
   try {
     parsedJson = JSON.parse(decoder.decode(manifestBytes));
@@ -213,7 +219,25 @@ export function extractPluginManifestFromZip(archive: Uint8Array): PluginManifes
     throw new Error("Plugin manifest inside ZIP archive is not valid JSON.");
   }
 
-  return validatePluginManifest(parsedJson);
+  const manifest = validatePluginManifest(parsedJson);
+  const files = new Map<string, Uint8Array>();
+  for (const [path, bytes] of rawFiles.entries()) {
+    const normalized =
+      stripPrefix && path.startsWith(stripPrefix) ? path.slice(stripPrefix.length) : path;
+    if (normalized) {
+      files.set(normalized, bytes);
+    }
+  }
+
+  return { manifest, files };
+}
+
+/**
+ * Extracts and validates `oryven-plugin.json` (or `plugin.json`) from a plugin `.zip` archive.
+ * Supports root-level manifests and GitHub-style single top-level folder archives.
+ */
+export function extractPluginManifestFromZip(archive: Uint8Array): PluginManifest {
+  return extractPluginBundleFromZip(archive).manifest;
 }
 
 /**

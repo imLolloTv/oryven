@@ -33,10 +33,11 @@ function groupByMonth(
 ): Array<{ label: string; entries: ActivityEntry[] }> {
   const groups = new Map<string, ActivityEntry[]>();
   for (const item of items) {
-    const parsed = new Date(item.watchedAt);
-    const key = Number.isNaN(parsed.getTime())
-      ? "Unknown date"
-      : parsed.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    const parsed = item.watchedAt ? new Date(item.watchedAt) : null;
+    const key =
+      !parsed || Number.isNaN(parsed.getTime())
+        ? "Unknown date"
+        : parsed.toLocaleDateString("en-US", { month: "long", year: "numeric" });
     const list = groups.get(key) ?? [];
     list.push(item);
     groups.set(key, list);
@@ -84,10 +85,8 @@ export function HistoryPage() {
 
   const openEditDialog = (entry: ActivityEntry) => {
     setEditingEntry(entry);
-    const parsed = new Date(entry.watchedAt);
-    setEditDate(
-      Number.isNaN(parsed.getTime()) ? toLocalDateInputValue() : toLocalDateInputValue(parsed),
-    );
+    const parsed = entry.watchedAt ? new Date(entry.watchedAt) : null;
+    setEditDate(!parsed || Number.isNaN(parsed.getTime()) ? "" : toLocalDateInputValue(parsed));
     setEditIsRewatch(entry.isRewatch);
     setEditNotes(entry.notes ?? "");
   };
@@ -99,7 +98,7 @@ export function HistoryPage() {
     setError(null);
     try {
       await apiClient.updateActivity(editingEntry.id, {
-        watchedAt: localDateInputToIso(editDate),
+        watchedAt: editDate.trim() ? localDateInputToIso(editDate) : null,
         isRewatch: editIsRewatch,
         notes: editNotes.trim() ? editNotes.trim() : null,
       });
@@ -261,7 +260,11 @@ export function HistoryPage() {
 
                             <div className="flex items-center gap-1.5 text-xs text-ink-secondary tabular-nums">
                               <Calendar className="h-3.5 w-3.5 text-ink-muted" />
-                              <span>{formatDisplayDate(entry.watchedAt)}</span>
+                              <span>
+                                {entry.watchedAt
+                                  ? formatDisplayDate(entry.watchedAt)
+                                  : "Unknown date"}
+                              </span>
                             </div>
 
                             {entry.notes && (

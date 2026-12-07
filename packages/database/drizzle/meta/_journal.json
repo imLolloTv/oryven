@@ -169,6 +169,13 @@
       "when": 1796662801000,
       "tag": "0023_notifications_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796666400000,
+      "tag": "0024_nullable_watched_at",
+      "breakpoints": true
     }
   ]
 }

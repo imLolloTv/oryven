@@ -222,6 +222,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       db: options.db,
       tmdb,
       requireAuth,
+      dataDir: options.dataDir,
     });
   }
 

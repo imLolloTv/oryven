@@ -498,7 +498,7 @@ export class MoviesService {
       watchCount: userScoped.watchCount,
       recentActivities: userScoped.activities.map((act) => ({
         id: act.id,
-        watchedAt: act.watchedAt.toISOString(),
+        watchedAt: act.watchedAt ? act.watchedAt.toISOString() : null,
         isRewatch: act.isRewatch,
         notes: act.notes,
         createdAt: act.createdAt.toISOString(),
