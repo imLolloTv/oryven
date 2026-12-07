@@ -1,13 +1,28 @@
-import { type ReactNode, createContext, useCallback, useContext, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { type TranslationDictionary, en } from "./en.ts";
+import { it } from "./it.ts";
 
-export type SupportedLocale = "en";
+export type SupportedLocale = "en" | "it";
+
+export const SUPPORTED_LOCALES: ReadonlyArray<{ code: SupportedLocale; label: string }> = [
+  { code: "en", label: "English" },
+  { code: "it", label: "Italiano" },
+];
+
+export const LOCALE_DICTIONARIES: Record<SupportedLocale, TranslationDictionary> = {
+  en,
+  it,
+};
 
 const STORAGE_KEY = "oryven.locale";
-
-const DICTIONARIES: Record<SupportedLocale, TranslationDictionary> = {
-  en,
-};
 
 type NestedKeyOf<T> = T extends object
   ? {
@@ -24,22 +39,24 @@ interface I18nContextValue {
   setLocale: (locale: SupportedLocale) => void;
   t: (key: TranslationKey, params?: TranslationParams) => string;
   formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string;
-  formatDate: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => string;
+  formatDate: (value: Date | string | number, options?: Intl.NumberFormatOptions) => string;
+  formatDuration: (totalMinutes: number) => string;
+  translateApiError: (code?: string | null, fallback?: string) => string;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
-function resolveKey(dict: TranslationDictionary, key: string): string {
+function resolveKey(dict: TranslationDictionary, key: string): string | null {
   const parts = key.split(".");
   let current: unknown = dict;
   for (const part of parts) {
     if (current && typeof current === "object" && part in current) {
       current = (current as Record<string, unknown>)[part];
     } else {
-      return key;
+      return null;
     }
   }
-  return typeof current === "string" ? current : key;
+  return typeof current === "string" && current.trim().length > 0 ? current : null;
 }
 
 function interpolate(template: string, params?: TranslationParams): string {
@@ -49,20 +66,61 @@ function interpolate(template: string, params?: TranslationParams): string {
   );
 }
 
+export function detectBrowserLocale(languages?: readonly string[]): SupportedLocale {
+  const candidates =
+    languages ??
+    (typeof navigator !== "undefined"
+      ? navigator.languages?.length
+        ? navigator.languages
+        : [navigator.language]
+      : []);
+
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const base = candidate.toLowerCase().split("-")[0];
+    if (base && base in LOCALE_DICTIONARIES) {
+      return base as SupportedLocale;
+    }
+  }
+  return "en";
+}
+
 function readInitialLocale(): SupportedLocale {
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored && stored in DICTIONARIES) {
+    if (stored && stored in LOCALE_DICTIONARIES) {
       return stored as SupportedLocale;
     }
   } catch {
     // ignore storage errors
   }
-  return "en";
+  return detectBrowserLocale();
+}
+
+export function formatLocalizedDuration(totalMinutes: number, locale: SupportedLocale): string {
+  const safeMinutes = Math.max(0, Math.round(totalMinutes));
+  const hours = Math.floor(safeMinutes / 60);
+  const mins = safeMinutes % 60;
+  const nf = new Intl.NumberFormat(locale);
+  if (hours === 0) {
+    return `${nf.format(mins)}m`;
+  }
+  if (mins === 0) {
+    return `${nf.format(hours)}h`;
+  }
+  return `${nf.format(hours)}h ${nf.format(mins)}m`;
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<SupportedLocale>(readInitialLocale);
+
+  useEffect(() => {
+    try {
+      document.documentElement.lang = locale;
+    } catch {
+      // ignore DOM errors
+    }
+  }, [locale]);
 
   const setLocale = useCallback((next: SupportedLocale) => {
     setLocaleState(next);
@@ -76,8 +134,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const t = useCallback(
     (key: TranslationKey, params?: TranslationParams) => {
-      const dict = DICTIONARIES[locale] ?? en;
-      const raw = resolveKey(dict, key);
+      const dict = LOCALE_DICTIONARIES[locale] ?? en;
+      const raw = resolveKey(dict, key) ?? resolveKey(en, key) ?? key;
       return interpolate(raw, params);
     },
     [locale],
@@ -90,7 +148,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   );
 
   const formatDate = useCallback(
-    (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => {
+    (value: Date | string | number, options?: Intl.NumberFormatOptions) => {
       const date = value instanceof Date ? value : new Date(value);
       if (Number.isNaN(date.getTime())) return "";
       return new Intl.DateTimeFormat(locale, options).format(date);
@@ -98,9 +156,40 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [locale],
   );
 
+  const formatDuration = useCallback(
+    (totalMinutes: number) => formatLocalizedDuration(totalMinutes, locale),
+    [locale],
+  );
+
+  const translateApiError = useCallback(
+    (code?: string | null, fallback?: string) => {
+      if (code) {
+        const dict = LOCALE_DICTIONARIES[locale] ?? en;
+        const localized = resolveKey(dict, `errors.${code}`) ?? resolveKey(en, `errors.${code}`);
+        if (localized) {
+          return localized;
+        }
+      }
+      return (
+        fallback ??
+        resolveKey(LOCALE_DICTIONARIES[locale] ?? en, "errors.INTERNAL_ERROR") ??
+        "Error"
+      );
+    },
+    [locale],
+  );
+
   const value = useMemo<I18nContextValue>(
-    () => ({ locale, setLocale, t, formatNumber, formatDate }),
-    [locale, setLocale, t, formatNumber, formatDate],
+    () => ({
+      locale,
+      setLocale,
+      t,
+      formatNumber,
+      formatDate,
+      formatDuration,
+      translateApiError,
+    }),
+    [locale, setLocale, t, formatNumber, formatDate, formatDuration, translateApiError],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
@@ -112,7 +201,7 @@ export function useI18n(): I18nContextValue {
     return {
       locale: "en",
       setLocale: () => {},
-      t: (key, params) => interpolate(resolveKey(en, key), params),
+      t: (key, params) => interpolate(resolveKey(en, key) ?? key, params),
       formatNumber: (value, options) => new Intl.NumberFormat("en", options).format(value),
       formatDate: (value, options) => {
         const date = value instanceof Date ? value : new Date(value);
@@ -120,6 +209,9 @@ export function useI18n(): I18nContextValue {
           ? ""
           : new Intl.DateTimeFormat("en", options).format(date);
       },
+      formatDuration: (totalMinutes) => formatLocalizedDuration(totalMinutes, "en"),
+      translateApiError: (code, fallback) =>
+        (code ? resolveKey(en, `errors.${code}`) : null) ?? fallback ?? en.errors.INTERNAL_ERROR,
     };
   }
   return ctx;
