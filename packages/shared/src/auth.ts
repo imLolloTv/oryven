@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { paginationMetaSchema } from "./api.ts";
 
 export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 32;
@@ -149,6 +150,12 @@ export const adminUpdateUserSchema = z
   })
   .strict();
 export type AdminUpdateUserInput = z.infer<typeof adminUpdateUserSchema>;
+
+export const adminUserListResponseSchema = z.object({
+  items: z.array(userProfileSchema),
+  pagination: paginationMetaSchema,
+});
+export type AdminUserListResponse = z.infer<typeof adminUserListResponseSchema>;
 
 export const sessionInfoSchema = z.object({
   id: z.string().uuid(),
