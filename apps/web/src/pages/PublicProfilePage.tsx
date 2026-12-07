@@ -21,6 +21,7 @@ import {
   Ban,
   Eye,
   EyeOff,
+  Flag,
   Lock,
   MoreHorizontal,
   Settings,
@@ -32,6 +33,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ReportDialog } from "../components/community/ReportDialog.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
@@ -45,6 +47,7 @@ export function PublicProfilePage() {
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const loadProfile = useCallback(async () => {
     if (!username) return;
@@ -317,6 +320,15 @@ export function PublicProfilePage() {
                       >
                         Block @{member.username}
                       </DropdownItem>
+                      <DropdownItem
+                        icon={<Flag className="h-3.5 w-3.5" />}
+                        onClick={() => {
+                          close();
+                          setReportOpen(true);
+                        }}
+                      >
+                        Report @{member.username}
+                      </DropdownItem>
                     </>
                   )}
                 </DropdownMenu>
@@ -358,6 +370,13 @@ export function PublicProfilePage() {
           </div>
         </CardContent>
       </Card>
+      <ReportDialog
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        targetType="user"
+        targetId={member.id}
+        targetLabel={`@${member.username}`}
+      />
     </div>
   );
 }

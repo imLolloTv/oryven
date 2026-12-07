@@ -3,10 +3,12 @@ import type {
   CommunityFeedItem,
   CommunityMemberSummary,
   CommunitySafetyResponse,
+  ModerationTargetType,
   PollDetail,
   PollResultsVisibility,
   PrivacySettings,
   SectionVisibility,
+  SocialComment,
 } from "@oryven/shared";
 import {
   Avatar,
@@ -35,11 +37,14 @@ import {
   Ban,
   BarChart2,
   Check,
+  Flag,
+  Heart,
   Lock,
   MessageSquare,
   MoreHorizontal,
   Plus,
   Search,
+  Send,
   Shield,
   Sparkles,
   Star,
@@ -51,6 +56,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { ReportDialog } from "../components/community/ReportDialog.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatDisplayDate, mediaDetailPath } from "../lib/media.ts";
@@ -77,6 +83,33 @@ export function CommunityPage() {
   const [memberQuery, setMemberQuery] = useState("");
   const [privacy, setPrivacy] = useState<PrivacySettings | null>(null);
   const [safety, setSafety] = useState<CommunitySafetyResponse | null>(null);
+  const [requests, setRequests] = useState<{
+    followRequests: Array<{
+      id: string;
+      userId: string;
+      username: string;
+      displayName: string | null;
+      avatarUrl: string | null;
+    }>;
+    friendRequests: Array<{
+      id: string;
+      userId: string;
+      username: string;
+      displayName: string | null;
+      avatarUrl: string | null;
+    }>;
+  }>({ followRequests: [], friendRequests: [] });
+  const [openCommentsFor, setOpenCommentsFor] = useState<string | null>(null);
+  const [commentsByTarget, setCommentsByTarget] = useState<Record<string, SocialComment[]>>({});
+  const [commentDraft, setCommentDraft] = useState("");
+  const [reportTarget, setReportTarget] = useState<{
+    targetType: ModerationTargetType;
+    targetId: string;
+    label: string;
+  } | null>(null);
+  const [appealActionId, setAppealActionId] = useState("");
+  const [appealReason, setAppealReason] = useState("");
+  const [submittingAppeal, setSubmittingAppeal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -102,8 +135,31 @@ export function CommunityPage() {
         const res = await apiClient.listPolls();
         setPolls(res.items);
       } else if (activeTab === "members") {
-        const res = await apiClient.listCommunityMembers(memberQuery.trim() || undefined);
-        setMembers(res.items);
+        const [membersRes, reqRes] = await Promise.all([
+          apiClient.listCommunityMembers(memberQuery.trim() || undefined),
+          fetch("/api/v1/community/requests", { credentials: "include" })
+            .then((r) => (r.ok ? r.json() : { followRequests: [], friendRequests: [] }))
+            .catch(() => ({ followRequests: [], friendRequests: [] })),
+        ]);
+        setMembers(membersRes.items);
+        setRequests(
+          reqRes as {
+            followRequests: Array<{
+              id: string;
+              userId: string;
+              username: string;
+              displayName: string | null;
+              avatarUrl: string | null;
+            }>;
+            friendRequests: Array<{
+              id: string;
+              userId: string;
+              username: string;
+              displayName: string | null;
+              avatarUrl: string | null;
+            }>;
+          },
+        );
       } else if (activeTab === "privacy") {
         const [privRes, safetyRes] = await Promise.all([
           apiClient.getPrivacySettings(),
@@ -126,6 +182,64 @@ export function CommunityPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const handleToggleComments = async (item: CommunityFeedItem) => {
+    const key = item.targetId;
+    if (openCommentsFor === key) {
+      setOpenCommentsFor(null);
+      return;
+    }
+    setOpenCommentsFor(key);
+    const targetType = item.kind === "poll" ? "poll" : "review";
+    try {
+      const res = await apiClient.listComments(targetType, item.targetId);
+      setCommentsByTarget((prev) => ({ ...prev, [key]: res.items }));
+    } catch {
+      setCommentsByTarget((prev) => ({ ...prev, [key]: [] }));
+    }
+  };
+
+  const handleSubmitComment = async (event: FormEvent, item: CommunityFeedItem) => {
+    event.preventDefault();
+    if (!commentDraft.trim()) return;
+    const targetType = item.kind === "poll" ? "poll" : "review";
+    try {
+      await apiClient.createComment({
+        targetType,
+        targetId: item.targetId,
+        body: commentDraft.trim(),
+      });
+      setCommentDraft("");
+      const res = await apiClient.listComments(targetType, item.targetId);
+      setCommentsByTarget((prev) => ({ ...prev, [item.targetId]: res.items }));
+      notify("Comment posted.", "success");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to post comment.", "error");
+    }
+  };
+
+  const handleSubmitAppeal = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!appealActionId.trim() || appealReason.trim().length < 5) return;
+    setSubmittingAppeal(true);
+    try {
+      const res = await fetch("/api/v1/moderation/appeals", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ actionId: appealActionId.trim(), reason: appealReason.trim() }),
+      });
+      if (!res.ok) {
+        notify("Could not submit appeal. Check the Moderation Action UUID.", "error");
+        return;
+      }
+      setAppealActionId("");
+      setAppealReason("");
+      notify("Moderation appeal submitted.", "success");
+    } finally {
+      setSubmittingAppeal(false);
+    }
+  };
 
   const handleCreatePoll = async (event: FormEvent) => {
     event.preventDefault();
@@ -321,6 +435,81 @@ export function CommunityPage() {
                     {item.summary && (
                       <p className="text-xs leading-relaxed text-[#d4d4dc]">{item.summary}</p>
                     )}
+
+                    {/* Feed Interactions: Reactions, Comments, Report (#8, #9) */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5">
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            void apiClient
+                              .toggleReaction({
+                                targetType: item.kind === "poll" ? "poll" : "review",
+                                targetId: item.targetId,
+                                reaction: "like",
+                              })
+                              .then(() => loadData())
+                          }
+                        >
+                          <Heart className="h-3.5 w-3.5" />
+                          <span>{item.reactionCount}</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleToggleComments(item)}
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                          <span>{item.commentCount}</span>
+                        </Button>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Report item"
+                        onClick={() =>
+                          setReportTarget({
+                            targetType: item.kind === "poll" ? "poll" : "review",
+                            targetId: item.targetId,
+                            label: item.title,
+                          })
+                        }
+                      >
+                        <Flag className="h-3.5 w-3.5 text-[#9c9caa]" />
+                      </Button>
+                    </div>
+
+                    {openCommentsFor === item.targetId && (
+                      <div className="space-y-2.5 border-t border-white/[0.06] pt-3">
+                        {(commentsByTarget[item.targetId] ?? []).map((c) => (
+                          <div
+                            key={c.id}
+                            className="rounded-xl border border-white/[0.05] bg-[#0c0c12] px-3 py-2 text-xs"
+                          >
+                            <span className="font-semibold text-[#f4f4f6]">
+                              @{c.author.username}
+                            </span>{" "}
+                            <span className="text-[#d4d4dc]">{c.body}</span>
+                          </div>
+                        ))}
+                        <form
+                          onSubmit={(e) => void handleSubmitComment(e, item)}
+                          className="flex gap-2"
+                        >
+                          <Input
+                            value={commentDraft}
+                            onChange={(e) => setCommentDraft(e.target.value)}
+                            placeholder="Write a comment…"
+                            aria-label="Write a comment"
+                            className="h-9 text-xs"
+                          />
+                          <Button type="submit" size="sm" disabled={!commentDraft.trim()}>
+                            <Send className="h-3.5 w-3.5" />
+                          </Button>
+                        </form>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               ))}
@@ -418,6 +607,104 @@ export function CommunityPage() {
               className="pl-10"
             />
           </div>
+
+          {/* Incoming Follow & Friend Requests Inbox (#9) */}
+          {(requests.followRequests.length > 0 || requests.friendRequests.length > 0) && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Pending Requests</CardTitle>
+                <CardDescription>
+                  Approve incoming follower requests or accept friend invitations.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {requests.followRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Avatar
+                        src={req.avatarUrl}
+                        name={req.displayName ?? req.username}
+                        size="sm"
+                      />
+                      <div>
+                        <span className="font-medium text-[#f4f4f6]">@{req.username}</span>{" "}
+                        <span className="text-[#9c9caa]">wants to follow you</span>
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        void fetch(
+                          `/api/v1/community/follows/${encodeURIComponent(req.id)}/accept`,
+                          {
+                            method: "POST",
+                            credentials: "include",
+                          },
+                        ).then(() => {
+                          notify(`Approved follower @${req.username}.`, "success");
+                          return loadData();
+                        })
+                      }
+                    >
+                      Approve
+                    </Button>
+                  </div>
+                ))}
+                {requests.friendRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Avatar
+                        src={req.avatarUrl}
+                        name={req.displayName ?? req.username}
+                        size="sm"
+                      />
+                      <div>
+                        <span className="font-medium text-[#f4f4f6]">@{req.username}</span>{" "}
+                        <span className="text-[#9c9caa]">sent a friend request</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          void fetch(
+                            `/api/v1/community/friendships/${encodeURIComponent(req.id)}/accept`,
+                            { method: "POST", credentials: "include" },
+                          ).then(() => {
+                            notify(`You are now friends with @${req.username}.`, "success");
+                            return loadData();
+                          })
+                        }
+                      >
+                        Accept
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          void fetch(
+                            `/api/v1/community/users/${encodeURIComponent(req.userId)}/friend`,
+                            {
+                              method: "DELETE",
+                              credentials: "include",
+                            },
+                          ).then(() => loadData())
+                        }
+                      >
+                        Decline
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
           {loading ? (
             <Skeleton className="h-32 w-full rounded-2xl" />
@@ -743,7 +1030,55 @@ export function CommunityPage() {
               </div>
             </CardContent>
           </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Flag className="h-4 w-4 text-[#d9a441]" />
+                Submit Moderation Appeal
+              </CardTitle>
+              <CardDescription>
+                Appeal a moderation decision by providing the moderation action ID and your
+                explanation (PD-038).
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={(e) => void handleSubmitAppeal(e)} className="space-y-3">
+                <Input
+                  value={appealActionId}
+                  onChange={(e) => setAppealActionId(e.target.value)}
+                  placeholder="Moderation action UUID"
+                  aria-label="Moderation action UUID"
+                />
+                <Textarea
+                  rows={2}
+                  value={appealReason}
+                  onChange={(e) => setAppealReason(e.target.value)}
+                  placeholder="Explain why the action should be reconsidered (min 5 characters)…"
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="secondary"
+                  disabled={
+                    submittingAppeal || !appealActionId.trim() || appealReason.trim().length < 5
+                  }
+                >
+                  {submittingAppeal ? "Submitting…" : "Submit appeal"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
         </div>
+      )}
+
+      {reportTarget && (
+        <ReportDialog
+          open={Boolean(reportTarget)}
+          onClose={() => setReportTarget(null)}
+          targetType={reportTarget.targetType}
+          targetId={reportTarget.targetId}
+          targetLabel={reportTarget.label}
+        />
       )}
 
       {/* Create Poll Dialog */}

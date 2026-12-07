@@ -521,6 +521,62 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     return c.body(null, 204);
   });
 
+  app.get("/api/v1/community/requests", async (c) => {
+    const auth = getAuthContext(c);
+    const [followRows, friendRows] = await Promise.all([
+      deps.db
+        .select({
+          id: userFollows.id,
+          userId: users.id,
+          username: users.username,
+          displayName: users.displayName,
+          avatarUrl: users.avatarUrl,
+          createdAt: userFollows.createdAt,
+        })
+        .from(userFollows)
+        .innerJoin(users, eq(users.id, userFollows.followerId))
+        .where(and(eq(userFollows.followingId, auth.user.id), eq(userFollows.status, "pending")))
+        .orderBy(desc(userFollows.createdAt)),
+      deps.db
+        .select({
+          id: userFriendships.id,
+          userId: users.id,
+          username: users.username,
+          displayName: users.displayName,
+          avatarUrl: users.avatarUrl,
+          createdAt: userFriendships.createdAt,
+        })
+        .from(userFriendships)
+        .innerJoin(users, eq(users.id, userFriendships.requesterId))
+        .where(
+          and(eq(userFriendships.addresseeId, auth.user.id), eq(userFriendships.status, "pending")),
+        )
+        .orderBy(desc(userFriendships.createdAt)),
+    ]);
+
+    return c.json(
+      {
+        followRequests: followRows.map((r) => ({
+          id: r.id,
+          userId: r.userId,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarUrl,
+          createdAt: r.createdAt.toISOString(),
+        })),
+        friendRequests: friendRows.map((r) => ({
+          id: r.id,
+          userId: r.userId,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarUrl,
+          createdAt: r.createdAt.toISOString(),
+        })),
+      },
+      200,
+    );
+  });
+
   app.get("/api/v1/community/safety", async (c) => {
     const auth = getAuthContext(c);
     const [mutedRows, blockedRows] = await Promise.all([
@@ -1516,6 +1572,77 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       });
 
     return c.json({ userId: target.id, username: target.username, role }, 201);
+  });
+
+  app.get("/api/v1/collections/:collectionId/collaborators", async (c) => {
+    const auth = getAuthContext(c);
+    const collectionId = c.req.param("collectionId");
+    const owned = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [row] = await tx
+        .select({ id: collections.id })
+        .from(collections)
+        .where(and(eq(collections.id, collectionId), eq(collections.userId, auth.user.id)))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!owned) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Collection not found" } }, 404);
+    }
+
+    const rows = await deps.db
+      .select({
+        userId: users.id,
+        username: users.username,
+        displayName: users.displayName,
+        avatarUrl: users.avatarUrl,
+        role: collectionCollaborators.role,
+        createdAt: collectionCollaborators.createdAt,
+      })
+      .from(collectionCollaborators)
+      .innerJoin(users, eq(users.id, collectionCollaborators.userId))
+      .where(eq(collectionCollaborators.collectionId, collectionId))
+      .orderBy(desc(collectionCollaborators.createdAt));
+
+    return c.json(
+      {
+        items: rows.map((r) => ({
+          userId: r.userId,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarUrl,
+          role: r.role,
+          createdAt: r.createdAt.toISOString(),
+        })),
+      },
+      200,
+    );
+  });
+
+  app.delete("/api/v1/collections/:collectionId/collaborators/:userId", async (c) => {
+    const auth = getAuthContext(c);
+    const collectionId = c.req.param("collectionId");
+    const targetUserId = c.req.param("userId");
+    const owned = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [row] = await tx
+        .select({ id: collections.id })
+        .from(collections)
+        .where(and(eq(collections.id, collectionId), eq(collections.userId, auth.user.id)))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!owned) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Collection not found" } }, 404);
+    }
+
+    await deps.db
+      .delete(collectionCollaborators)
+      .where(
+        and(
+          eq(collectionCollaborators.collectionId, collectionId),
+          eq(collectionCollaborators.userId, targetUserId),
+        ),
+      );
+    return c.body(null, 204);
   });
 
   // ── Complete Moderation: Reports, Actions Audit, Appeals (PD-038) ──────────

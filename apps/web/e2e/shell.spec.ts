@@ -1255,6 +1255,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
+      if (url.pathname.endsWith("/collaborators") && method === "GET") {
+        return route.fulfill({ json: { items: [] } });
+      }
       if (url.pathname.startsWith("/api/v1/discover/extras/")) {
         return route.fulfill({
           json: {
