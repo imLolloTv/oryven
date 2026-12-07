@@ -2,6 +2,8 @@ name: Release & Publish Docker Images
 
 on:
   push:
+    branches:
+      - develop
     tags:
       - "v*"
   release:
@@ -78,6 +80,8 @@ jobs:
             RAW_TAG="${{ inputs.tag }}"
           elif [[ "${{ github.event_name }}" == "release" ]]; then
             RAW_TAG="${{ github.event.release.tag_name }}"
+          elif [[ "${{ github.ref }}" == "refs/heads/develop" ]]; then
+            RAW_TAG="develop"
           else
             RAW_TAG="${GITHUB_REF_NAME}"
           fi
@@ -109,7 +113,10 @@ jobs:
           IMG="${{ steps.version.outputs.image }}"
           RAW="${{ steps.version.outputs.raw_tag }}"
           VER="${{ steps.version.outputs.clean_ver }}"
-          if [[ "${{ steps.version.outputs.is_prerelease }}" == "true" ]]; then
+          if [[ "${RAW}" == "develop" ]]; then
+            SHORT_SHA="${GITHUB_SHA::7}"
+            TAGS="${IMG}:develop,${IMG}:dev-${SHORT_SHA}"
+          elif [[ "${{ steps.version.outputs.is_prerelease }}" == "true" ]]; then
             TAGS="${IMG}:${RAW},${IMG}:${VER},${IMG}:prerelease"
           else
             MAJOR_MINOR="${VER%.*}"

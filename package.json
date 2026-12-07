@@ -17,6 +17,7 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "test": "vitest run",
+    "test:e2e": "bun --filter @oryven/web test:e2e",
     "db:generate": "bun --filter @oryven/database db:generate",
     "db:migrate": "bun --filter @oryven/database db:migrate"
   },
