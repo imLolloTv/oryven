@@ -1,0 +1,325 @@
+import { OryvenApiError } from "@oryven/api-client";
+import type { CommunityProfileResponse } from "@oryven/shared";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  Skeleton,
+  useToast,
+} from "@oryven/ui";
+import {
+  ArrowLeft,
+  Ban,
+  Eye,
+  EyeOff,
+  Lock,
+  Settings,
+  UserCheck,
+  UserPlus,
+  Users,
+  VolumeX,
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useAuth } from "../contexts/AuthContext.tsx";
+import { apiClient } from "../lib/api.ts";
+
+export function PublicProfilePage() {
+  const { username } = useParams<{ username: string }>();
+  const { user, markSessionExpired } = useAuth();
+  const { notify } = useToast();
+
+  const [profile, setProfile] = useState<CommunityProfileResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState(false);
+
+  const loadProfile = useCallback(async () => {
+    if (!username) return;
+    setLoading(true);
+    setNotFound(false);
+    setError(null);
+    try {
+      const res = await apiClient.getCommunityProfile(username);
+      setProfile(res);
+    } catch (err) {
+      if (err instanceof OryvenApiError) {
+        if (err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        if (err.status === 404) {
+          setNotFound(true);
+          return;
+        }
+      }
+      setError(err instanceof Error ? err.message : "Failed to load member profile.");
+    } finally {
+      setLoading(false);
+    }
+  }, [username, markSessionExpired]);
+
+  useEffect(() => {
+    void loadProfile();
+  }, [loadProfile]);
+
+  const runRelationAction = async (action: () => Promise<void>, message: string) => {
+    setBusyAction(true);
+    try {
+      await action();
+      notify(message, "success");
+      await loadProfile();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Action failed.", "error");
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-5">
+        <Skeleton className="h-40 w-full rounded-2xl" />
+        <Skeleton className="h-32 w-full rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (notFound) {
+    return (
+      <div className="mx-auto max-w-3xl py-8">
+        <EmptyState
+          icon={<Lock className="h-5 w-5" />}
+          title="Profile unavailable"
+          description="This member profile does not exist, is set to private, or is restricted by privacy controls."
+          action={
+            <Link to="/community">
+              <Button size="sm" variant="secondary">
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to Community
+              </Button>
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  if (error || !profile) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4">
+        <div
+          role="alert"
+          className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4]"
+        >
+          {error ?? "Unable to display this profile."}
+        </div>
+        <Link to="/community">
+          <Button size="sm" variant="secondary">
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Community
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  const { member, stats, visibleSections } = profile;
+  const isSelf = user?.id === member.id;
+  const displayName = member.displayName ?? member.username;
+
+  const sectionItems = [
+    { key: "library", label: "Library", visible: visibleSections.library },
+    { key: "activity", label: "Activity", visible: visibleSections.activity },
+    { key: "reviews", label: "Reviews", visible: visibleSections.reviews },
+    { key: "lists", label: "Collections & Lists", visible: visibleSections.lists },
+  ];
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div>
+        <Link
+          to="/community"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9c9caa] transition-colors hover:text-[#f4f4f6]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Community
+        </Link>
+      </div>
+
+      {/* Member Hero */}
+      <Card elevated>
+        <CardContent className="flex flex-col justify-between gap-6 pt-6 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-4">
+            <Avatar src={member.avatarUrl} name={displayName} size="xl" />
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-2xl font-semibold tracking-tight text-[#f4f4f6]">
+                  {displayName}
+                </h1>
+                {member.isFriend && <Badge variant="success">Friend</Badge>}
+                {member.isMuted && <Badge variant="warning">Muted</Badge>}
+              </div>
+              <p className="text-sm text-[#9c9caa]">@{member.username}</p>
+              {member.bio && (
+                <p className="max-w-xl text-sm leading-relaxed text-[#d4d4dc]">{member.bio}</p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#9c9caa]">
+                <span>
+                  <strong className="text-[#f4f4f6]">{stats.followersCount}</strong> Followers
+                </span>
+                <span>
+                  <strong className="text-[#f4f4f6]">{stats.followingCount}</strong> Following
+                </span>
+                <span>
+                  <strong className="text-[#f4f4f6]">{stats.friendsCount}</strong> Friends
+                </span>
+                <span>
+                  <strong className="text-[#f4f4f6]">{stats.reviewsCount}</strong> Reviews
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isSelf ? (
+              <>
+                <Link to="/profile">
+                  <Button variant="secondary" size="sm">
+                    My full profile
+                  </Button>
+                </Link>
+                <Link to="/settings">
+                  <Button variant="ghost" size="sm">
+                    <Settings className="h-3.5 w-3.5" />
+                    Settings
+                  </Button>
+                </Link>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  variant={member.isFollowing ? "subtle" : "primary"}
+                  disabled={busyAction}
+                  onClick={() =>
+                    void runRelationAction(
+                      () =>
+                        member.isFollowing
+                          ? apiClient.unfollowUser(member.id)
+                          : apiClient.followUser(member.id),
+                      member.isFollowing
+                        ? `Unfollowed @${member.username}.`
+                        : `Followed @${member.username}.`,
+                    )
+                  }
+                >
+                  {member.isFollowing ? (
+                    <>
+                      <UserCheck className="h-3.5 w-3.5" />
+                      Following
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="h-3.5 w-3.5" />
+                      {member.followPending ? "Requested" : "Follow"}
+                    </>
+                  )}
+                </Button>
+
+                {!member.isFriend && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busyAction || member.friendRequestPending}
+                    onClick={() =>
+                      void runRelationAction(
+                        () => apiClient.requestFriend(member.id),
+                        `Friend request sent to @${member.username}.`,
+                      )
+                    }
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    {member.friendRequestPending ? "Request sent" : "Add friend"}
+                  </Button>
+                )}
+
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busyAction}
+                  aria-label={`Mute ${member.username}`}
+                  onClick={() =>
+                    void runRelationAction(
+                      () => apiClient.muteUser(member.id),
+                      `Muted @${member.username}.`,
+                    )
+                  }
+                >
+                  <VolumeX className="h-3.5 w-3.5" />
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busyAction}
+                  aria-label={`Block ${member.username}`}
+                  className="text-[#eba1a1]"
+                  onClick={() =>
+                    void runRelationAction(
+                      () => apiClient.blockUser(member.id),
+                      `Blocked @${member.username}.`,
+                    )
+                  }
+                >
+                  <Ban className="h-3.5 w-3.5" />
+                </Button>
+              </>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Privacy-Honoring Section Visibility Overview */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Shared Profile Sections</CardTitle>
+          <CardDescription>
+            Visibility follows @{member.username}&apos;s per-section privacy preferences (PD-026,
+            PD-027).
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {sectionItems.map((sec) => (
+              <div
+                key={sec.key}
+                className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-[#0c0c12] px-4 py-3"
+              >
+                <div className="flex items-center gap-2.5 text-sm text-[#f4f4f6]">
+                  {sec.visible ? (
+                    <Eye className="h-4 w-4 text-[#8ad8d0]" />
+                  ) : (
+                    <EyeOff className="h-4 w-4 text-[#6b6b7a]" />
+                  )}
+                  <span>{sec.label}</span>
+                </div>
+                <Badge variant={sec.visible ? "success" : "neutral"}>
+                  {sec.visible ? "Visible to you" : "Private"}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

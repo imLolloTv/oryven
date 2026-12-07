@@ -1,194 +1,479 @@
 import { OryvenApiError } from "@oryven/api-client";
-import { normalizeUsername } from "@oryven/shared";
+import type {
+  ActivityEntry,
+  CollectionSummary,
+  CommunityProfileResponse,
+  LibraryEntry,
+  ReviewItem,
+  StatisticsOverviewResponse,
+} from "@oryven/shared";
 import {
   Avatar,
+  Badge,
   Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
-  useToast,
+  EmptyState,
+  Skeleton,
+  Tabs,
 } from "@oryven/ui";
-import { AlertCircle, Check, Settings } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import {
+  Clock,
+  ExternalLink,
+  Film,
+  Flame,
+  FolderHeart,
+  Library,
+  MessageSquare,
+  Settings,
+  Star,
+  Tv,
+  Users,
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { UsernameField } from "../components/profile/UsernameField.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
+import { formatDisplayDate, mediaDetailPath } from "../lib/media.ts";
+
+type ProfileSectionTab = "library" | "activity" | "collections" | "reviews";
+
+function formatHours(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round((minutes / 60) * 10) / 10;
+  return `${hours}h`;
+}
 
 export function ProfilePage() {
-  const { user, setUserProfile, markSessionExpired } = useAuth();
-  const { notify } = useToast();
+  const { user, markSessionExpired } = useAuth();
 
-  const [username, setUsername] = useState(user?.username ?? "");
-  const [usernameValid, setUsernameValid] = useState(true);
-  const [displayName, setDisplayName] = useState(user?.displayName ?? "");
-  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<ProfileSectionTab>("library");
+  const [loading, setLoading] = useState(true);
+  const [communityProfile, setCommunityProfile] = useState<CommunityProfileResponse | null>(null);
+  const [bio, setBio] = useState<string | null>(null);
+  const [stats, setStats] = useState<StatisticsOverviewResponse | null>(null);
+  const [featuredLibrary, setFeaturedLibrary] = useState<LibraryEntry[]>([]);
+  const [recentActivity, setRecentActivity] = useState<ActivityEntry[]>([]);
+  const [collections, setCollections] = useState<CollectionSummary[]>([]);
+  const [myReviews, setMyReviews] = useState<ReviewItem[]>([]);
+
+  const loadProfileData = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    try {
+      const [
+        privacyRes,
+        commProfileRes,
+        statsRes,
+        libraryRes,
+        activityRes,
+        collectionsRes,
+        reviewsRes,
+      ] = await Promise.allSettled([
+        apiClient.getPrivacySettings(),
+        apiClient.getCommunityProfile(user.username),
+        apiClient.getStatistics(),
+        apiClient.listLibrary({ page: 1, pageSize: 8, sort: "rating_desc" }),
+        apiClient.listActivities({ page: 1, pageSize: 8 }),
+        apiClient.listCollections(),
+        apiClient.listReviews(),
+      ]);
+
+      for (const res of [libraryRes, activityRes]) {
+        if (
+          res.status === "rejected" &&
+          res.reason instanceof OryvenApiError &&
+          res.reason.status === 401
+        ) {
+          markSessionExpired();
+          return;
+        }
+      }
+
+      if (privacyRes.status === "fulfilled") {
+        setBio(privacyRes.value.bio);
+      }
+      if (commProfileRes.status === "fulfilled") {
+        setCommunityProfile(commProfileRes.value);
+        if (commProfileRes.value.member.bio) {
+          setBio(commProfileRes.value.member.bio);
+        }
+      }
+      if (statsRes.status === "fulfilled") {
+        setStats(statsRes.value);
+      }
+      if (libraryRes.status === "fulfilled") {
+        setFeaturedLibrary(libraryRes.value.items);
+      }
+      if (activityRes.status === "fulfilled") {
+        setRecentActivity(activityRes.value.items);
+      }
+      if (collectionsRes.status === "fulfilled") {
+        setCollections(collectionsRes.value.items);
+      }
+      if (reviewsRes.status === "fulfilled") {
+        setMyReviews(reviewsRes.value.items.filter((item) => item.userId === user.id));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [user, markSessionExpired]);
 
   useEffect(() => {
-    setUsername(user?.username ?? "");
-    setDisplayName(user?.displayName ?? "");
-    setAvatarUrl(user?.avatarUrl ?? "");
-  }, [user?.username, user?.displayName, user?.avatarUrl]);
+    void loadProfileData();
+  }, [loadProfileData]);
 
-  const handleSave = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!usernameValid) return;
+  if (!user) return null;
 
-    setSaving(true);
-    setSaved(false);
-    setError(null);
-    try {
-      const normalized = normalizeUsername(username);
-      const updated = await apiClient.updateMyProfile({
-        ...(normalized !== user?.username ? { username: normalized } : {}),
-        displayName: displayName.trim() ? displayName.trim() : null,
-        avatarUrl: avatarUrl.trim() ? avatarUrl.trim() : null,
-      });
-      setUserProfile(updated);
-      setSaved(true);
-      notify("Profile updated.", "success");
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
-      }
-      const message = err instanceof Error ? err.message : "Unable to update profile.";
-      setError(message);
-      notify(message, "error");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const previewName = displayName.trim() || normalizeUsername(username) || "User";
+  const displayName = user.displayName ?? user.username;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-7">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
-            Profile
-          </h1>
-          <p className="text-sm text-[#9c9caa]">
-            Customize your username, display name, and avatar across Oryven.
-          </p>
-        </div>
+    <div className="mx-auto max-w-5xl space-y-7">
+      {/* Profile Hero */}
+      <Card elevated>
+        <CardContent className="flex flex-col justify-between gap-6 pt-6 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-4">
+            <Avatar src={user.avatarUrl} name={displayName} size="xl" />
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-2xl font-semibold tracking-tight text-[#f4f4f6]">
+                  {displayName}
+                </h1>
+                <Badge variant={user.role === "ADMIN" ? "accent" : "neutral"}>{user.role}</Badge>
+              </div>
+              <p className="text-sm text-[#9c9caa]">@{user.username}</p>
+              {bio ? (
+                <p className="max-w-xl text-sm leading-relaxed text-[#d4d4dc]">{bio}</p>
+              ) : (
+                <p className="text-xs text-[#6b6b7a]">
+                  No bio yet. Add one in Community Privacy settings.
+                </p>
+              )}
 
-        <Link to="/settings">
-          <Button variant="secondary" size="sm">
-            <Settings className="h-3.5 w-3.5" />
-            Security & Settings
-          </Button>
-        </Link>
-      </header>
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#9c9caa]">
+                <span>
+                  <strong className="text-[#f4f4f6]">
+                    {communityProfile?.stats.followersCount ?? 0}
+                  </strong>{" "}
+                  Followers
+                </span>
+                <span>
+                  <strong className="text-[#f4f4f6]">
+                    {communityProfile?.stats.followingCount ?? 0}
+                  </strong>{" "}
+                  Following
+                </span>
+                <span>
+                  <strong className="text-[#f4f4f6]">
+                    {communityProfile?.stats.friendsCount ?? 0}
+                  </strong>{" "}
+                  Friends
+                </span>
+                <span>
+                  <strong className="text-[#f4f4f6]">{myReviews.length}</strong> Reviews
+                </span>
+              </div>
+            </div>
+          </div>
 
-      {/* Live Identity Preview */}
-      <Card>
-        <CardContent className="flex items-center gap-4 pt-5">
-          <Avatar src={avatarUrl.trim() || null} name={previewName} size="xl" />
-          <div className="min-w-0 space-y-0.5">
-            <h2 className="truncate text-lg font-semibold text-[#f4f4f6]">{previewName}</h2>
-            <p className="truncate text-sm text-[#9c9caa]">@{normalizeUsername(username)}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to={`/u/${encodeURIComponent(user.username)}`}>
+              <Button variant="secondary" size="sm">
+                <ExternalLink className="h-3.5 w-3.5" />
+                Public view
+              </Button>
+            </Link>
+            <Link to="/settings">
+              <Button variant="secondary" size="sm">
+                <Settings className="h-3.5 w-3.5" />
+                Edit identity &amp; settings
+              </Button>
+            </Link>
           </div>
         </CardContent>
       </Card>
 
-      {/* Profile Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Identity details</CardTitle>
-          <CardDescription>
-            Your username is your unique Oryven handle. Display name can be updated independently
-            and does not affect your federated OIDC login.
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent>
-          <form onSubmit={(e) => void handleSave(e)} className="space-y-5">
-            <UsernameField
-              id="profile-page-username"
-              value={username}
-              currentUsername={user?.username}
-              onChange={(next) => {
-                setUsername(next);
-                setSaved(false);
-              }}
-              onValidityChange={setUsernameValid}
-              disabled={saving}
-            />
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="profile-page-display-name"
-                  className="block text-xs font-medium text-[#d4d4dc]"
-                >
-                  Display name
-                </label>
-                <Input
-                  id="profile-page-display-name"
-                  type="text"
-                  maxLength={128}
-                  value={displayName}
-                  onChange={(e) => {
-                    setDisplayName(e.target.value);
-                    setSaved(false);
-                  }}
-                  placeholder="How your name appears in Oryven"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="profile-page-avatar-url"
-                  className="block text-xs font-medium text-[#d4d4dc]"
-                >
-                  Avatar URL
-                </label>
-                <Input
-                  id="profile-page-avatar-url"
-                  type="url"
-                  maxLength={2048}
-                  value={avatarUrl}
-                  onChange={(e) => {
-                    setAvatarUrl(e.target.value);
-                    setSaved(false);
-                  }}
-                  placeholder="https://…"
-                />
-              </div>
+      {/* Personal Stats Strip */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+              <span>Total Watches</span>
+              <Film className="h-4 w-4 text-[#a898f2]" />
             </div>
-
-            {error && (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3 text-xs text-[#f7d4d4]"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={saving || !usernameValid}>
-                {saving ? "Saving…" : "Save profile"}
-              </Button>
-              {saved && (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8ad8d0]">
-                  <Check className="h-3.5 w-3.5" />
-                  Saved
-                </span>
-              )}
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-semibold text-[#f4f4f6]">
+              {loading ? "—" : (stats?.counts.totalWatches ?? 0)}
             </div>
-          </form>
-        </CardContent>
-      </Card>
+            <p className="mt-0.5 text-xs text-[#6b6b7a]">
+              {stats?.counts.movieWatches ?? 0} movies · {stats?.counts.episodeWatches ?? 0}{" "}
+              episodes
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+              <span>Watch Time</span>
+              <Clock className="h-4 w-4 text-[#8ad8d0]" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-semibold text-[#f4f4f6]">
+              {loading ? "—" : formatHours(stats?.watchTime.totalMinutes ?? 0)}
+            </div>
+            <p className="mt-0.5 text-xs text-[#6b6b7a]">Estimated across tracked titles</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+              <span>Library Size</span>
+              <Tv className="h-4 w-4 text-[#c4b8f8]" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-semibold text-[#f4f4f6]">
+              {loading
+                ? "—"
+                : (stats?.counts.libraryMovies ?? 0) + (stats?.counts.libraryTvShows ?? 0)}
+            </div>
+            <p className="mt-0.5 text-xs text-[#6b6b7a]">
+              {stats?.counts.libraryMovies ?? 0} movies · {stats?.counts.libraryTvShows ?? 0} shows
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+              <span>Current Streak</span>
+              <Flame className="h-4 w-4 text-[#d9a441]" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-semibold text-[#f4f4f6]">
+              {loading ? "—" : `${stats?.streaks.currentStreakDays ?? 0}d`}
+            </div>
+            <p className="mt-0.5 text-xs text-[#6b6b7a]">
+              Longest: {stats?.streaks.longestStreakDays ?? 0} days
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Showcase Tabs */}
+      <Tabs
+        ariaLabel="Profile sections"
+        value={activeTab}
+        onChange={setActiveTab}
+        items={[
+          {
+            value: "library",
+            label: "Featured Library",
+            icon: <Library className="h-3.5 w-3.5" />,
+          },
+          {
+            value: "activity",
+            label: "Recent Activity",
+            icon: <Clock className="h-3.5 w-3.5" />,
+          },
+          {
+            value: "collections",
+            label: "Collections",
+            icon: <FolderHeart className="h-3.5 w-3.5" />,
+          },
+          {
+            value: "reviews",
+            label: "Reviews",
+            icon: <MessageSquare className="h-3.5 w-3.5" />,
+          },
+        ]}
+      />
+
+      {loading ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Skeleton className="h-44 rounded-xl" />
+          <Skeleton className="h-44 rounded-xl" />
+          <Skeleton className="h-44 rounded-xl" />
+          <Skeleton className="h-44 rounded-xl" />
+        </div>
+      ) : (
+        <>
+          {activeTab === "library" &&
+            (featuredLibrary.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<Library className="h-5 w-5" />}
+                title="No titles in your library yet"
+                description="Add movies or TV shows to feature them on your profile."
+                action={
+                  <Link to="/discover">
+                    <Button size="sm">Explore Discover</Button>
+                  </Link>
+                }
+              />
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {featuredLibrary
+                  .filter((entry) => entry.mediaItem !== undefined)
+                  .map((entry) => {
+                    const media = entry.mediaItem;
+                    if (!media) return null;
+                    return (
+                      <Link
+                        key={entry.id}
+                        to={mediaDetailPath(media.id, media.mediaType)}
+                        className="group block overflow-hidden rounded-xl border border-white/[0.07] bg-[#0c0c12] transition-colors hover:border-[#8c7ae6]/40"
+                      >
+                        <div className="aspect-[2/3] w-full bg-[#151520]">
+                          {media.posterUrl ? (
+                            <img
+                              src={media.posterUrl}
+                              alt={media.title}
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-xs text-[#6b6b7a]">
+                              No poster
+                            </div>
+                          )}
+                        </div>
+                        <div className="space-y-1 p-3">
+                          <div className="truncate text-sm font-medium text-[#f4f4f6]">
+                            {media.title}
+                          </div>
+                          <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+                            <span className="capitalize">{entry.status.replace("_", " ")}</span>
+                            {entry.rating !== null && (
+                              <span className="inline-flex items-center gap-1 text-[#d9a441]">
+                                <Star className="h-3 w-3 fill-current" />
+                                {entry.rating}/10
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </Link>
+                    );
+                  })}
+              </div>
+            ))}
+
+          {activeTab === "activity" &&
+            (recentActivity.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<Clock className="h-5 w-5" />}
+                title="No recent watches"
+                description="Log watches on movies or episodes to populate your activity timeline."
+              />
+            ) : (
+              <Card>
+                <CardContent className="space-y-2.5 pt-5">
+                  {recentActivity.map((act) => (
+                    <div
+                      key={act.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-4 py-3 text-sm"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        {act.mediaItem ? (
+                          <Link
+                            to={mediaDetailPath(act.mediaItem.id, act.mediaItem.mediaType)}
+                            className="font-medium text-[#f4f4f6] hover:text-[#c4b8f8]"
+                          >
+                            {act.mediaItem.title}
+                          </Link>
+                        ) : (
+                          <span className="font-medium text-[#f4f4f6]">Watched title</span>
+                        )}
+                        {act.notes && <p className="text-xs text-[#9c9caa]">{act.notes}</p>}
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-[#6b6b7a]">
+                        {act.isRewatch && <Badge variant="info">Rewatch</Badge>}
+                        <span>{formatDisplayDate(act.watchedAt)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            ))}
+
+          {activeTab === "collections" &&
+            (collections.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<FolderHeart className="h-5 w-5" />}
+                title="No collections yet"
+                description="Organize your favorite films and shows into custom ordered lists."
+                action={
+                  <Link to="/collections">
+                    <Button size="sm">Manage collections</Button>
+                  </Link>
+                }
+              />
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {collections.map((col) => (
+                  <Link key={col.id} to={`/collections/${col.id}`}>
+                    <Card className="h-full transition-colors hover:border-[#8c7ae6]/40">
+                      <CardHeader>
+                        <div className="flex items-center justify-between gap-2">
+                          <CardTitle className="text-base">{col.name}</CardTitle>
+                          <Badge variant="neutral">{col.itemCount} items</Badge>
+                        </div>
+                        {col.description && <CardDescription>{col.description}</CardDescription>}
+                      </CardHeader>
+                    </Card>
+                  </Link>
+                ))}
+              </div>
+            ))}
+
+          {activeTab === "reviews" &&
+            (myReviews.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<Users className="h-5 w-5" />}
+                title="No reviews written yet"
+                description="Share your thoughts on movies and shows to display them here."
+              />
+            ) : (
+              <div className="space-y-3">
+                {myReviews.map((review) => (
+                  <Card key={review.id}>
+                    <CardHeader className="pb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Link
+                          to={mediaDetailPath(review.mediaItem.id, review.mediaItem.mediaType)}
+                          className="text-sm font-semibold text-[#f4f4f6] hover:text-[#c4b8f8]"
+                        >
+                          {review.mediaItem.title}
+                        </Link>
+                        <div className="flex items-center gap-2">
+                          {review.rating !== null && (
+                            <Badge variant="accent">★ {review.rating}/10</Badge>
+                          )}
+                          {review.containsSpoilers && <Badge variant="warning">Spoilers</Badge>}
+                        </div>
+                      </div>
+                    </CardHeader>
+                    {review.body && (
+                      <CardContent>
+                        <p className="text-sm leading-relaxed text-[#d4d4dc]">{review.body}</p>
+                      </CardContent>
+                    )}
+                  </Card>
+                ))}
+              </div>
+            ))}
+        </>
+      )}
     </div>
   );
 }
