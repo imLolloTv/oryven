@@ -610,9 +610,24 @@ export class OryvenApiClient {
     );
   }
 
-  async getStatistics(query?: { year?: number }): Promise<StatisticsOverviewResponse> {
-    const qs = query?.year ? `?year=${encodeURIComponent(String(query.year))}` : "";
-    return this.request(`/api/v1/statistics${qs}`, statisticsOverviewResponseSchema);
+  async getStatistics(query?: {
+    year?: number;
+    range?: "all" | "7d" | "30d" | "90d" | "365d" | "custom";
+    from?: string;
+    to?: string;
+    compare?: boolean;
+  }): Promise<StatisticsOverviewResponse> {
+    const params = new URLSearchParams();
+    if (query?.year) params.set("year", String(query.year));
+    if (query?.range) params.set("range", query.range);
+    if (query?.from) params.set("from", query.from);
+    if (query?.to) params.set("to", query.to);
+    if (query?.compare) params.set("compare", "true");
+    const qs = params.toString();
+    return this.request(
+      `/api/v1/statistics${qs ? `?${qs}` : ""}`,
+      statisticsOverviewResponseSchema,
+    );
   }
 
   async listGoals(): Promise<GoalListResponse> {

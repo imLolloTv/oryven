@@ -47,10 +47,26 @@ export const goalListResponseSchema = z.object({
 });
 export type GoalListResponse = z.infer<typeof goalListResponseSchema>;
 
+export const statisticsRangeSchema = z.enum(["all", "7d", "30d", "90d", "365d", "custom"]);
+export type StatisticsRange = z.infer<typeof statisticsRangeSchema>;
+
 export const statisticsQuerySchema = z.object({
   year: z.coerce.number().int().min(2000).max(2100).optional(),
+  range: statisticsRangeSchema.optional(),
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  compare: z
+    .union([z.boolean(), z.enum(["true", "false", "1", "0"])])
+    .transform((v) => v === true || v === "true" || v === "1")
+    .optional(),
 });
-export type StatisticsQuery = z.infer<typeof statisticsQuerySchema>;
+export type StatisticsQuery = z.input<typeof statisticsQuerySchema>;
 
 export const statisticsGenreBucketSchema = z.object({
   slug: z.string(),
@@ -67,8 +83,69 @@ export const statisticsMonthlyBucketSchema = z.object({
   minutesWatched: z.number().int().nonnegative(),
 });
 
+export const statisticsTimeOfDayBucketSchema = z.object({
+  bucket: z.enum(["night", "morning", "afternoon", "evening"]),
+  label: z.string(),
+  hourRange: z.string(),
+  watches: z.number().int().nonnegative(),
+  minutes: z.number().int().nonnegative(),
+});
+export type StatisticsTimeOfDayBucket = z.infer<typeof statisticsTimeOfDayBucketSchema>;
+
+export const statisticsComparisonSchema = z.object({
+  previousFrom: z.string(),
+  previousTo: z.string(),
+  totalWatches: z.number().int().nonnegative(),
+  totalMinutes: z.number().int().nonnegative(),
+  movieWatches: z.number().int().nonnegative(),
+  episodeWatches: z.number().int().nonnegative(),
+  rewatches: z.number().int().nonnegative(),
+  deltaWatchesPct: z.number().nullable(),
+  deltaMinutesPct: z.number().nullable(),
+});
+export type StatisticsComparison = z.infer<typeof statisticsComparisonSchema>;
+
+export const statisticsRankedTitleSchema = z.object({
+  mediaItemId: z.string().uuid(),
+  title: z.string(),
+  mediaType: z.string(),
+  posterUrl: z.string().nullable(),
+  watches: z.number().int().nonnegative(),
+  minutes: z.number().int().nonnegative(),
+  rewatches: z.number().int().nonnegative(),
+});
+
+export const statisticsTopRatedTitleSchema = z.object({
+  mediaItemId: z.string().uuid(),
+  title: z.string(),
+  mediaType: z.string(),
+  posterUrl: z.string().nullable(),
+  rating: z.number(),
+});
+
+export const statisticsContributingRecordSchema = z.object({
+  id: z.string().uuid(),
+  mediaItemId: z.string().uuid(),
+  title: z.string(),
+  mediaType: z.string(),
+  watchedAt: z.string(),
+  isRewatch: z.boolean(),
+  minutes: z.number().int().nonnegative(),
+  missingRuntime: z.boolean(),
+  seasonNumber: z.number().int().nullable(),
+  episodeNumber: z.number().int().nullable(),
+});
+
 export const statisticsOverviewResponseSchema = z.object({
   year: z.number().int().nullable(),
+  period: z
+    .object({
+      range: z.string(),
+      from: z.string().nullable(),
+      to: z.string().nullable(),
+    })
+    .optional(),
+  comparison: statisticsComparisonSchema.nullable().optional(),
   watchTime: z.object({
     totalMinutes: z.number().int().nonnegative(),
     movieMinutes: z.number().int().nonnegative(),
@@ -96,6 +173,14 @@ export const statisticsOverviewResponseSchema = z.object({
   }),
   topGenres: z.array(statisticsGenreBucketSchema),
   monthlyTimeline: z.array(statisticsMonthlyBucketSchema),
+  timeOfDay: z.array(statisticsTimeOfDayBucketSchema).optional(),
+  rankings: z
+    .object({
+      mostWatchedTitles: z.array(statisticsRankedTitleSchema),
+      topRatedTitles: z.array(statisticsTopRatedTitleSchema),
+    })
+    .optional(),
+  contributingRecords: z.array(statisticsContributingRecordSchema).optional(),
   goals: z.array(goalProgressSchema),
 });
 export type StatisticsOverviewResponse = z.infer<typeof statisticsOverviewResponseSchema>;
