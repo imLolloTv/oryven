@@ -37,7 +37,9 @@ export const pluginUiExtensionSchema = z.object({
   id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
   point: pluginUiExtensionPointSchema,
   title: z.string().min(1).max(64),
+  description: z.string().max(256).optional(),
   route: z.string().max(128).optional(),
+  entryUrl: z.string().url().max(2048).optional(),
 });
 
 export const pluginDependencySchema = z.object({
