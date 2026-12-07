@@ -1,14 +1,19 @@
 import { OryvenApiError } from "@oryven/api-client";
 import type { CollectionDetailResponse } from "@oryven/shared";
 import {
+  Avatar,
   Badge,
   Breadcrumb,
   Button,
   Card,
   CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
   Dialog,
   EmptyState,
   Input,
+  Select,
   Skeleton,
   Textarea,
   useToast,
@@ -23,6 +28,8 @@ import {
   Pencil,
   Trash2,
   Tv,
+  UserPlus,
+  Users,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -48,6 +55,42 @@ export function CollectionDetailPage() {
   const [deletingCollection, setDeletingCollection] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [removingItemId, setRemovingItemId] = useState<string | null>(null);
+  const [collaborators, setCollaborators] = useState<
+    Array<{
+      userId: string;
+      username: string;
+      displayName: string | null;
+      avatarUrl: string | null;
+      role: "editor" | "viewer";
+    }>
+  >([]);
+  const [collabUsername, setCollabUsername] = useState("");
+  const [collabRole, setCollabRole] = useState<"editor" | "viewer">("editor");
+  const [addingCollab, setAddingCollab] = useState(false);
+
+  const loadCollaborators = useCallback(async () => {
+    if (!collectionId) return;
+    try {
+      const res = await fetch(
+        `/api/v1/collections/${encodeURIComponent(collectionId)}/collaborators`,
+        { credentials: "include" },
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          items: Array<{
+            userId: string;
+            username: string;
+            displayName: string | null;
+            avatarUrl: string | null;
+            role: "editor" | "viewer";
+          }>;
+        };
+        setCollaborators(data.items);
+      }
+    } catch {
+      // ignore optional collaborators in minimal mocks
+    }
+  }, [collectionId]);
 
   const loadCollection = useCallback(async () => {
     if (!collectionId) {
@@ -75,7 +118,50 @@ export function CollectionDetailPage() {
 
   useEffect(() => {
     void loadCollection();
-  }, [loadCollection]);
+    void loadCollaborators();
+  }, [loadCollection, loadCollaborators]);
+
+  const handleAddCollaborator = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!collectionId || !collabUsername.trim()) return;
+    setAddingCollab(true);
+    try {
+      const res = await fetch(
+        `/api/v1/collections/${encodeURIComponent(collectionId)}/collaborators`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            username: collabUsername.trim().replace(/^@/, ""),
+            role: collabRole,
+          }),
+        },
+      );
+      if (!res.ok) {
+        const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        notify(json.error?.message ?? "Could not add collaborator.", "error");
+        return;
+      }
+      setCollabUsername("");
+      notify("Collaborator added.", "success");
+      await loadCollaborators();
+    } finally {
+      setAddingCollab(false);
+    }
+  };
+
+  const handleRemoveCollaborator = async (userId: string) => {
+    if (!collectionId) return;
+    const res = await fetch(
+      `/api/v1/collections/${encodeURIComponent(collectionId)}/collaborators/${encodeURIComponent(userId)}`,
+      { method: "DELETE", credentials: "include" },
+    );
+    if (res.ok) {
+      notify("Collaborator removed.", "info");
+      await loadCollaborators();
+    }
+  };
 
   const handleSaveEdit = async (event: FormEvent) => {
     event.preventDefault();
@@ -349,6 +435,80 @@ export function CollectionDetailPage() {
           })}
         </ol>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Users className="h-4 w-4 text-[#c4b8f8]" />
+            Collaborators
+          </CardTitle>
+          <CardDescription>
+            Invite instance members as editors or viewers on this collection (PD-035).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form
+            onSubmit={(e) => void handleAddCollaborator(e)}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
+            <Input
+              value={collabUsername}
+              onChange={(e) => setCollabUsername(e.target.value)}
+              placeholder="@username"
+              aria-label="Collaborator username"
+              maxLength={64}
+            />
+            <Select
+              aria-label="Collaborator role"
+              value={collabRole}
+              onChange={(e) => setCollabRole(e.target.value as "editor" | "viewer")}
+              className="sm:w-36"
+            >
+              <option value="editor">Editor</option>
+              <option value="viewer">Viewer</option>
+            </Select>
+            <Button type="submit" disabled={addingCollab || !collabUsername.trim()}>
+              <UserPlus className="h-4 w-4" />
+              {addingCollab ? "Adding…" : "Add"}
+            </Button>
+          </form>
+
+          {collaborators.length > 0 && (
+            <ul className="space-y-2">
+              {collaborators.map((collab) => (
+                <li
+                  key={collab.userId}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar
+                      src={collab.avatarUrl}
+                      name={collab.displayName ?? collab.username}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-[#f4f4f6]">
+                        {collab.displayName ?? collab.username}
+                      </div>
+                      <div className="truncate text-[#9c9caa]">@{collab.username}</div>
+                    </div>
+                    <Badge variant="neutral">{collab.role}</Badge>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-[#eba1a1]"
+                    onClick={() => void handleRemoveCollaborator(collab.userId)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <Dialog
         open={editOpen}
