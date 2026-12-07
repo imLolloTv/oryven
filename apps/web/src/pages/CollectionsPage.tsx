@@ -1,9 +1,19 @@
 import { OryvenApiError } from "@oryven/api-client";
 import type { CollectionSummary } from "@oryven/shared";
-import { Badge, Button, Dialog, EmptyState, Input, Skeleton, Textarea, useToast } from "@oryven/ui";
-import { AlertCircle, Compass, FolderHeart, Lock, Plus } from "lucide-react";
+import {
+  Badge,
+  Button,
+  ContextMenu,
+  Dialog,
+  EmptyState,
+  Input,
+  Skeleton,
+  Textarea,
+  useToast,
+} from "@oryven/ui";
+import { AlertCircle, Compass, Copy, ExternalLink, FolderHeart, Lock, Plus } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
@@ -12,6 +22,7 @@ import { formatDisplayDate } from "../lib/media.ts";
 export function CollectionsPage() {
   const { markSessionExpired } = useAuth();
   const { notify } = useToast();
+  const navigate = useNavigate();
 
   const [items, setItems] = useState<CollectionSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -134,48 +145,71 @@ export function CollectionsPage() {
       {!loading && items.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((collection) => (
-            <Link
+            <ContextMenu
               key={collection.id}
-              to={`/collections/${collection.id}`}
-              className="group flex flex-col justify-between rounded-2xl border border-white/[0.07] bg-[#12121a] p-4 transition-all hover:border-white/[0.15] hover:bg-[#161621] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
-            >
-              <div className="space-y-3">
-                <div className="grid grid-cols-4 gap-2">
-                  {[0, 1, 2, 3].map((slot) => {
-                    const poster = collection.previewPosters[slot] ?? null;
-                    return (
-                      <div key={slot} className="overflow-hidden rounded-lg">
-                        <MediaPoster src={poster} alt="" size="compact" />
-                      </div>
+              title={collection.name}
+              items={[
+                {
+                  id: "open",
+                  label: "Open collection",
+                  icon: <ExternalLink className="h-3.5 w-3.5" />,
+                  onSelect: () => navigate(`/collections/${collection.id}`),
+                },
+                {
+                  id: "copy",
+                  label: "Copy link",
+                  icon: <Copy className="h-3.5 w-3.5" />,
+                  onSelect: () => {
+                    void navigator.clipboard.writeText(
+                      `${window.location.origin}/collections/${collection.id}`,
                     );
-                  })}
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="truncate text-base font-semibold text-[#f4f4f6] group-hover:text-white">
-                      {collection.name}
-                    </h2>
-                    <Badge variant="neutral">
-                      <Lock className="h-2.5 w-2.5" />
-                      Private
-                    </Badge>
+                    notify("Collection link copied.", "success");
+                  },
+                },
+              ]}
+            >
+              <Link
+                to={`/collections/${collection.id}`}
+                className="group flex h-full flex-col justify-between rounded-2xl border border-white/[0.07] bg-[#12121a] p-4 transition-all hover:border-white/[0.15] hover:bg-[#161621] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
+              >
+                <div className="space-y-3">
+                  <div className="grid grid-cols-4 gap-2">
+                    {[0, 1, 2, 3].map((slot) => {
+                      const poster = collection.previewPosters[slot] ?? null;
+                      return (
+                        <div key={slot} className="overflow-hidden rounded-lg">
+                          <MediaPoster src={poster} alt="" size="compact" />
+                        </div>
+                      );
+                    })}
                   </div>
-                  {collection.description && (
-                    <p className="line-clamp-2 text-xs leading-relaxed text-[#9c9caa]">
-                      {collection.description}
-                    </p>
-                  )}
-                </div>
-              </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-3 text-xs text-[#9c9caa]">
-                <span>
-                  {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
-                </span>
-                <span>Updated {formatDisplayDate(collection.updatedAt)}</span>
-              </div>
-            </Link>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="truncate text-base font-semibold text-[#f4f4f6] group-hover:text-white">
+                        {collection.name}
+                      </h2>
+                      <Badge variant="neutral">
+                        <Lock className="h-2.5 w-2.5" />
+                        Private
+                      </Badge>
+                    </div>
+                    {collection.description && (
+                      <p className="line-clamp-2 text-xs leading-relaxed text-[#9c9caa]">
+                        {collection.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-3 text-xs text-[#9c9caa]">
+                  <span>
+                    {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
+                  </span>
+                  <span>Updated {formatDisplayDate(collection.updatedAt)}</span>
+                </div>
+              </Link>
+            </ContextMenu>
           ))}
         </div>
       )}
