@@ -12,6 +12,7 @@ import {
   type BootstrapLocalRequest,
   type BootstrapStartResponse,
   type BootstrapStatusResponse,
+  type CalendarResponse,
   type CatalogItem,
   type CatalogListQuery,
   type CollectionDetailResponse,
@@ -44,6 +45,7 @@ import {
   type LocalRegisterRequest,
   type LogActivityInput,
   type MarkSeasonWatchedInput,
+  type MediaExtrasResponse,
   type MovieDetailResponse,
   type NextUpResponse,
   type PaginatedActivityResponse,
@@ -85,6 +87,7 @@ import {
   authProvidersResponseSchema,
   bootstrapStartResponseSchema,
   bootstrapStatusResponseSchema,
+  calendarResponseSchema,
   catalogItemSchema,
   collectionDetailResponseSchema,
   collectionItemSchema,
@@ -102,6 +105,7 @@ import {
   idResponseSchema,
   libraryEntrySchema,
   localAuthResponseSchema,
+  mediaExtrasResponseSchema,
   moderationReportCreatedResponseSchema,
   movieDetailResponseSchema,
   nextUpResponseSchema,
@@ -582,6 +586,24 @@ export class OryvenApiClient {
       `/api/v1/collections/${encodeURIComponent(collectionId)}/items/${encodeURIComponent(itemId)}`,
       null,
       { method: "DELETE" },
+    );
+  }
+
+  async getCalendar(query?: { from?: string; to?: string }): Promise<CalendarResponse> {
+    const params = new URLSearchParams();
+    if (query?.from) params.set("from", query.from);
+    if (query?.to) params.set("to", query.to);
+    const qs = params.toString();
+    return this.request(`/api/v1/calendar${qs ? `?${qs}` : ""}`, calendarResponseSchema);
+  }
+
+  async getMediaExtras(
+    mediaType: "movie" | "tv_show",
+    tmdbId: string,
+  ): Promise<MediaExtrasResponse> {
+    return this.request(
+      `/api/v1/discover/extras/${encodeURIComponent(mediaType)}/${encodeURIComponent(tmdbId)}`,
+      mediaExtrasResponseSchema,
     );
   }
 

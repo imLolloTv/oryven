@@ -1255,6 +1255,16 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
+      if (url.pathname.startsWith("/api/v1/discover/extras/")) {
+        return route.fulfill({
+          json: {
+            recommendations: [],
+            posters: [],
+            backdrops: [],
+            attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+          },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 

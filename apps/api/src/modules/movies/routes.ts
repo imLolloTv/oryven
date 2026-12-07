@@ -226,4 +226,36 @@ export function registerMoviesRoutes(app: OpenAPIHono<AppEnv>, deps: MoviesRoute
     }
     return c.json(detail, 200);
   });
+
+  app.get("/api/v1/discover/extras/:mediaType/:tmdbId", async (c) => {
+    const mediaType = c.req.param("mediaType");
+    const tmdbId = c.req.param("tmdbId");
+    if ((mediaType !== "movie" && mediaType !== "tv_show") || !/^\d+$/.test(tmdbId)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Invalid mediaType or tmdbId",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    if (!deps.tmdb.getMediaExtras) {
+      return c.json(
+        {
+          recommendations: [],
+          posters: [],
+          backdrops: [],
+          attribution: deps.tmdb.attribution,
+        },
+        200,
+      );
+    }
+
+    const extras = await deps.tmdb.getMediaExtras(mediaType, tmdbId);
+    return c.json(extras, 200);
+  });
 }

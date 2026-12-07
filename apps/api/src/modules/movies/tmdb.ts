@@ -1,6 +1,7 @@
 import {
   type DiscoverMediaTypeFilter,
   type ExternalProviderAdapter,
+  type MediaExtrasResponse,
   type MediaType,
   type MovieGenre,
   type MoviePersonCredit,
@@ -127,6 +128,7 @@ export interface TmdbAdapterClient extends ExternalProviderAdapter {
   getTrending?(query: { type: DiscoverMediaTypeFilter; page?: number }): Promise<TmdbDiscoverPage>;
   getTvShowDetails?(tmdbId: string): Promise<TmdbTvShowData | null>;
   getTvSeasonDetails?(tmdbId: string, seasonNumber: number): Promise<TmdbTvSeasonData | null>;
+  getMediaExtras?(mediaType: "movie" | "tv_show", tmdbId: string): Promise<MediaExtrasResponse>;
 }
 
 export interface TmdbProviderOptions {
@@ -794,6 +796,82 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
       }));
     }
     return [];
+  }
+
+  async getMediaExtras(
+    mediaType: "movie" | "tv_show",
+    tmdbId: string,
+  ): Promise<MediaExtrasResponse> {
+    if (!this.apiKey) {
+      return {
+        recommendations: [],
+        posters: [],
+        backdrops: [],
+        attribution: this.attribution,
+      };
+    }
+
+    const prefix = mediaType === "tv_show" ? "tv" : "movie";
+    const [recRaw, imgRaw] = await Promise.all([
+      this.requestJson<{ results?: RawTmdbSearchItem[] }>(`/${prefix}/${tmdbId}/recommendations`, {
+        page: "1",
+      }).catch(() => null),
+      this.requestJson<{
+        posters?: Array<{
+          file_path?: string;
+          width?: number;
+          height?: number;
+          aspect_ratio?: number;
+        }>;
+        backdrops?: Array<{
+          file_path?: string;
+          width?: number;
+          height?: number;
+          aspect_ratio?: number;
+        }>;
+      }>(`/${prefix}/${tmdbId}/images`).catch(() => null),
+    ]);
+
+    const recommendations = (recRaw?.results ?? []).slice(0, 12).map((item) => ({
+      tmdbId: String(item.id),
+      mediaType,
+      title: (item.title ?? item.name ?? "Untitled").trim(),
+      releaseDate: item.release_date || item.first_air_date || null,
+      posterUrl: this.buildImageUrl(item.poster_path, "w342"),
+      voteAverage:
+        typeof item.vote_average === "number" ? Math.round(item.vote_average * 10) / 10 : null,
+    }));
+
+    const posters = (imgRaw?.posters ?? [])
+      .filter((p) => Boolean(p.file_path))
+      .slice(0, 12)
+      .map((p) => ({
+        url: this.buildImageUrl(p.file_path, "w500") ?? "",
+        width: typeof p.width === "number" ? p.width : null,
+        height: typeof p.height === "number" ? p.height : null,
+        aspectRatio: typeof p.aspect_ratio === "number" ? p.aspect_ratio : null,
+        kind: "poster" as const,
+      }))
+      .filter((p) => p.url.length > 0);
+
+    const backdrops = (imgRaw?.backdrops ?? [])
+      .filter((b) => Boolean(b.file_path))
+      .slice(0, 12)
+      .map((b) => ({
+        url: this.buildImageUrl(b.file_path, "w1280") ?? "",
+        width: typeof b.width === "number" ? b.width : null,
+        height: typeof b.height === "number" ? b.height : null,
+        aspectRatio: typeof b.aspect_ratio === "number" ? b.aspect_ratio : null,
+        kind: "backdrop" as const,
+      }))
+      .filter((b) => b.url.length > 0);
+
+    return {
+      recommendations,
+      posters,
+      backdrops,
+      attribution: this.attribution,
+    };
   }
 
   async getDetails(externalId: string, mediaType: MediaType): Promise<ProviderMediaDetails | null> {

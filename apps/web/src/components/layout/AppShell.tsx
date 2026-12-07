@@ -3,6 +3,7 @@ import { Avatar, DropdownItem, DropdownMenu, DropdownSeparator, Tooltip, cn } fr
 import {
   BarChart3,
   Bookmark,
+  Calendar,
   CheckCircle2,
   ChevronUp,
   Clock,
@@ -62,6 +63,12 @@ const NAV_SECTIONS: readonly NavSection[] = [
         label: "History",
         icon: Clock,
         match: (p) => p.startsWith("/history"),
+      },
+      {
+        to: "/calendar",
+        label: "Calendar",
+        icon: Calendar,
+        match: (p) => p.startsWith("/calendar"),
       },
       {
         to: "/statistics",

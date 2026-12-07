@@ -43,6 +43,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog.tsx";
 import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
+import { MediaExtrasSection } from "../components/media/MediaExtrasSection.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
@@ -989,6 +990,13 @@ export function TvShowDetailPage() {
       )}
 
       <MediaCastSection cast={cast} />
+
+      <MediaExtrasSection
+        mediaType="tv_show"
+        tmdbId={
+          tmdbId ?? detail?.item.externalIds.find((e) => e.provider === "tmdb")?.externalId ?? null
+        }
+      />
 
       <footer className="border-t border-white/[0.06] pt-4 text-xs text-[#6b6b7a]">
         {detail?.attribution ?? preview?.attribution ?? TMDB_ATTRIBUTION_TEXT}

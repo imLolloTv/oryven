@@ -1,6 +1,7 @@
 export * from "./activity.ts";
 export * from "./api.ts";
 export * from "./auth.ts";
+export * from "./calendar.ts";
 export * from "./catalog.ts";
 export * from "./collections.ts";
 export * from "./community.ts";

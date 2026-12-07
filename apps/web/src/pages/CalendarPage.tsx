@@ -1,0 +1,347 @@
+import { OryvenApiError } from "@oryven/api-client";
+import type { CalendarReleaseItem } from "@oryven/shared";
+import { Badge, Button, Card, CardContent, EmptyState, Skeleton, Tabs, cn } from "@oryven/ui";
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Film,
+  List,
+  Tv,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../contexts/AuthContext.tsx";
+import { apiClient } from "../lib/api.ts";
+import { mediaDetailPath } from "../lib/media.ts";
+
+type CalendarView = "agenda" | "month";
+
+function toIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function monthRange(year: number, monthIndex: number): { from: string; to: string } {
+  const first = new Date(year, monthIndex, 1);
+  const last = new Date(year, monthIndex + 1, 0);
+  return { from: toIsoDate(first), to: toIsoDate(last) };
+}
+
+function formatDayHeading(iso: string): string {
+  const today = toIsoDate(new Date());
+  const tomorrow = toIsoDate(new Date(Date.now() + 86_400_000));
+  if (iso === today) return `Today · ${iso}`;
+  if (iso === tomorrow) return `Tomorrow · ${iso}`;
+  const d = new Date(`${iso}T12:00:00`);
+  return d.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+export function CalendarPage() {
+  const { markSessionExpired } = useAuth();
+  const now = useMemo(() => new Date(), []);
+
+  const [view, setView] = useState<CalendarView>("agenda");
+  const [cursorYear, setCursorYear] = useState(now.getFullYear());
+  const [cursorMonth, setCursorMonth] = useState(now.getMonth());
+  const [items, setItems] = useState<CalendarReleaseItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const range = useMemo(() => monthRange(cursorYear, cursorMonth), [cursorYear, cursorMonth]);
+
+  const loadCalendar = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiClient.getCalendar(range);
+      setItems(res.items);
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Failed to load release calendar.");
+    } finally {
+      setLoading(false);
+    }
+  }, [range, markSessionExpired]);
+
+  useEffect(() => {
+    void loadCalendar();
+  }, [loadCalendar]);
+
+  const shiftMonth = (delta: number) => {
+    const d = new Date(cursorYear, cursorMonth + delta, 1);
+    setCursorYear(d.getFullYear());
+    setCursorMonth(d.getMonth());
+  };
+
+  const resetToday = () => {
+    const today = new Date();
+    setCursorYear(today.getFullYear());
+    setCursorMonth(today.getMonth());
+  };
+
+  const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+  });
+
+  const groupedByDate = useMemo(() => {
+    const map = new Map<string, CalendarReleaseItem[]>();
+    for (const item of items) {
+      const list = map.get(item.date) ?? [];
+      list.push(item);
+      map.set(item.date, list);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [items]);
+
+  const monthGridCells = useMemo(() => {
+    const firstDay = new Date(cursorYear, cursorMonth, 1);
+    const daysInMonth = new Date(cursorYear, cursorMonth + 1, 0).getDate();
+    // Monday-first grid (0 = Mon ... 6 = Sun)
+    const leadingBlanks = (firstDay.getDay() + 6) % 7;
+    const byDate = new Map<string, CalendarReleaseItem[]>();
+    for (const item of items) {
+      const list = byDate.get(item.date) ?? [];
+      list.push(item);
+      byDate.set(item.date, list);
+    }
+
+    const cells: Array<{
+      iso: string | null;
+      day: number | null;
+      releases: CalendarReleaseItem[];
+    }> = [];
+    for (let i = 0; i < leadingBlanks; i++) {
+      cells.push({ iso: null, day: null, releases: [] });
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = toIsoDate(new Date(cursorYear, cursorMonth, day));
+      cells.push({ iso, day, releases: byDate.get(iso) ?? [] });
+    }
+    return cells;
+  }, [cursorYear, cursorMonth, items]);
+
+  const todayIso = toIsoDate(new Date());
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+            Release Calendar
+          </h1>
+          <p className="text-sm text-[#9c9caa]">
+            Upcoming episodes and movie releases for titles in your personal library.
+          </p>
+        </div>
+
+        <Tabs
+          ariaLabel="Calendar view mode"
+          value={view}
+          onChange={setView}
+          items={[
+            { value: "agenda", label: "Agenda", icon: <List className="h-3.5 w-3.5" /> },
+            { value: "month", label: "Month", icon: <CalendarIcon className="h-3.5 w-3.5" /> },
+          ]}
+        />
+      </header>
+
+      {/* Month Navigator */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#0c0c12] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="Previous month"
+            onClick={() => shiftMonth(-1)}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <span className="min-w-[160px] text-center text-sm font-semibold capitalize text-[#f4f4f6]">
+            {monthLabel}
+          </span>
+          <Button size="sm" variant="ghost" aria-label="Next month" onClick={() => shiftMonth(1)}>
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Badge variant="neutral">
+            {items.length} {items.length === 1 ? "release" : "releases"}
+          </Badge>
+          <Button size="sm" variant="secondary" onClick={resetToday}>
+            Today
+          </Button>
+        </div>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-xs text-[#f7d4d4]"
+        >
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-20 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-full rounded-2xl" />
+        </div>
+      ) : items.length === 0 && view === "agenda" ? (
+        <EmptyState
+          icon={<CalendarIcon className="h-5 w-5" />}
+          title={`No releases in ${monthLabel}`}
+          description="Track upcoming movies or sync TV show seasons in your library to populate the calendar."
+          action={
+            <Link to="/discover">
+              <Button size="sm" variant="secondary">
+                <Compass className="h-3.5 w-3.5" />
+                Discover titles
+              </Button>
+            </Link>
+          }
+        />
+      ) : view === "agenda" ? (
+        <div className="space-y-5">
+          {groupedByDate.map(([date, dayItems]) => (
+            <section key={date} className="space-y-2.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#9c9caa]">
+                {formatDayHeading(date)}
+              </h2>
+              <div className="space-y-2">
+                {dayItems.map((entry) => (
+                  <Link
+                    key={entry.id}
+                    to={mediaDetailPath(entry.mediaItemId, entry.mediaType)}
+                    className="block"
+                  >
+                    <Card className="transition-colors hover:border-[#8c7ae6]/40">
+                      <CardContent className="flex items-center justify-between gap-4 pt-4">
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <div className="h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-[#151520]">
+                            {entry.posterUrl && (
+                              <img
+                                src={entry.posterUrl}
+                                alt={entry.title}
+                                className="h-full w-full object-cover"
+                              />
+                            )}
+                          </div>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="truncate text-sm font-semibold text-[#f4f4f6]">
+                                {entry.title}
+                              </span>
+                              {entry.episodeLabel && (
+                                <Badge variant="accent">{entry.episodeLabel}</Badge>
+                              )}
+                            </div>
+                            {entry.episodeTitle && (
+                              <p className="truncate text-xs text-[#9c9caa]">
+                                {entry.episodeTitle}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Badge variant="neutral">
+                            {entry.mediaType === "tv_show" ? (
+                              <>
+                                <Tv className="h-3 w-3" />
+                                Episode
+                              </>
+                            ) : (
+                              <>
+                                <Film className="h-3 w-3" />
+                                Movie
+                              </>
+                            )}
+                          </Badge>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        /* Month Grid View */
+        <div className="overflow-x-auto">
+          <div className="min-w-[640px] space-y-1.5">
+            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-[#6b6b7a]">
+              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
+                <div key={day} className="py-1">
+                  {day}
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1.5">
+              {monthGridCells.map((cell, idx) => (
+                <div
+                  key={cell.iso ?? `blank-${idx}`}
+                  className={cn(
+                    "min-h-[100px] rounded-xl border p-2",
+                    cell.iso
+                      ? cell.iso === todayIso
+                        ? "border-[#8c7ae6]/60 bg-[#8c7ae6]/10"
+                        : "border-white/[0.06] bg-[#0c0c12]"
+                      : "border-transparent bg-transparent",
+                  )}
+                >
+                  {cell.day !== null && (
+                    <>
+                      <div
+                        className={cn(
+                          "mb-1.5 text-xs font-medium",
+                          cell.iso === todayIso ? "text-[#c4b8f8]" : "text-[#9c9caa]",
+                        )}
+                      >
+                        {cell.day}
+                      </div>
+                      <div className="space-y-1">
+                        {cell.releases.slice(0, 3).map((rel) => (
+                          <Link
+                            key={rel.id}
+                            to={mediaDetailPath(rel.mediaItemId, rel.mediaType)}
+                            className="block truncate rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-[#f4f4f6] transition-colors hover:bg-[#8c7ae6]/25"
+                            title={`${rel.title}${rel.episodeLabel ? ` ${rel.episodeLabel}` : ""}`}
+                          >
+                            {rel.episodeLabel ? `${rel.episodeLabel} ` : ""}
+                            {rel.title}
+                          </Link>
+                        ))}
+                        {cell.releases.length > 3 && (
+                          <div className="px-1 text-[10px] text-[#9c9caa]">
+                            +{cell.releases.length - 3} more
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
