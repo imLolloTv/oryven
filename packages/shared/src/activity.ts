@@ -24,6 +24,13 @@ export const logActivitySchema = z
   .strict();
 export type LogActivityInput = z.input<typeof logActivitySchema>;
 
+export const batchLogActivitySchema = z
+  .object({
+    items: z.array(logActivitySchema).min(1).max(200),
+  })
+  .strict();
+export type BatchLogActivityInput = z.input<typeof batchLogActivitySchema>;
+
 export const updateActivitySchema = z
   .object({
     watchedAt: z.string().datetime({ offset: true }).nullable().optional(),
