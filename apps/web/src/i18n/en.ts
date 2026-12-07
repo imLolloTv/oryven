@@ -157,6 +157,23 @@ export const en = {
     streaksTitle: "Watch Streaks",
     breakdownTitle: "Archive Breakdown",
   },
+  settings: {
+    languageTitle: "Language & Region",
+    languageDesc:
+      "Choose the interface language and locale used for dates, numbers, and durations.",
+    languageLabel: "Interface language",
+    languageUpdated: "Language updated to {{language}}.",
+  },
+  errors: {
+    UNAUTHORIZED: "Your session has expired. Please sign in again.",
+    FORBIDDEN: "You do not have permission to perform this action.",
+    NOT_FOUND: "The requested item could not be found.",
+    CONFLICT: "This action conflicts with the current state.",
+    VALIDATION_ERROR: "Some submitted fields are invalid. Please review and try again.",
+    RATE_LIMITED: "Too many requests. Please wait a moment and try again.",
+    SERVICE_UNAVAILABLE: "The service is temporarily unavailable. Please try again shortly.",
+    INTERNAL_ERROR: "An unexpected server error occurred. Please try again.",
+  },
 } as const;
 
 type DeepStringify<T> = {
