@@ -120,7 +120,7 @@ export function AddToCollectionDialog({
         {error && (
           <div
             role="alert"
-            className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3 text-xs text-[#f7d4d4]"
+            className="rounded-xl border border-state-crimson/30 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
           >
             {error}
           </div>
@@ -146,7 +146,7 @@ export function AddToCollectionDialog({
             <Skeleton className="h-12 w-full rounded-xl" />
           </div>
         ) : collections.length === 0 ? (
-          <div className="rounded-xl border border-white/[0.06] bg-[#12121a] p-4 text-center text-xs text-[#9c9caa]">
+          <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4 text-center text-xs text-ink-secondary">
             You do not have any private collections yet. Create one above to get started.
           </div>
         ) : (
@@ -156,20 +156,20 @@ export function AddToCollectionDialog({
               return (
                 <li
                   key={collection.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#12121a] px-3.5 py-2.5"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <Lock className="h-3 w-3 shrink-0 text-[#9c9caa]" />
+                      <Lock className="h-3 w-3 shrink-0 text-ink-secondary" />
                       <Link
                         to={`/collections/${collection.id}`}
                         onClick={onClose}
-                        className="truncate text-sm font-medium text-[#f4f4f6] hover:text-white"
+                        className="truncate text-sm font-medium text-ink hover:text-accent-hover"
                       >
                         {collection.name}
                       </Link>
                     </div>
-                    <p className="text-xs text-[#9c9caa]">
+                    <p className="text-xs text-ink-secondary tabular-nums">
                       {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
                     </p>
                   </div>
@@ -183,7 +183,7 @@ export function AddToCollectionDialog({
                   >
                     {isAdded ? (
                       <>
-                        <Check className="h-3.5 w-3.5 text-[#8ad8d0]" />
+                        <Check className="h-3.5 w-3.5 text-state-emerald" />
                         Added
                       </>
                     ) : (

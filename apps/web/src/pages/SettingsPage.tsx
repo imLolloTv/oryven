@@ -275,11 +275,9 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-7">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
-          Settings
-        </h1>
-        <p className="text-sm text-[#9c9caa]">
+      <header className="space-y-1 border-b border-ink/[0.09] pb-5">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Settings</h1>
+        <p className="text-sm text-ink-secondary">
           Manage your account identity, active sessions, and personal data exports.
         </p>
       </header>
@@ -314,7 +312,7 @@ export function SettingsPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="profile-display-name"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Display name
                   </label>
@@ -334,7 +332,7 @@ export function SettingsPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="profile-avatar-url"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Avatar URL
                   </label>
@@ -355,9 +353,9 @@ export function SettingsPage() {
               {profileError && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3 text-xs text-[#f7d4d4]"
+                  className="flex items-start gap-2 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
                   <span>{profileError}</span>
                 </div>
               )}
@@ -367,7 +365,7 @@ export function SettingsPage() {
                   {savingProfile ? "Saving…" : "Save profile"}
                 </Button>
                 {profileSaved && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8ad8d0]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
                     <Check className="h-3.5 w-3.5" />
                     Saved
                   </span>
@@ -428,7 +426,7 @@ export function SettingsPage() {
             {sessionsError && (
               <div
                 role="alert"
-                className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3 text-xs text-[#f7d4d4]"
+                className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
               >
                 {sessionsError}
               </div>
@@ -440,34 +438,33 @@ export function SettingsPage() {
                 <Skeleton className="h-16 w-full rounded-xl" />
               </div>
             ) : sessions.length === 0 ? (
-              <p className="text-sm text-[#9c9caa]">No active sessions found.</p>
+              <p className="text-sm text-ink-secondary">No active sessions found.</p>
             ) : (
               <ul className="space-y-2.5">
                 {sessions.map((item) => (
                   <li
                     key={item.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#0c0c12] p-4 sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Laptop className="h-4 w-4 text-[#9c9caa]" />
-                        <span className="text-sm font-medium text-[#f4f4f6]">
+                        <Laptop className="h-4 w-4 text-ink-secondary" />
+                        <span className="text-sm font-medium text-ink">
                           {item.userAgent || "Unknown browser / client"}
                         </span>
                         {item.isCurrent && <Badge variant="success">Current session</Badge>}
                       </div>
-                      <div className="text-xs text-[#9c9caa]">
+                      <div className="text-xs text-ink-secondary tabular-nums">
                         {item.ipAddress ? `IP ${item.ipAddress} · ` : ""}
                         Last active {new Date(item.lastSeenAt).toLocaleString()} · Expires{" "}
                         {new Date(item.expiresAt).toLocaleDateString()}
                       </div>
                     </div>
                     <Button
-                      variant="ghost"
+                      variant="danger"
                       size="sm"
                       disabled={revokingId === item.id}
                       onClick={() => void handleRevokeSession(item.id)}
-                      className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       {revokingId === item.id ? "Revoking…" : "Revoke"}
@@ -515,7 +512,7 @@ export function SettingsPage() {
                     return (
                       <label
                         key={scope}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0c0c12] px-2.5 py-1.5 text-xs text-[#d4d4dc]"
+                        className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-ink/[0.09] bg-canvas-subtle px-2.5 py-1.5 text-xs text-ink-subtle"
                       >
                         <input
                           type="checkbox"
@@ -525,7 +522,7 @@ export function SettingsPage() {
                               checked ? prev.filter((s) => s !== scope) : [...prev, scope],
                             )
                           }
-                          className="h-3.5 w-3.5 rounded accent-[#8c7ae6]"
+                          className="h-3.5 w-3.5 rounded accent-ink"
                         />
                         <code>{scope}</code>
                       </label>
@@ -535,7 +532,7 @@ export function SettingsPage() {
               </form>
 
               {latestCreatedToken && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#8c7ae6]/40 bg-[#8c7ae6]/10 p-3 text-xs text-[#f4f4f6]">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-ink/40 bg-ink/12 p-3 text-xs text-ink">
                   <code className="truncate">{latestCreatedToken}</code>
                   <Button
                     size="sm"
@@ -554,18 +551,18 @@ export function SettingsPage() {
               {loadingKeys ? (
                 <Skeleton className="h-16 w-full rounded-xl" />
               ) : apiKeys.length === 0 ? (
-                <p className="text-xs text-[#9c9caa]">No personal API keys created yet.</p>
+                <p className="text-xs text-ink-secondary">No personal API keys created yet.</p>
               ) : (
                 <ul className="space-y-2.5">
                   {apiKeys.map((item) => (
                     <li
                       key={item.id}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#0c0c12] p-3.5 text-xs sm:flex-row sm:items-center"
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 text-xs sm:flex-row sm:items-center"
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-[#f4f4f6]">{item.name}</span>
-                          <code className="text-[#9c9caa]">{item.keyPrefix}…</code>
+                          <span className="font-semibold text-ink">{item.name}</span>
+                          <code className="text-ink-secondary">{item.keyPrefix}…</code>
                           {item.revokedAt ? (
                             <Badge variant="danger">Revoked</Badge>
                           ) : (
@@ -579,7 +576,7 @@ export function SettingsPage() {
                             </Badge>
                           ))}
                         </div>
-                        <div className="text-[11px] text-[#6b6b7a]">
+                        <div className="text-[11px] text-ink-muted tabular-nums">
                           Created {new Date(item.createdAt).toLocaleDateString()}
                           {item.lastUsedAt
                             ? ` · Last used ${new Date(item.lastUsedAt).toLocaleString()}`
@@ -590,8 +587,7 @@ export function SettingsPage() {
                       {!item.revokedAt && (
                         <Button
                           size="sm"
-                          variant="ghost"
-                          className="text-[#eba1a1]"
+                          variant="danger"
                           onClick={() => void handleRevokeApiKey(item.id)}
                         >
                           <Trash2 className="h-3.5 w-3.5" />

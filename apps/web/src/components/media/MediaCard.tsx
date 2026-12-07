@@ -20,11 +20,11 @@ export interface MediaCardProps {
 }
 
 const statusDotColor: Record<LibraryStatus, string> = {
-  planned: "bg-[#9c9caa]",
-  in_progress: "bg-[#8c7ae6]",
-  completed: "bg-[#4db6ac]",
-  paused: "bg-[#d9a441]",
-  dropped: "bg-[#d96b6b]",
+  planned: "bg-ink-secondary",
+  in_progress: "bg-accent",
+  completed: "bg-state-emerald",
+  paused: "bg-state-amber",
+  dropped: "bg-state-crimson",
 };
 
 export function MediaCard({
@@ -44,30 +44,27 @@ export function MediaCard({
     <Link
       to={to}
       className={cn(
-        "group flex flex-col rounded-2xl transition-transform duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090d]",
+        "group flex flex-col rounded-xl transition-transform duration-200 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
         className,
       )}
     >
-      <div className="relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#12121a] shadow-[0_6px_20px_rgba(0,0,0,0.35)] transition-all duration-200 ease-out group-hover:-translate-y-0.5 group-hover:border-white/[0.16] group-hover:shadow-[0_12px_28px_rgba(0,0,0,0.5)]">
-        <div className="transition-transform duration-300 ease-out group-hover:scale-[1.03]">
+      <div className="relative overflow-hidden rounded-xl border border-ink/[0.09] bg-surface transition-all duration-200 ease-out group-hover:-translate-y-1 group-hover:border-accent/45 group-hover:shadow-[0_14px_32px_rgba(0,0,0,0.58),0_0_0_1px_rgba(59,130,246,0.2)]">
+        <div className="transition-transform duration-300 ease-out group-hover:scale-[1.04]">
           <MediaPoster src={posterUrl} alt={title} mediaType={mediaType} />
         </div>
 
-        {/* Subtle hover vignette */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20 opacity-70 transition-opacity duration-200 group-hover:opacity-90" />
-
-        {/* Top-left subtle indicator */}
-        <div className="absolute left-2 top-2 flex items-center gap-1.5">
+        {/* Edge-riding metadata indicators — poster stays untinted */}
+        <div className="absolute top-2 left-2 flex items-center gap-1.5">
           {mediaType === "tv_show" && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-[#09090d]/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#a5c6eb] backdrop-blur-md">
-              <Tv className="h-2.5 w-2.5" />
+            <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.12] bg-canvas/88 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-ink uppercase">
+              <Tv className="h-2.5 w-2.5 text-ink" />
               TV
             </span>
           )}
           {inWatchlist && (
             <span
               title="In Watchlist"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#09090d]/80 text-[#c4b8f8] backdrop-blur-md"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/90 text-accent-hover"
             >
               <Bookmark className="h-3.5 w-3.5 fill-current" />
             </span>
@@ -75,7 +72,7 @@ export function MediaCard({
           {isLocal && !inWatchlist && (
             <span
               title="In local catalog"
-              className="inline-flex items-center gap-1 rounded-md bg-[#09090d]/80 px-1.5 py-0.5 text-[10px] font-medium text-[#8ad8d0] backdrop-blur-md"
+              className="inline-flex items-center gap-1 rounded-md border border-state-emerald/30 bg-canvas/88 px-1.5 py-0.5 text-[10px] font-medium text-state-emerald-soft"
             >
               <Check className="h-2.5 w-2.5" />
               Catalog
@@ -83,17 +80,15 @@ export function MediaCard({
           )}
         </div>
 
-        {/* Bottom-right rating */}
-        {rating !== null && rating !== undefined && (
-          <div className="absolute bottom-2 right-2">
-            <span className="inline-flex items-center gap-1 rounded-md bg-[#09090d]/85 px-1.5 py-0.5 text-[11px] font-semibold text-[#f4f4f6] backdrop-blur-md">
-              <Star className="h-3 w-3 fill-[#d9a441] text-[#d9a441]" />
+        {rating !== null && rating !== undefined && rating > 0 && (
+          <div className="absolute right-2 bottom-2">
+            <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.12] bg-canvas/90 px-1.5 py-0.5 text-[11px] font-semibold text-ink tabular-nums">
+              <Star className="h-3 w-3 fill-state-amber text-state-amber" />
               {rating.toFixed(1)}
             </span>
           </div>
         )}
 
-        {/* Bottom progress bar if available */}
         {progressPercent !== null && progressPercent !== undefined && (
           <div className="absolute inset-x-2 bottom-2">
             <ProgressBar value={progressPercent} label={`${title} progress`} />
@@ -101,17 +96,16 @@ export function MediaCard({
         )}
       </div>
 
-      {/* Clean caption below poster */}
       <div className="mt-2.5 space-y-0.5 px-0.5">
-        <h3 className="line-clamp-1 text-sm font-medium text-[#f4f4f6] transition-colors group-hover:text-white">
+        <h3 className="line-clamp-1 text-sm font-medium text-ink transition-colors group-hover:text-accent-hover">
           {title}
         </h3>
-        <div className="flex items-center justify-between gap-2 text-xs text-[#9c9caa]">
+        <div className="flex items-center justify-between gap-2 text-xs text-ink-secondary tabular-nums">
           <span className="truncate">
             {subtitle ?? (mediaType === "tv_show" ? "TV Show" : "Movie")}
           </span>
           {status && (
-            <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] text-[#b4b4c2]">
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] text-ink-subtle">
               <span className={cn("h-1.5 w-1.5 rounded-full", statusDotColor[status])} />
               {LIBRARY_STATUS_LABELS[status]}
             </span>

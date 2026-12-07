@@ -65,7 +65,7 @@ export function ReportDialog({
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <div className="space-y-1.5">
-          <label htmlFor="report-category" className="block text-xs font-medium text-[#d4d4dc]">
+          <label htmlFor="report-category" className="block text-xs font-medium text-ink-subtle">
             Category
           </label>
           <Select
@@ -82,7 +82,7 @@ export function ReportDialog({
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="report-reason" className="block text-xs font-medium text-[#d4d4dc]">
+          <label htmlFor="report-reason" className="block text-xs font-medium text-ink-subtle">
             Details (min 5 characters)
           </label>
           <Textarea

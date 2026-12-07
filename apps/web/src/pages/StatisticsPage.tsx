@@ -149,12 +149,10 @@ export function StatisticsPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-4 border-b border-ink/[0.09] pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
-            Statistics
-          </h1>
-          <p className="text-sm text-[#9c9caa]">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Statistics</h1>
+          <p className="text-sm text-ink-secondary">
             Private consumption insights, watch time, streaks, genres, and personal goals.
           </p>
         </div>
@@ -183,10 +181,10 @@ export function StatisticsPage() {
       {error && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4]"
+          className="flex items-center justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale"
         >
           <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 text-[#eba1a1]" />
+            <AlertCircle className="h-4 w-4 text-state-crimson-soft" />
             <span>{error}</span>
           </div>
           <Button variant="secondary" size="sm" onClick={() => void loadStats()}>
@@ -199,25 +197,24 @@ export function StatisticsPage() {
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {["s1", "s2", "s3", "s4"].map((k) => (
-              <Skeleton key={k} className="h-28 w-full rounded-2xl" />
+              <Skeleton key={k} className="h-28 w-full rounded-xl" />
             ))}
           </div>
-          <Skeleton className="h-64 w-full rounded-2xl" />
+          <Skeleton className="h-64 w-full rounded-xl" />
         </div>
       ) : data ? (
         <>
-          {/* KPI Row */}
           <section aria-label="Key metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card>
               <CardContent className="pt-5">
-                <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+                <div className="flex items-center justify-between text-xs text-ink-secondary">
                   <span>Watch Time</span>
-                  <Clock className="h-4 w-4 text-[#c4b8f8]" />
+                  <Clock className="h-4 w-4 text-ink" />
                 </div>
-                <div className="mt-2 text-2xl font-semibold text-[#f4f4f6]">
+                <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
                   {formatWatchDuration(data.watchTime.totalMinutes)}
                 </div>
-                <p className="mt-1 text-xs text-[#9c9caa]">
+                <p className="mt-1 text-xs text-ink-secondary tabular-nums">
                   Movies {formatWatchDuration(data.watchTime.movieMinutes)} · TV{" "}
                   {formatWatchDuration(data.watchTime.tvMinutes)}
                 </p>
@@ -226,14 +223,14 @@ export function StatisticsPage() {
 
             <Card>
               <CardContent className="pt-5">
-                <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+                <div className="flex items-center justify-between text-xs text-ink-secondary">
                   <span>Logged Watches</span>
-                  <BarChart3 className="h-4 w-4 text-[#8ad8d0]" />
+                  <BarChart3 className="h-4 w-4 text-state-emerald" />
                 </div>
-                <div className="mt-2 text-2xl font-semibold text-[#f4f4f6]">
+                <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
                   {data.counts.totalWatches}
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#9c9caa]">
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-secondary tabular-nums">
                   <span className="inline-flex items-center gap-1">
                     <Film className="h-3 w-3" /> {data.counts.movieWatches}
                   </span>
@@ -249,56 +246,51 @@ export function StatisticsPage() {
 
             <Card>
               <CardContent className="pt-5">
-                <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+                <div className="flex items-center justify-between text-xs text-ink-secondary">
                   <span>Watch Streak</span>
-                  <Flame className="h-4 w-4 text-[#ebc778]" />
+                  <Flame className="h-4 w-4 text-ink" />
                 </div>
-                <div className="mt-2 text-2xl font-semibold text-[#f4f4f6]">
+                <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
                   {data.streaks.currentStreakDays}{" "}
                   {data.streaks.currentStreakDays === 1 ? "day" : "days"}
                 </div>
-                <p className="mt-1 text-xs text-[#9c9caa]">
-                  Longest: {data.streaks.longestStreakDays}d · {data.streaks.activeDays} active days
+                <p className="mt-1 text-xs text-ink-secondary tabular-nums">
+                  Longest: {data.streaks.longestStreakDays}d · {data.streaks.activeDays}{" "}
+                  {data.streaks.activeDays === 1 ? "active day" : "active days"}
                 </p>
               </CardContent>
             </Card>
 
             <Card>
               <CardContent className="pt-5">
-                <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+                <div className="flex items-center justify-between text-xs text-ink-secondary">
                   <span>Library &amp; Ratings</span>
-                  <Star className="h-4 w-4 text-[#d9a441]" />
+                  <Star className="h-4 w-4 text-ink" />
                 </div>
-                <div className="mt-2 text-2xl font-semibold text-[#f4f4f6]">
+                <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
                   {data.counts.averageRating !== null
                     ? `${data.counts.averageRating.toFixed(1)} / 10`
                     : "—"}
                 </div>
-                <p className="mt-1 text-xs text-[#9c9caa]">
-                  {data.counts.libraryMovies} films · {data.counts.libraryTvShows} series ·{" "}
-                  {data.counts.completedSeasons} seasons finished
+                <p className="mt-1 text-xs text-ink-secondary tabular-nums">
+                  {data.counts.libraryMovies} {data.counts.libraryMovies === 1 ? "film" : "films"} ·{" "}
+                  {data.counts.libraryTvShows} series · {data.counts.completedSeasons}{" "}
+                  {data.counts.completedSeasons === 1 ? "season" : "seasons"} finished
                 </p>
               </CardContent>
             </Card>
           </section>
 
-          {/* Goals Section */}
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <Target className="h-4 w-4 text-[#c4b8f8]" />
-                    Personal Goals
-                  </CardTitle>
-                  <CardDescription>
-                    Track monthly or yearly targets across films, episodes, and watch hours.
-                  </CardDescription>
-                </div>
-                <Button variant="secondary" size="sm" onClick={() => setGoalOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  Add goal
-                </Button>
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Target className="h-4 w-4 text-ink" />
+                  Personal Goals
+                </CardTitle>
+                <CardDescription>
+                  Track monthly or yearly targets across films, episodes, and watch hours.
+                </CardDescription>
               </div>
             </CardHeader>
             <CardContent>
@@ -314,19 +306,19 @@ export function StatisticsPage() {
                   {data.goals.map((goal) => (
                     <div
                       key={goal.id}
-                      className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c0c12] p-4"
+                      className="space-y-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-semibold text-[#f4f4f6]">{goal.title}</h3>
+                            <h3 className="text-sm font-semibold text-ink">{goal.title}</h3>
                             <Badge variant="neutral">
                               {goal.period === "monthly" && goal.periodMonth
                                 ? `${goal.periodYear}-${String(goal.periodMonth).padStart(2, "0")}`
                                 : String(goal.periodYear)}
                             </Badge>
                           </div>
-                          <p className="mt-0.5 text-xs text-[#9c9caa]">
+                          <p className="mt-0.5 text-xs text-ink-secondary">
                             {METRIC_LABELS[goal.metric]}
                           </p>
                         </div>
@@ -336,18 +328,18 @@ export function StatisticsPage() {
                           disabled={deletingGoalId === goal.id}
                           aria-label={`Delete goal ${goal.title}`}
                           onClick={() => void handleDeleteGoal(goal.id)}
-                          className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
+                          className="text-state-crimson-soft hover:bg-state-crimson/15 hover:text-ink"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       </div>
 
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-[#d4d4dc]">
+                        <div className="flex items-center justify-between text-xs tabular-nums">
+                          <span className="font-medium text-ink-subtle">
                             {goal.currentValue} / {goal.targetValue}
                           </span>
-                          <span className="font-semibold text-[#c4b8f8]">
+                          <span className="font-semibold text-ink">
                             {goal.completionPercentage}%
                           </span>
                         </div>
@@ -363,7 +355,6 @@ export function StatisticsPage() {
             </CardContent>
           </Card>
 
-          {/* Timeline & Genres */}
           <div className="grid gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
@@ -374,7 +365,7 @@ export function StatisticsPage() {
               </CardHeader>
               <CardContent>
                 {data.monthlyTimeline.length === 0 ? (
-                  <p className="text-sm text-[#9c9caa]">
+                  <p className="text-sm text-ink-secondary">
                     Log watches in your library to populate your monthly timeline.
                   </p>
                 ) : (
@@ -384,16 +375,17 @@ export function StatisticsPage() {
                       const widthPct = Math.max(4, Math.round((total / maxMonthlyWatches) * 100));
                       return (
                         <div key={bucket.month} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-medium text-[#f4f4f6]">{bucket.month}</span>
-                            <span className="text-[#9c9caa]">
-                              {total} watches ({bucket.moviesWatched}m / {bucket.episodesWatched}e)
-                              · {formatWatchDuration(bucket.minutesWatched)}
+                          <div className="flex items-center justify-between text-xs tabular-nums">
+                            <span className="font-medium text-ink">{bucket.month}</span>
+                            <span className="text-ink-secondary">
+                              {total} {total === 1 ? "watch" : "watches"} ({bucket.moviesWatched}m /{" "}
+                              {bucket.episodesWatched}e) ·{" "}
+                              {formatWatchDuration(bucket.minutesWatched)}
                             </span>
                           </div>
-                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-ink/[0.08]">
                             <div
-                              className="h-full rounded-full bg-gradient-to-r from-[#8c7ae6] to-[#4db6ac]"
+                              className="h-full rounded-full bg-ink"
                               style={{ width: `${widthPct}%` }}
                             />
                           </div>
@@ -412,7 +404,7 @@ export function StatisticsPage() {
               </CardHeader>
               <CardContent>
                 {data.topGenres.length === 0 ? (
-                  <p className="text-sm text-[#9c9caa]">No genre history recorded yet.</p>
+                  <p className="text-sm text-ink-secondary">No genre history recorded yet.</p>
                 ) : (
                   <div className="space-y-3">
                     {data.topGenres.map((genre) => {
@@ -422,15 +414,15 @@ export function StatisticsPage() {
                       );
                       return (
                         <div key={genre.slug} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-medium text-[#f4f4f6]">{genre.name}</span>
-                            <span className="text-[#9c9caa]">
+                          <div className="flex items-center justify-between text-xs tabular-nums">
+                            <span className="font-medium text-ink">{genre.name}</span>
+                            <span className="text-ink-secondary">
                               {genre.watchCount} · {formatWatchDuration(genre.minutesWatched)}
                             </span>
                           </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-ink/[0.08]">
                             <div
-                              className="h-full rounded-full bg-[#8c7ae6]"
+                              className="h-full rounded-full bg-state-emerald"
                               style={{ width: `${widthPct}%` }}
                             />
                           </div>
@@ -444,7 +436,7 @@ export function StatisticsPage() {
           </div>
 
           {data.watchTime.missingRuntimeEvents > 0 && (
-            <p className="text-xs text-[#6b6b7a]">
+            <p className="text-xs text-ink-muted tabular-nums">
               Note: {data.watchTime.missingRuntimeEvents} logged watch event(s) had no TMDB runtime
               metadata and contributed 0m to watch time.
             </p>
@@ -460,7 +452,7 @@ export function StatisticsPage() {
       >
         <form onSubmit={(e) => void handleCreateGoal(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="goal-title" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="goal-title" className="block text-xs font-medium text-ink-subtle">
               Title
             </label>
             <Input
@@ -475,7 +467,7 @@ export function StatisticsPage() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="goal-metric" className="block text-xs font-medium text-[#d4d4dc]">
+              <label htmlFor="goal-metric" className="block text-xs font-medium text-ink-subtle">
                 Metric
               </label>
               <Select
@@ -490,7 +482,7 @@ export function StatisticsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="goal-period" className="block text-xs font-medium text-[#d4d4dc]">
+              <label htmlFor="goal-period" className="block text-xs font-medium text-ink-subtle">
                 Period
               </label>
               <Select
@@ -506,7 +498,7 @@ export function StatisticsPage() {
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <label htmlFor="goal-target" className="block text-xs font-medium text-[#d4d4dc]">
+              <label htmlFor="goal-target" className="block text-xs font-medium text-ink-subtle">
                 Target
               </label>
               <Input
@@ -520,7 +512,7 @@ export function StatisticsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="goal-year" className="block text-xs font-medium text-[#d4d4dc]">
+              <label htmlFor="goal-year" className="block text-xs font-medium text-ink-subtle">
                 Year
               </label>
               <Input
@@ -535,7 +527,7 @@ export function StatisticsPage() {
 
             {goalPeriod === "monthly" && (
               <div className="space-y-1.5">
-                <label htmlFor="goal-month" className="block text-xs font-medium text-[#d4d4dc]">
+                <label htmlFor="goal-month" className="block text-xs font-medium text-ink-subtle">
                   Month (1–12)
                 </label>
                 <Input

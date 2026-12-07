@@ -30,9 +30,11 @@ export function Avatar({ src, name, size = "md", className }: AvatarProps) {
       <img
         src={src}
         alt={name}
+        loading="lazy"
+        decoding="async"
         onError={() => setImgError(true)}
         className={cn(
-          "shrink-0 rounded-full border border-white/[0.1] bg-[#181822] object-cover",
+          "shrink-0 rounded-full border border-ink/[0.12] bg-surface-elevated object-cover",
           sizeClasses[size],
           className,
         )}
@@ -44,7 +46,7 @@ export function Avatar({ src, name, size = "md", className }: AvatarProps) {
     <div
       aria-label={name}
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-full border border-[#8c7ae6]/25 bg-[#8c7ae6]/15 font-semibold text-[#d3cbfa] select-none",
+        "flex shrink-0 items-center justify-center rounded-full border border-ink/30 bg-ink/14 font-semibold text-ink select-none",
         sizeClasses[size],
         className,
       )}
