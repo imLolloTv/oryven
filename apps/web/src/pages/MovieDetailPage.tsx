@@ -343,10 +343,10 @@ export function MovieDetailPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-80 w-full rounded-3xl" />
+        <Skeleton className="h-80 w-full rounded-2xl" />
         <div className="grid gap-6 lg:grid-cols-3">
-          <Skeleton className="h-72 rounded-2xl lg:col-span-2" />
-          <Skeleton className="h-72 rounded-2xl" />
+          <Skeleton className="h-72 rounded-xl lg:col-span-2" />
+          <Skeleton className="h-72 rounded-xl" />
         </div>
       </div>
     );
@@ -389,15 +389,15 @@ export function MovieDetailPage() {
       <div className="space-y-4">
         <Link
           to="/discover"
-          className="inline-flex items-center gap-2 text-xs font-medium text-[#9c9caa] hover:text-white"
+          className="inline-flex min-h-9 items-center gap-2 text-xs font-medium text-ink-secondary hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Discover
         </Link>
-        <Card className="border-[#d96b6b]/30 bg-[#d96b6b]/10">
+        <Card className="border-state-crimson/35 bg-state-crimson/10">
           <CardHeader>
-            <CardTitle className="text-[#f7d4d4]">Unable to load movie</CardTitle>
-            <CardDescription className="text-[#f7d4d4]/80">
+            <CardTitle className="text-state-crimson-pale">Unable to load movie</CardTitle>
+            <CardDescription className="text-state-crimson-pale/80">
               {error ?? "Movie could not be found."}
             </CardDescription>
           </CardHeader>
@@ -421,9 +421,9 @@ export function MovieDetailPage() {
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4]"
+          className="flex items-start gap-2.5 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
           <span>{error}</span>
         </div>
       )}
@@ -436,7 +436,7 @@ export function MovieDetailPage() {
             renderLink: (label) => (
               <Link
                 to={detail?.libraryEntry ? "/library" : "/discover"}
-                className="text-[#9c9caa] hover:text-white"
+                className="text-ink-secondary hover:text-ink"
               >
                 {label}
               </Link>
@@ -466,13 +466,13 @@ export function MovieDetailPage() {
               </Badge>
             )}
             <Badge variant="neutral">
-              <Film className="h-3 w-3 text-[#9c9caa]" />
+              <Film className="h-3 w-3 text-ink-secondary" />
               {watchCount} {watchCount === 1 ? "watch" : "watches"}
             </Badge>
             {detail?.libraryEntry?.rating !== null &&
               detail?.libraryEntry?.rating !== undefined && (
                 <Badge variant="warning">
-                  <Star className="h-3 w-3 fill-[#d9a441] text-[#d9a441]" />
+                  <Star className="h-3 w-3 fill-state-amber text-state-amber" />
                   {detail.libraryEntry.rating.toFixed(1)} / 10
                 </Badge>
               )}
@@ -495,9 +495,7 @@ export function MovieDetailPage() {
               disabled={savingLibrary}
               onClick={() => void handleQuickWatchlist()}
             >
-              <Bookmark
-                className={inWatchlist ? "h-4 w-4 fill-current text-[#c4b8f8]" : "h-4 w-4"}
-              />
+              <Bookmark className={inWatchlist ? "h-4 w-4 fill-current text-ink" : "h-4 w-4"} />
               {inWatchlist ? "In Watchlist" : "Add to Watchlist"}
             </Button>
             <Button variant="secondary" onClick={() => setCollectionDialogOpen(true)}>
@@ -522,11 +520,10 @@ export function MovieDetailPage() {
               </div>
               {detail?.libraryEntry && (
                 <Button
-                  variant="ghost"
+                  variant="danger"
                   size="sm"
                   disabled={savingLibrary}
                   onClick={() => void handleRemoveFromLibrary()}
-                  className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Remove
@@ -541,7 +538,7 @@ export function MovieDetailPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="library-status"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Status
                   </label>
@@ -561,12 +558,12 @@ export function MovieDetailPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="library-rating"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Personal rating (0–10)
                   </label>
                   <div className="relative">
-                    <Star className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#d9a441]" />
+                    <Star className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink" />
                     <Input
                       id="library-rating"
                       type="number"
@@ -582,18 +579,21 @@ export function MovieDetailPage() {
                 </div>
               </div>
 
-              <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+              <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
                 <input
                   type="checkbox"
                   checked={inWatchlist}
                   onChange={(e) => setInWatchlist(e.target.checked)}
-                  className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
+                  className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
                 />
                 Keep on Watchlist
               </label>
 
               <div className="space-y-1.5">
-                <label htmlFor="library-notes" className="block text-xs font-medium text-[#d4d4dc]">
+                <label
+                  htmlFor="library-notes"
+                  className="block text-xs font-medium text-ink-subtle"
+                >
                   Private notes
                 </label>
                 <Textarea
@@ -616,7 +616,7 @@ export function MovieDetailPage() {
                       : "Add to library"}
                 </Button>
                 {libraryFeedback && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8ad8d0]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
                     <Check className="h-3.5 w-3.5" />
                     {libraryFeedback}
                   </span>
@@ -631,7 +631,7 @@ export function MovieDetailPage() {
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <CardTitle>Your Watches</CardTitle>
-              <Link to="/history" className="text-xs font-medium text-[#9c9caa] hover:text-white">
+              <Link to="/history" className="text-xs font-medium text-ink hover:text-accent-hover">
                 All history →
               </Link>
             </div>
@@ -643,17 +643,17 @@ export function MovieDetailPage() {
                 {detail.recentActivities.map((entry) => (
                   <li
                     key={entry.id}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5"
+                    className="flex items-start justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-medium text-[#f4f4f6]">
+                        <span className="text-xs font-medium text-ink tabular-nums">
                           {formatDisplayDate(entry.watchedAt)}
                         </span>
                         {entry.isRewatch && <Badge variant="accent">Rewatch</Badge>}
                       </div>
                       {entry.notes && (
-                        <p className="text-xs leading-relaxed text-[#9c9caa]">{entry.notes}</p>
+                        <p className="text-xs leading-relaxed text-ink-secondary">{entry.notes}</p>
                       )}
                     </div>
 
@@ -663,7 +663,7 @@ export function MovieDetailPage() {
                       aria-label="Delete watch entry"
                       disabled={deletingActivityId === entry.id}
                       onClick={() => void handleDeleteActivity(entry.id)}
-                      className="shrink-0 text-[#9c9caa] hover:bg-[#d96b6b]/15 hover:text-[#eba1a1]"
+                      className="shrink-0 text-ink-secondary hover:bg-state-crimson/15 hover:text-state-crimson-soft"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
@@ -698,7 +698,14 @@ export function MovieDetailPage() {
       {/* Cast */}
       <MediaCastSection cast={movie.cast} />
 
-      <footer className="border-t border-white/[0.06] pt-4 text-xs text-[#6b6b7a]">
+      <MediaExtrasSection
+        mediaType="movie"
+        tmdbId={
+          tmdbId ?? detail?.item.externalIds.find((e) => e.provider === "tmdb")?.externalId ?? null
+        }
+      />
+
+      <footer className="border-t border-ink/[0.08] pt-4 text-xs text-ink-muted">
         {movie.attribution ?? TMDB_ATTRIBUTION_TEXT}
       </footer>
 
@@ -711,7 +718,7 @@ export function MovieDetailPage() {
       >
         <form onSubmit={(e) => void handleLogWatch(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="watch-date" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="watch-date" className="block text-xs font-medium text-ink-subtle">
               Watch date
             </label>
             <Input
@@ -724,29 +731,29 @@ export function MovieDetailPage() {
           </div>
 
           <div className="space-y-2.5">
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
               <input
                 type="checkbox"
                 checked={isRewatch}
                 onChange={(e) => setIsRewatch(e.target.checked)}
-                className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
+                className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
               />
               Mark as rewatch
             </label>
 
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
               <input
                 type="checkbox"
                 checked={markCompleted}
                 onChange={(e) => setMarkCompleted(e.target.checked)}
-                className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
+                className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
               />
               Mark library entry as Completed
             </label>
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="watch-notes" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="watch-notes" className="block text-xs font-medium text-ink-subtle">
               Watch notes (optional)
             </label>
             <Textarea
@@ -769,13 +776,6 @@ export function MovieDetailPage() {
           </div>
         </form>
       </Dialog>
-
-      <MediaExtrasSection
-        mediaType="movie"
-        tmdbId={
-          tmdbId ?? detail?.item.externalIds.find((e) => e.provider === "tmdb")?.externalId ?? null
-        }
-      />
 
       <AddToCollectionDialog
         open={collectionDialogOpen}

@@ -91,21 +91,20 @@ export function PluginsImportPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-7">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+      <header className="space-y-1 border-b border-ink/[0.09] pb-5">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
           Plugins &amp; Importers
         </h1>
-        <p className="text-sm text-[#9c9caa]">
+        <p className="text-sm text-ink-secondary">
           Import your personal media library and watch history idempotently via installed importer
           plugins (PD-042).
         </p>
       </header>
 
-      {/* Ryot Importer Runner */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Upload className="h-4 w-4 text-[#8ad8d0]" />
+            <Upload className="h-4 w-4 text-ink" />
             Import from Ryot (JSON)
           </CardTitle>
           <CardDescription>
@@ -121,12 +120,12 @@ export function PluginsImportPage() {
               onChange={(e) => setRyotJsonText(e.target.value)}
               placeholder='{"media": [{"source_id": "27205", "lot": "movie", "title": "Inception", "seen_history": [{"ended_on": "2025-01-10T20:00:00Z"}]}]}'
             />
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-[#d4d4dc]">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink-subtle">
               <input
                 type="checkbox"
                 checked={dryRun}
                 onChange={(e) => setDryRun(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#8c7ae6]"
+                className="h-4 w-4 rounded accent-ink"
               />
               Dry run only (preview without saving)
             </label>
@@ -151,18 +150,18 @@ export function PluginsImportPage() {
               {jobs.map((job) => (
                 <div
                   key={job.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs tabular-nums"
                 >
                   <div className="flex items-center gap-2">
                     <Badge variant={job.dryRun ? "info" : "success"}>
                       {job.dryRun ? "Dry Run" : job.source.toUpperCase()}
                     </Badge>
-                    <span className="text-[#f4f4f6]">
+                    <span className="text-ink">
                       {job.importedItems} imported · {job.skippedItems} skipped · {job.failedItems}{" "}
                       failed
                     </span>
                   </div>
-                  <span className="text-[#6b6b7a]">{new Date(job.createdAt).toLocaleString()}</span>
+                  <span className="text-ink-muted">{new Date(job.createdAt).toLocaleString()}</span>
                 </div>
               ))}
             </CardContent>

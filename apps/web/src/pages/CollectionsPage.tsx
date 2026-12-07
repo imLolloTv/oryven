@@ -9,6 +9,7 @@ import {
   Input,
   Skeleton,
   Textarea,
+  buttonVariants,
   useToast,
 } from "@oryven/ui";
 import { AlertCircle, Compass, Copy, ExternalLink, FolderHeart, Lock, Plus } from "lucide-react";
@@ -81,13 +82,13 @@ export function CollectionsPage() {
 
   return (
     <div className="space-y-7">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-4 border-b border-ink/[0.09] pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             Collections
           </h1>
-          <p className="text-sm text-[#9c9caa]">
-            Private ordered lists for films and TV series curated by you.
+          <p className="text-sm text-ink-secondary">
+            Private ordered lists and collaborative shelves curated by you.
           </p>
         </div>
 
@@ -100,10 +101,10 @@ export function CollectionsPage() {
       {error && (
         <div
           role="alert"
-          className="flex flex-col justify-between gap-3 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4] sm:flex-row sm:items-center"
+          className="flex flex-col justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale sm:flex-row sm:items-center"
         >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
             <span>{error}</span>
           </div>
           <Button variant="secondary" size="sm" onClick={() => void loadCollections()}>
@@ -115,7 +116,7 @@ export function CollectionsPage() {
       {loading && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {["c1", "c2", "c3"].map((key) => (
-            <Skeleton key={key} className="h-48 w-full rounded-2xl" />
+            <Skeleton key={key} className="h-48 w-full rounded-xl" />
           ))}
         </div>
       )}
@@ -131,11 +132,9 @@ export function CollectionsPage() {
                 <Plus className="h-4 w-4" />
                 Create collection
               </Button>
-              <Link to="/discover">
-                <Button variant="secondary" size="sm">
-                  <Compass className="h-4 w-4" />
-                  Browse Discover
-                </Button>
+              <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                <Compass className="h-4 w-4" />
+                Browse Discover
               </Link>
             </div>
           }
@@ -170,7 +169,7 @@ export function CollectionsPage() {
             >
               <Link
                 to={`/collections/${collection.id}`}
-                className="group flex h-full flex-col justify-between rounded-2xl border border-white/[0.07] bg-[#12121a] p-4 transition-all hover:border-white/[0.15] hover:bg-[#161621] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
+                className="group flex h-full flex-col justify-between rounded-xl border border-ink/[0.09] bg-surface p-4 transition-colors hover:border-ink/[0.18] hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
               >
                 <div className="space-y-3">
                   <div className="grid grid-cols-4 gap-2">
@@ -186,7 +185,7 @@ export function CollectionsPage() {
 
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <h2 className="truncate text-base font-semibold text-[#f4f4f6] group-hover:text-white">
+                      <h2 className="truncate text-base font-semibold text-ink group-hover:text-accent-hover">
                         {collection.name}
                       </h2>
                       <Badge variant="neutral">
@@ -195,14 +194,14 @@ export function CollectionsPage() {
                       </Badge>
                     </div>
                     {collection.description && (
-                      <p className="line-clamp-2 text-xs leading-relaxed text-[#9c9caa]">
+                      <p className="line-clamp-2 text-xs leading-relaxed text-ink-secondary">
                         {collection.description}
                       </p>
                     )}
                   </div>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-3 text-xs text-[#9c9caa]">
+                <div className="mt-4 flex items-center justify-between border-t border-ink/[0.08] pt-3 text-xs text-ink-secondary tabular-nums">
                   <span>
                     {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
                   </span>
@@ -218,11 +217,11 @@ export function CollectionsPage() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Create private collection"
-        description="Collections stay private to your account in Milestone 3."
+        description="Collections stay private to your account unless you invite collaborators."
       >
         <form onSubmit={(e) => void handleCreate(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="collection-name" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="collection-name" className="block text-xs font-medium text-ink-subtle">
               Name
             </label>
             <Input
@@ -238,7 +237,7 @@ export function CollectionsPage() {
           <div className="space-y-1.5">
             <label
               htmlFor="collection-description"
-              className="block text-xs font-medium text-[#d4d4dc]"
+              className="block text-xs font-medium text-ink-subtle"
             >
               Description (optional)
             </label>

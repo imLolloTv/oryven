@@ -116,7 +116,7 @@ export function ContextMenu({
 
   return (
     <div
-      className={className}
+      className={cn("select-none [-webkit-touch-callout:none]", className)}
       onContextMenu={handleContextMenu}
       onTouchStart={handleTouchStart}
       onTouchEnd={clearLongPress}
@@ -131,17 +131,17 @@ export function ContextMenu({
           role="menu"
           aria-label={title ?? "Context menu"}
           style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
-          className="animate-fade-in fixed z-50 w-58 overflow-hidden rounded-xl border border-white/[0.1] bg-[#14141d]/95 p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+          className="animate-fade-in fixed z-50 w-58 overflow-hidden rounded-xl border border-ink/[0.12] bg-surface p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.68)]"
         >
           {title && (
-            <div className="truncate border-b border-white/[0.06] px-2.5 py-1.5 text-[11px] font-medium text-[#9c9caa]">
+            <div className="truncate border-b border-ink/[0.08] px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary">
               {title}
             </div>
           )}
           <div className="pt-0.5">
             {items.map((item) => (
               <div key={item.id}>
-                {item.separatorBefore && <div className="my-1 h-px bg-white/[0.07]" />}
+                {item.separatorBefore && <div className="my-1 h-px bg-ink/[0.08]" />}
                 <button
                   type="button"
                   role="menuitem"
@@ -153,8 +153,8 @@ export function ContextMenu({
                   className={cn(
                     "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45",
                     item.danger
-                      ? "text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
-                      : "text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white",
+                      ? "text-state-crimson-soft hover:bg-state-crimson/15 hover:text-ink"
+                      : "text-ink-subtle hover:bg-ink/[0.07] hover:text-ink",
                   )}
                 >
                   {item.icon && <span className="shrink-0 opacity-80">{item.icon}</span>}
@@ -167,22 +167,27 @@ export function ContextMenu({
       )}
 
       {menu?.mode === "sheet" && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm">
+        <dialog
+          open
+          aria-modal="true"
+          aria-label={title ?? "Actions"}
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-end justify-center border-0 bg-black/75 p-3 text-inherit backdrop-blur-[2px]"
+        >
           <div
             ref={menuRef}
             role="menu"
             aria-label={title ?? "Actions"}
-            className="animate-fade-in w-full max-w-md overflow-hidden rounded-2xl border border-white/[0.1] bg-[#14141d] p-2 shadow-2xl"
+            className="animate-sheet-up pb-safe w-full max-w-md overflow-hidden rounded-2xl border border-ink/[0.12] bg-surface p-2 shadow-2xl"
           >
             {title && (
-              <div className="truncate border-b border-white/[0.06] px-3 py-2.5 text-xs font-semibold text-[#9c9caa]">
+              <div className="truncate border-b border-ink/[0.08] px-3 py-2.5 text-xs font-semibold text-ink-secondary">
                 {title}
               </div>
             )}
             <div className="space-y-0.5 py-1">
               {items.map((item) => (
                 <div key={item.id}>
-                  {item.separatorBefore && <div className="my-1 h-px bg-white/[0.07]" />}
+                  {item.separatorBefore && <div className="my-1 h-px bg-ink/[0.08]" />}
                   <button
                     type="button"
                     role="menuitem"
@@ -192,10 +197,10 @@ export function ContextMenu({
                       item.onSelect();
                     }}
                     className={cn(
-                      "flex w-full cursor-pointer items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium transition-colors disabled:opacity-45",
+                      "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium transition-colors disabled:opacity-45",
                       item.danger
-                        ? "text-[#eba1a1] hover:bg-[#d96b6b]/15"
-                        : "text-[#f4f4f6] hover:bg-white/[0.07]",
+                        ? "text-state-crimson-soft hover:bg-state-crimson/15"
+                        : "text-ink hover:bg-ink/[0.07]",
                     )}
                   >
                     {item.icon && <span className="shrink-0 opacity-85">{item.icon}</span>}
@@ -207,12 +212,12 @@ export function ContextMenu({
             <button
               type="button"
               onClick={close}
-              className="mt-1 w-full rounded-xl bg-white/[0.06] py-2.5 text-center text-sm font-medium text-[#d4d4dc] hover:bg-white/[0.1]"
+              className="mt-1 min-h-11 w-full rounded-xl bg-ink/[0.07] py-2.5 text-center text-sm font-medium text-ink-subtle hover:bg-ink/[0.12]"
             >
               Cancel
             </button>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

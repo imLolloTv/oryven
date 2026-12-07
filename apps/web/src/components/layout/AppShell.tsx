@@ -2,20 +2,17 @@ import type { UserProfile } from "@oryven/shared";
 import { Avatar, DropdownItem, DropdownMenu, DropdownSeparator, Tooltip, cn } from "@oryven/ui";
 import {
   BarChart3,
-  Bookmark,
   Calendar,
-  CheckCircle2,
   ChevronUp,
   Clock,
   Compass,
   FolderHeart,
   Home,
+  LayoutGrid,
   Library,
   LogOut,
-  Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  PlayCircle,
   Puzzle,
   Search,
   Settings,
@@ -24,127 +21,159 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useI18n } from "../../i18n/I18nContext.tsx";
+import type { TranslationKey } from "../../i18n/I18nContext.tsx";
 
 const SIDEBAR_STORAGE_KEY = "oryven.sidebar.collapsed";
 
 interface NavItem {
   to: string;
-  label: string;
+  labelKey: TranslationKey;
   icon: typeof Home;
-  match: (pathname: string, search: string) => boolean;
+  match: (pathname: string) => boolean;
 }
 
 interface NavSection {
-  title: string;
+  id: string;
+  titleKey: TranslationKey;
   items: readonly NavItem[];
 }
 
-const NAV_SECTIONS: readonly NavSection[] = [
+const DESKTOP_SECTIONS: readonly NavSection[] = [
   {
-    title: "Main",
+    id: "programme",
+    titleKey: "nav.exploreSection",
     items: [
       {
         to: "/",
-        label: "Home",
+        labelKey: "nav.home",
         icon: Home,
         match: (p) => p === "/",
       },
       {
         to: "/discover",
-        label: "Discover",
+        labelKey: "nav.discover",
         icon: Compass,
         match: (p) =>
           p.startsWith("/discover") || p.startsWith("/movies/tmdb") || p.startsWith("/tv/tmdb"),
       },
       {
+        to: "/library",
+        labelKey: "nav.library",
+        icon: Library,
+        match: (p) => p.startsWith("/library"),
+      },
+      {
+        to: "/collections",
+        labelKey: "nav.collections",
+        icon: FolderHeart,
+        match: (p) => p.startsWith("/collections"),
+      },
+      {
         to: "/history",
-        label: "History",
+        labelKey: "nav.history",
         icon: Clock,
         match: (p) => p.startsWith("/history"),
       },
       {
         to: "/calendar",
-        label: "Calendar",
+        labelKey: "nav.calendar",
         icon: Calendar,
         match: (p) => p.startsWith("/calendar"),
       },
       {
         to: "/statistics",
-        label: "Statistics",
+        labelKey: "nav.statistics",
         icon: BarChart3,
         match: (p) => p.startsWith("/statistics"),
       },
       {
         to: "/community",
-        label: "Community",
+        labelKey: "nav.community",
         icon: Users,
         match: (p) => p.startsWith("/community"),
       },
     ],
   },
   {
-    title: "Library",
-    items: [
-      {
-        to: "/library",
-        label: "Library",
-        icon: Library,
-        match: (p, s) => {
-          if (p !== "/library") return false;
-          const params = new URLSearchParams(s);
-          return !params.get("status") && params.get("watchlist") !== "true";
-        },
-      },
-      {
-        to: "/library?status=in_progress",
-        label: "In Progress",
-        icon: PlayCircle,
-        match: (p, s) => p === "/library" && new URLSearchParams(s).get("status") === "in_progress",
-      },
-      {
-        to: "/library?watchlist=true",
-        label: "Watchlist",
-        icon: Bookmark,
-        match: (p, s) => p === "/library" && new URLSearchParams(s).get("watchlist") === "true",
-      },
-      {
-        to: "/library?status=completed",
-        label: "Completed",
-        icon: CheckCircle2,
-        match: (p, s) => p === "/library" && new URLSearchParams(s).get("status") === "completed",
-      },
-      {
-        to: "/collections",
-        label: "Collections",
-        icon: FolderHeart,
-        match: (p) => p.startsWith("/collections"),
-      },
-    ],
-  },
-  {
-    title: "Personal",
+    id: "account",
+    titleKey: "nav.accountSection",
     items: [
       {
         to: "/profile",
-        label: "Profile",
+        labelKey: "nav.profile",
         icon: User,
         match: (p) => p.startsWith("/profile"),
       },
       {
         to: "/settings",
-        label: "Settings",
+        labelKey: "nav.settings",
         icon: Settings,
         match: (p) => p.startsWith("/settings"),
       },
       {
         to: "/plugins",
-        label: "Plugins & Import",
+        labelKey: "nav.plugins",
         icon: Puzzle,
         match: (p) => p.startsWith("/plugins"),
       },
     ],
+  },
+];
+
+const MORE_ARCHIVE_ITEMS: readonly NavItem[] = [
+  {
+    to: "/collections",
+    labelKey: "nav.collections",
+    icon: FolderHeart,
+    match: (p) => p.startsWith("/collections"),
+  },
+  {
+    to: "/history",
+    labelKey: "nav.history",
+    icon: Clock,
+    match: (p) => p.startsWith("/history"),
+  },
+  {
+    to: "/calendar",
+    labelKey: "nav.calendar",
+    icon: Calendar,
+    match: (p) => p.startsWith("/calendar"),
+  },
+  {
+    to: "/statistics",
+    labelKey: "nav.statistics",
+    icon: BarChart3,
+    match: (p) => p.startsWith("/statistics"),
+  },
+  {
+    to: "/community",
+    labelKey: "nav.community",
+    icon: Users,
+    match: (p) => p.startsWith("/community"),
+  },
+];
+
+const MORE_ACCOUNT_ITEMS: readonly NavItem[] = [
+  {
+    to: "/profile",
+    labelKey: "nav.profile",
+    icon: User,
+    match: (p) => p.startsWith("/profile"),
+  },
+  {
+    to: "/settings",
+    labelKey: "nav.settings",
+    icon: Settings,
+    match: (p) => p.startsWith("/settings"),
+  },
+  {
+    to: "/plugins",
+    labelKey: "nav.plugins",
+    icon: Puzzle,
+    match: (p) => p.startsWith("/plugins"),
   },
 ];
 
@@ -155,19 +184,20 @@ export interface AppShellProps {
 }
 
 function OryvenBrand({ collapsed = false }: { collapsed?: boolean }) {
+  const { t } = useI18n();
   return (
     <Link
       to="/"
       className={cn(
-        "flex items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70",
+        "flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink",
         collapsed && "justify-center",
       )}
     >
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.1] bg-[#181822]">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-ink/[0.12] bg-surface-elevated">
         <img src="/favicon.svg" alt="" className="h-5 w-5" />
       </div>
       {!collapsed && (
-        <span className="text-[15px] font-semibold tracking-tight text-[#f4f4f6]">Oryven</span>
+        <span className="text-[15px] font-semibold tracking-tight text-ink">{t("app.name")}</span>
       )}
     </Link>
   );
@@ -176,7 +206,9 @@ function OryvenBrand({ collapsed = false }: { collapsed?: boolean }) {
 export function AppShell({ children, user, onLogout }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { t } = useI18n();
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+  const moreSheetRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
@@ -200,74 +232,115 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setMobileMenuOpen(false);
+        setMoreSheetOpen(false);
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        navigate("/discover");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [navigate]);
 
-  // Close mobile drawer on route change
+  useEffect(() => {
+    if (!moreSheetOpen) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const panel = moreSheetRef.current;
+    const selector =
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    panel?.querySelector<HTMLElement>(selector)?.focus();
+
+    const handleTab = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !panel) return;
+      const focusables = Array.from(panel.querySelectorAll<HTMLElement>(selector));
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey) {
+        if (document.activeElement === first || !panel.contains(document.activeElement)) {
+          event.preventDefault();
+          last?.focus();
+        }
+      } else if (document.activeElement === last || !panel.contains(document.activeElement)) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleTab);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleTab);
+      previouslyFocused?.focus();
+    };
+  }, [moreSheetOpen]);
+
   const routeKey = `${location.pathname}${location.search}`;
   useEffect(() => {
     if (routeKey) {
-      setMobileMenuOpen(false);
+      setMoreSheetOpen(false);
     }
   }, [routeKey]);
 
-  const renderNavSections = (isCompact: boolean, onNavigate?: () => void) => (
-    <nav aria-label="Main navigation" className="flex-1 space-y-5 overflow-y-auto px-2.5 py-2">
-      {NAV_SECTIONS.map((section) => (
-        <div key={section.title} className="space-y-1">
+  const isHomeActive = location.pathname === "/";
+  const isDiscoverActive =
+    location.pathname.startsWith("/discover") ||
+    location.pathname.startsWith("/movies/tmdb") ||
+    location.pathname.startsWith("/tv/tmdb");
+  const isLibraryActive = location.pathname.startsWith("/library");
+  const isMoreRouteActive = !isHomeActive && !isDiscoverActive && !isLibraryActive;
+
+  const renderDesktopNav = (isCompact: boolean) => (
+    <nav aria-label="Main navigation" className="flex-1 space-y-5 overflow-y-auto px-2.5 py-3">
+      {DESKTOP_SECTIONS.map((section) => (
+        <div key={section.id} className="space-y-1">
           {!isCompact ? (
-            <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6b6b7a]">
-              {section.title}
+            <div className="px-2.5 pb-1 text-[11px] font-medium text-ink-muted">
+              {t(section.titleKey)}
             </div>
           ) : (
-            <div className="mx-auto my-2 h-px w-6 bg-white/[0.06]" aria-hidden="true" />
+            <div className="mx-auto my-2 h-px w-6 bg-ink/[0.08]" aria-hidden="true" />
           )}
           <div className="space-y-0.5">
             {section.items.map((item) => {
               const Icon = item.icon;
-              const isActive = item.match(location.pathname, location.search);
+              const isActive = item.match(location.pathname);
+              const label = t(item.labelKey);
 
               const linkEl = (
                 <Link
                   to={item.to}
-                  onClick={onNavigate}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70",
+                    "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-all duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                     isCompact && "justify-center px-0",
                     isActive
-                      ? "bg-[#1a1a26] text-[#f4f4f6]"
-                      : "text-[#9c9caa] hover:bg-white/[0.04] hover:text-[#f4f4f6]",
+                      ? "bg-accent/16 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.28)]"
+                      : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
                   )}
                 >
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-[#8c7ae6]"
-                    />
-                  )}
                   <Icon
                     className={cn(
-                      "h-[18px] w-[18px] shrink-0 transition-colors",
-                      isActive ? "text-[#a898f2]" : "text-[#7a7a8a] group-hover:text-[#c4c4d0]",
+                      "h-[18px] w-[18px] shrink-0 transition-all duration-150",
+                      isActive
+                        ? "scale-105 text-accent-hover"
+                        : "text-ink-muted group-hover:text-ink-subtle",
                     )}
                   />
-                  {!isCompact && <span className="truncate">{item.label}</span>}
+                  {!isCompact && <span className="truncate">{label}</span>}
                 </Link>
               );
 
               if (isCompact) {
                 return (
-                  <Tooltip key={item.to} label={item.label} side="right" className="w-full">
+                  <Tooltip key={item.to} label={label} side="right" className="w-full">
                     {linkEl}
                   </Tooltip>
                 );
               }
-
               return <div key={item.to}>{linkEl}</div>;
             })}
           </div>
@@ -275,58 +348,41 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
       ))}
 
       {user?.role === "ADMIN" && (
-        <div className="space-y-1 border-t border-white/[0.06] pt-4">
-          {!isCompact ? (
-            <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8c7ae6]">
-              Administration
-            </div>
-          ) : (
-            <div className="mx-auto my-2 h-px w-6 bg-[#8c7ae6]/30" aria-hidden="true" />
-          )}
-          <div className="space-y-0.5">
-            {(() => {
-              const isAdminActive = location.pathname.startsWith("/admin");
-              const adminLink = (
-                <Link
-                  to="/admin"
-                  onClick={onNavigate}
-                  aria-current={isAdminActive ? "page" : undefined}
+        <div className="space-y-1 border-t border-ink/[0.08] pt-4">
+          {(() => {
+            const isAdminActive = location.pathname.startsWith("/admin");
+            const label = t("nav.admin");
+            const adminLink = (
+              <Link
+                to="/admin"
+                aria-current={isAdminActive ? "page" : undefined}
+                className={cn(
+                  "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink",
+                  isCompact && "justify-center px-0",
+                  isAdminActive
+                    ? "bg-ink/[0.13] text-ink"
+                    : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
+                )}
+              >
+                <Shield
                   className={cn(
-                    "group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70",
-                    isCompact && "justify-center px-0",
-                    isAdminActive
-                      ? "bg-[#1a1a26] text-[#f4f4f6]"
-                      : "text-[#9c9caa] hover:bg-white/[0.04] hover:text-[#f4f4f6]",
+                    "h-[18px] w-[18px] shrink-0 transition-colors",
+                    isAdminActive ? "text-ink" : "text-ink-muted group-hover:text-ink-subtle",
                   )}
-                >
-                  {isAdminActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-[#8c7ae6]"
-                    />
-                  )}
-                  <Shield
-                    className={cn(
-                      "h-[18px] w-[18px] shrink-0 transition-colors",
-                      isAdminActive
-                        ? "text-[#a898f2]"
-                        : "text-[#7a7a8a] group-hover:text-[#c4c4d0]",
-                    )}
-                  />
-                  {!isCompact && <span className="truncate">Admin Console</span>}
-                </Link>
-              );
+                />
+                {!isCompact && <span className="truncate">{label}</span>}
+              </Link>
+            );
 
-              if (isCompact) {
-                return (
-                  <Tooltip label="Admin Console" side="right" className="w-full">
-                    {adminLink}
-                  </Tooltip>
-                );
-              }
-              return adminLink;
-            })()}
-          </div>
+            if (isCompact) {
+              return (
+                <Tooltip label={label} side="right" className="w-full">
+                  {adminLink}
+                </Tooltip>
+              );
+            }
+            return adminLink;
+          })()}
         </div>
       )}
     </nav>
@@ -337,7 +393,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
     const displayLabel = user.displayName ?? user.username;
 
     return (
-      <div className="border-t border-white/[0.06] p-2.5">
+      <div className="border-t border-ink/[0.08] p-2.5">
         <DropdownMenu
           side="top"
           align="left"
@@ -350,7 +406,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 aria-label="Account menu"
                 onClick={toggle}
                 className={cn(
-                  "flex w-full cursor-pointer items-center gap-2.5 rounded-xl p-2 text-left transition-colors hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70",
+                  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink",
                   isCompact && "justify-center px-0",
                 )}
               >
@@ -358,15 +414,13 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 {!isCompact && (
                   <>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-semibold text-[#f4f4f6]">
-                        {displayLabel}
-                      </div>
-                      <div className="truncate text-[11px] text-[#6b6b7a]">@{user.username}</div>
+                      <div className="truncate text-xs font-semibold text-ink">{displayLabel}</div>
+                      <div className="truncate text-[11px] text-ink-muted">@{user.username}</div>
                     </div>
                     <ChevronUp
                       className={cn(
-                        "h-3.5 w-3.5 shrink-0 text-[#6b6b7a] transition-transform duration-150",
-                        open && "rotate-180 text-[#f4f4f6]",
+                        "h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform duration-150",
+                        open && "rotate-180 text-ink",
                       )}
                     />
                   </>
@@ -378,8 +432,8 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           {(close) => (
             <>
               <div className="px-3 py-2">
-                <div className="truncate text-xs font-semibold text-[#f4f4f6]">{displayLabel}</div>
-                <div className="truncate text-[11px] text-[#9c9caa]">@{user.username}</div>
+                <div className="truncate text-xs font-semibold text-ink">{displayLabel}</div>
+                <div className="truncate text-[11px] text-ink-secondary">@{user.username}</div>
               </div>
               <DropdownSeparator />
               <DropdownItem
@@ -389,7 +443,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                   navigate("/profile");
                 }}
               >
-                Profile
+                {t("nav.profile")}
               </DropdownItem>
               <DropdownItem
                 icon={<Settings className="h-3.5 w-3.5" />}
@@ -398,7 +452,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                   navigate("/settings");
                 }}
               >
-                Settings
+                {t("nav.settings")}
               </DropdownItem>
               {onLogout && (
                 <>
@@ -411,7 +465,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                       onLogout();
                     }}
                   >
-                    Sign out
+                    {t("nav.signOut")}
                   </DropdownItem>
                 </>
               )}
@@ -423,35 +477,35 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#09090d] text-[#f4f4f6]">
+    <div className="min-h-dvh bg-canvas text-ink">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#8c7ae6] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#09090d]"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-ink"
       >
-        Skip to content
+        {t("nav.skipToContent")}
       </a>
 
-      {/* Desktop Collapsible Sidebar */}
+      {/* Desktop Collapsible Rail */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-white/[0.06] bg-[#0c0c12] transition-[width] duration-200 ease-out lg:flex",
+          "fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-ink/[0.09] bg-canvas-subtle transition-[width] duration-200 ease-out lg:flex",
           collapsed ? "w-[72px]" : "w-60",
         )}
       >
         <div
           className={cn(
-            "flex h-16 items-center border-b border-white/[0.06] px-3.5",
+            "flex h-16 items-center border-b border-ink/[0.08] px-3.5",
             collapsed ? "justify-center" : "justify-between",
           )}
         >
           <OryvenBrand collapsed={collapsed} />
           {!collapsed && (
-            <Tooltip label="Collapse sidebar" side="right">
+            <Tooltip label={t("nav.collapseSidebar")} side="right">
               <button
                 type="button"
-                aria-label="Collapse sidebar"
+                aria-label={t("nav.collapseSidebar")}
                 onClick={toggleCollapsed}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#6b6b7a] transition-colors hover:bg-white/[0.06] hover:text-[#f4f4f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
               >
                 <PanelLeftClose className="h-4 w-4" />
               </button>
@@ -459,102 +513,319 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           )}
         </div>
 
-        {collapsed && (
-          <div className="flex justify-center pt-2.5">
-            <Tooltip label="Expand sidebar" side="right">
+        {collapsed ? (
+          <div className="flex flex-col items-center gap-2 pt-2.5">
+            <Tooltip label={t("nav.expandSidebar")} side="right">
               <button
                 type="button"
-                aria-label="Expand sidebar"
+                aria-label={t("nav.expandSidebar")}
                 onClick={toggleCollapsed}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[#6b6b7a] transition-colors hover:bg-white/[0.06] hover:text-[#f4f4f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
               >
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
             </Tooltip>
           </div>
+        ) : (
+          <div className="px-3 pt-3">
+            <button
+              type="button"
+              onClick={() => navigate("/discover")}
+              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-ink/[0.09] bg-canvas px-3 py-2 text-xs text-ink-muted transition-colors hover:border-ink/[0.16] hover:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+            >
+              <span className="flex items-center gap-2 truncate">
+                <Search className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{t("common.search")}…</span>
+              </span>
+              <kbd className="rounded border border-ink/[0.1] bg-surface px-1.5 py-0.5 font-sans text-[10px] text-ink-secondary">
+                ⌘K
+              </kbd>
+            </button>
+          </div>
         )}
 
-        {renderNavSections(collapsed)}
+        {renderDesktopNav(collapsed)}
         {renderProfileMenu(collapsed)}
       </aside>
 
-      {/* Mobile Header */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-white/[0.06] bg-[#09090d]/90 px-4 backdrop-blur-xl lg:hidden">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-            aria-expanded={mobileMenuOpen}
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-[#d4d4dc] transition-colors hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
-          >
-            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+      {/* Mobile & PWA Top Header */}
+      <header className="pt-safe sticky top-0 z-30 border-b border-ink/[0.08] bg-canvas/90 backdrop-blur-md lg:hidden">
+        <div className="flex h-14 items-center justify-between px-4">
           <OryvenBrand />
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Link
-            to="/discover"
-            aria-label="Search movies and TV shows"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#9c9caa] transition-colors hover:bg-white/[0.06] hover:text-white"
-          >
-            <Search className="h-4 w-4" />
-          </Link>
-          {user && (
+          <div className="flex items-center gap-1.5">
             <Link
-              to="/profile"
-              aria-label="Open profile"
-              className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
+              to="/discover"
+              aria-label={t("nav.searchAria")}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
             >
-              <Avatar src={user.avatarUrl} name={user.displayName ?? user.username} size="sm" />
+              <Search className="h-5 w-5" />
             </Link>
-          )}
-        </div>
-      </header>
-
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <button
-            type="button"
-            aria-label="Close navigation menu"
-            className="animate-fade-in fixed inset-0 bg-black/70 backdrop-blur-sm"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div className="fixed inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-white/[0.08] bg-[#0c0c12] shadow-2xl">
-            <div className="flex h-14 items-center justify-between border-b border-white/[0.06] px-4">
-              <OryvenBrand />
-              <button
-                type="button"
-                aria-label="Close navigation menu"
-                onClick={() => setMobileMenuOpen(false)}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[#9c9caa] hover:bg-white/[0.06] hover:text-white"
+            {user && (
+              <Link
+                to="/profile"
+                aria-label={t("nav.profile")}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
               >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            {renderNavSections(false, () => setMobileMenuOpen(false))}
-            {renderProfileMenu(false)}
+                <Avatar src={user.avatarUrl} name={user.displayName ?? user.username} size="sm" />
+              </Link>
+            )}
           </div>
         </div>
-      )}
+      </header>
 
       {/* Main Content */}
       <main
         id="main-content"
         className={cn(
-          "min-h-screen transition-[padding-left] duration-200 ease-out",
+          "min-h-dvh pb-28 transition-[padding-left] duration-200 ease-out lg:pb-10",
           collapsed ? "lg:pl-[72px]" : "lg:pl-60",
         )}
       >
         <div
           key={location.pathname}
-          className="animate-page-in mx-auto w-full max-w-[1360px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8"
+          className="animate-page-enter mx-auto w-full max-w-[1360px] px-4 py-5 sm:px-6 lg:px-10 lg:py-8"
         >
           {children}
         </div>
       </main>
+
+      {/* Mobile & PWA iOS-Style Floating Bottom Navbar (Exactly 4 items) */}
+      <nav
+        aria-label="Primary mobile navigation"
+        className="bottom-dock-offset pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4 lg:hidden"
+      >
+        <div className="oryven-dock pointer-events-auto grid w-full max-w-[390px] grid-cols-4 items-center gap-1 rounded-[26px] p-1.5">
+          <Link
+            to="/"
+            aria-current={isHomeActive ? "page" : undefined}
+            className={cn(
+              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-all duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              isHomeActive
+                ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
+                : "text-ink-secondary hover:text-ink",
+            )}
+          >
+            <Home
+              className={cn(
+                "h-[20px] w-[20px] transition-transform duration-200 ease-out",
+                isHomeActive ? "scale-105 text-accent-hover" : "text-current",
+              )}
+            />
+            <span className="truncate">{t("nav.home")}</span>
+          </Link>
+
+          <Link
+            to="/discover"
+            aria-current={isDiscoverActive ? "page" : undefined}
+            className={cn(
+              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-all duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              isDiscoverActive
+                ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
+                : "text-ink-secondary hover:text-ink",
+            )}
+          >
+            <Compass
+              className={cn(
+                "h-[20px] w-[20px] transition-transform duration-200 ease-out",
+                isDiscoverActive ? "scale-105 text-accent-hover" : "text-current",
+              )}
+            />
+            <span className="truncate">{t("nav.discover")}</span>
+          </Link>
+
+          <Link
+            to="/library"
+            aria-current={isLibraryActive ? "page" : undefined}
+            className={cn(
+              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-all duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              isLibraryActive
+                ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
+                : "text-ink-secondary hover:text-ink",
+            )}
+          >
+            <Library
+              className={cn(
+                "h-[20px] w-[20px] transition-transform duration-200 ease-out",
+                isLibraryActive ? "scale-105 text-accent-hover" : "text-current",
+              )}
+            />
+            <span className="truncate">{t("nav.library")}</span>
+          </Link>
+
+          <button
+            type="button"
+            aria-expanded={moreSheetOpen}
+            aria-haspopup="dialog"
+            onClick={() => setMoreSheetOpen((prev) => !prev)}
+            className={cn(
+              "flex min-h-[48px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-all duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              moreSheetOpen || isMoreRouteActive
+                ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
+                : "text-ink-secondary hover:text-ink",
+            )}
+          >
+            <LayoutGrid
+              className={cn(
+                "h-[20px] w-[20px] transition-transform duration-200 ease-out",
+                moreSheetOpen || isMoreRouteActive ? "scale-105 text-accent-hover" : "text-current",
+              )}
+            />
+            <span className="truncate">{t("nav.more")}</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Mobile Bottom Sheet for Secondary Sections */}
+      {moreSheetOpen && (
+        <dialog
+          open
+          aria-modal="true"
+          aria-label={t("nav.moreSheetTitle")}
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-end justify-center border-0 bg-transparent p-0 text-inherit lg:hidden"
+        >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={t("nav.close")}
+            onClick={() => setMoreSheetOpen(false)}
+            className="animate-fade-in fixed inset-0 bg-black/75 backdrop-blur-[2px]"
+          />
+          <div
+            ref={moreSheetRef}
+            className="animate-sheet-up pb-safe relative z-10 max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border-t border-ink/[0.13] bg-canvas-subtle px-4 pt-3 pb-6 shadow-[0_-18px_48px_rgba(0,0,0,0.72)]"
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-ink/[0.2]" aria-hidden="true" />
+            <div className="mb-4 flex items-center justify-between px-1">
+              <h2 className="text-base font-semibold tracking-tight text-ink">
+                {t("nav.moreSheetTitle")}
+              </h2>
+              <button
+                type="button"
+                aria-label={t("nav.close")}
+                onClick={() => setMoreSheetOpen(false)}
+                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-5">
+              <div>
+                <div className="mb-2 px-1 text-xs font-medium text-ink-muted">
+                  {t("nav.exploreSection")}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {MORE_ARCHIVE_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    const active = item.match(location.pathname);
+                    return (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setMoreSheetOpen(false)}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "flex min-h-[48px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-all duration-150 active:scale-[0.98]",
+                          active
+                            ? "border-accent/40 bg-accent/15 text-accent-hover"
+                            : "border-ink/[0.08] bg-surface text-ink-subtle hover:border-ink/[0.16] hover:bg-surface-hover",
+                        )}
+                      >
+                        <Icon
+                          className={cn(
+                            "h-[18px] w-[18px] shrink-0",
+                            active ? "text-accent-hover" : "text-ink-secondary",
+                          )}
+                        />
+                        <span className="truncate">{t(item.labelKey)}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 px-1 text-xs font-medium text-ink-muted">
+                  {t("nav.accountSection")}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {MORE_ACCOUNT_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    const active = item.match(location.pathname);
+                    return (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setMoreSheetOpen(false)}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "flex min-h-[48px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-all duration-150 active:scale-[0.98]",
+                          active
+                            ? "border-accent/40 bg-accent/15 text-accent-hover"
+                            : "border-ink/[0.08] bg-surface text-ink-subtle hover:border-ink/[0.16] hover:bg-surface-hover",
+                        )}
+                      >
+                        <Icon
+                          className={cn(
+                            "h-[18px] w-[18px] shrink-0",
+                            active ? "text-accent-hover" : "text-ink-secondary",
+                          )}
+                        />
+                        <span className="truncate">{t(item.labelKey)}</span>
+                      </Link>
+                    );
+                  })}
+                  {user?.role === "ADMIN" && (
+                    <Link
+                      to="/admin"
+                      onClick={() => setMoreSheetOpen(false)}
+                      aria-current={location.pathname.startsWith("/admin") ? "page" : undefined}
+                      className={cn(
+                        "flex min-h-[48px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-colors",
+                        location.pathname.startsWith("/admin")
+                          ? "border-ink/30 bg-ink/[0.13] text-ink"
+                          : "border-ink/[0.08] bg-surface text-ink-subtle hover:bg-surface-hover",
+                      )}
+                    >
+                      <Shield className="h-[18px] w-[18px] shrink-0 text-ink" />
+                      <span className="truncate">{t("nav.admin")}</span>
+                    </Link>
+                  )}
+                </div>
+              </div>
+
+              {user && onLogout && (
+                <div className="flex items-center justify-between gap-3 border-t border-ink/[0.08] pt-4">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar
+                      src={user.avatarUrl}
+                      name={user.displayName ?? user.username}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-semibold text-ink">
+                        {user.displayName ?? user.username}
+                      </div>
+                      <div className="truncate text-[11px] text-ink-muted">@{user.username}</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreSheetOpen(false);
+                      onLogout();
+                    }}
+                    className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-state-crimson/30 bg-state-crimson/12 px-3.5 py-2 text-xs font-medium text-state-crimson-soft hover:bg-state-crimson/20"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span>{t("nav.signOut")}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </dialog>
+      )}
     </div>
   );
 }

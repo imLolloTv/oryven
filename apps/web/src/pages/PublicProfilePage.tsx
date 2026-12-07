@@ -14,6 +14,7 @@ import {
   DropdownSeparator,
   EmptyState,
   Skeleton,
+  buttonVariants,
   useToast,
 } from "@oryven/ui";
 import {
@@ -94,8 +95,8 @@ export function PublicProfilePage() {
   if (loading) {
     return (
       <div className="mx-auto max-w-4xl space-y-5">
-        <Skeleton className="h-40 w-full rounded-2xl" />
-        <Skeleton className="h-32 w-full rounded-2xl" />
+        <Skeleton className="h-40 w-full rounded-xl" />
+        <Skeleton className="h-32 w-full rounded-xl" />
       </div>
     );
   }
@@ -108,11 +109,9 @@ export function PublicProfilePage() {
           title="Profile unavailable"
           description="This member profile does not exist, is set to private, or is restricted by privacy controls."
           action={
-            <Link to="/community">
-              <Button size="sm" variant="secondary">
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Back to Community
-              </Button>
+            <Link to="/community" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Community
             </Link>
           }
         />
@@ -125,15 +124,13 @@ export function PublicProfilePage() {
       <div className="mx-auto max-w-3xl space-y-4">
         <div
           role="alert"
-          className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4]"
+          className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale"
         >
           {error ?? "Unable to display this profile."}
         </div>
-        <Link to="/community">
-          <Button size="sm" variant="secondary">
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Community
-          </Button>
+        <Link to="/community" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Community
         </Link>
       </div>
     );
@@ -155,7 +152,7 @@ export function PublicProfilePage() {
       <div>
         <Link
           to="/community"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9c9caa] transition-colors hover:text-[#f4f4f6]"
+          className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Community
@@ -169,29 +166,29 @@ export function PublicProfilePage() {
             <Avatar src={member.avatarUrl} name={displayName} size="xl" />
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-2xl font-semibold tracking-tight text-[#f4f4f6]">
+                <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
                   {displayName}
                 </h1>
                 {member.isFriend && <Badge variant="success">Friend</Badge>}
                 {member.isMuted && <Badge variant="warning">Muted</Badge>}
               </div>
-              <p className="text-sm text-[#9c9caa]">@{member.username}</p>
+              <p className="text-sm text-ink-secondary">@{member.username}</p>
               {member.bio && (
-                <p className="max-w-xl text-sm leading-relaxed text-[#d4d4dc]">{member.bio}</p>
+                <p className="max-w-xl text-sm leading-relaxed text-ink-subtle">{member.bio}</p>
               )}
 
-              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#9c9caa]">
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-ink-secondary tabular-nums">
                 <span>
-                  <strong className="text-[#f4f4f6]">{stats.followersCount}</strong> Followers
+                  <strong className="text-ink">{stats.followersCount}</strong> Followers
                 </span>
                 <span>
-                  <strong className="text-[#f4f4f6]">{stats.followingCount}</strong> Following
+                  <strong className="text-ink">{stats.followingCount}</strong> Following
                 </span>
                 <span>
-                  <strong className="text-[#f4f4f6]">{stats.friendsCount}</strong> Friends
+                  <strong className="text-ink">{stats.friendsCount}</strong> Friends
                 </span>
                 <span>
-                  <strong className="text-[#f4f4f6]">{stats.reviewsCount}</strong> Reviews
+                  <strong className="text-ink">{stats.reviewsCount}</strong> Reviews
                 </span>
               </div>
             </div>
@@ -200,16 +197,15 @@ export function PublicProfilePage() {
           <div className="flex flex-wrap items-center gap-2">
             {isSelf ? (
               <>
-                <Link to="/profile">
-                  <Button variant="secondary" size="sm">
-                    My full profile
-                  </Button>
+                <Link
+                  to="/profile"
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  My full profile
                 </Link>
-                <Link to="/settings">
-                  <Button variant="ghost" size="sm">
-                    <Settings className="h-3.5 w-3.5" />
-                    Settings
-                  </Button>
+                <Link to="/settings" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                  <Settings className="h-3.5 w-3.5" />
+                  Settings
                 </Link>
               </>
             ) : (
@@ -278,7 +274,7 @@ export function PublicProfilePage() {
                 >
                   {(close) => (
                     <>
-                      <div className="px-3 py-1.5 text-[11px] text-[#9c9caa]">
+                      <div className="px-3 py-1.5 text-[11px] text-ink-secondary">
                         {member.isMuted
                           ? "Muted — their posts are hidden from your feed."
                           : "Mute hides posts from your feed without blocking."}
@@ -352,13 +348,13 @@ export function PublicProfilePage() {
             {sectionItems.map((sec) => (
               <div
                 key={sec.key}
-                className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-[#0c0c12] px-4 py-3"
+                className="flex items-center justify-between rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3"
               >
-                <div className="flex items-center gap-2.5 text-sm text-[#f4f4f6]">
+                <div className="flex items-center gap-2.5 text-sm text-ink">
                   {sec.visible ? (
-                    <Eye className="h-4 w-4 text-[#8ad8d0]" />
+                    <Eye className="h-4 w-4 text-state-emerald" />
                   ) : (
-                    <EyeOff className="h-4 w-4 text-[#6b6b7a]" />
+                    <EyeOff className="h-4 w-4 text-ink-muted" />
                   )}
                   <span>{sec.label}</span>
                 </div>

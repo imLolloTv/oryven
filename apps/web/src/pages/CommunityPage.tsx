@@ -311,10 +311,8 @@ export function CommunityPage() {
     <div className="space-y-7">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
-            Community
-          </h1>
-          <p className="text-sm text-[#9c9caa]">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Community</h1>
+          <p className="text-sm text-ink-secondary">
             Instance-local feed, polls, members, and per-section privacy controls.
           </p>
         </div>
@@ -340,9 +338,9 @@ export function CommunityPage() {
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4]"
+          className="flex items-center gap-2 rounded-2xl border border-state-crimson/30 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale"
         >
-          <AlertCircle className="h-4 w-4 text-[#eba1a1]" />
+          <AlertCircle className="h-4 w-4 text-state-crimson-soft" />
           <span>{error}</span>
         </div>
       )}
@@ -398,13 +396,13 @@ export function CommunityPage() {
                           size="sm"
                         />
                         <div>
-                          <div className="text-sm font-semibold text-[#f4f4f6] group-hover:text-[#c4b8f8]">
+                          <div className="text-sm font-semibold text-ink group-hover:text-ink">
                             {item.author.displayName ?? item.author.username}{" "}
-                            <span className="font-normal text-[#9c9caa]">
+                            <span className="font-normal text-ink-secondary">
                               @{item.author.username}
                             </span>
                           </div>
-                          <div className="text-[11px] text-[#6b6b7a]">
+                          <div className="text-[11px] text-ink-muted">
                             {formatDisplayDate(item.createdAt)}
                           </div>
                         </div>
@@ -413,18 +411,18 @@ export function CommunityPage() {
                         {item.rankReason && <Badge variant="accent">{item.rankReason}</Badge>}
                         {item.rating !== null && (
                           <Badge variant="warning">
-                            <Star className="h-3 w-3 fill-[#d9a441] text-[#d9a441]" />
+                            <Star className="h-3 w-3 fill-ink text-ink" />
                             {item.rating.toFixed(1)}
                           </Badge>
                         )}
                       </div>
                     </div>
 
-                    <div className="text-sm font-medium text-[#f4f4f6]">
+                    <div className="text-sm font-medium text-ink">
                       {item.mediaItem ? (
                         <Link
                           to={mediaDetailPath(item.mediaItem.id, item.mediaItem.mediaType)}
-                          className="hover:text-[#c4b8f8]"
+                          className="hover:text-ink"
                         >
                           {item.title}
                         </Link>
@@ -433,11 +431,11 @@ export function CommunityPage() {
                       )}
                     </div>
                     {item.summary && (
-                      <p className="text-xs leading-relaxed text-[#d4d4dc]">{item.summary}</p>
+                      <p className="text-xs leading-relaxed text-ink-subtle">{item.summary}</p>
                     )}
 
                     {/* Feed Interactions: Reactions, Comments, Report (#8, #9) */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/[0.08] pt-2.5">
                       <div className="flex items-center gap-2">
                         <Button
                           size="sm"
@@ -476,21 +474,19 @@ export function CommunityPage() {
                           })
                         }
                       >
-                        <Flag className="h-3.5 w-3.5 text-[#9c9caa]" />
+                        <Flag className="h-3.5 w-3.5 text-ink-secondary" />
                       </Button>
                     </div>
 
                     {openCommentsFor === item.targetId && (
-                      <div className="space-y-2.5 border-t border-white/[0.06] pt-3">
+                      <div className="space-y-2.5 border-t border-ink/[0.08] pt-3">
                         {(commentsByTarget[item.targetId] ?? []).map((c) => (
                           <div
                             key={c.id}
-                            className="rounded-xl border border-white/[0.05] bg-[#0c0c12] px-3 py-2 text-xs"
+                            className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3 py-2 text-xs"
                           >
-                            <span className="font-semibold text-[#f4f4f6]">
-                              @{c.author.username}
-                            </span>{" "}
-                            <span className="text-[#d4d4dc]">{c.body}</span>
+                            <span className="font-semibold text-ink">@{c.author.username}</span>{" "}
+                            <span className="text-ink-subtle">{c.body}</span>
                           </div>
                         ))}
                         <form
@@ -567,15 +563,15 @@ export function CommunityPage() {
                           type="button"
                           disabled={poll.isClosed}
                           onClick={() => void handleVote(poll, opt.id)}
-                          className="w-full cursor-pointer space-y-1.5 rounded-xl border border-white/[0.08] bg-[#0c0c12] p-3 text-left transition-colors hover:border-[#8c7ae6]/50"
+                          className="w-full cursor-pointer space-y-1.5 rounded-xl border border-ink/[0.1] bg-canvas-subtle p-3 text-left transition-colors hover:border-ink/50"
                         >
                           <div className="flex items-center justify-between text-xs">
-                            <span className="flex items-center gap-1.5 font-medium text-[#f4f4f6]">
-                              {selected && <Check className="h-3.5 w-3.5 text-[#8ad8d0]" />}
+                            <span className="flex items-center gap-1.5 font-medium text-ink">
+                              {selected && <Check className="h-3.5 w-3.5 text-state-emerald" />}
                               {opt.label}
                             </span>
                             {poll.resultsVisible && opt.voteCount !== null && (
-                              <span className="text-[#9c9caa]">
+                              <span className="text-ink-secondary">
                                 {opt.voteCount} ({pct}%)
                               </span>
                             )}
@@ -598,7 +594,7 @@ export function CommunityPage() {
       {activeTab === "members" && (
         <div className="space-y-4">
           <div className="relative max-w-md">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
             <Input
               type="search"
               value={memberQuery}
@@ -621,7 +617,7 @@ export function CommunityPage() {
                 {requests.followRequests.map((req) => (
                   <div
                     key={req.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5 text-xs"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
                   >
                     <div className="flex items-center gap-2.5">
                       <Avatar
@@ -630,8 +626,8 @@ export function CommunityPage() {
                         size="sm"
                       />
                       <div>
-                        <span className="font-medium text-[#f4f4f6]">@{req.username}</span>{" "}
-                        <span className="text-[#9c9caa]">wants to follow you</span>
+                        <span className="font-medium text-ink">@{req.username}</span>{" "}
+                        <span className="text-ink-secondary">wants to follow you</span>
                       </div>
                     </div>
                     <Button
@@ -656,7 +652,7 @@ export function CommunityPage() {
                 {requests.friendRequests.map((req) => (
                   <div
                     key={req.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5 text-xs"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
                   >
                     <div className="flex items-center gap-2.5">
                       <Avatar
@@ -665,8 +661,8 @@ export function CommunityPage() {
                         size="sm"
                       />
                       <div>
-                        <span className="font-medium text-[#f4f4f6]">@{req.username}</span>{" "}
-                        <span className="text-[#9c9caa]">sent a friend request</span>
+                        <span className="font-medium text-ink">@{req.username}</span>{" "}
+                        <span className="text-ink-secondary">sent a friend request</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -730,10 +726,12 @@ export function CommunityPage() {
                         size="md"
                       />
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-[#f4f4f6] group-hover:text-[#c4b8f8]">
+                        <div className="truncate text-sm font-semibold text-ink group-hover:text-ink">
                           {member.displayName ?? member.username}
                         </div>
-                        <div className="truncate text-xs text-[#9c9caa]">@{member.username}</div>
+                        <div className="truncate text-xs text-ink-secondary">
+                          @{member.username}
+                        </div>
                       </div>
                     </Link>
 
@@ -778,7 +776,7 @@ export function CommunityPage() {
                       >
                         {(close) => (
                           <>
-                            <div className="px-3 py-1.5 text-[11px] text-[#9c9caa]">
+                            <div className="px-3 py-1.5 text-[11px] text-ink-secondary">
                               {member.isMuted
                                 ? "Muted — posts hidden from your feed."
                                 : "Mute hides posts from your feed without blocking."}
@@ -847,7 +845,7 @@ export function CommunityPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Lock className="h-4 w-4 text-[#c4b8f8]" />
+                <Lock className="h-4 w-4 text-ink" />
                 Per-Section Privacy (PD-026 / PD-027)
               </CardTitle>
               <CardDescription>
@@ -868,7 +866,7 @@ export function CommunityPage() {
                     ] as const
                   ).map(([field, label]) => (
                     <div key={field} className="space-y-1.5">
-                      <label htmlFor={field} className="block text-xs font-medium text-[#d4d4dc]">
+                      <label htmlFor={field} className="block text-xs font-medium text-ink-subtle">
                         {label}
                       </label>
                       <Select
@@ -889,7 +887,10 @@ export function CommunityPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="privacy-bio" className="block text-xs font-medium text-[#d4d4dc]">
+                  <label
+                    htmlFor="privacy-bio"
+                    className="block text-xs font-medium text-ink-subtle"
+                  >
                     Community Bio
                   </label>
                   <Textarea
@@ -903,26 +904,26 @@ export function CommunityPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+                  <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
                     <input
                       type="checkbox"
                       checked={privacy.requireFollowApproval}
                       onChange={(e) =>
                         setPrivacy({ ...privacy, requireFollowApproval: e.target.checked })
                       }
-                      className="h-4 w-4 rounded accent-[#8c7ae6]"
+                      className="h-4 w-4 rounded accent-ink"
                     />
                     Require manual approval for new followers (PD-030)
                   </label>
 
-                  <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+                  <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
                     <input
                       type="checkbox"
                       checked={privacy.autoPublishActivity}
                       onChange={(e) =>
                         setPrivacy({ ...privacy, autoPublishActivity: e.target.checked })
                       }
-                      className="h-4 w-4 rounded accent-[#8c7ae6]"
+                      className="h-4 w-4 rounded accent-ink"
                     />
                     Automatically publish watch activity to community feed (PD-036, only when
                     Activity is shared)
@@ -939,7 +940,7 @@ export function CommunityPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-[#9c9caa]" />
+                <Shield className="h-4 w-4 text-ink-secondary" />
                 Muted &amp; Blocked Accounts
               </CardTitle>
               <CardDescription>
@@ -949,25 +950,27 @@ export function CommunityPage() {
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="space-y-2">
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#9c9caa]">
+                <div className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                   Muted ({safety?.mutedUsers.length ?? 0})
                 </div>
                 {!safety || safety.mutedUsers.length === 0 ? (
-                  <p className="text-xs text-[#6b6b7a]">You have not muted anyone.</p>
+                  <p className="text-xs text-ink-muted">You have not muted anyone.</p>
                 ) : (
                   <ul className="space-y-2">
                     {safety.mutedUsers.map((u) => (
                       <li
                         key={u.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5"
+                        className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
                           <Avatar src={u.avatarUrl} name={u.displayName ?? u.username} size="sm" />
                           <div className="min-w-0">
-                            <div className="truncate text-xs font-medium text-[#f4f4f6]">
+                            <div className="truncate text-xs font-medium text-ink">
                               {u.displayName ?? u.username}
                             </div>
-                            <div className="truncate text-[11px] text-[#9c9caa]">@{u.username}</div>
+                            <div className="truncate text-[11px] text-ink-secondary">
+                              @{u.username}
+                            </div>
                           </div>
                         </div>
                         <Button
@@ -989,26 +992,28 @@ export function CommunityPage() {
                 )}
               </div>
 
-              <div className="space-y-2 border-t border-white/[0.06] pt-4">
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#9c9caa]">
+              <div className="space-y-2 border-t border-ink/[0.08] pt-4">
+                <div className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                   Blocked ({safety?.blockedUsers.length ?? 0})
                 </div>
                 {!safety || safety.blockedUsers.length === 0 ? (
-                  <p className="text-xs text-[#6b6b7a]">You have not blocked anyone.</p>
+                  <p className="text-xs text-ink-muted">You have not blocked anyone.</p>
                 ) : (
                   <ul className="space-y-2">
                     {safety.blockedUsers.map((u) => (
                       <li
                         key={u.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5"
+                        className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
                           <Avatar src={u.avatarUrl} name={u.displayName ?? u.username} size="sm" />
                           <div className="min-w-0">
-                            <div className="truncate text-xs font-medium text-[#f4f4f6]">
+                            <div className="truncate text-xs font-medium text-ink">
                               {u.displayName ?? u.username}
                             </div>
-                            <div className="truncate text-[11px] text-[#9c9caa]">@{u.username}</div>
+                            <div className="truncate text-[11px] text-ink-secondary">
+                              @{u.username}
+                            </div>
                           </div>
                         </div>
                         <Button
@@ -1033,7 +1038,7 @@ export function CommunityPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Flag className="h-4 w-4 text-[#d9a441]" />
+                <Flag className="h-4 w-4 text-ink" />
                 Submit Moderation Appeal
               </CardTitle>
               <CardDescription>
@@ -1090,7 +1095,7 @@ export function CommunityPage() {
       >
         <form onSubmit={(e) => void handleCreatePoll(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="poll-q" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="poll-q" className="block text-xs font-medium text-ink-subtle">
               Question
             </label>
             <Input
@@ -1104,7 +1109,7 @@ export function CommunityPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="poll-opts" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="poll-opts" className="block text-xs font-medium text-ink-subtle">
               Options (one per line)
             </label>
             <Textarea
@@ -1116,7 +1121,7 @@ export function CommunityPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="poll-vis" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="poll-vis" className="block text-xs font-medium text-ink-subtle">
               Results visibility
             </label>
             <Select
@@ -1131,21 +1136,21 @@ export function CommunityPage() {
           </div>
 
           <div className="space-y-2">
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-[#d4d4dc]">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-subtle">
               <input
                 type="checkbox"
                 checked={pollAnonymous}
                 onChange={(e) => setPollAnonymous(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#8c7ae6]"
+                className="h-4 w-4 rounded accent-ink"
               />
               Anonymous voting
             </label>
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-[#d4d4dc]">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-subtle">
               <input
                 type="checkbox"
                 checked={pollMultiple}
                 onChange={(e) => setPollMultiple(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#8c7ae6]"
+                className="h-4 w-4 rounded accent-ink"
               />
               Allow multiple choices
             </label>

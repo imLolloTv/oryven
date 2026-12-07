@@ -10,7 +10,6 @@ import type {
 import {
   Avatar,
   Badge,
-  Button,
   Card,
   CardContent,
   CardDescription,
@@ -19,6 +18,7 @@ import {
   EmptyState,
   Skeleton,
   Tabs,
+  buttonVariants,
 } from "@oryven/ui";
 import {
   Clock,
@@ -139,58 +139,55 @@ export function ProfilePage() {
             <Avatar src={user.avatarUrl} name={displayName} size="xl" />
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-2xl font-semibold tracking-tight text-[#f4f4f6]">
+                <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
                   {displayName}
                 </h1>
                 <Badge variant={user.role === "ADMIN" ? "accent" : "neutral"}>{user.role}</Badge>
               </div>
-              <p className="text-sm text-[#9c9caa]">@{user.username}</p>
+              <p className="text-sm text-ink-secondary">@{user.username}</p>
               {bio ? (
-                <p className="max-w-xl text-sm leading-relaxed text-[#d4d4dc]">{bio}</p>
+                <p className="max-w-xl text-sm leading-relaxed text-ink-subtle">{bio}</p>
               ) : (
-                <p className="text-xs text-[#6b6b7a]">
+                <p className="text-xs text-ink-muted">
                   No bio yet. Add one in Community Privacy settings.
                 </p>
               )}
 
-              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#9c9caa]">
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-ink-secondary tabular-nums">
                 <span>
-                  <strong className="text-[#f4f4f6]">
+                  <strong className="text-ink">
                     {communityProfile?.stats.followersCount ?? 0}
                   </strong>{" "}
                   Followers
                 </span>
                 <span>
-                  <strong className="text-[#f4f4f6]">
+                  <strong className="text-ink">
                     {communityProfile?.stats.followingCount ?? 0}
                   </strong>{" "}
                   Following
                 </span>
                 <span>
-                  <strong className="text-[#f4f4f6]">
-                    {communityProfile?.stats.friendsCount ?? 0}
-                  </strong>{" "}
+                  <strong className="text-ink">{communityProfile?.stats.friendsCount ?? 0}</strong>{" "}
                   Friends
                 </span>
                 <span>
-                  <strong className="text-[#f4f4f6]">{myReviews.length}</strong> Reviews
+                  <strong className="text-ink">{myReviews.length}</strong> Reviews
                 </span>
               </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Link to={`/u/${encodeURIComponent(user.username)}`}>
-              <Button variant="secondary" size="sm">
-                <ExternalLink className="h-3.5 w-3.5" />
-                Public view
-              </Button>
+            <Link
+              to={`/u/${encodeURIComponent(user.username)}`}
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Public view
             </Link>
-            <Link to="/settings">
-              <Button variant="secondary" size="sm">
-                <Settings className="h-3.5 w-3.5" />
-                Edit identity &amp; settings
-              </Button>
+            <Link to="/settings" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <Settings className="h-3.5 w-3.5" />
+              Edit identity &amp; settings
             </Link>
           </div>
         </CardContent>
@@ -200,16 +197,16 @@ export function ProfilePage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+            <div className="flex items-center justify-between text-xs text-ink-secondary">
               <span>Total Watches</span>
-              <Film className="h-4 w-4 text-[#a898f2]" />
+              <Film className="h-4 w-4 text-ink" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold text-[#f4f4f6]">
+            <div className="text-2xl font-semibold text-ink tabular-nums">
               {loading ? "—" : (stats?.counts.totalWatches ?? 0)}
             </div>
-            <p className="mt-0.5 text-xs text-[#6b6b7a]">
+            <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
               {stats?.counts.movieWatches ?? 0} movies · {stats?.counts.episodeWatches ?? 0}{" "}
               episodes
             </p>
@@ -218,33 +215,33 @@ export function ProfilePage() {
 
         <Card>
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+            <div className="flex items-center justify-between text-xs text-ink-secondary">
               <span>Watch Time</span>
-              <Clock className="h-4 w-4 text-[#8ad8d0]" />
+              <Clock className="h-4 w-4 text-state-emerald" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold text-[#f4f4f6]">
+            <div className="text-2xl font-semibold text-ink tabular-nums">
               {loading ? "—" : formatHours(stats?.watchTime.totalMinutes ?? 0)}
             </div>
-            <p className="mt-0.5 text-xs text-[#6b6b7a]">Estimated across tracked titles</p>
+            <p className="mt-0.5 text-xs text-ink-muted">Estimated across tracked titles</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+            <div className="flex items-center justify-between text-xs text-ink-secondary">
               <span>Library Size</span>
-              <Tv className="h-4 w-4 text-[#c4b8f8]" />
+              <Tv className="h-4 w-4 text-state-sky" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold text-[#f4f4f6]">
+            <div className="text-2xl font-semibold text-ink tabular-nums">
               {loading
                 ? "—"
                 : (stats?.counts.libraryMovies ?? 0) + (stats?.counts.libraryTvShows ?? 0)}
             </div>
-            <p className="mt-0.5 text-xs text-[#6b6b7a]">
+            <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
               {stats?.counts.libraryMovies ?? 0} movies · {stats?.counts.libraryTvShows ?? 0} shows
             </p>
           </CardContent>
@@ -252,16 +249,16 @@ export function ProfilePage() {
 
         <Card>
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+            <div className="flex items-center justify-between text-xs text-ink-secondary">
               <span>Current Streak</span>
-              <Flame className="h-4 w-4 text-[#d9a441]" />
+              <Flame className="h-4 w-4 text-ink" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-semibold text-[#f4f4f6]">
+            <div className="text-2xl font-semibold text-ink tabular-nums">
               {loading ? "—" : `${stats?.streaks.currentStreakDays ?? 0}d`}
             </div>
-            <p className="mt-0.5 text-xs text-[#6b6b7a]">
+            <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
               Longest: {stats?.streaks.longestStreakDays ?? 0} days
             </p>
           </CardContent>
@@ -314,8 +311,8 @@ export function ProfilePage() {
                 title="No titles in your library yet"
                 description="Add movies or TV shows to feature them on your profile."
                 action={
-                  <Link to="/discover">
-                    <Button size="sm">Explore Discover</Button>
+                  <Link to="/discover" className={buttonVariants({ size: "sm" })}>
+                    Explore Discover
                   </Link>
                 }
               />
@@ -330,29 +327,29 @@ export function ProfilePage() {
                       <Link
                         key={entry.id}
                         to={mediaDetailPath(media.id, media.mediaType)}
-                        className="group block overflow-hidden rounded-xl border border-white/[0.07] bg-[#0c0c12] transition-colors hover:border-[#8c7ae6]/40"
+                        className="group block overflow-hidden rounded-xl border border-ink/[0.08] bg-canvas-subtle transition-colors hover:border-ink/45"
                       >
-                        <div className="aspect-[2/3] w-full bg-[#151520]">
+                        <div className="aspect-[2/3] w-full bg-surface-elevated">
                           {media.posterUrl ? (
                             <img
                               src={media.posterUrl}
                               alt={media.title}
-                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                              loading="lazy"
+                              decoding="async"
+                              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                             />
                           ) : (
-                            <div className="flex h-full items-center justify-center text-xs text-[#6b6b7a]">
+                            <div className="flex h-full items-center justify-center text-xs text-ink-muted">
                               No poster
                             </div>
                           )}
                         </div>
                         <div className="space-y-1 p-3">
-                          <div className="truncate text-sm font-medium text-[#f4f4f6]">
-                            {media.title}
-                          </div>
-                          <div className="flex items-center justify-between text-xs text-[#9c9caa]">
+                          <div className="truncate text-sm font-medium text-ink">{media.title}</div>
+                          <div className="flex items-center justify-between text-xs text-ink-secondary tabular-nums">
                             <span className="capitalize">{entry.status.replace("_", " ")}</span>
                             {entry.rating !== null && (
-                              <span className="inline-flex items-center gap-1 text-[#d9a441]">
+                              <span className="inline-flex items-center gap-1 text-ink">
                                 <Star className="h-3 w-3 fill-current" />
                                 {entry.rating}/10
                               </span>
@@ -379,22 +376,22 @@ export function ProfilePage() {
                   {recentActivity.map((act) => (
                     <div
                       key={act.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-4 py-3 text-sm"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-sm"
                     >
                       <div className="min-w-0 space-y-0.5">
                         {act.mediaItem ? (
                           <Link
                             to={mediaDetailPath(act.mediaItem.id, act.mediaItem.mediaType)}
-                            className="font-medium text-[#f4f4f6] hover:text-[#c4b8f8]"
+                            className="font-medium text-ink hover:text-accent-hover"
                           >
                             {act.mediaItem.title}
                           </Link>
                         ) : (
-                          <span className="font-medium text-[#f4f4f6]">Watched title</span>
+                          <span className="font-medium text-ink">Watched title</span>
                         )}
-                        {act.notes && <p className="text-xs text-[#9c9caa]">{act.notes}</p>}
+                        {act.notes && <p className="text-xs text-ink-secondary">{act.notes}</p>}
                       </div>
-                      <div className="flex items-center gap-2 text-xs text-[#6b6b7a]">
+                      <div className="flex items-center gap-2 text-xs text-ink-muted tabular-nums">
                         {act.isRewatch && <Badge variant="info">Rewatch</Badge>}
                         <span>{formatDisplayDate(act.watchedAt)}</span>
                       </div>
@@ -412,8 +409,8 @@ export function ProfilePage() {
                 title="No collections yet"
                 description="Organize your favorite films and shows into custom ordered lists."
                 action={
-                  <Link to="/collections">
-                    <Button size="sm">Manage collections</Button>
+                  <Link to="/collections" className={buttonVariants({ size: "sm" })}>
+                    Manage collections
                   </Link>
                 }
               />
@@ -421,7 +418,7 @@ export function ProfilePage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 {collections.map((col) => (
                   <Link key={col.id} to={`/collections/${col.id}`}>
-                    <Card className="h-full transition-colors hover:border-[#8c7ae6]/40">
+                    <Card className="h-full transition-colors hover:border-ink/40">
                       <CardHeader>
                         <div className="flex items-center justify-between gap-2">
                           <CardTitle className="text-base">{col.name}</CardTitle>
@@ -451,7 +448,7 @@ export function ProfilePage() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <Link
                           to={mediaDetailPath(review.mediaItem.id, review.mediaItem.mediaType)}
-                          className="text-sm font-semibold text-[#f4f4f6] hover:text-[#c4b8f8]"
+                          className="text-sm font-semibold text-ink hover:text-accent-hover"
                         >
                           {review.mediaItem.title}
                         </Link>
@@ -465,7 +462,7 @@ export function ProfilePage() {
                     </CardHeader>
                     {review.body && (
                       <CardContent>
-                        <p className="text-sm leading-relaxed text-[#d4d4dc]">{review.body}</p>
+                        <p className="text-sm leading-relaxed text-ink-subtle">{review.body}</p>
                       </CardContent>
                     )}
                   </Card>

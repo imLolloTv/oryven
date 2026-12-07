@@ -29,6 +29,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { MediaCard } from "../components/media/MediaCard.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatReleaseYear } from "../lib/media.ts";
 
@@ -45,6 +46,7 @@ function parseMediaType(raw: string | null): DiscoverMediaTypeFilter {
 
 export function DiscoverPage() {
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -136,50 +138,48 @@ export function DiscoverPage() {
 
   return (
     <div className="space-y-7">
-      {/* Header */}
-      <header className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
-          Discover
+      <header className="space-y-1.5 border-b border-ink/[0.09] pb-5">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+          {t("discover.title")}
         </h1>
-        <p className="text-sm text-[#9c9caa]">
-          Search movies and TV shows on TMDB, inspect cast and details, and add films to your
-          personal library.
-        </p>
+        <p className="text-sm text-ink-secondary">{t("discover.subtitle")}</p>
       </header>
 
-      {/* Unified Search & Filter Controls */}
       <div className="space-y-4">
         <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-1.5">
-            <label htmlFor="discover-query" className="block text-xs font-medium text-[#9c9caa]">
+            <label
+              htmlFor="discover-query"
+              className="block text-xs font-medium text-ink-secondary"
+            >
               Search movies and TV shows
             </label>
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
               <Input
                 id="discover-query"
                 name="q"
                 type="search"
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
-                placeholder="Search by title (e.g. Inception, Severance, Arrival)…"
-                className="pl-10 pr-9"
+                placeholder={t("discover.searchPlaceholder")}
+                className="pr-10 pl-10"
               />
               {queryInput && (
                 <button
                   type="button"
                   aria-label="Clear search"
                   onClick={clearSearch}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-[#6b6b7a] hover:text-white"
+                  className="absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-muted hover:text-ink"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               )}
             </div>
           </div>
 
           <div className="w-full space-y-1.5 sm:w-28">
-            <label htmlFor="discover-year" className="block text-xs font-medium text-[#9c9caa]">
+            <label htmlFor="discover-year" className="block text-xs font-medium text-ink-secondary">
               Year
             </label>
             <Input
@@ -194,9 +194,9 @@ export function DiscoverPage() {
             />
           </div>
 
-          <Button type="submit" size="lg" disabled={loading} className="h-[42px]">
+          <Button type="submit" size="lg" disabled={loading}>
             <Search className="h-4 w-4" />
-            {loading ? "Searching…" : "Search"}
+            {loading ? "Searching…" : t("common.search")}
           </Button>
         </form>
 
@@ -209,7 +209,7 @@ export function DiscoverPage() {
           />
 
           {!loading && results && results.items.length > 0 && (
-            <p className="text-xs text-[#9c9caa]">
+            <p className="text-xs text-ink-secondary tabular-nums">
               {isTrendingView ? (
                 <span>Trending this week</span>
               ) : (
@@ -222,14 +222,13 @@ export function DiscoverPage() {
         </div>
       </div>
 
-      {/* Error State */}
       {error && (
         <div
           role="alert"
-          className="flex flex-col justify-between gap-3 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4] sm:flex-row sm:items-center"
+          className="flex flex-col justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale sm:flex-row sm:items-center"
         >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
             <span>{error}</span>
           </div>
           <Button
@@ -237,12 +236,11 @@ export function DiscoverPage() {
             size="sm"
             onClick={() => void loadResults(activeQuery, activeType, activePage, activeYearRaw)}
           >
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       )}
 
-      {/* Loading Skeletons */}
       {loading && (
         <div
           aria-label="Loading search results"
@@ -254,11 +252,12 @@ export function DiscoverPage() {
         </div>
       )}
 
-      {/* Empty Results */}
       {!loading && !error && results && results.items.length === 0 && (
         <EmptyState
           icon={<Compass className="h-5 w-5" />}
-          title={activeQuery ? `No results found for “${activeQuery}”` : "Search the TMDB catalog"}
+          title={
+            activeQuery ? `No results found for “${activeQuery}”` : t("discover.noResultsTitle")
+          }
           description={
             activeQuery
               ? "Try a different title, switch media type, or clear the release year filter."
@@ -274,10 +273,9 @@ export function DiscoverPage() {
         />
       )}
 
-      {/* Results Grid */}
       {!loading && results && results.items.length > 0 && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {results.items.map((item) => {
               const year = formatReleaseYear(item.releaseDate);
               const targetHref =
@@ -337,7 +335,7 @@ export function DiscoverPage() {
         </div>
       )}
 
-      <footer className="border-t border-white/[0.06] pt-4 text-xs text-[#6b6b7a]">
+      <footer className="border-t border-ink/[0.08] pt-4 text-xs text-ink-muted">
         {results?.attribution ?? TMDB_ATTRIBUTION_TEXT}
       </footer>
     </div>

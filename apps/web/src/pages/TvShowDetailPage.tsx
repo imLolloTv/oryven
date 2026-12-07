@@ -419,8 +419,8 @@ export function TvShowDetailPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-80 w-full rounded-3xl" />
-        <Skeleton className="h-44 w-full rounded-2xl" />
+        <Skeleton className="h-80 w-full rounded-2xl" />
+        <Skeleton className="h-44 w-full rounded-xl" />
       </div>
     );
   }
@@ -431,15 +431,19 @@ export function TvShowDetailPage() {
       <div className="space-y-4">
         <Link
           to="/discover"
-          className="inline-flex items-center gap-2 text-xs font-medium text-[#9c9caa] hover:text-white"
+          className="inline-flex min-h-9 items-center gap-2 text-xs font-medium text-ink-secondary hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Discover
         </Link>
-        <Card className="border-[#d96b6b]/30 bg-[#d96b6b]/10">
+        <Card className="border-state-crimson/35 bg-state-crimson/10">
           <CardContent className="space-y-3 pt-5">
-            <h1 className="text-base font-semibold text-[#f7d4d4]">Unable to load TV show</h1>
-            <p className="text-sm text-[#f7d4d4]/80">{error ?? "TV show could not be found."}</p>
+            <h1 className="text-base font-semibold text-state-crimson-pale">
+              Unable to load TV show
+            </h1>
+            <p className="text-sm text-state-crimson-pale/80">
+              {error ?? "TV show could not be found."}
+            </p>
             <Button variant="secondary" size="sm" onClick={() => void loadShow()}>
               Retry
             </Button>
@@ -481,9 +485,9 @@ export function TvShowDetailPage() {
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4]"
+          className="flex items-start gap-2.5 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
           <span>{error}</span>
         </div>
       )}
@@ -495,7 +499,7 @@ export function TvShowDetailPage() {
             renderLink: (label) => (
               <Link
                 to={detail?.libraryEntry ? "/library?type=tv_show" : "/discover?type=tv_show"}
-                className="text-[#9c9caa] hover:text-white"
+                className="text-ink-secondary hover:text-ink"
               >
                 {label}
               </Link>
@@ -537,7 +541,7 @@ export function TvShowDetailPage() {
             {detail?.libraryEntry?.rating !== null &&
               detail?.libraryEntry?.rating !== undefined && (
                 <Badge variant="warning">
-                  <Star className="h-3 w-3 fill-[#d9a441] text-[#d9a441]" />
+                  <Star className="h-3 w-3 fill-ink text-ink" />
                   {detail.libraryEntry.rating.toFixed(1)} / 10
                 </Badge>
               )}
@@ -593,9 +597,7 @@ export function TvShowDetailPage() {
               disabled={savingLibrary}
               onClick={() => void handleQuickWatchlist()}
             >
-              <Bookmark
-                className={inWatchlist ? "h-4 w-4 fill-current text-[#c4b8f8]" : "h-4 w-4"}
-              />
+              <Bookmark className={inWatchlist ? "h-4 w-4 fill-current text-ink" : "h-4 w-4"} />
               {inWatchlist ? "In Watchlist" : "Add to Watchlist"}
             </Button>
             <Button variant="secondary" onClick={() => setCollectionDialogOpen(true)}>
@@ -619,11 +621,10 @@ export function TvShowDetailPage() {
               </div>
               {detail?.libraryEntry && (
                 <Button
-                  variant="ghost"
+                  variant="danger"
                   size="sm"
                   disabled={savingLibrary}
                   onClick={() => void handleRemoveFromLibrary()}
-                  className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Remove
@@ -638,7 +639,7 @@ export function TvShowDetailPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="tv-library-status"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Status
                   </label>
@@ -658,12 +659,12 @@ export function TvShowDetailPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="tv-library-rating"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Personal rating (0–10)
                   </label>
                   <div className="relative">
-                    <Star className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#d9a441]" />
+                    <Star className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink" />
                     <Input
                       id="tv-library-rating"
                       type="number"
@@ -679,12 +680,12 @@ export function TvShowDetailPage() {
                 </div>
               </div>
 
-              <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+              <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
                 <input
                   type="checkbox"
                   checked={inWatchlist}
                   onChange={(e) => setInWatchlist(e.target.checked)}
-                  className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
+                  className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
                 />
                 Keep on Watchlist
               </label>
@@ -692,7 +693,7 @@ export function TvShowDetailPage() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="tv-library-notes"
-                  className="block text-xs font-medium text-[#d4d4dc]"
+                  className="block text-xs font-medium text-ink-subtle"
                 >
                   Private notes
                 </label>
@@ -716,7 +717,7 @@ export function TvShowDetailPage() {
                       : "Add to library"}
                 </Button>
                 {libraryFeedback && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8ad8d0]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
                     <Check className="h-3.5 w-3.5" />
                     {libraryFeedback}
                   </span>
@@ -737,12 +738,12 @@ export function TvShowDetailPage() {
             {detail ? (
               <>
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#f4f4f6]">
+                  <div className="flex items-center justify-between text-xs tabular-nums">
+                    <span className="font-medium text-ink">
                       {detail.progress.watchedRegularEpisodes} /{" "}
                       {detail.progress.totalRegularEpisodes} episodes
                     </span>
-                    <span className="font-semibold text-[#c4b8f8]">
+                    <span className="font-semibold text-ink">
                       {detail.progress.completionPercentage}%
                     </span>
                   </div>
@@ -753,11 +754,11 @@ export function TvShowDetailPage() {
                 </div>
 
                 {detail.progress.nextEpisode ? (
-                  <div className="rounded-xl border border-white/[0.07] bg-[#0c0c12] p-3.5">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8c7ae6]">
+                  <div className="rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3.5">
+                    <div className="text-[11px] font-semibold tracking-wider text-ink uppercase">
                       Next Up
                     </div>
-                    <div className="mt-1 text-sm font-medium text-[#f4f4f6]">
+                    <div className="mt-1 text-sm font-medium text-ink">
                       {formatEpisodeCode(
                         detail.progress.nextEpisode.seasonNumber,
                         detail.progress.nextEpisode.episodeNumber,
@@ -765,13 +766,13 @@ export function TvShowDetailPage() {
                       · {detail.progress.nextEpisode.name}
                     </div>
                     {detail.progress.nextEpisode.airDate && (
-                      <div className="mt-0.5 text-xs text-[#9c9caa]">
+                      <div className="mt-0.5 text-xs text-ink-secondary tabular-nums">
                         Aired {formatDisplayDate(detail.progress.nextEpisode.airDate)}
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-white/[0.07] bg-[#0c0c12] p-3.5 text-xs text-[#9c9caa]">
+                  <div className="rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3.5 text-xs text-ink-secondary">
                     {detail.progress.totalRegularEpisodes > 0 &&
                     detail.progress.watchedRegularEpisodes >= detail.progress.totalRegularEpisodes
                       ? "All regular episodes watched!"
@@ -781,7 +782,7 @@ export function TvShowDetailPage() {
               </>
             ) : (
               <div className="space-y-3">
-                <p className="text-xs leading-relaxed text-[#9c9caa]">
+                <p className="text-xs leading-relaxed text-ink-secondary">
                   Import this series to sync its seasons and track every episode and rewatch.
                 </p>
                 <Button
@@ -802,12 +803,12 @@ export function TvShowDetailPage() {
       {/* Seasons & Episodes */}
       {detail && (
         <section aria-label="Seasons and Episodes" className="space-y-4">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex flex-col justify-between gap-3 border-b border-ink/[0.08] pb-3 sm:flex-row sm:items-center">
             <div>
-              <h2 className="text-lg font-semibold tracking-tight text-[#f4f4f6]">
+              <h2 className="text-lg font-semibold tracking-tight text-ink">
                 Seasons &amp; Episodes
               </h2>
-              <p className="text-xs text-[#9c9caa]">
+              <p className="text-xs text-ink-secondary">
                 Episodes are synced on demand as you open each season.
               </p>
             </div>
@@ -834,15 +835,15 @@ export function TvShowDetailPage() {
                       aria-selected={isActive}
                       onClick={() => setSelectedSeasonNumber(season.seasonNumber)}
                       className={cn(
-                        "inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70",
+                        "inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink sm:min-h-9",
                         isActive
-                          ? "border-[#8c7ae6]/50 bg-[#8c7ae6]/20 text-white"
-                          : "border-white/[0.08] bg-[#12121a] text-[#9c9caa] hover:border-white/[0.15] hover:text-[#f4f4f6]",
+                          ? "border-ink/45 bg-ink/15 text-ink"
+                          : "border-ink/[0.09] bg-surface text-ink-secondary hover:border-ink/[0.18] hover:text-ink",
                       )}
                     >
                       <span>{isSpecials ? "Specials" : `Season ${season.seasonNumber}`}</span>
                       {isSpecials && <Badge variant="neutral">Season 0</Badge>}
-                      <span className="text-[11px] text-[#9c9caa]">
+                      <span className="text-[11px] text-ink-secondary tabular-nums">
                         {season.watchedEpisodes}/{season.episodeCount}
                       </span>
                     </button>
@@ -853,7 +854,7 @@ export function TvShowDetailPage() {
               {seasonError && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3 text-xs text-[#f7d4d4]"
+                  className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
                 >
                   {seasonError}
                 </div>
@@ -861,9 +862,9 @@ export function TvShowDetailPage() {
 
               {loadingSeason && !activeSeason ? (
                 <div className="space-y-3">
-                  <Skeleton className="h-24 w-full rounded-2xl" />
-                  <Skeleton className="h-24 w-full rounded-2xl" />
-                  <Skeleton className="h-24 w-full rounded-2xl" />
+                  <Skeleton className="h-24 w-full rounded-xl" />
+                  <Skeleton className="h-24 w-full rounded-xl" />
+                  <Skeleton className="h-24 w-full rounded-xl" />
                 </div>
               ) : activeSeason ? (
                 <Card>
@@ -903,11 +904,11 @@ export function TvShowDetailPage() {
 
                   <CardContent>
                     {activeSeason.episodes.length === 0 ? (
-                      <p className="text-sm text-[#9c9caa]">
+                      <p className="text-sm text-ink-secondary">
                         No episodes are currently listed for this season on TMDB.
                       </p>
                     ) : (
-                      <ol className="space-y-3">
+                      <ol className="space-y-2.5">
                         {activeSeason.episodes.map((episode) => {
                           const watched = episode.watchCount > 0;
                           const code = formatEpisodeCode(
@@ -917,7 +918,7 @@ export function TvShowDetailPage() {
                           return (
                             <li
                               key={episode.id}
-                              className="flex flex-col justify-between gap-4 rounded-xl border border-white/[0.06] bg-[#0c0c12] p-3.5 sm:flex-row sm:items-center"
+                              className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 sm:flex-row sm:items-center"
                             >
                               <div className="flex items-start gap-3.5">
                                 {episode.stillUrl && (
@@ -925,13 +926,13 @@ export function TvShowDetailPage() {
                                     src={episode.stillUrl}
                                     alt={`${episode.name} still`}
                                     loading="lazy"
-                                    className="hidden h-16 w-28 shrink-0 rounded-lg border border-white/[0.06] object-cover sm:block"
+                                    className="hidden h-16 w-28 shrink-0 rounded-lg border border-ink/[0.08] object-cover sm:block"
                                   />
                                 )}
                                 <div className="min-w-0 space-y-1">
                                   <div className="flex flex-wrap items-center gap-2">
                                     <Badge variant={watched ? "success" : "neutral"}>{code}</Badge>
-                                    <span className="text-sm font-semibold text-[#f4f4f6]">
+                                    <span className="text-sm font-semibold text-ink">
                                       {episode.name}
                                     </span>
                                     {episode.watchCount > 1 && (
@@ -941,7 +942,7 @@ export function TvShowDetailPage() {
                                       </Badge>
                                     )}
                                   </div>
-                                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#9c9caa]">
+                                  <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary tabular-nums">
                                     {episode.airDate && (
                                       <span>{formatDisplayDate(episode.airDate)}</span>
                                     )}
@@ -950,7 +951,7 @@ export function TvShowDetailPage() {
                                     )}
                                   </div>
                                   {episode.overview && (
-                                    <p className="line-clamp-2 text-xs leading-relaxed text-[#9c9caa]">
+                                    <p className="line-clamp-2 text-xs leading-relaxed text-ink-secondary">
                                       {episode.overview}
                                     </p>
                                   )}
@@ -998,7 +999,7 @@ export function TvShowDetailPage() {
         }
       />
 
-      <footer className="border-t border-white/[0.06] pt-4 text-xs text-[#6b6b7a]">
+      <footer className="border-t border-ink/[0.08] pt-4 text-xs text-ink-muted">
         {detail?.attribution ?? preview?.attribution ?? TMDB_ATTRIBUTION_TEXT}
       </footer>
 

@@ -1,11 +1,11 @@
 {
   "name": "Oryven",
   "short_name": "Oryven",
-  "description": "Self-hosted, open-source personal media tracking platform.",
+  "description": "Your media, your universe. Self-hosted, open-source personal media tracking platform.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090f",
-  "theme_color": "#09090f",
+  "background_color": "#0e0e10",
+  "theme_color": "#0e0e10",
   "icons": [
     {
       "src": "/favicon.svg",

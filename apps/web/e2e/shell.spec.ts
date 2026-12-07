@@ -697,7 +697,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await expect(page.getByText("Chromium Playwright")).toBeVisible();
     await expect(page.getByRole("tab", { name: /Instance & System/i })).toHaveCount(0);
 
-    await page.getByRole("link", { name: "Admin Console", exact: true }).click();
+    await page.getByRole("link", { name: /^Admin( Console)?$/i }).click();
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByText(/Instance Diagnostics/i)).toBeVisible();
 
@@ -760,8 +760,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     );
     expect(hasOverflow).toBe(false);
 
-    // Open mobile drawer and navigate to Discover
-    await page.getByRole("button", { name: /Open navigation menu/i }).click();
+    // Open mobile More bottom sheet, verify secondary navigation, then navigate to Discover via floating dock
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Collections", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Close", exact: true }).last().click();
     await page.getByRole("link", { name: "Discover", exact: true }).click();
     await expect(page).toHaveURL(/\/discover$/);
   });

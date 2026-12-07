@@ -40,7 +40,7 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
   if (loading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-44 w-full rounded-2xl" />
+        <Skeleton className="h-44 w-full rounded-xl" />
       </div>
     );
   }
@@ -56,7 +56,7 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Sparkles className="h-4 w-4 text-[#c4b8f8]" />
+              <Sparkles className="h-4 w-4 text-ink" />
               More like this
             </CardTitle>
           </CardHeader>
@@ -71,28 +71,28 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
                   <Link
                     key={`${rec.mediaType}-${rec.tmdbId}`}
                     to={href}
-                    className="group block overflow-hidden rounded-xl border border-white/[0.06] bg-[#0c0c12] transition-colors hover:border-[#8c7ae6]/40"
+                    className="group block overflow-hidden rounded-xl border border-ink/[0.08] bg-canvas-subtle transition-colors hover:border-ink/45"
                   >
-                    <div className="aspect-[2/3] w-full bg-[#151520]">
+                    <div className="aspect-[2/3] w-full bg-surface-elevated">
                       {rec.posterUrl ? (
                         <img
                           src={rec.posterUrl}
                           alt={rec.title}
                           loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                         />
                       ) : (
-                        <div className="flex h-full items-center justify-center text-[11px] text-[#6b6b7a]">
+                        <div className="flex h-full items-center justify-center text-[11px] text-ink-muted">
                           No poster
                         </div>
                       )}
                     </div>
                     <div className="space-y-0.5 p-2.5">
-                      <div className="truncate text-xs font-medium text-[#f4f4f6]">{rec.title}</div>
-                      <div className="flex items-center justify-between text-[11px] text-[#9c9caa]">
+                      <div className="truncate text-xs font-medium text-ink">{rec.title}</div>
+                      <div className="flex items-center justify-between text-[11px] text-ink-secondary tabular-nums">
                         <span>{formatReleaseYear(rec.releaseDate) ?? "—"}</span>
-                        {rec.voteAverage !== null && (
-                          <span className="inline-flex items-center gap-0.5 text-[#d9a441]">
+                        {rec.voteAverage !== null && rec.voteAverage > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-state-amber">
                             <Star className="h-2.5 w-2.5 fill-current" />
                             {rec.voteAverage}
                           </span>
@@ -111,27 +111,27 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <ImageIcon className="h-4 w-4 text-[#8ad8d0]" />
+              <ImageIcon className="h-4 w-4 text-state-emerald" />
               Image Gallery
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {extras.backdrops.length > 0 && (
               <div className="space-y-2">
-                <div className="text-xs font-medium text-[#9c9caa]">Backdrops</div>
+                <div className="text-xs font-medium text-ink-secondary">Backdrops</div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {extras.backdrops.slice(0, 6).map((img) => (
                     <button
                       key={img.url}
                       type="button"
                       onClick={() => setPreviewUrl(img.url)}
-                      className="group aspect-video cursor-pointer overflow-hidden rounded-xl border border-white/[0.06] bg-[#0c0c12]"
+                      className="group aspect-video cursor-pointer overflow-hidden rounded-xl border border-ink/[0.08] bg-canvas-subtle"
                     >
                       <img
                         src={img.url}
                         alt="Backdrop"
                         loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                       />
                     </button>
                   ))}
@@ -141,20 +141,20 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
 
             {extras.posters.length > 0 && (
               <div className="space-y-2">
-                <div className="text-xs font-medium text-[#9c9caa]">Posters</div>
+                <div className="text-xs font-medium text-ink-secondary">Posters</div>
                 <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
                   {extras.posters.slice(0, 6).map((img) => (
                     <button
                       key={img.url}
                       type="button"
                       onClick={() => setPreviewUrl(img.url)}
-                      className="group aspect-[2/3] cursor-pointer overflow-hidden rounded-xl border border-white/[0.06] bg-[#0c0c12]"
+                      className="group aspect-[2/3] cursor-pointer overflow-hidden rounded-xl border border-ink/[0.08] bg-canvas-subtle"
                     >
                       <img
                         src={img.url}
                         alt="Poster"
                         loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                       />
                     </button>
                   ))}

@@ -32,7 +32,7 @@ export function Tooltip({
       <span
         role="tooltip"
         className={cn(
-          "oryven-glass pointer-events-none absolute z-50 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium text-[#f4f4f6] opacity-0 shadow-lg transition-all duration-150 group-hover/tooltip:opacity-100 group-focus-within/tooltip:opacity-100",
+          "pointer-events-none absolute z-50 whitespace-nowrap rounded-lg border border-ink/[0.12] bg-surface-elevated px-2.5 py-1 text-xs font-medium text-ink opacity-0 shadow-lg transition-all duration-150 group-hover/tooltip:opacity-100 group-focus-within/tooltip:opacity-100",
           positionClasses,
         )}
       >

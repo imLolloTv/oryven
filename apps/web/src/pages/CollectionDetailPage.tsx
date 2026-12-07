@@ -16,6 +16,7 @@ import {
   Select,
   Skeleton,
   Textarea,
+  buttonVariants,
   useToast,
 } from "@oryven/ui";
 import {
@@ -252,24 +253,22 @@ export function CollectionDetailPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-28 w-full rounded-2xl" />
-        <Skeleton className="h-64 w-full rounded-2xl" />
+        <Skeleton className="h-28 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
       </div>
     );
   }
 
   if (!detail) {
     return (
-      <Card className="border-[#d96b6b]/30 bg-[#d96b6b]/10">
+      <Card className="border-state-crimson/35 bg-state-crimson/10">
         <CardContent className="space-y-3 pt-5">
-          <div className="flex items-center gap-2 text-sm text-[#f7d4d4]">
-            <AlertCircle className="h-4 w-4 text-[#eba1a1]" />
+          <div className="flex items-center gap-2 text-sm text-state-crimson-pale">
+            <AlertCircle className="h-4 w-4 text-state-crimson-soft" />
             <span>{error ?? "Collection not found."}</span>
           </div>
-          <Link to="/collections">
-            <Button variant="secondary" size="sm">
-              Back to Collections
-            </Button>
+          <Link to="/collections" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            Back to Collections
           </Link>
         </CardContent>
       </Card>
@@ -280,13 +279,13 @@ export function CollectionDetailPage() {
 
   return (
     <div className="space-y-7">
-      <header className="space-y-4">
+      <header className="space-y-4 border-b border-ink/[0.09] pb-5">
         <Breadcrumb
           items={[
             {
               label: "Collections",
               renderLink: (label) => (
-                <Link to="/collections" className="text-[#9c9caa] hover:text-white">
+                <Link to="/collections" className="text-ink-secondary hover:text-ink">
                   {label}
                 </Link>
               ),
@@ -298,7 +297,7 @@ export function CollectionDetailPage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+              <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
                 {collection.name}
               </h1>
               <Badge variant="neutral">
@@ -307,9 +306,9 @@ export function CollectionDetailPage() {
               </Badge>
             </div>
             {collection.description && (
-              <p className="max-w-2xl text-sm text-[#9c9caa]">{collection.description}</p>
+              <p className="max-w-2xl text-sm text-ink-secondary">{collection.description}</p>
             )}
-            <p className="text-xs text-[#6b6b7a]">
+            <p className="text-xs text-ink-muted tabular-nums">
               {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
             </p>
           </div>
@@ -320,11 +319,10 @@ export function CollectionDetailPage() {
               Edit details
             </Button>
             <Button
-              variant="ghost"
+              variant="danger"
               size="sm"
               disabled={deletingCollection}
               onClick={() => void handleDeleteCollection()}
-              className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
             >
               <Trash2 className="h-3.5 w-3.5" />
               {deletingCollection ? "Deleting…" : "Delete"}
@@ -339,11 +337,9 @@ export function CollectionDetailPage() {
           title="This collection has no titles yet"
           description="Open any movie or TV series and click “Add to collection” to start adding items here."
           action={
-            <Link to="/discover">
-              <Button size="sm">
-                <Compass className="h-4 w-4" />
-                Explore Discover
-              </Button>
+            <Link to="/discover" className={buttonVariants({ size: "sm" })}>
+              <Compass className="h-4 w-4" />
+              Explore Discover
             </Link>
           }
         />
@@ -355,15 +351,15 @@ export function CollectionDetailPage() {
             return (
               <li
                 key={item.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.07] bg-[#12121a] p-3.5 sm:flex-row sm:items-center sm:p-4"
+                className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-surface p-3.5 sm:flex-row sm:items-center sm:p-4"
               >
                 <div className="flex items-center gap-3.5">
-                  <span className="w-7 shrink-0 text-center text-xs font-semibold text-[#6b6b7a]">
+                  <span className="w-7 shrink-0 text-center text-xs font-semibold text-ink-muted tabular-nums">
                     #{index + 1}
                   </span>
                   <Link
                     to={detailPath}
-                    className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
+                    className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
                   >
                     <MediaPoster
                       src={item.mediaItem.posterUrl}
@@ -376,7 +372,7 @@ export function CollectionDetailPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         to={detailPath}
-                        className="text-sm font-semibold text-[#f4f4f6] hover:text-white sm:text-base"
+                        className="text-sm font-semibold text-ink hover:text-accent-hover sm:text-base"
                       >
                         {item.mediaItem.title}
                       </Link>
@@ -393,9 +389,9 @@ export function CollectionDetailPage() {
                           </>
                         )}
                       </Badge>
-                      {year && <span className="text-xs text-[#6b6b7a]">{year}</span>}
+                      {year && <span className="text-xs text-ink-muted tabular-nums">{year}</span>}
                     </div>
-                    {item.notes && <p className="text-xs text-[#9c9caa]">{item.notes}</p>}
+                    {item.notes && <p className="text-xs text-ink-secondary">{item.notes}</p>}
                   </div>
                 </div>
 
@@ -419,12 +415,11 @@ export function CollectionDetailPage() {
                     <ArrowDown className="h-3.5 w-3.5" />
                   </Button>
                   <Button
-                    variant="ghost"
+                    variant="danger"
                     size="sm"
                     disabled={removingItemId === item.id}
                     aria-label={`Remove ${item.mediaItem.title} from collection`}
                     onClick={() => void handleRemoveItem(item.id)}
-                    className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Remove
@@ -439,7 +434,7 @@ export function CollectionDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Users className="h-4 w-4 text-[#c4b8f8]" />
+            <Users className="h-4 w-4 text-ink" />
             Collaborators
           </CardTitle>
           <CardDescription>
@@ -478,7 +473,7 @@ export function CollectionDetailPage() {
               {collaborators.map((collab) => (
                 <li
                   key={collab.userId}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5 text-xs"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <Avatar
@@ -487,17 +482,16 @@ export function CollectionDetailPage() {
                       size="sm"
                     />
                     <div className="min-w-0">
-                      <div className="truncate font-medium text-[#f4f4f6]">
+                      <div className="truncate font-medium text-ink">
                         {collab.displayName ?? collab.username}
                       </div>
-                      <div className="truncate text-[#9c9caa]">@{collab.username}</div>
+                      <div className="truncate text-ink-secondary">@{collab.username}</div>
                     </div>
                     <Badge variant="neutral">{collab.role}</Badge>
                   </div>
                   <Button
                     size="sm"
-                    variant="ghost"
-                    className="text-[#eba1a1]"
+                    variant="danger"
                     onClick={() => void handleRemoveCollaborator(collab.userId)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -518,7 +512,7 @@ export function CollectionDetailPage() {
       >
         <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="edit-coll-name" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="edit-coll-name" className="block text-xs font-medium text-ink-subtle">
               Name
             </label>
             <Input
@@ -531,7 +525,7 @@ export function CollectionDetailPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="edit-coll-desc" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="edit-coll-desc" className="block text-xs font-medium text-ink-subtle">
               Description
             </label>
             <Textarea

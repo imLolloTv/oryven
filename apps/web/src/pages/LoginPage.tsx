@@ -107,15 +107,15 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#09090d] px-4 py-12 text-[#f4f4f6]">
-      <div className="animate-page-in w-full max-w-md space-y-6">
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-12 text-ink">
+      <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.1] bg-[#181822] shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-ink/[0.12] bg-surface">
             <img src="/favicon.svg" alt="" className="h-7 w-7" />
           </div>
           <div>
-            <div className="text-xl font-semibold tracking-tight text-[#f4f4f6]">Oryven</div>
-            <div className="text-xs text-[#9c9caa]">Your personal media universe</div>
+            <div className="text-xl font-semibold tracking-tight text-ink">Oryven</div>
+            <div className="text-xs text-ink-secondary">Your media, your universe.</div>
           </div>
         </div>
 
@@ -131,15 +131,15 @@ export function LoginPage() {
 
           <CardContent className="space-y-4">
             {sessionExpired && (
-              <output className="flex items-start gap-2.5 rounded-xl border border-[#d9a441]/30 bg-[#d9a441]/10 p-3.5 text-xs text-[#f2d699]">
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#d9a441]" />
+              <output className="flex items-start gap-2.5 rounded-xl border border-ink/30 bg-ink/10 p-3.5 text-xs text-ink">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
                 <span>Your session expired or was revoked. Please sign in again.</span>
               </output>
             )}
 
             {pendingNotice && (
-              <output className="flex items-start gap-2.5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3.5 text-xs text-emerald-200">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <output className="flex items-start gap-2.5 rounded-xl border border-state-emerald/35 bg-state-emerald/12 p-3.5 text-xs text-state-emerald-pale">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-state-emerald" />
                 <span>{pendingNotice}</span>
               </output>
             )}
@@ -147,9 +147,9 @@ export function LoginPage() {
             {callbackError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3.5 text-xs text-[#f7d4d4]"
+                className="flex items-start gap-2.5 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
                 <span>Authentication failed: {callbackError}</span>
               </div>
             )}
@@ -157,7 +157,7 @@ export function LoginPage() {
             {authError && (
               <div
                 role="alert"
-                className="space-y-3 rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3.5 text-xs text-[#f7d4d4]"
+                className="space-y-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
               >
                 <p>{authError}</p>
                 <Button variant="secondary" size="sm" onClick={() => void refreshAuth()}>
@@ -170,9 +170,9 @@ export function LoginPage() {
             {formError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3.5 text-xs text-[#f7d4d4]"
+                className="flex items-start gap-2.5 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
                 <span>{formError}</span>
               </div>
             )}
@@ -180,7 +180,7 @@ export function LoginPage() {
             <div
               role="tablist"
               aria-label="Authentication mode"
-              className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0c0c12] p-1"
+              className="grid grid-cols-2 gap-1.5 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-1"
             >
               <button
                 type="button"
@@ -190,10 +190,8 @@ export function LoginPage() {
                   setMode("signin");
                   setFormError(null);
                 }}
-                className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
-                  mode === "signin"
-                    ? "bg-[#8c7ae6] text-white"
-                    : "text-[#9c9caa] hover:text-[#f4f4f6]"
+                className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                  mode === "signin" ? "bg-ink text-accent-ink" : "text-ink-secondary hover:text-ink"
                 }`}
               >
                 Sign in
@@ -206,10 +204,10 @@ export function LoginPage() {
                   setMode("register");
                   setFormError(null);
                 }}
-                className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
                   mode === "register"
-                    ? "bg-[#8c7ae6] text-white"
-                    : "text-[#9c9caa] hover:text-[#f4f4f6]"
+                    ? "bg-ink text-accent-ink"
+                    : "text-ink-secondary hover:text-ink"
                 }`}
               >
                 Create account
@@ -221,12 +219,12 @@ export function LoginPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="login-identifier"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Username or email
                   </label>
                   <div className="relative">
-                    <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+                    <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                     <Input
                       id="login-identifier"
                       name="identifier"
@@ -243,12 +241,12 @@ export function LoginPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="login-password"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Password
                   </label>
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+                    <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                     <Input
                       id="login-password"
                       name="password"
@@ -273,7 +271,7 @@ export function LoginPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="register-username"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Username
                   </label>
@@ -292,7 +290,7 @@ export function LoginPage() {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="register-display-name"
-                      className="block text-xs font-medium text-[#d4d4dc]"
+                      className="block text-xs font-medium text-ink-subtle"
                     >
                       Display name
                     </label>
@@ -307,7 +305,7 @@ export function LoginPage() {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="register-email"
-                      className="block text-xs font-medium text-[#d4d4dc]"
+                      className="block text-xs font-medium text-ink-subtle"
                     >
                       Email
                     </label>
@@ -326,7 +324,7 @@ export function LoginPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="register-password"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Password (min 8 characters)
                   </label>
@@ -347,7 +345,7 @@ export function LoginPage() {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="register-invite"
-                      className="block text-xs font-medium text-[#d4d4dc]"
+                      className="block text-xs font-medium text-ink-subtle"
                     >
                       Invite token{" "}
                       {registrationMode === "invite_only" ? "(required)" : "(optional)"}
@@ -372,11 +370,11 @@ export function LoginPage() {
             {oidcEnabled && (
               <>
                 <div className="relative flex items-center py-1">
-                  <div className="flex-grow border-t border-white/[0.08]" />
-                  <span className="mx-3 shrink text-[11px] uppercase tracking-wider text-[#6b6b7a]">
+                  <div className="flex-grow border-t border-ink/[0.09]" />
+                  <span className="mx-3 shrink text-[11px] tracking-wider text-ink-muted uppercase">
                     or
                   </span>
-                  <div className="flex-grow border-t border-white/[0.08]" />
+                  <div className="flex-grow border-t border-ink/[0.09]" />
                 </div>
 
                 <Button
@@ -394,7 +392,7 @@ export function LoginPage() {
             )}
 
             {authProviders && (
-              <p className="text-center text-xs text-[#6b6b7a]">
+              <p className="text-center text-xs text-ink-muted">
                 {registrationMode === "open"
                   ? "Open registration is enabled on this instance."
                   : registrationMode === "approval_required"

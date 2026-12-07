@@ -488,7 +488,7 @@ export function AdminPage() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
               Administration
             </h1>
             <Badge variant="accent">
@@ -496,7 +496,7 @@ export function AdminPage() {
               ADMIN
             </Badge>
           </div>
-          <p className="text-sm text-[#9c9caa]">
+          <p className="text-sm text-ink-secondary">
             Dedicated instance console for system diagnostics, registration policies, user
             approvals, plugins, and community moderation.
           </p>
@@ -515,8 +515,8 @@ export function AdminPage() {
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-[#f4f4f6]">Instance Diagnostics</h2>
-              <p className="text-xs text-[#9c9caa]">
+              <h2 className="text-base font-semibold text-ink">Instance Diagnostics</h2>
+              <p className="text-xs text-ink-secondary">
                 Technical status, PostgreSQL readiness, and module health.
               </p>
             </div>
@@ -534,7 +534,7 @@ export function AdminPage() {
           {systemError && (
             <div
               role="alert"
-              className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3.5 text-xs text-[#f7d4d4]"
+              className="rounded-xl border border-state-crimson/30 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
             >
               {systemError}
             </div>
@@ -544,10 +544,10 @@ export function AdminPage() {
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-[#9c9caa]">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
                     API Server
                   </span>
-                  <Activity className="h-4 w-4 text-[#9c9caa]" />
+                  <Activity className="h-4 w-4 text-ink-secondary" />
                 </div>
                 <CardTitle className="text-lg">
                   {systemLoading ? "Checking…" : systemInfo ? `v${systemInfo.version}` : "Offline"}
@@ -563,10 +563,10 @@ export function AdminPage() {
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-[#9c9caa]">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
                     PostgreSQL
                   </span>
-                  <Database className="h-4 w-4 text-[#9c9caa]" />
+                  <Database className="h-4 w-4 text-ink-secondary" />
                 </div>
                 <CardTitle className="text-lg">
                   {systemLoading ? "Checking…" : dbStatus === "up" ? "Connected" : "Unavailable"}
@@ -584,10 +584,10 @@ export function AdminPage() {
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-[#9c9caa]">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
                     Plugin SDK
                   </span>
-                  <Puzzle className="h-4 w-4 text-[#9c9caa]" />
+                  <Puzzle className="h-4 w-4 text-ink-secondary" />
                 </div>
                 <CardTitle className="text-lg">
                   v{systemInfo?.pluginSdkVersion ?? "0.1.0"}
@@ -602,7 +602,7 @@ export function AdminPage() {
           <Card>
             <CardHeader>
               <div className="flex items-center gap-2">
-                <Link2 className="h-4 w-4 text-[#9c9caa]" />
+                <Link2 className="h-4 w-4 text-ink-secondary" />
                 <CardTitle>Registration Policy &amp; Invites</CardTitle>
               </div>
               <CardDescription>
@@ -612,8 +612,8 @@ export function AdminPage() {
             <CardContent className="space-y-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-0.5">
-                  <div className="text-xs font-medium text-[#f4f4f6]">Registration Mode</div>
-                  <p className="text-xs text-[#9c9caa]">
+                  <div className="text-xs font-medium text-ink">Registration Mode</div>
+                  <p className="text-xs text-ink-secondary">
                     Choose open sign-up, invite-only links, or administrator approval.
                   </p>
                 </div>
@@ -634,7 +634,7 @@ export function AdminPage() {
 
               <form
                 onSubmit={(e) => void handleCreateInvite(e)}
-                className="flex flex-col gap-2 border-t border-white/[0.06] pt-4 sm:flex-row"
+                className="flex flex-col gap-2 border-t border-ink/[0.08] pt-4 sm:flex-row"
               >
                 <Input
                   value={inviteLabel}
@@ -650,7 +650,7 @@ export function AdminPage() {
               </form>
 
               {latestInviteUrl && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#8c7ae6]/35 bg-[#8c7ae6]/10 p-3 text-xs text-[#f4f4f6]">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-ink/35 bg-ink/10 p-3 text-xs text-ink">
                   <code className="truncate">{latestInviteUrl}</code>
                   <Button
                     variant="secondary"
@@ -671,13 +671,11 @@ export function AdminPage() {
                   {invites.map((inv) => (
                     <li
                       key={inv.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5 text-xs"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
                     >
                       <div className="min-w-0">
-                        <div className="font-medium text-[#f4f4f6]">
-                          {inv.label ?? "Unnamed invite"}
-                        </div>
-                        <div className="text-[#9c9caa]">
+                        <div className="font-medium text-ink">{inv.label ?? "Unnamed invite"}</div>
+                        <div className="text-ink-secondary">
                           Uses: {inv.useCount}/{inv.maxUses}
                           {inv.revokedAt ? " · Revoked" : ""}
                         </div>
@@ -687,7 +685,7 @@ export function AdminPage() {
                           variant="ghost"
                           size="sm"
                           onClick={() => void handleRevokeInvite(inv.id)}
-                          className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
+                          className="text-state-crimson-soft hover:bg-state-crimson/15 hover:text-white"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Revoke
@@ -704,7 +702,7 @@ export function AdminPage() {
             <Card>
               <CardHeader>
                 <div className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-[#9c9caa]" />
+                  <Layers className="h-4 w-4 text-ink-secondary" />
                   <CardTitle>Modules &amp; Instance Policy</CardTitle>
                 </div>
                 <CardDescription>
@@ -716,13 +714,11 @@ export function AdminPage() {
                   {systemInfo.modules.map((mod) => (
                     <div
                       key={mod.name}
-                      className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5"
+                      className="flex items-center justify-between rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5"
                     >
                       <div>
-                        <div className="text-xs font-medium capitalize text-[#f4f4f6]">
-                          {mod.name}
-                        </div>
-                        <div className="text-[11px] text-[#6b6b7a]">{mod.milestone}</div>
+                        <div className="text-xs font-medium capitalize text-ink">{mod.name}</div>
+                        <div className="text-[11px] text-ink-muted">{mod.milestone}</div>
                       </div>
                       <Badge variant={mod.status === "implemented" ? "success" : "neutral"}>
                         {mod.status}
@@ -731,14 +727,14 @@ export function AdminPage() {
                   ))}
                 </div>
 
-                <div className="grid gap-2 border-t border-white/[0.06] pt-4 text-xs text-[#9c9caa] sm:grid-cols-2">
-                  <div className="flex items-center justify-between rounded-lg bg-[#0c0c12] px-3 py-2">
+                <div className="grid gap-2 border-t border-ink/[0.08] pt-4 text-xs text-ink-secondary sm:grid-cols-2">
+                  <div className="flex items-center justify-between rounded-lg bg-canvas-subtle px-3 py-2">
                     <span>Public registration</span>
-                    <span className="font-medium text-[#f4f4f6]">
+                    <span className="font-medium text-ink">
                       {systemInfo.publicRegistrationEnabled ? "Enabled" : "Disabled"}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between rounded-lg bg-[#0c0c12] px-3 py-2">
+                  <div className="flex items-center justify-between rounded-lg bg-canvas-subtle px-3 py-2">
                     <span>Anonymous telemetry</span>
                     <Button
                       size="sm"
@@ -801,7 +797,7 @@ export function AdminPage() {
             {usersError && (
               <div
                 role="alert"
-                className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3 text-xs text-[#f7d4d4]"
+                className="rounded-xl border border-state-crimson/30 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
               >
                 {usersError}
               </div>
@@ -831,7 +827,7 @@ export function AdminPage() {
                   return (
                     <li
                       key={member.id}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#0c0c12] p-4 sm:flex-row sm:items-center"
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <Avatar
@@ -841,10 +837,10 @@ export function AdminPage() {
                         />
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="truncate text-sm font-medium text-[#f4f4f6]">
+                            <span className="truncate text-sm font-medium text-ink">
                               {member.displayName ?? member.username}
                             </span>
-                            <span className="text-xs text-[#9c9caa]">@{member.username}</span>
+                            <span className="text-xs text-ink-secondary">@{member.username}</span>
                             <Badge variant={member.role === "ADMIN" ? "accent" : "neutral"}>
                               {member.role}
                             </Badge>
@@ -858,7 +854,7 @@ export function AdminPage() {
                               <Badge variant="danger">Suspended</Badge>
                             )}
                           </div>
-                          <div className="text-xs text-[#6b6b7a]">
+                          <div className="text-xs text-ink-muted">
                             {member.email ? `${member.email} · ` : ""}
                             Joined {new Date(member.createdAt).toLocaleDateString()}
                           </div>
@@ -886,7 +882,7 @@ export function AdminPage() {
                               size="sm"
                               variant="ghost"
                               disabled={busy}
-                              className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
+                              className="text-state-crimson-soft hover:bg-state-crimson/15 hover:text-white"
                               onClick={() =>
                                 void handleUpdateUser(
                                   member,
@@ -923,8 +919,8 @@ export function AdminPage() {
                               disabled={busy}
                               className={
                                 member.isActive
-                                  ? "text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
-                                  : "text-[#8ad8d0]"
+                                  ? "text-state-crimson-soft hover:bg-state-crimson/15 hover:text-white"
+                                  : "text-state-emerald"
                               }
                               onClick={() =>
                                 void handleUpdateUser(
@@ -967,7 +963,7 @@ export function AdminPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <CardTitle className="flex items-center gap-2">
-                  <Puzzle className="h-4 w-4 text-[#c4b8f8]" />
+                  <Puzzle className="h-4 w-4 text-ink" />
                   Installed Plugins
                 </CardTitle>
                 <CardDescription>
@@ -986,7 +982,7 @@ export function AdminPage() {
             {pluginsError && (
               <div
                 role="alert"
-                className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3 text-xs text-[#f7d4d4]"
+                className="rounded-xl border border-state-crimson/30 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
               >
                 {pluginsError}
               </div>
@@ -1005,17 +1001,17 @@ export function AdminPage() {
               plugins.map((plugin) => (
                 <div
                   key={plugin.id}
-                  className="flex flex-col justify-between gap-4 rounded-xl border border-white/[0.07] bg-[#0c0c12] p-4 sm:flex-row sm:items-center"
+                  className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-[#f4f4f6]">{plugin.name}</span>
+                      <span className="text-sm font-semibold text-ink">{plugin.name}</span>
                       <Badge variant={plugin.status === "active" ? "success" : "neutral"}>
                         {plugin.status}
                       </Badge>
-                      <span className="text-xs text-[#6b6b7a]">v{plugin.version}</span>
+                      <span className="text-xs text-ink-muted">v{plugin.version}</span>
                     </div>
-                    <p className="text-xs text-[#9c9caa]">{plugin.description}</p>
+                    <p className="text-xs text-ink-secondary">{plugin.description}</p>
                     <div className="flex flex-wrap gap-1 pt-1">
                       {plugin.manifest.permissions.map((perm) => (
                         <Badge key={perm} variant="neutral">
@@ -1045,7 +1041,7 @@ export function AdminPage() {
                       size="sm"
                       variant="ghost"
                       onClick={() => void handleUninstallPlugin(plugin.id)}
-                      className="text-[#eba1a1]"
+                      className="text-state-crimson-soft"
                       aria-label={`Uninstall ${plugin.name}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -1064,7 +1060,7 @@ export function AdminPage() {
           {moderationError && (
             <div
               role="alert"
-              className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3.5 text-xs text-[#f7d4d4]"
+              className="rounded-xl border border-state-crimson/30 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
             >
               {moderationError}
             </div>
@@ -1075,7 +1071,7 @@ export function AdminPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <CardTitle className="flex items-center gap-2">
-                    <Flag className="h-4 w-4 text-[#d9a441]" />
+                    <Flag className="h-4 w-4 text-ink" />
                     Moderation Queue
                   </CardTitle>
                   <CardDescription>
@@ -1113,7 +1109,7 @@ export function AdminPage() {
                     return (
                       <li
                         key={report.id}
-                        className="space-y-3 rounded-xl border border-white/[0.07] bg-[#0c0c12] p-4"
+                        className="space-y-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="space-y-1">
@@ -1123,16 +1119,16 @@ export function AdminPage() {
                               </Badge>
                               <Badge variant="neutral">{report.targetType}</Badge>
                               <Badge variant="info">{report.category}</Badge>
-                              <span className="text-[11px] text-[#6b6b7a]">
+                              <span className="text-[11px] text-ink-muted">
                                 {new Date(report.createdAt).toLocaleString()}
                               </span>
                             </div>
-                            <p className="text-sm text-[#f4f4f6]">{report.reason}</p>
-                            <div className="text-[11px] text-[#6b6b7a]">
+                            <p className="text-sm text-ink">{report.reason}</p>
+                            <div className="text-[11px] text-ink-muted">
                               Target ID: <code>{report.targetId}</code>
                             </div>
                             {report.resolutionNote && (
-                              <div className="text-xs text-[#9c9caa]">
+                              <div className="text-xs text-ink-secondary">
                                 Resolution note: {report.resolutionNote}
                               </div>
                             )}
@@ -1156,13 +1152,13 @@ export function AdminPage() {
                         {isResolving && (
                           <form
                             onSubmit={(e) => void handleResolveReport(e, report.id)}
-                            className="space-y-3 border-t border-white/[0.06] pt-3"
+                            className="space-y-3 border-t border-ink/[0.08] pt-3"
                           >
                             <div className="grid gap-3 sm:grid-cols-2">
                               <div className="space-y-1">
                                 <label
                                   htmlFor={`mod-action-${report.id}`}
-                                  className="block text-xs font-medium text-[#d4d4dc]"
+                                  className="block text-xs font-medium text-ink-subtle"
                                 >
                                   Action
                                 </label>
@@ -1185,7 +1181,7 @@ export function AdminPage() {
                             <div className="space-y-1">
                               <label
                                 htmlFor={`mod-reason-${report.id}`}
-                                className="block text-xs font-medium text-[#d4d4dc]"
+                                className="block text-xs font-medium text-ink-subtle"
                               >
                                 Resolution reason (recorded in audit log)
                               </label>
@@ -1231,26 +1227,26 @@ export function AdminPage() {
             </CardHeader>
             <CardContent>
               {appeals.length === 0 ? (
-                <p className="text-xs text-[#9c9caa]">No moderation appeals recorded.</p>
+                <p className="text-xs text-ink-secondary">No moderation appeals recorded.</p>
               ) : (
                 <ul className="space-y-2">
                   {appeals.map((appeal) => (
                     <li
                       key={appeal.id}
-                      className="rounded-xl border border-white/[0.06] bg-[#0c0c12] p-3 text-xs"
+                      className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3 text-xs"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant={appeal.status === "open" ? "warning" : "neutral"}>
                           {appeal.status}
                         </Badge>
-                        <span className="text-[#6b6b7a]">
+                        <span className="text-ink-muted">
                           Action <code>{appeal.actionId}</code>
                         </span>
-                        <span className="text-[#6b6b7a]">
+                        <span className="text-ink-muted">
                           {new Date(appeal.createdAt).toLocaleString()}
                         </span>
                       </div>
-                      <p className="mt-1.5 text-[#f4f4f6]">{appeal.reason}</p>
+                      <p className="mt-1.5 text-ink">{appeal.reason}</p>
                     </li>
                   ))}
                 </ul>
@@ -1268,22 +1264,22 @@ export function AdminPage() {
             </CardHeader>
             <CardContent>
               {actions.length === 0 ? (
-                <p className="text-xs text-[#9c9caa]">No moderation actions logged yet.</p>
+                <p className="text-xs text-ink-secondary">No moderation actions logged yet.</p>
               ) : (
                 <ul className="space-y-2">
                   {actions.map((act) => (
                     <li
                       key={act.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
                     >
                       <div className="space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge variant="neutral">{act.action}</Badge>
-                          <span className="text-[#9c9caa]">{act.targetType}</span>
-                          <span className="text-[#f4f4f6]">{act.reason}</span>
+                          <span className="text-ink-secondary">{act.targetType}</span>
+                          <span className="text-ink">{act.reason}</span>
                         </div>
                       </div>
-                      <span className="text-[#6b6b7a]">
+                      <span className="text-ink-muted">
                         {new Date(act.createdAt).toLocaleString()}
                       </span>
                     </li>

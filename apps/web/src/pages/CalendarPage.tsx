@@ -1,6 +1,16 @@
 import { OryvenApiError } from "@oryven/api-client";
 import type { CalendarReleaseItem } from "@oryven/shared";
-import { Badge, Button, Card, CardContent, EmptyState, Skeleton, Tabs, cn } from "@oryven/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  EmptyState,
+  Skeleton,
+  Tabs,
+  buttonVariants,
+  cn,
+} from "@oryven/ui";
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -37,7 +47,7 @@ function formatDayHeading(iso: string): string {
   if (iso === today) return `Today · ${iso}`;
   if (iso === tomorrow) return `Tomorrow · ${iso}`;
   const d = new Date(`${iso}T12:00:00`);
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString("en-US", {
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -91,7 +101,7 @@ export function CalendarPage() {
     setCursorMonth(today.getMonth());
   };
 
-  const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString(undefined, {
+  const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString("en-US", {
     month: "long",
     year: "numeric",
   });
@@ -137,12 +147,12 @@ export function CalendarPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-4 border-b border-ink/[0.09] pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             Release Calendar
           </h1>
-          <p className="text-sm text-[#9c9caa]">
+          <p className="text-sm text-ink-secondary">
             Upcoming episodes and movie releases for titles in your personal library.
           </p>
         </div>
@@ -159,7 +169,7 @@ export function CalendarPage() {
       </header>
 
       {/* Month Navigator */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#0c0c12] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle px-4 py-3">
         <div className="flex items-center gap-2">
           <Button
             size="sm"
@@ -169,7 +179,7 @@ export function CalendarPage() {
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="min-w-[160px] text-center text-sm font-semibold capitalize text-[#f4f4f6]">
+          <span className="min-w-[160px] text-center text-sm font-semibold capitalize text-ink">
             {monthLabel}
           </span>
           <Button size="sm" variant="ghost" aria-label="Next month" onClick={() => shiftMonth(1)}>
@@ -190,7 +200,7 @@ export function CalendarPage() {
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-xs text-[#f7d4d4]"
+          className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-xs text-state-crimson-pale"
         >
           {error}
         </div>
@@ -198,9 +208,9 @@ export function CalendarPage() {
 
       {loading ? (
         <div className="space-y-3">
-          <Skeleton className="h-20 w-full rounded-2xl" />
-          <Skeleton className="h-20 w-full rounded-2xl" />
-          <Skeleton className="h-20 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-full rounded-xl" />
+          <Skeleton className="h-20 w-full rounded-xl" />
+          <Skeleton className="h-20 w-full rounded-xl" />
         </div>
       ) : items.length === 0 && view === "agenda" ? (
         <EmptyState
@@ -208,11 +218,9 @@ export function CalendarPage() {
           title={`No releases in ${monthLabel}`}
           description="Track upcoming movies or sync TV show seasons in your library to populate the calendar."
           action={
-            <Link to="/discover">
-              <Button size="sm" variant="secondary">
-                <Compass className="h-3.5 w-3.5" />
-                Discover titles
-              </Button>
+            <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <Compass className="h-3.5 w-3.5" />
+              Discover titles
             </Link>
           }
         />
@@ -220,7 +228,7 @@ export function CalendarPage() {
         <div className="space-y-5">
           {groupedByDate.map(([date, dayItems]) => (
             <section key={date} className="space-y-2.5">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#9c9caa]">
+              <h2 className="border-b border-ink/[0.08] pb-1.5 text-xs font-semibold tracking-wider text-ink uppercase tabular-nums">
                 {formatDayHeading(date)}
               </h2>
               <div className="space-y-2">
@@ -230,21 +238,23 @@ export function CalendarPage() {
                     to={mediaDetailPath(entry.mediaItemId, entry.mediaType)}
                     className="block"
                   >
-                    <Card className="transition-colors hover:border-[#8c7ae6]/40">
+                    <Card className="transition-colors hover:border-ink/40">
                       <CardContent className="flex items-center justify-between gap-4 pt-4">
                         <div className="flex min-w-0 items-center gap-3.5">
-                          <div className="h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-[#151520]">
+                          <div className="h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-canvas-subtle">
                             {entry.posterUrl && (
                               <img
                                 src={entry.posterUrl}
                                 alt={entry.title}
+                                loading="lazy"
+                                decoding="async"
                                 className="h-full w-full object-cover"
                               />
                             )}
                           </div>
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="truncate text-sm font-semibold text-[#f4f4f6]">
+                              <span className="truncate text-sm font-semibold text-ink">
                                 {entry.title}
                               </span>
                               {entry.episodeLabel && (
@@ -252,7 +262,7 @@ export function CalendarPage() {
                               )}
                             </div>
                             {entry.episodeTitle && (
-                              <p className="truncate text-xs text-[#9c9caa]">
+                              <p className="truncate text-xs text-ink-secondary">
                                 {entry.episodeTitle}
                               </p>
                             )}
@@ -286,7 +296,7 @@ export function CalendarPage() {
         /* Month Grid View */
         <div className="overflow-x-auto">
           <div className="min-w-[640px] space-y-1.5">
-            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-[#6b6b7a]">
+            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
               {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
                 <div key={day} className="py-1">
                   {day}
@@ -301,8 +311,8 @@ export function CalendarPage() {
                     "min-h-[100px] rounded-xl border p-2",
                     cell.iso
                       ? cell.iso === todayIso
-                        ? "border-[#8c7ae6]/60 bg-[#8c7ae6]/10"
-                        : "border-white/[0.06] bg-[#0c0c12]"
+                        ? "border-ink/60 bg-ink/10"
+                        : "border-ink/[0.08] bg-canvas-subtle"
                       : "border-transparent bg-transparent",
                   )}
                 >
@@ -310,8 +320,8 @@ export function CalendarPage() {
                     <>
                       <div
                         className={cn(
-                          "mb-1.5 text-xs font-medium",
-                          cell.iso === todayIso ? "text-[#c4b8f8]" : "text-[#9c9caa]",
+                          "mb-1.5 text-xs font-medium tabular-nums",
+                          cell.iso === todayIso ? "text-ink" : "text-ink-secondary",
                         )}
                       >
                         {cell.day}
@@ -321,7 +331,7 @@ export function CalendarPage() {
                           <Link
                             key={rel.id}
                             to={mediaDetailPath(rel.mediaItemId, rel.mediaType)}
-                            className="block truncate rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-[#f4f4f6] transition-colors hover:bg-[#8c7ae6]/25"
+                            className="block truncate rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[11px] text-ink transition-colors hover:bg-ink/25"
                             title={`${rel.title}${rel.episodeLabel ? ` ${rel.episodeLabel}` : ""}`}
                           >
                             {rel.episodeLabel ? `${rel.episodeLabel} ` : ""}
@@ -329,7 +339,7 @@ export function CalendarPage() {
                           </Link>
                         ))}
                         {cell.releases.length > 3 && (
-                          <div className="px-1 text-[10px] text-[#9c9caa]">
+                          <div className="px-1 text-[10px] text-ink-secondary tabular-nums">
                             +{cell.releases.length - 3} more
                           </div>
                         )}

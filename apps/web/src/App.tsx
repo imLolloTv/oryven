@@ -1,6 +1,6 @@
-import { Button, EmptyState, ToastProvider } from "@oryven/ui";
+import { EmptyState, Skeleton, ToastProvider, buttonVariants } from "@oryven/ui";
 import { Compass } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense, lazy, useEffect } from "react";
 import {
   BrowserRouter,
   Link,
@@ -12,35 +12,86 @@ import {
 } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
-import { AdminPage } from "./pages/AdminPage.tsx";
-import { CalendarPage } from "./pages/CalendarPage.tsx";
-import { CollectionDetailPage } from "./pages/CollectionDetailPage.tsx";
-import { CollectionsPage } from "./pages/CollectionsPage.tsx";
-import { CommunityPage } from "./pages/CommunityPage.tsx";
-import { DiscoverPage } from "./pages/DiscoverPage.tsx";
-import { HistoryPage } from "./pages/HistoryPage.tsx";
-import { LibraryPage } from "./pages/LibraryPage.tsx";
-import { LoginPage } from "./pages/LoginPage.tsx";
-import { MovieDetailPage } from "./pages/MovieDetailPage.tsx";
-import { OnboardingPage } from "./pages/OnboardingPage.tsx";
-import { OverviewPage } from "./pages/OverviewPage.tsx";
-import { PluginsImportPage } from "./pages/PluginsImportPage.tsx";
-import { ProfilePage } from "./pages/ProfilePage.tsx";
-import { PublicProfilePage } from "./pages/PublicProfilePage.tsx";
-import { SettingsPage } from "./pages/SettingsPage.tsx";
-import { SetupPage } from "./pages/SetupPage.tsx";
-import { StatisticsPage } from "./pages/StatisticsPage.tsx";
-import { TvShowDetailPage } from "./pages/TvShowDetailPage.tsx";
+import { I18nProvider, useI18n } from "./i18n/I18nContext.tsx";
+
+const AdminPage = lazy(() =>
+  import("./pages/AdminPage.tsx").then((m) => ({ default: m.AdminPage })),
+);
+const CalendarPage = lazy(() =>
+  import("./pages/CalendarPage.tsx").then((m) => ({ default: m.CalendarPage })),
+);
+const CollectionDetailPage = lazy(() =>
+  import("./pages/CollectionDetailPage.tsx").then((m) => ({ default: m.CollectionDetailPage })),
+);
+const CollectionsPage = lazy(() =>
+  import("./pages/CollectionsPage.tsx").then((m) => ({ default: m.CollectionsPage })),
+);
+const CommunityPage = lazy(() =>
+  import("./pages/CommunityPage.tsx").then((m) => ({ default: m.CommunityPage })),
+);
+const DiscoverPage = lazy(() =>
+  import("./pages/DiscoverPage.tsx").then((m) => ({ default: m.DiscoverPage })),
+);
+const HistoryPage = lazy(() =>
+  import("./pages/HistoryPage.tsx").then((m) => ({ default: m.HistoryPage })),
+);
+const LibraryPage = lazy(() =>
+  import("./pages/LibraryPage.tsx").then((m) => ({ default: m.LibraryPage })),
+);
+const LoginPage = lazy(() =>
+  import("./pages/LoginPage.tsx").then((m) => ({ default: m.LoginPage })),
+);
+const MovieDetailPage = lazy(() =>
+  import("./pages/MovieDetailPage.tsx").then((m) => ({ default: m.MovieDetailPage })),
+);
+const OnboardingPage = lazy(() =>
+  import("./pages/OnboardingPage.tsx").then((m) => ({ default: m.OnboardingPage })),
+);
+const OverviewPage = lazy(() =>
+  import("./pages/OverviewPage.tsx").then((m) => ({ default: m.OverviewPage })),
+);
+const PluginsImportPage = lazy(() =>
+  import("./pages/PluginsImportPage.tsx").then((m) => ({ default: m.PluginsImportPage })),
+);
+const ProfilePage = lazy(() =>
+  import("./pages/ProfilePage.tsx").then((m) => ({ default: m.ProfilePage })),
+);
+const PublicProfilePage = lazy(() =>
+  import("./pages/PublicProfilePage.tsx").then((m) => ({ default: m.PublicProfilePage })),
+);
+const SettingsPage = lazy(() =>
+  import("./pages/SettingsPage.tsx").then((m) => ({ default: m.SettingsPage })),
+);
+const SetupPage = lazy(() =>
+  import("./pages/SetupPage.tsx").then((m) => ({ default: m.SetupPage })),
+);
+const StatisticsPage = lazy(() =>
+  import("./pages/StatisticsPage.tsx").then((m) => ({ default: m.StatisticsPage })),
+);
+const TvShowDetailPage = lazy(() =>
+  import("./pages/TvShowDetailPage.tsx").then((m) => ({ default: m.TvShowDetailPage })),
+);
+
+function RouteFallback() {
+  return (
+    <div className="space-y-4 py-4">
+      <Skeleton className="h-9 w-56 rounded-lg" />
+      <Skeleton className="h-36 w-full rounded-xl" />
+      <Skeleton className="h-48 w-full rounded-xl" />
+    </div>
+  );
+}
 
 function ProtectedShell({ children }: { children: ReactNode }) {
   const { loading, bootstrapStatus, user, logout } = useAuth();
+  const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#09090d] text-sm text-[#9c9caa]">
-        Loading Oryven…
+      <div className="flex min-h-dvh items-center justify-center bg-canvas text-sm text-ink-secondary">
+        {t("app.loading")}
       </div>
     );
   }
@@ -66,7 +117,7 @@ function ProtectedShell({ children }: { children: ReactNode }) {
 
   return (
     <AppShell user={user} onLogout={handleLogout}>
-      {children}
+      <Suspense fallback={<RouteFallback />}>{children}</Suspense>
     </AppShell>
   );
 }
@@ -80,8 +131,8 @@ function AdminShell({ children }: { children: ReactNode }) {
         title="Administrator access required"
         description="This section is restricted to instance administrators."
         action={
-          <Link to="/">
-            <Button size="sm">Return Home</Button>
+          <Link to="/" className={buttonVariants({ size: "sm" })}>
+            Return Home
           </Link>
         }
       />
@@ -97,8 +148,8 @@ function NotFoundView() {
       title="Page not found"
       description="The route you requested does not exist in Oryven."
       action={
-        <Link to="/">
-          <Button size="sm">Return Home</Button>
+        <Link to="/" className={buttonVariants({ size: "sm" })}>
+          Return Home
         </Link>
       }
     />
@@ -107,195 +158,216 @@ function NotFoundView() {
 
 function AppRoutes() {
   return (
-    <Routes>
-      <Route path="/setup" element={<SetupPage />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/onboarding" element={<OnboardingPage />} />
+    <Suspense
+      fallback={
+        <div className="flex min-h-dvh items-center justify-center bg-canvas text-sm text-ink-secondary">
+          Loading Oryven…
+        </div>
+      }
+    >
+      <Routes>
+        <Route path="/setup" element={<SetupPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/onboarding" element={<OnboardingPage />} />
 
-      <Route
-        path="/"
-        element={
-          <ProtectedShell>
-            <OverviewPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/discover"
-        element={
-          <ProtectedShell>
-            <DiscoverPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/library"
-        element={
-          <ProtectedShell>
-            <LibraryPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/history"
-        element={
-          <ProtectedShell>
-            <HistoryPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/calendar"
-        element={
-          <ProtectedShell>
-            <CalendarPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/movies/tmdb/:tmdbId"
-        element={
-          <ProtectedShell>
-            <MovieDetailPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/movies/:mediaItemId"
-        element={
-          <ProtectedShell>
-            <MovieDetailPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/tv/tmdb/:tmdbId"
-        element={
-          <ProtectedShell>
-            <TvShowDetailPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/tv/:mediaItemId"
-        element={
-          <ProtectedShell>
-            <TvShowDetailPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/collections"
-        element={
-          <ProtectedShell>
-            <CollectionsPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/collections/:collectionId"
-        element={
-          <ProtectedShell>
-            <CollectionDetailPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/statistics"
-        element={
-          <ProtectedShell>
-            <StatisticsPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/community"
-        element={
-          <ProtectedShell>
-            <CommunityPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/plugins"
-        element={
-          <ProtectedShell>
-            <PluginsImportPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/profile"
-        element={
-          <ProtectedShell>
-            <ProfilePage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/u/:username"
-        element={
-          <ProtectedShell>
-            <PublicProfilePage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/profile/:username"
-        element={
-          <ProtectedShell>
-            <PublicProfilePage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/settings"
-        element={
-          <ProtectedShell>
-            <SettingsPage />
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/admin"
-        element={
-          <ProtectedShell>
-            <AdminShell>
-              <AdminPage />
-            </AdminShell>
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="/admin/:section"
-        element={
-          <ProtectedShell>
-            <AdminShell>
-              <AdminPage />
-            </AdminShell>
-          </ProtectedShell>
-        }
-      />
-      <Route
-        path="*"
-        element={
-          <ProtectedShell>
-            <NotFoundView />
-          </ProtectedShell>
-        }
-      />
-    </Routes>
+        <Route
+          path="/"
+          element={
+            <ProtectedShell>
+              <OverviewPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/discover"
+          element={
+            <ProtectedShell>
+              <DiscoverPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/library"
+          element={
+            <ProtectedShell>
+              <LibraryPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/history"
+          element={
+            <ProtectedShell>
+              <HistoryPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/calendar"
+          element={
+            <ProtectedShell>
+              <CalendarPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/movies/tmdb/:tmdbId"
+          element={
+            <ProtectedShell>
+              <MovieDetailPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/movies/:mediaItemId"
+          element={
+            <ProtectedShell>
+              <MovieDetailPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/tv/tmdb/:tmdbId"
+          element={
+            <ProtectedShell>
+              <TvShowDetailPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/tv/:mediaItemId"
+          element={
+            <ProtectedShell>
+              <TvShowDetailPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/collections"
+          element={
+            <ProtectedShell>
+              <CollectionsPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/collections/:collectionId"
+          element={
+            <ProtectedShell>
+              <CollectionDetailPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/statistics"
+          element={
+            <ProtectedShell>
+              <StatisticsPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/community"
+          element={
+            <ProtectedShell>
+              <CommunityPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/plugins"
+          element={
+            <ProtectedShell>
+              <PluginsImportPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedShell>
+              <ProfilePage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/u/:username"
+          element={
+            <ProtectedShell>
+              <PublicProfilePage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/profile/:username"
+          element={
+            <ProtectedShell>
+              <PublicProfilePage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedShell>
+              <SettingsPage />
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <ProtectedShell>
+              <AdminShell>
+                <AdminPage />
+              </AdminShell>
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="/admin/:section"
+          element={
+            <ProtectedShell>
+              <AdminShell>
+                <AdminPage />
+              </AdminShell>
+            </ProtectedShell>
+          }
+        />
+        <Route
+          path="*"
+          element={
+            <ProtectedShell>
+              <NotFoundView />
+            </ProtectedShell>
+          }
+        />
+      </Routes>
+    </Suspense>
   );
+}
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (pathname) {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }
+  }, [pathname]);
+  return null;
 }
 
 export function App() {
   return (
-    <BrowserRouter>
-      <ToastProvider>
-        <AuthProvider>
-          <AppRoutes />
-        </AuthProvider>
-      </ToastProvider>
-    </BrowserRouter>
+    <I18nProvider>
+      <BrowserRouter>
+        <ScrollToTop />
+        <ToastProvider>
+          <AuthProvider>
+            <AppRoutes />
+          </AuthProvider>
+        </ToastProvider>
+      </BrowserRouter>
+    </I18nProvider>
   );
 }
