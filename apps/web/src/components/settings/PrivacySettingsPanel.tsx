@@ -278,9 +278,7 @@ export function PrivacySettingsPanel() {
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <div className="text-xs font-semibold text-ink">
-              Muted ({safety.mutedUsers.length})
-            </div>
+            <div className="text-xs font-semibold text-ink">Muted ({safety.mutedUsers.length})</div>
             {safety.mutedUsers.length === 0 ? (
               <p className="text-xs text-ink-muted">No muted accounts.</p>
             ) : (
@@ -376,7 +374,9 @@ export function PrivacySettingsPanel() {
               type="submit"
               size="sm"
               variant="secondary"
-              disabled={submittingAppeal || !appealActionId.trim() || appealReason.trim().length < 5}
+              disabled={
+                submittingAppeal || !appealActionId.trim() || appealReason.trim().length < 5
+              }
             >
               {submittingAppeal ? "Submitting…" : "Submit appeal"}
             </Button>

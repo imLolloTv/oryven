@@ -115,6 +115,7 @@ export const userProfileSchema = z.object({
   displayName: z.string().nullable(),
   email: z.string().nullable(),
   avatarUrl: z.string().nullable(),
+  locale: z.string().min(2).max(16).default("en"),
   role: userRoleSchema,
   isActive: z.boolean(),
   approvalStatus: approvalStatusSchema.default("approved"),
@@ -129,6 +130,7 @@ export const updateProfileSchema = z
     confirmUsername: z.boolean().optional(),
     displayName: z.string().trim().min(1).max(128).nullable().optional(),
     avatarUrl: z.string().url().max(2048).nullable().optional(),
+    locale: z.string().trim().min(2).max(16).optional(),
   })
   .strict();
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

@@ -1,4 +1,4 @@
-import { OryvenApiError } from "@oryven/api-client";
+﻿import { OryvenApiError } from "@oryven/api-client";
 import type { CommunityProfileResponse } from "@oryven/shared";
 import {
   Avatar,
@@ -42,6 +42,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ReportDialog } from "../components/community/ReportDialog.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { apiClient } from "../lib/api.ts";
 import { formatDisplayDate, mediaDetailPath } from "../lib/media.ts";
 
@@ -53,6 +54,13 @@ export function PublicProfilePage() {
   const { notify } = useToast();
 
   const [profile, setProfile] = useState<CommunityProfileResponse | null>(null);
+  useDocumentTitle(
+    profile?.member.displayName
+      ? `${profile.member.displayName} (@${profile.member.username})`
+      : username
+        ? `@${username}`
+        : undefined,
+  );
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -299,7 +307,7 @@ export function PublicProfilePage() {
                     <>
                       <div className="px-3 py-1.5 text-[11px] text-ink-secondary">
                         {member.isMuted
-                          ? "Muted — their posts are hidden from your feed."
+                          ? "Muted â€” their posts are hidden from your feed."
                           : "Mute hides posts from your feed without blocking."}
                       </div>
                       <DropdownItem
@@ -333,7 +341,7 @@ export function PublicProfilePage() {
                           close();
                           void runRelationAction(
                             () => apiClient.blockUser(member.id),
-                            `Blocked @${member.username}. You can unblock them anytime in Settings → Privacy.`,
+                            `Blocked @${member.username}. You can unblock them anytime in Settings â†’ Privacy.`,
                           );
                         }}
                       >
@@ -475,7 +483,7 @@ export function PublicProfilePage() {
                       />
                     ) : (
                       <div className="flex h-full items-center justify-center text-[10px] text-ink-muted">
-                        —
+                        â€”
                       </div>
                     )}
                   </div>
@@ -539,7 +547,7 @@ export function PublicProfilePage() {
                           />
                         ) : (
                           <div className="flex h-full items-center justify-center text-[10px] text-ink-muted">
-                            —
+                            â€”
                           </div>
                         )}
                       </div>
@@ -553,7 +561,7 @@ export function PublicProfilePage() {
                           </Link>
                           <div className="flex items-center gap-2 text-xs text-ink-muted tabular-nums">
                             {rev.rating !== null && (
-                              <Badge variant="neutral">★ {rev.rating}/10</Badge>
+                              <Badge variant="neutral">â˜… {rev.rating}/10</Badge>
                             )}
                             <span>{formatDisplayDate(rev.createdAt)}</span>
                           </div>

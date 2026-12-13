@@ -112,8 +112,10 @@ export function MediaRemindersPanel() {
                 key={tab.id}
                 type="button"
                 onClick={() => setBucket(tab.id)}
-                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                  bucket === tab.id ? "bg-ink text-accent-ink" : "text-ink-secondary hover:text-ink"
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  bucket === tab.id
+                    ? "bg-accent-active text-accent-ink shadow-sm"
+                    : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                 }`}
               >
                 {tab.label}

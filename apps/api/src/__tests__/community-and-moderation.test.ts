@@ -339,44 +339,12 @@ describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & M
     };
     expect(feedJson.items.some((i) => i.targetId === reviewId && Boolean(i.rankReason))).toBe(true);
 
-    // 3. Advanced Poll (PD-037: after_vote visibility, no vote change)
+    // 3. Polls removed from Community (#73)
     const pollRes = await app.request("/api/v1/community/polls", {
-      method: "POST",
+      method: "GET",
       headers: hdrs(bob.cookie),
-      body: JSON.stringify({
-        question: "Best Nolan film?",
-        options: ["Inception", "Interstellar"],
-        allowMultiple: false,
-        allowVoteChange: false,
-        resultsVisibility: "after_vote",
-      }),
     });
-    expect(pollRes.status).toBe(201);
-    const poll = (await pollRes.json()) as {
-      id: string;
-      resultsVisible: boolean;
-      options: Array<{ id: string; voteCount: number | null }>;
-    };
-    expect(poll.resultsVisible).toBe(false);
-    expect(poll.options[0]?.voteCount).toBeNull();
-
-    const voteRes = await app.request(`/api/v1/community/polls/${poll.id}/vote`, {
-      method: "POST",
-      headers: hdrs(alice.cookie),
-      body: JSON.stringify({ optionIds: [poll.options[0]?.id] }),
-    });
-    expect(voteRes.status).toBe(200);
-    const votedPoll = (await voteRes.json()) as { resultsVisible: boolean; totalVotes: number };
-    expect(votedPoll.resultsVisible).toBe(true);
-    expect(votedPoll.totalVotes).toBe(1);
-
-    // Changing vote rejected when allowVoteChange=false
-    const changeVote = await app.request(`/api/v1/community/polls/${poll.id}/vote`, {
-      method: "POST",
-      headers: hdrs(alice.cookie),
-      body: JSON.stringify({ optionIds: [poll.options[1]?.id] }),
-    });
-    expect(changeVote.status).toBe(403);
+    expect(pollRes.status).toBe(404);
 
     // 4. Moderation (PD-038): Alice reports Bob's review -> Admin hides review & logs audit -> Bob appeals
     const repRes = await app.request("/api/v1/moderation/reports", {

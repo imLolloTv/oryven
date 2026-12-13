@@ -169,8 +169,10 @@ export function SetupPage() {
                     setMode("oidc");
                     setError(null);
                   }}
-                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                    mode === "oidc" ? "bg-ink text-accent-ink" : "text-ink-secondary hover:text-ink"
+                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    mode === "oidc"
+                      ? "bg-accent-active text-accent-ink shadow-sm"
+                      : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                   }`}
                 >
                   OIDC Sign-In
@@ -183,10 +185,10 @@ export function SetupPage() {
                     setMode("local");
                     setError(null);
                   }}
-                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     mode === "local"
-                      ? "bg-ink text-accent-ink"
-                      : "text-ink-secondary hover:text-ink"
+                      ? "bg-accent-active text-accent-ink shadow-sm"
+                      : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                   }`}
                 >
                   Local Account

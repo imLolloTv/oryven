@@ -7,6 +7,7 @@ export interface AuthenticatedUser {
   displayName: string | null;
   email: string | null;
   avatarUrl: string | null;
+  locale?: string;
   role: UserRole;
   isActive: boolean;
   approvalStatus: string;

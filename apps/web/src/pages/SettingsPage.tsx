@@ -26,6 +26,8 @@ import {
   LogOut,
   Plus,
   Shield,
+  Smartphone,
+  Tablet,
   Trash2,
   User,
 } from "lucide-react";
@@ -37,6 +39,7 @@ import { PrivacySettingsPanel } from "../components/settings/PrivacySettingsPane
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
+import { detectSessionDevice } from "../lib/device.ts";
 
 type SettingsTab = "account" | "privacy" | "sessions" | "api-keys" | "notifications";
 
@@ -426,8 +429,13 @@ export function SettingsPage() {
                     variant={selected ? "primary" : "secondary"}
                     size="sm"
                     onClick={() => {
-                      setLocale(entry.code as SupportedLocale);
+                      const nextLocale = entry.code as SupportedLocale;
+                      setLocale(nextLocale);
                       notify(t("settings.languageUpdated", { language: entry.label }), "success");
+                      void apiClient
+                        .updateMyProfile({ locale: nextLocale })
+                        .then((updated) => setUserProfile(updated))
+                        .catch(() => undefined);
                     }}
                   >
                     {entry.label} ({entry.code.toUpperCase()})
@@ -504,36 +512,58 @@ export function SettingsPage() {
               <p className="text-sm text-ink-secondary">No active sessions found.</p>
             ) : (
               <ul className="space-y-2.5">
-                {sessions.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Laptop className="h-4 w-4 text-ink-secondary" />
-                        <span className="text-sm font-medium text-ink">
-                          {item.userAgent || "Unknown browser / client"}
-                        </span>
-                        {item.isCurrent && <Badge variant="success">Current session</Badge>}
-                      </div>
-                      <div className="text-xs text-ink-secondary tabular-nums">
-                        {item.ipAddress ? `IP ${item.ipAddress} · ` : ""}
-                        Last active {new Date(item.lastSeenAt).toLocaleString()} · Expires{" "}
-                        {new Date(item.expiresAt).toLocaleDateString()}
-                      </div>
-                    </div>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      disabled={revokingId === item.id}
-                      onClick={() => void handleRevokeSession(item.id)}
+                {sessions.map((item) => {
+                  const device = detectSessionDevice(item.userAgent);
+                  const DeviceIcon =
+                    device.type === "mobile"
+                      ? Smartphone
+                      : device.type === "tablet"
+                        ? Tablet
+                        : device.type === "desktop"
+                          ? Laptop
+                          : Globe;
+                  return (
+                    <li
+                      key={item.id}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      {revokingId === item.id ? "Revoking…" : "Revoke"}
-                    </Button>
-                  </li>
-                ))}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <DeviceIcon
+                            aria-hidden="true"
+                            className="h-4 w-4 shrink-0 text-ink-secondary"
+                          />
+                          <span
+                            className="text-sm font-medium text-ink"
+                            title={item.userAgent ?? undefined}
+                          >
+                            {device.label}
+                          </span>
+                          {item.isCurrent && <Badge variant="success">Current session</Badge>}
+                        </div>
+                        <div className="text-xs text-ink-secondary tabular-nums">
+                          {item.ipAddress ? `IP ${item.ipAddress} · ` : ""}
+                          Last active {new Date(item.lastSeenAt).toLocaleString()} · Expires{" "}
+                          {new Date(item.expiresAt).toLocaleDateString()}
+                        </div>
+                        {item.userAgent && device.label !== item.userAgent && (
+                          <div className="truncate text-[11px] text-ink-muted">
+                            {item.userAgent}
+                          </div>
+                        )}
+                      </div>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={revokingId === item.id}
+                        onClick={() => void handleRevokeSession(item.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {revokingId === item.id ? "Revoking…" : "Revoke"}
+                      </Button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </CardContent>

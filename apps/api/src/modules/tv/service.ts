@@ -18,6 +18,7 @@ import {
   type TvSeasonDetailResponse,
   type TvShowCreator,
   type TvShowDetailResponse,
+  isDateInFuture,
 } from "@oryven/shared";
 import { and, asc, eq, gte, isNotNull, max, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
@@ -29,6 +30,11 @@ import {
   upsertCatalogCredits,
   upsertCatalogGenres,
 } from "../movies/catalog-upsert.ts";
+import {
+  loadMediaLocalizationMap,
+  normalizeLocaleCode,
+  upsertMediaLocalization,
+} from "../movies/localization.ts";
 import type { TmdbAdapterClient, TmdbTvSeasonData, TmdbTvShowData } from "../movies/tmdb.ts";
 
 /**
@@ -72,6 +78,7 @@ export async function computeUserTvProgress(
       .select({
         tvEpisodeId: mediaActivity.tvEpisodeId,
         seasonNumber: tvEpisodes.seasonNumber,
+        watchCount: sql<number>`count(*)::int`,
       })
       .from(mediaActivity)
       .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
@@ -88,10 +95,12 @@ export async function computeUserTvProgress(
   const watchedSet = new Set<string>();
   const watchedBySeason = new Map<number, number>();
   let watchedRegularEpisodes = 0;
+  let totalWatchCount = 0;
 
   for (const row of watchedEpisodeRows) {
     if (!row.tvEpisodeId) continue;
     watchedSet.add(row.tvEpisodeId);
+    totalWatchCount += Number(row.watchCount ?? 1);
     watchedBySeason.set(row.seasonNumber, (watchedBySeason.get(row.seasonNumber) ?? 0) + 1);
     if (row.seasonNumber >= 1) {
       watchedRegularEpisodes += 1;
@@ -115,13 +124,19 @@ export async function computeUserTvProgress(
       ? Math.min(100, Math.round((watchedRegularEpisodes / totalRegularEpisodes) * 100))
       : 0;
 
-  const nextEpRow = regularEpisodes.find((ep) => !watchedSet.has(ep.id)) ?? null;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const firstUnwatched = regularEpisodes.find((ep) => !watchedSet.has(ep.id)) ?? null;
+  const nextEpRow =
+    firstUnwatched && !isDateInFuture(firstUnwatched.airDate, todayIso) ? firstUnwatched : null;
+  const upcomingEpRow =
+    firstUnwatched && isDateInFuture(firstUnwatched.airDate, todayIso) ? firstUnwatched : null;
 
   return {
     progress: {
       watchedRegularEpisodes,
       totalRegularEpisodes,
       completionPercentage,
+      totalWatchCount,
       nextEpisode: nextEpRow
         ? {
             id: nextEpRow.id,
@@ -130,6 +145,16 @@ export async function computeUserTvProgress(
             name: nextEpRow.name,
             airDate: nextEpRow.airDate,
             stillUrl: nextEpRow.stillUrl,
+          }
+        : null,
+      upcomingEpisode: upcomingEpRow
+        ? {
+            id: upcomingEpRow.id,
+            seasonNumber: upcomingEpRow.seasonNumber,
+            episodeNumber: upcomingEpRow.episodeNumber,
+            name: upcomingEpRow.name,
+            airDate: upcomingEpRow.airDate,
+            stillUrl: upcomingEpRow.stillUrl,
           }
         : null,
     },
@@ -192,19 +217,38 @@ export class TvService {
     private readonly tmdb: TmdbAdapterClient,
   ) {}
 
-  async importTmdbTvShow(tmdbId: string, userId: string): Promise<TvShowDetailResponse> {
+  async importTmdbTvShow(
+    tmdbId: string,
+    userId: string,
+    locale?: string,
+  ): Promise<TvShowDetailResponse> {
     if (!this.tmdb.getTvShowDetails) {
       throw new HTTPException(503, {
         message: "TV show import is not supported by the active metadata adapter",
       });
     }
-    const data = await this.tmdb.getTvShowDetails(tmdbId);
+    const data = await this.tmdb.getTvShowDetails(tmdbId, "en");
     if (!data) {
       throw new HTTPException(404, { message: `TV show with TMDB ID ${tmdbId} was not found` });
     }
 
     const mediaItemId = await this.upsertTmdbTvShow(data);
-    const detail = await this.getLocalTvShowDetails(mediaItemId, userId);
+    const normalizedLocale = normalizeLocaleCode(locale);
+    if (normalizedLocale !== "en") {
+      const localized = await this.tmdb
+        .getTvShowDetails(tmdbId, normalizedLocale)
+        .catch(() => null);
+      if (localized) {
+        await upsertMediaLocalization(this.db, mediaItemId, normalizedLocale, {
+          title: localized.title,
+          overview: localized.overview,
+          tagline: localized.tagline,
+          posterUrl: localized.posterUrl,
+          backdropUrl: localized.backdropUrl,
+        });
+      }
+    }
+    const detail = await this.getLocalTvShowDetails(mediaItemId, userId, normalizedLocale);
     if (!detail) {
       throw new Error("Imported TV show could not be loaded");
     }
@@ -353,6 +397,7 @@ export class TvService {
   async getLocalTvShowDetails(
     mediaItemId: string,
     userId: string,
+    locale?: string,
   ): Promise<TvShowDetailResponse | null> {
     const itemRows = await this.db
       .select()
@@ -374,6 +419,46 @@ export class TvService {
         .where(eq(tvSeasons.mediaItemId, item.id))
         .orderBy(asc(tvSeasons.seasonNumber)),
     ]);
+
+    const normalizedLocale = normalizeLocaleCode(locale);
+    let localized = (await loadMediaLocalizationMap(this.db, [item.id], normalizedLocale)).get(
+      item.id,
+    );
+    if (
+      !localized &&
+      normalizedLocale !== "en" &&
+      this.tmdb.isConfigured &&
+      this.tmdb.getTvShowDetails
+    ) {
+      const tmdbExt = extRows.find((e) => e.provider === "tmdb" && e.namespace === "tv");
+      if (tmdbExt) {
+        const fetched = await this.tmdb
+          .getTvShowDetails(tmdbExt.externalId, normalizedLocale)
+          .catch(() => null);
+        if (fetched) {
+          localized = {
+            title: fetched.title,
+            overview: fetched.overview,
+            tagline: fetched.tagline,
+            posterUrl: fetched.posterUrl,
+            backdropUrl: fetched.backdropUrl,
+          };
+          await upsertMediaLocalization(this.db, item.id, normalizedLocale, localized).catch(
+            () => undefined,
+          );
+        }
+      }
+    }
+
+    const effectiveItem = localized
+      ? {
+          ...item,
+          title: localized.title,
+          overview: localized.overview ?? item.overview,
+          posterUrl: localized.posterUrl ?? item.posterUrl,
+          backdropUrl: localized.backdropUrl ?? item.backdropUrl,
+        }
+      : item;
 
     const userScoped = await withUserContext(this.db, userId, async (tx) => {
       const [libraryRows, progressData] = await Promise.all([
@@ -411,16 +496,16 @@ export class TvService {
     const details = tvDetailRows[0];
 
     return {
-      item: toCatalogItemDto(item, extRows, null),
+      item: toCatalogItemDto(effectiveItem, extRows, null),
       tvDetails: {
-        firstAirDate: details?.firstAirDate ?? item.releaseDate,
+        firstAirDate: details?.firstAirDate ?? effectiveItem.releaseDate,
         lastAirDate: details?.lastAirDate ?? null,
         numberOfSeasons:
           details?.numberOfSeasons ?? seasonRows.filter((s) => s.seasonNumber >= 1).length,
         numberOfEpisodes: details?.numberOfEpisodes ?? null,
         episodeRunTimeMinutes: details?.episodeRunTimeMinutes ?? null,
         status: details?.status ?? null,
-        tagline: details?.tagline ?? null,
+        tagline: localized?.tagline ?? details?.tagline ?? null,
         inProduction: details?.inProduction ?? false,
       },
       genres,
@@ -691,5 +776,28 @@ export class TvService {
     });
 
     return this.getSeasonDetails(mediaItemId, seasonNumber, userId);
+  }
+
+  async markSeriesWatched(
+    mediaItemId: string,
+    userId: string,
+    input: MarkSeasonWatchedInput,
+    locale?: string,
+  ): Promise<TvShowDetailResponse | null> {
+    const regularSeasons = await this.db
+      .select({ seasonNumber: tvSeasons.seasonNumber })
+      .from(tvSeasons)
+      .where(and(eq(tvSeasons.mediaItemId, mediaItemId), gte(tvSeasons.seasonNumber, 1)))
+      .orderBy(asc(tvSeasons.seasonNumber));
+
+    if (regularSeasons.length === 0) {
+      return this.getLocalTvShowDetails(mediaItemId, userId, locale);
+    }
+
+    for (const season of regularSeasons) {
+      await this.markSeasonWatched(mediaItemId, season.seasonNumber, userId, input);
+    }
+
+    return this.getLocalTvShowDetails(mediaItemId, userId, locale);
   }
 }

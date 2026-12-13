@@ -1,5 +1,11 @@
 import { OryvenApiError } from "@oryven/api-client";
-import type { ActivityEntry, DiscoverItem, LibraryEntry, NextUpItem } from "@oryven/shared";
+import {
+  type ActivityEntry,
+  type DiscoverItem,
+  type LibraryEntry,
+  type NextUpItem,
+  isDateInFuture,
+} from "@oryven/shared";
 import {
   Badge,
   Button,
@@ -88,6 +94,7 @@ export function OverviewPage() {
   const [loading, setLoading] = useState(true);
   const [inProgressItems, setInProgressItems] = useState<LibraryEntry[]>([]);
   const [nextUpItems, setNextUpItems] = useState<NextUpItem[]>([]);
+  const [upcomingNextUp, setUpcomingNextUp] = useState<NextUpItem[]>([]);
   const [loggingNextUpId, setLoggingNextUpId] = useState<string | null>(null);
   const [watchlistItems, setWatchlistItems] = useState<LibraryEntry[]>([]);
   const [recentWatches, setRecentWatches] = useState<ActivityEntry[]>([]);
@@ -120,7 +127,8 @@ export function OverviewPage() {
 
       setInProgressItems(inProgressRes.items);
       setNextUpItems(nextUpRes.items);
-      setWatchlistItems(watchlistRes.items);
+      setUpcomingNextUp(nextUpRes.upcoming ?? []);
+      setWatchlistItems(watchlistRes.items.filter((item) => item.status !== "dropped"));
       setRecentWatches(activityRes.items);
       setCounts({
         total: allLib.pagination.totalItems,
@@ -328,50 +336,123 @@ export function OverviewPage() {
       )}
 
       {/* Continue Watching */}
-      {(loading || inProgressItems.length > 0) && (
-        <section aria-label="Continue Watching" className="space-y-4">
-          <ProgrammeSectionHeader
-            title="Continue Watching"
-            subtitle="Titles currently in progress in your library"
-            actionTo="/library?status=in_progress"
-            actionLabel="All in progress"
-          />
+      {(() => {
+        const upcomingShowIds = new Set(upcomingNextUp.map((u) => u.mediaItemId));
+        const continuableInProgress = inProgressItems.filter(
+          (entry) =>
+            entry.status !== "dropped" &&
+            !upcomingShowIds.has(entry.mediaItemId) &&
+            !isDateInFuture(entry.mediaItem?.releaseDate),
+        );
+        const upcomingTrackedMedia = [
+          ...inProgressItems.filter((entry) => isDateInFuture(entry.mediaItem?.releaseDate)),
+          ...watchlistItems.filter(
+            (entry) =>
+              entry.status !== "dropped" &&
+              isDateInFuture(entry.mediaItem?.releaseDate) &&
+              !inProgressItems.some((ip) => ip.mediaItemId === entry.mediaItemId),
+          ),
+        ];
 
-          {loading ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-              {["cw1", "cw2", "cw3", "cw4", "cw5", "cw6"].map((key) => (
-                <PosterSkeleton key={key} />
-              ))}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-              {inProgressItems.map((entry) => {
-                const media = entry.mediaItem;
-                const year = formatReleaseYear(media?.releaseDate);
-                const subtitle =
-                  media?.mediaType === "tv_show" && entry.progress
-                    ? `${entry.progress.watchedEpisodes}/${entry.progress.totalEpisodes} eps`
-                    : [year, formatRuntime(media?.runtimeMinutes)].filter(Boolean).join(" · ") ||
-                      "In Progress";
-                return (
-                  <MediaCard
-                    key={entry.id}
-                    to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
-                    title={media?.title ?? "Untitled"}
-                    subtitle={subtitle}
-                    posterUrl={media?.posterUrl}
-                    mediaType={normalizeDisplayMediaType(media?.mediaType)}
-                    rating={entry.rating}
-                    status={entry.status}
-                    inWatchlist={entry.inWatchlist}
-                    progressPercent={entry.progress?.completionPercentage ?? null}
-                  />
-                );
-              })}
-            </div>
-          )}
-        </section>
-      )}
+        return (
+          <>
+            {(loading || continuableInProgress.length > 0) && (
+              <section aria-label="Continue Watching" className="space-y-4">
+                <ProgrammeSectionHeader
+                  title="Continue Watching"
+                  subtitle="Titles currently in progress in your library"
+                  actionTo="/library?status=in_progress"
+                  actionLabel="All in progress"
+                />
+
+                {loading ? (
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                    {["cw1", "cw2", "cw3", "cw4", "cw5", "cw6"].map((key) => (
+                      <PosterSkeleton key={key} />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                    {continuableInProgress.map((entry) => {
+                      const media = entry.mediaItem;
+                      const year = formatReleaseYear(media?.releaseDate);
+                      const subtitle =
+                        media?.mediaType === "tv_show" && entry.progress
+                          ? `${entry.progress.watchedEpisodes}/${entry.progress.totalEpisodes} eps`
+                          : [year, formatRuntime(media?.runtimeMinutes)]
+                              .filter(Boolean)
+                              .join(" · ") || "In Progress";
+                      return (
+                        <MediaCard
+                          key={entry.id}
+                          to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
+                          title={media?.title ?? "Untitled"}
+                          subtitle={subtitle}
+                          posterUrl={media?.posterUrl}
+                          mediaType={normalizeDisplayMediaType(media?.mediaType)}
+                          rating={entry.rating}
+                          status={entry.status}
+                          inWatchlist={entry.inWatchlist}
+                          progressPercent={entry.progress?.completionPercentage ?? null}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Upcoming Releases & Future Episodes (#70) */}
+            {!loading && (upcomingNextUp.length > 0 || upcomingTrackedMedia.length > 0) && (
+              <section aria-label="Upcoming" className="space-y-4">
+                <ProgrammeSectionHeader
+                  title="Upcoming"
+                  subtitle="Future episodes and unreleased titles you are tracking"
+                  actionTo="/calendar"
+                  actionLabel="Release calendar"
+                />
+
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                  {upcomingNextUp.map((item) => (
+                    <MediaCard
+                      key={`upcoming-tv-${item.mediaItemId}`}
+                      to={`/tv/${item.mediaItemId}`}
+                      title={item.title}
+                      subtitle={`${formatEpisodeCode(item.nextEpisode.seasonNumber, item.nextEpisode.episodeNumber)}${
+                        item.nextEpisode.airDate
+                          ? ` · ${formatDisplayDate(item.nextEpisode.airDate)}`
+                          : ""
+                      }`}
+                      posterUrl={item.posterUrl}
+                      mediaType="tv_show"
+                      progressPercent={item.completionPercentage}
+                    />
+                  ))}
+                  {upcomingTrackedMedia.map((entry) => {
+                    const media = entry.mediaItem;
+                    return (
+                      <MediaCard
+                        key={`upcoming-media-${entry.id}`}
+                        to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
+                        title={media?.title ?? "Untitled"}
+                        subtitle={
+                          media?.releaseDate
+                            ? `Releases ${formatDisplayDate(media.releaseDate)}`
+                            : "Upcoming"
+                        }
+                        posterUrl={media?.posterUrl}
+                        mediaType={normalizeDisplayMediaType(media?.mediaType)}
+                        status={entry.status}
+                        inWatchlist={entry.inWatchlist}
+                      />
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </>
+        );
+      })()}
 
       {/* Recently Watched */}
       {!isLibraryCompletelyEmpty && (
