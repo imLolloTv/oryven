@@ -87,7 +87,13 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       credentials: true,
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowHeaders: ["Content-Type", "Authorization", "X-Request-Id", "Idempotency-Key"],
-      exposeHeaders: ["X-Request-Id", "X-RateLimit-Limit", "X-RateLimit-Remaining"],
+      exposeHeaders: [
+        "X-Request-Id",
+        "X-RateLimit-Limit",
+        "X-RateLimit-Remaining",
+        "X-RateLimit-Reset",
+        "Retry-After",
+      ],
     }),
   );
   app.use("*", createRequestLoggerMiddleware(options.logger));

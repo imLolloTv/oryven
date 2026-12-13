@@ -19,6 +19,7 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 320 }),
   passwordHash: text("password_hash"),
   avatarUrl: text("avatar_url"),
+  locale: varchar("locale", { length: 16 }).default("en").notNull(),
   role: userRoleEnum("role").default("USER").notNull(),
   isActive: boolean("is_active").default(true).notNull(),
   approvalStatus: varchar("approval_status", { length: 32 }).default("approved").notNull(),

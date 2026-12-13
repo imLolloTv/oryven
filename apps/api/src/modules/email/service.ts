@@ -60,7 +60,9 @@ export function renderLocalizedEmail(
       ? `Sei stato invitato a creare un account su Oryven${template.label ? ` (${template.label})` : ""}.\n\nRegistrati qui:\n${template.inviteUrl}`
       : `You have been invited to create an account on Oryven${template.label ? ` (${template.label})` : ""}.\n\nRegister here:\n${template.inviteUrl}`;
     const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${
-      isIt ? "Usa il link di invito personale per completare la registrazione." : "Use your personal invite link to complete registration."
+      isIt
+        ? "Usa il link di invito personale per completare la registrazione."
+        : "Use your personal invite link to complete registration."
     }</p><p style="margin:20px 0"><a href="${template.inviteUrl}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${
       isIt ? "Accetta invito" : "Accept invite"
     }</a></p></div>`;
@@ -188,7 +190,9 @@ async function sendViaSmtp(
       ".",
     ].join("\r\n");
 
-    socket.on("timeout", () => finish({ delivered: false, provider: "smtp", error: "SMTP timeout" }));
+    socket.on("timeout", () =>
+      finish({ delivered: false, provider: "smtp", error: "SMTP timeout" }),
+    );
     socket.on("error", (err: Error) =>
       finish({ delivered: false, provider: "smtp", error: err.message }),
     );

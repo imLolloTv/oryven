@@ -87,6 +87,9 @@ export function registerCalendarRoutes(app: OpenAPIHono<AppEnv>, deps: CalendarR
     const tvByMediaId = new Map<string, (typeof libraryRows)[number]>();
 
     for (const row of libraryRows) {
+      if (row.status === "dropped") {
+        continue;
+      }
       if (row.mediaType === "tv_show") {
         tvByMediaId.set(row.mediaItemId, row);
       } else if (row.releaseDate && row.releaseDate >= from && row.releaseDate <= to) {

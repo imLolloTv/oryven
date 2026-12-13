@@ -70,6 +70,10 @@ export function createErrorHandler(logger: Logger, appUrl?: string) {
       if (appUrl && isBrowserNavigation(c)) {
         return redirectToErrorPage(c, appUrl, err.status, requestId);
       }
+      const retryAfter = err.res?.headers.get("retry-after");
+      if (retryAfter) {
+        c.header("Retry-After", retryAfter);
+      }
       const body: ApiErrorResponse = {
         error: {
           code:
@@ -79,7 +83,13 @@ export function createErrorHandler(logger: Logger, appUrl?: string) {
                 ? "FORBIDDEN"
                 : err.status === 404
                   ? "NOT_FOUND"
-                  : "VALIDATION_ERROR",
+                  : err.status === 409
+                    ? "CONFLICT"
+                    : err.status === 429
+                      ? "RATE_LIMITED"
+                      : err.status === 503
+                        ? "SERVICE_UNAVAILABLE"
+                        : "VALIDATION_ERROR",
           message: err.message,
           requestId,
         },

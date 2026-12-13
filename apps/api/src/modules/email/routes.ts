@@ -1,11 +1,6 @@
 import { type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Logger } from "@oryven/config";
-import {
-  type OryvenDatabase,
-  instanceEmailSettings,
-  userSessions,
-  users,
-} from "@oryven/database";
+import { type OryvenDatabase, instanceEmailSettings, userSessions, users } from "@oryven/database";
 import { eq, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
@@ -176,14 +171,14 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
   app.post("/api/v1/auth/password-reset/request", async (c) => {
     const raw = (await c.req.json().catch(() => ({}))) as { email?: string; locale?: string };
     const email = raw.email?.trim().toLowerCase();
-    if (email && email.includes("@")) {
+    if (email?.includes("@")) {
       const [user] = await deps.db
         .select()
         .from(users)
         .where(sql`LOWER(${users.email}) = ${email}`)
         .limit(1);
 
-      if (user && user.isActive && user.approvalStatus === "approved") {
+      if (user?.isActive && user.approvalStatus === "approved") {
         const { rawToken } = await createAuthActionToken(deps.db, user.id, "password_reset", 30);
         const resetUrl = `${deps.appUrl.replace(/\/+$/, "")}/login?resetToken=${encodeURIComponent(rawToken)}`;
         const rendered = renderLocalizedEmail(

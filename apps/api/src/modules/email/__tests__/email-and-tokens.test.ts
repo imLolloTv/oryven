@@ -5,7 +5,11 @@ import { renderLocalizedEmail } from "../service.ts";
 describe("Instance Email Service & Templates (#78)", () => {
   it("renders localized Italian and English password reset emails without leaking raw secrets", () => {
     const enMail = renderLocalizedEmail(
-      { kind: "password_reset", resetUrl: "https://oryven.example/login?resetToken=abc", expiresMinutes: 30 },
+      {
+        kind: "password_reset",
+        resetUrl: "https://oryven.example/login?resetToken=abc",
+        expiresMinutes: 30,
+      },
       "en",
     );
     expect(enMail.subject).toContain("Reset your Oryven password");
@@ -13,7 +17,11 @@ describe("Instance Email Service & Templates (#78)", () => {
     expect(enMail.html).toContain("https://oryven.example/login?resetToken=abc");
 
     const itMail = renderLocalizedEmail(
-      { kind: "password_reset", resetUrl: "https://oryven.example/login?resetToken=abc", expiresMinutes: 30 },
+      {
+        kind: "password_reset",
+        resetUrl: "https://oryven.example/login?resetToken=abc",
+        expiresMinutes: 30,
+      },
       "it-IT",
     );
     expect(itMail.subject).toContain("Reimposta la tua password");

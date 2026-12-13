@@ -662,7 +662,7 @@ export function AdminPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <Badge variant="neutral">{systemInfo?.milestone ?? "Core"}</Badge>
+                <Badge variant="neutral">Plugin Host Active</Badge>
               </CardContent>
             </Card>
           </div>
@@ -689,7 +689,7 @@ export function AdminPage() {
                     >
                       <div>
                         <div className="text-xs font-medium capitalize text-ink">{mod.name}</div>
-                        <div className="text-[11px] text-ink-muted">{mod.milestone}</div>
+                        <div className="text-[11px] text-ink-muted">{mod.description}</div>
                       </div>
                       <Badge variant={mod.status === "implemented" ? "success" : "neutral"}>
                         {mod.status}

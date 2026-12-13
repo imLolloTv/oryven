@@ -33,6 +33,34 @@ export const mediaItems = pgTable(
 );
 
 /**
+ * Per-locale localized metadata cache for global catalog items.
+ * Keeps `media_items` canonical while allowing users with different language
+ * preferences to view localized titles, overviews, taglines, and artwork.
+ */
+export const mediaItemLocalizations = pgTable(
+  "media_item_localizations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    mediaItemId: uuid("media_item_id")
+      .notNull()
+      .references(() => mediaItems.id, { onDelete: "cascade" }),
+    locale: varchar("locale", { length: 16 }).notNull(),
+    title: varchar("title", { length: 512 }).notNull(),
+    overview: text("overview"),
+    tagline: varchar("tagline", { length: 512 }),
+    posterUrl: text("poster_url"),
+    backdropUrl: text("backdrop_url"),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("media_item_localizations_item_locale_uidx").on(table.mediaItemId, table.locale),
+    index("media_item_localizations_locale_idx").on(table.locale),
+  ],
+);
+
+/**
  * Provider-namespaced external identifiers (e.g. tmdb/movie/550, imdb/title/tt0137523).
  */
 export const mediaExternalIds = pgTable(

@@ -419,6 +419,20 @@ export class OryvenApiClient {
     );
   }
 
+  async markTvSeriesWatched(
+    mediaItemId: string,
+    input?: Partial<MarkSeasonWatchedInput>,
+  ): Promise<TvShowDetailResponse> {
+    return this.request(
+      `/api/v1/tv/${encodeURIComponent(mediaItemId)}/watch`,
+      tvShowDetailResponseSchema,
+      {
+        method: "POST",
+        body: JSON.stringify(input ?? {}),
+      },
+    );
+  }
+
   async searchMovies(query: Partial<TmdbSearchQuery> & { q: string }): Promise<TmdbSearchResponse> {
     const params = new URLSearchParams();
     params.set("q", query.q);

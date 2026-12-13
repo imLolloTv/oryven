@@ -14,6 +14,7 @@ import {
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
+import { resolveRequestLocale } from "./localization.ts";
 import { MoviesService } from "./service.ts";
 import type { TmdbAdapterClient } from "./tmdb.ts";
 
@@ -52,7 +53,10 @@ export function registerMoviesRoutes(app: OpenAPIHono<AppEnv>, deps: MoviesRoute
 
   app.openapi(discoverSearchRoute, async (c) => {
     const query = c.req.valid("query");
-    const results = await service.searchDiscover(query);
+    const results = await service.searchDiscover({
+      ...query,
+      language: resolveRequestLocale(c),
+    });
     return c.json(results, 200);
   });
 
@@ -78,7 +82,10 @@ export function registerMoviesRoutes(app: OpenAPIHono<AppEnv>, deps: MoviesRoute
 
   app.openapi(discoverTrendingRoute, async (c) => {
     const query = c.req.valid("query");
-    const results = await service.getTrendingDiscover(query);
+    const results = await service.getTrendingDiscover({
+      ...query,
+      language: resolveRequestLocale(c),
+    });
     return c.json(results, 200);
   });
 
@@ -104,7 +111,7 @@ export function registerMoviesRoutes(app: OpenAPIHono<AppEnv>, deps: MoviesRoute
 
   app.openapi(tvPreviewRoute, async (c) => {
     const { tmdbId } = c.req.valid("param");
-    const preview = await service.getTvShowPreview(tmdbId);
+    const preview = await service.getTvShowPreview(tmdbId, resolveRequestLocale(c));
     return c.json(preview, 200);
   });
 
@@ -130,7 +137,10 @@ export function registerMoviesRoutes(app: OpenAPIHono<AppEnv>, deps: MoviesRoute
 
   app.openapi(searchMoviesRoute, async (c) => {
     const query = c.req.valid("query");
-    const results = await service.searchTmdbMovies(query);
+    const results = await service.searchTmdbMovies({
+      ...query,
+      language: resolveRequestLocale(c),
+    });
     return c.json(results, 200);
   });
 
@@ -156,7 +166,7 @@ export function registerMoviesRoutes(app: OpenAPIHono<AppEnv>, deps: MoviesRoute
 
   app.openapi(tmdbPreviewRoute, async (c) => {
     const { tmdbId } = c.req.valid("param");
-    const preview = await service.getTmdbPreview(tmdbId);
+    const preview = await service.getTmdbPreview(tmdbId, resolveRequestLocale(c));
     return c.json(preview, 200);
   });
 
@@ -183,7 +193,7 @@ export function registerMoviesRoutes(app: OpenAPIHono<AppEnv>, deps: MoviesRoute
   app.openapi(importTmdbMovieRoute, async (c) => {
     const auth = getAuthContext(c);
     const { tmdbId } = c.req.valid("param");
-    const detail = await service.importTmdbMovie(tmdbId, auth.user.id);
+    const detail = await service.importTmdbMovie(tmdbId, auth.user.id, resolveRequestLocale(c));
     return c.json(detail, 200);
   });
 
@@ -211,7 +221,11 @@ export function registerMoviesRoutes(app: OpenAPIHono<AppEnv>, deps: MoviesRoute
   app.openapi(getLocalMovieRoute, async (c) => {
     const auth = getAuthContext(c);
     const { mediaItemId } = c.req.valid("param");
-    const detail = await service.getLocalMovieDetails(mediaItemId, auth.user.id);
+    const detail = await service.getLocalMovieDetails(
+      mediaItemId,
+      auth.user.id,
+      resolveRequestLocale(c),
+    );
     if (!detail) {
       return c.json(
         {
@@ -255,7 +269,7 @@ export function registerMoviesRoutes(app: OpenAPIHono<AppEnv>, deps: MoviesRoute
       );
     }
 
-    const extras = await deps.tmdb.getMediaExtras(mediaType, tmdbId);
+    const extras = await deps.tmdb.getMediaExtras(mediaType, tmdbId, resolveRequestLocale(c));
     return c.json(extras, 200);
   });
 }
