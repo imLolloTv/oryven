@@ -31,8 +31,10 @@ import {
   upsertCatalogGenres,
 } from "../movies/catalog-upsert.ts";
 import {
+  loadEpisodeLocalizationMap,
   loadMediaLocalizationMap,
   normalizeLocaleCode,
+  upsertEpisodeLocalizations,
   upsertMediaLocalization,
 } from "../movies/localization.ts";
 import type { TmdbAdapterClient, TmdbTvSeasonData, TmdbTvShowData } from "../movies/tmdb.ts";
@@ -562,21 +564,17 @@ export class TvService {
     const normalizedLocale = normalizeLocaleCode(locale);
 
     if (season.syncedAt && (existingEpisodes.length > 0 || season.episodeCount === 0)) {
-      if (normalizedLocale !== "en" && tmdbId && this.tmdb.getTvSeasonDetails) {
-        const localized = await this.tmdb
-          .getTvSeasonDetails(tmdbId, seasonNumber, normalizedLocale)
-          .catch(() => null);
-        if (localized) {
-          const epByNumber = new Map(localized.episodes.map((ep) => [ep.episodeNumber, ep]));
+      if (normalizedLocale !== "en" && existingEpisodes.length > 0) {
+        const cachedLocs = await loadEpisodeLocalizationMap(
+          this.db,
+          existingEpisodes.map((ep) => ep.id),
+          normalizedLocale,
+        );
+        if (cachedLocs.size === existingEpisodes.length) {
           return {
-            season: {
-              ...season,
-              name: localized.name || season.name,
-              overview: localized.overview ?? season.overview,
-              posterUrl: localized.posterUrl ?? season.posterUrl,
-            },
+            season,
             episodes: existingEpisodes.map((ep) => {
-              const loc = epByNumber.get(ep.episodeNumber);
+              const loc = cachedLocs.get(ep.id);
               return loc
                 ? {
                     ...ep,
@@ -586,6 +584,44 @@ export class TvService {
                 : ep;
             }),
           };
+        }
+        if (tmdbId && this.tmdb.getTvSeasonDetails) {
+          const localized = await this.tmdb
+            .getTvSeasonDetails(tmdbId, seasonNumber, normalizedLocale)
+            .catch(() => null);
+          if (localized) {
+            const epByNumber = new Map(localized.episodes.map((ep) => [ep.episodeNumber, ep]));
+            const toUpsert: Array<{ tvEpisodeId: string; name: string; overview?: string | null }> =
+              [];
+            const localizedEpisodes = existingEpisodes.map((ep) => {
+              const loc = epByNumber.get(ep.episodeNumber);
+              if (loc?.name?.trim()) {
+                toUpsert.push({
+                  tvEpisodeId: ep.id,
+                  name: loc.name.trim(),
+                  overview: loc.overview ?? null,
+                });
+                return {
+                  ...ep,
+                  name: loc.name.trim(),
+                  overview: loc.overview ?? ep.overview,
+                };
+              }
+              return ep;
+            });
+            if (toUpsert.length > 0) {
+              await upsertEpisodeLocalizations(this.db, normalizedLocale, toUpsert).catch(() => {});
+            }
+            return {
+              season: {
+                ...season,
+                name: localized.name || season.name,
+                overview: localized.overview ?? season.overview,
+                posterUrl: localized.posterUrl ?? season.posterUrl,
+              },
+              episodes: localizedEpisodes,
+            };
+          }
         }
       }
       return { season, episodes: existingEpisodes };

@@ -81,12 +81,17 @@ import {
   type PaginatedActivityResponse,
   type PaginatedCatalogResponse,
   type PaginatedLibraryResponse,
+  type PlaybackProgressEntry,
+  type PlaybackProgressListResponse,
+  type PlaybackProgressQuery,
   type PollDetail,
   type PortableExportResponse,
   type PrivacySettings,
   paginatedActivityResponseSchema,
   paginatedCatalogResponseSchema,
   paginatedLibraryResponseSchema,
+  playbackProgressEntrySchema,
+  playbackProgressListResponseSchema,
   pollDetailSchema,
   pollListResponseSchema,
   portableExportResponseSchema,
@@ -126,6 +131,7 @@ import {
   type UpdateLibraryEntryInput,
   type UpdatePrivacySettingsInput,
   type UpdateProfileInput,
+  type UpsertPlaybackProgressInput,
   type UpsertReviewInput,
   type UsernameAvailabilityResponse,
   type UserProfile,
@@ -549,6 +555,37 @@ export class OryvenApiClient {
 
   async getNextUp(): Promise<NextUpResponse> {
     return this.request("/api/v1/watches/next-up", nextUpResponseSchema);
+  }
+
+  async listPlaybackProgress(
+    query?: Partial<PlaybackProgressQuery>,
+  ): Promise<PlaybackProgressListResponse> {
+    const params = new URLSearchParams();
+    if (query?.mediaItemId) params.set("mediaItemId", query.mediaItemId);
+    if (query?.tvEpisodeId) params.set("tvEpisodeId", query.tvEpisodeId);
+    const qs = params.toString();
+    return this.request(
+      `/api/v1/watches/progress${qs ? `?${qs}` : ""}`,
+      playbackProgressListResponseSchema,
+    );
+  }
+
+  async upsertPlaybackProgress(input: UpsertPlaybackProgressInput): Promise<PlaybackProgressEntry> {
+    return this.request("/api/v1/watches/progress", playbackProgressEntrySchema, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async clearPlaybackProgress(params: {
+    mediaItemId: string;
+    tvEpisodeId?: string | null;
+  }): Promise<void> {
+    const qs = new URLSearchParams({ mediaItemId: params.mediaItemId });
+    if (params.tvEpisodeId) qs.set("tvEpisodeId", params.tvEpisodeId);
+    await this.request<void>(`/api/v1/watches/progress?${qs.toString()}`, null, {
+      method: "DELETE",
+    });
   }
 
   async listCollections(query?: { mediaItemId?: string }): Promise<CollectionListResponse> {

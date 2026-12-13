@@ -14,6 +14,7 @@ import {
   EmptyState,
   Input,
   PosterSkeleton,
+  ProgressBar,
   Skeleton,
   useToast,
 } from "@oryven/ui";
@@ -37,6 +38,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ActivityHeatmapCard } from "../components/home/ActivityHeatmapCard.tsx";
 import { MediaCard } from "../components/media/MediaCard.tsx";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
+import { formatPlaybackTimestamp } from "../components/media/PlaybackProgressControl.tsx";
 import { QuickAddModal } from "../components/media/QuickAddModal.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -344,6 +346,29 @@ export function OverviewPage() {
                           {item.nextEpisode.name}
                         </p>
                       </div>
+
+                      {item.nextEpisode.playbackProgress &&
+                        item.nextEpisode.playbackProgress.positionSeconds > 0 && (
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px] text-ink-secondary tabular-nums">
+                              <span>
+                                {t("detail.playbackResumeAt", {
+                                  time: formatPlaybackTimestamp(
+                                    item.nextEpisode.playbackProgress.positionSeconds,
+                                  ),
+                                })}
+                              </span>
+                              {item.nextEpisode.playbackProgress.progressPercent > 0 && (
+                                <span>{item.nextEpisode.playbackProgress.progressPercent}%</span>
+                              )}
+                            </div>
+                            {item.nextEpisode.playbackProgress.progressPercent > 0 && (
+                              <ProgressBar
+                                value={item.nextEpisode.playbackProgress.progressPercent}
+                              />
+                            )}
+                          </div>
+                        )}
 
                       <div className="flex items-center justify-end pt-0.5">
                         <Button
