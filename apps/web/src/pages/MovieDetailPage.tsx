@@ -78,6 +78,7 @@ export function MovieDetailPage() {
   const [watchDialogOpen, setWatchDialogOpen] = useState(false);
   const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
   const [watchedDate, setWatchedDate] = useState(() => toLocalDateInputValue());
+  const [dateUnknown, setDateUnknown] = useState(false);
   const [isRewatch, setIsRewatch] = useState(false);
   const [markCompleted, setMarkCompleted] = useState(true);
   const [watchNotes, setWatchNotes] = useState("");
@@ -289,7 +290,7 @@ export function MovieDetailPage() {
       const targetId = await ensureImportedLocalId();
       await apiClient.logActivity({
         mediaItemId: targetId,
-        watchedAt: localDateInputToIso(watchedDate),
+        watchedAt: dateUnknown ? null : localDateInputToIso(watchedDate),
         isRewatch,
         notes: watchNotes.trim() ? watchNotes.trim() : null,
         idempotencyKey: crypto.randomUUID(),
@@ -297,6 +298,7 @@ export function MovieDetailPage() {
       });
 
       setWatchNotes("");
+      setDateUnknown(false);
       setWatchDialogOpen(false);
       const refreshed = await apiClient.getMovieDetails(targetId);
       setDetail(refreshed);
@@ -726,10 +728,20 @@ export function MovieDetailPage() {
             <Input
               id="watch-date"
               type="date"
-              required
+              required={!dateUnknown}
+              disabled={dateUnknown}
               value={watchedDate}
               onChange={(e) => setWatchedDate(e.target.value)}
             />
+            <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs text-ink-secondary">
+              <input
+                type="checkbox"
+                checked={dateUnknown}
+                onChange={(e) => setDateUnknown(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-ink/20 bg-canvas-subtle accent-accent"
+              />
+              Unknown watch date
+            </label>
           </div>
 
           <div className="space-y-2.5">

@@ -335,6 +335,18 @@ export function LibraryPage() {
           void handleQuickUpdate(entry, { status: "in_progress" }, "Marked as in progress."),
       },
       {
+        id: "dropped",
+        label: "Mark as dropped",
+        icon: <X className="h-3.5 w-3.5" />,
+        disabled: entry.status === "dropped",
+        onSelect: () =>
+          void handleQuickUpdate(
+            entry,
+            { status: "dropped", inWatchlist: false },
+            "Marked as dropped. Watch history preserved.",
+          ),
+      },
+      {
         id: "watchlist",
         label: entry.inWatchlist ? "Remove from watchlist" : "Add to watchlist",
         icon: <Bookmark className="h-3.5 w-3.5" />,
@@ -372,7 +384,13 @@ export function LibraryPage() {
       ? t("common.inProgress")
       : statusFilter === "completed"
         ? t("common.completed")
-        : t("library.title");
+        : statusFilter === "dropped"
+          ? t("common.dropped")
+          : statusFilter === "paused"
+            ? t("common.onHold")
+            : statusFilter === "planned"
+              ? t("common.planned")
+              : t("library.title");
 
   return (
     <div className="space-y-6">

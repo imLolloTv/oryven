@@ -20,6 +20,7 @@ import { and, asc, count, desc, eq, ilike } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
+import { loadMediaLocalizationMap, resolveRequestLocale } from "../movies/localization.ts";
 import { computeUserTvProgress } from "../tv/service.ts";
 
 function toLibraryEntryDto(
@@ -135,18 +136,35 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
           .offset(offset),
       ]);
 
+      const locale = resolveRequestLocale(c);
+      const locMap = await loadMediaLocalizationMap(
+        deps.db,
+        rows.map((r) => r.media.id),
+        locale,
+      );
+
       const totalItems = Number(totalRow[0]?.value ?? 0);
       const items = await Promise.all(
         rows.map(async (row) => {
+          const loc = locMap.get(row.media.id);
+          const localizedMedia = loc
+            ? {
+                ...row.media,
+                title: loc.title,
+                overview: loc.overview ?? row.media.overview,
+                posterUrl: loc.posterUrl ?? row.media.posterUrl,
+                backdropUrl: loc.backdropUrl ?? row.media.backdropUrl,
+              }
+            : row.media;
           if (row.media.mediaType === "tv_show") {
             const { progress } = await computeUserTvProgress(tx, auth.user.id, row.media.id);
-            return toLibraryEntryDto(row.entry, row.media, {
+            return toLibraryEntryDto(row.entry, localizedMedia, {
               watchedEpisodes: progress.watchedRegularEpisodes,
               totalEpisodes: progress.totalRegularEpisodes,
               completionPercentage: progress.completionPercentage,
             });
           }
-          return toLibraryEntryDto(row.entry, row.media, null);
+          return toLibraryEntryDto(row.entry, localizedMedia, null);
         }),
       );
 
@@ -374,11 +392,17 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
     const input = c.req.valid("json");
 
     const updated = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const resolvedInWatchlist =
+        input.inWatchlist !== undefined
+          ? input.inWatchlist
+          : input.status === "dropped"
+            ? false
+            : undefined;
       const rows = await tx
         .update(userMedia)
         .set({
           ...(input.status !== undefined ? { status: input.status } : {}),
-          ...(input.inWatchlist !== undefined ? { inWatchlist: input.inWatchlist } : {}),
+          ...(resolvedInWatchlist !== undefined ? { inWatchlist: resolvedInWatchlist } : {}),
           ...(input.rating !== undefined
             ? { rating: input.rating !== null ? input.rating.toFixed(1) : null }
             : {}),

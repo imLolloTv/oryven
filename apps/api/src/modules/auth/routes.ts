@@ -78,6 +78,7 @@ export function toUserProfileDto(user: AuthenticatedUser) {
     displayName: user.displayName,
     email: user.email,
     avatarUrl: user.avatarUrl,
+    locale: user.locale ?? "en",
     role: user.role,
     isActive: user.isActive,
     approvalStatus,

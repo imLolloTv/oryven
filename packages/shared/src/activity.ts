@@ -92,6 +92,7 @@ export type NextUpItem = z.infer<typeof nextUpItemSchema>;
 
 export const nextUpResponseSchema = z.object({
   items: z.array(nextUpItemSchema),
+  upcoming: z.array(nextUpItemSchema).default([]),
 });
 export type NextUpResponse = z.infer<typeof nextUpResponseSchema>;
 

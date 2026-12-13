@@ -14,6 +14,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 export interface AuthContextValue {
@@ -38,49 +39,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [bootstrapStatus, setBootstrapStatus] = useState<BootstrapStatusResponse | null>(null);
   const [authProviders, setAuthProviders] = useState<AuthProvidersResponse | null>(null);
+  const { setLocale } = useI18n();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
 
-  const refreshAuth = useCallback(async (options?: { silent?: boolean }) => {
-    if (!options?.silent) {
-      setLoading(true);
-    }
-    setAuthError(null);
-    try {
-      const [bootstrap, providers] = await Promise.all([
-        apiClient.getBootstrapStatus(),
-        apiClient.getAuthProviders().catch(() => null),
-      ]);
-      setBootstrapStatus(bootstrap);
-      setAuthProviders(providers);
-
-      if (bootstrap.status === "UNINITIALIZED") {
-        setUser(null);
-        setSession(null);
-        return;
+  const refreshAuth = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!options?.silent) {
+        setLoading(true);
       }
-
+      setAuthError(null);
       try {
-        const me = await apiClient.getMe();
-        setUser(me.user);
-        setSession(me.session);
-        setSessionExpired(false);
-      } catch (err) {
-        if (err instanceof OryvenApiError && (err.status === 401 || err.status === 403)) {
+        const [bootstrap, providers] = await Promise.all([
+          apiClient.getBootstrapStatus(),
+          apiClient.getAuthProviders().catch(() => null),
+        ]);
+        setBootstrapStatus(bootstrap);
+        setAuthProviders(providers);
+
+        if (bootstrap.status === "UNINITIALIZED") {
           setUser(null);
           setSession(null);
-        } else {
-          throw err;
+          return;
         }
+
+        try {
+          const me = await apiClient.getMe();
+          setUser(me.user);
+          setSession(me.session);
+          setSessionExpired(false);
+          if (me.user.locale === "en" || me.user.locale === "it") {
+            setLocale(me.user.locale as SupportedLocale);
+          }
+        } catch (err) {
+          if (err instanceof OryvenApiError && (err.status === 401 || err.status === 403)) {
+            setUser(null);
+            setSession(null);
+          } else {
+            throw err;
+          }
+        }
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : "Failed to verify authentication state");
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : "Failed to verify authentication state");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [setLocale],
+  );
 
   useEffect(() => {
     void refreshAuth();
