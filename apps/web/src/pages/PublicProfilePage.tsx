@@ -36,6 +36,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ReportDialog } from "../components/community/ReportDialog.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { apiClient } from "../lib/api.ts";
 
 export function PublicProfilePage() {
@@ -44,6 +45,13 @@ export function PublicProfilePage() {
   const { notify } = useToast();
 
   const [profile, setProfile] = useState<CommunityProfileResponse | null>(null);
+  useDocumentTitle(
+    profile?.member.displayName
+      ? `${profile.member.displayName} (@${profile.member.username})`
+      : username
+        ? `@${username}`
+        : undefined,
+  );
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -339,8 +347,7 @@ export function PublicProfilePage() {
         <CardHeader>
           <CardTitle className="text-base">Shared Profile Sections</CardTitle>
           <CardDescription>
-            Visibility follows @{member.username}&apos;s per-section privacy preferences (PD-026,
-            PD-027).
+            Visibility follows @{member.username}&apos;s per-section privacy preferences.
           </CardDescription>
         </CardHeader>
         <CardContent>

@@ -140,6 +140,12 @@ export interface TmdbAdapterClient extends ExternalProviderAdapter {
     page?: number;
     language?: string;
   }): Promise<TmdbDiscoverPage>;
+  searchPersonCredits?(query: {
+    query: string;
+    type: DiscoverMediaTypeFilter;
+    page?: number;
+    year?: number;
+  }): Promise<TmdbDiscoverPage>;
   getTrending?(query: {
     type: DiscoverMediaTypeFilter;
     page?: number;
@@ -179,6 +185,15 @@ interface RawTmdbSearchItem {
   poster_path?: string | null;
   backdrop_path?: string | null;
   vote_average?: number;
+  vote_count?: number;
+  popularity?: number;
+  known_for_department?: string;
+  known_for?: RawTmdbSearchItem[];
+}
+
+interface RawTmdbPersonCombinedCreditsResponse {
+  cast?: RawTmdbSearchItem[];
+  crew?: Array<RawTmdbSearchItem & { job?: string; department?: string }>;
 }
 
 interface RawTmdbTvResponse {
@@ -374,7 +389,12 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
     }
 
     if (response.status === 429) {
+      const retryAfter = response.headers.get("retry-after");
+      const res = retryAfter
+        ? new Response(null, { status: 429, headers: { "Retry-After": retryAfter } })
+        : undefined;
       throw new HTTPException(429, {
+        res,
         message: "TMDB rate limit exceeded. Please wait a moment and try again.",
       });
     }
@@ -565,33 +585,54 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
     }
 
     const items: TmdbDiscoverPage["items"] = [];
-    for (const item of raw.results ?? []) {
-      if (item.media_type === "movie") {
+    const seen = new Set<string>();
+    const pushItem = (rawItem: RawTmdbSearchItem) => {
+      if (rawItem.media_type === "movie") {
+        const key = `movie:${rawItem.id}`;
+        if (seen.has(key)) return;
+        seen.add(key);
         items.push({
-          tmdbId: String(item.id),
+          tmdbId: String(rawItem.id),
           mediaType: "movie",
-          title: item.title?.trim() || item.original_title?.trim() || "Untitled",
-          originalTitle: item.original_title?.trim() || null,
-          overview: item.overview?.trim() || null,
-          releaseDate: item.release_date?.trim() || null,
-          posterUrl: this.buildImageUrl(item.poster_path, "w500"),
-          backdropUrl: this.buildImageUrl(item.backdrop_path, "w1280"),
+          title: rawItem.title?.trim() || rawItem.original_title?.trim() || "Untitled",
+          originalTitle: rawItem.original_title?.trim() || null,
+          overview: rawItem.overview?.trim() || null,
+          releaseDate: rawItem.release_date?.trim() || null,
+          posterUrl: this.buildImageUrl(rawItem.poster_path, "w500"),
+          backdropUrl: this.buildImageUrl(rawItem.backdrop_path, "w1280"),
           voteAverage:
-            typeof item.vote_average === "number" ? Number(item.vote_average.toFixed(1)) : null,
+            typeof rawItem.vote_average === "number"
+              ? Number(rawItem.vote_average.toFixed(1))
+              : null,
         });
-      } else if (item.media_type === "tv") {
+      } else if (rawItem.media_type === "tv") {
+        const key = `tv_show:${rawItem.id}`;
+        if (seen.has(key)) return;
+        seen.add(key);
         items.push({
-          tmdbId: String(item.id),
+          tmdbId: String(rawItem.id),
           mediaType: "tv_show",
-          title: item.name?.trim() || item.original_name?.trim() || "Untitled",
-          originalTitle: item.original_name?.trim() || null,
-          overview: item.overview?.trim() || null,
-          releaseDate: item.first_air_date?.trim() || null,
-          posterUrl: this.buildImageUrl(item.poster_path, "w500"),
-          backdropUrl: this.buildImageUrl(item.backdrop_path, "w1280"),
+          title: rawItem.name?.trim() || rawItem.original_name?.trim() || "Untitled",
+          originalTitle: rawItem.original_name?.trim() || null,
+          overview: rawItem.overview?.trim() || null,
+          releaseDate: rawItem.first_air_date?.trim() || null,
+          posterUrl: this.buildImageUrl(rawItem.poster_path, "w500"),
+          backdropUrl: this.buildImageUrl(rawItem.backdrop_path, "w1280"),
           voteAverage:
-            typeof item.vote_average === "number" ? Number(item.vote_average.toFixed(1)) : null,
+            typeof rawItem.vote_average === "number"
+              ? Number(rawItem.vote_average.toFixed(1))
+              : null,
         });
+      }
+    };
+
+    for (const item of raw.results ?? []) {
+      if (item.media_type === "movie" || item.media_type === "tv") {
+        pushItem(item);
+      } else if (item.media_type === "person" && Array.isArray(item.known_for)) {
+        for (const knownItem of item.known_for) {
+          pushItem(knownItem);
+        }
       }
     }
 
@@ -600,6 +641,128 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
       page: raw.page ?? query.page ?? 1,
       totalPages: raw.total_pages ?? 0,
       totalResults: raw.total_results ?? items.length,
+    };
+  }
+
+  async searchPersonCredits(query: {
+    query: string;
+    type: DiscoverMediaTypeFilter;
+    page?: number;
+    year?: number;
+  }): Promise<TmdbDiscoverPage> {
+    const page = Math.max(1, query.page ?? 1);
+    const pageSize = 20;
+    const rawPeople = await this.requestJson<RawTmdbSearchResponse>("/search/person", {
+      query: query.query,
+      page: "1",
+      include_adult: "false",
+    });
+
+    const queryTokens = query.query
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((token) => token.length >= 2);
+
+    const matchedPeople = (rawPeople?.results ?? [])
+      .filter((person) => {
+        const name = (person.name ?? "").toLowerCase();
+        if (!name || queryTokens.length === 0) return false;
+        return queryTokens.every((token) => name.includes(token));
+      })
+      .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
+      .slice(0, 2);
+
+    if (matchedPeople.length === 0) {
+      return { items: [], page, totalPages: 0, totalResults: 0 };
+    }
+
+    const creditResponses = await Promise.all(
+      matchedPeople.map((person) =>
+        this.requestJson<RawTmdbPersonCombinedCreditsResponse>(
+          `/person/${person.id}/combined_credits`,
+        ),
+      ),
+    );
+
+    const deduped = new Map<string, { item: TmdbDiscoverPage["items"][number]; score: number }>();
+
+    for (const credits of creditResponses) {
+      if (!credits) continue;
+      const allCredits: Array<RawTmdbSearchItem & { _boost: number }> = [
+        ...(credits.crew ?? [])
+          .filter(
+            (c) =>
+              c.job === "Director" ||
+              c.job === "Creator" ||
+              c.job === "Screenplay" ||
+              c.job === "Writer" ||
+              c.department === "Directing",
+          )
+          .map((c) => ({ ...c, _boost: c.job === "Director" || c.job === "Creator" ? 2.0 : 1.3 })),
+        ...(credits.cast ?? []).map((c) => ({ ...c, _boost: 1.0 })),
+      ];
+
+      for (const rawItem of allCredits) {
+        const isMovie = rawItem.media_type === "movie";
+        const isTv = rawItem.media_type === "tv";
+        if (!isMovie && !isTv) continue;
+        if (query.type === "movie" && !isMovie) continue;
+        if (query.type === "tv_show" && !isTv) continue;
+
+        const releaseDate = isMovie
+          ? rawItem.release_date?.trim() || null
+          : rawItem.first_air_date?.trim() || null;
+
+        if (query.year && (!releaseDate || !releaseDate.startsWith(String(query.year)))) {
+          continue;
+        }
+
+        const mediaType = isMovie ? "movie" : "tv_show";
+        const key = `${mediaType}:${rawItem.id}`;
+        const score =
+          ((rawItem.popularity ?? 0) + (rawItem.vote_count ?? 0) * 0.05) * rawItem._boost;
+
+        const existing = deduped.get(key);
+        if (existing && existing.score >= score) continue;
+
+        deduped.set(key, {
+          score,
+          item: {
+            tmdbId: String(rawItem.id),
+            mediaType,
+            title: isMovie
+              ? rawItem.title?.trim() || rawItem.original_title?.trim() || "Untitled"
+              : rawItem.name?.trim() || rawItem.original_name?.trim() || "Untitled",
+            originalTitle: isMovie
+              ? rawItem.original_title?.trim() || null
+              : rawItem.original_name?.trim() || null,
+            overview: rawItem.overview?.trim() || null,
+            releaseDate,
+            posterUrl: this.buildImageUrl(rawItem.poster_path, "w500"),
+            backdropUrl: this.buildImageUrl(rawItem.backdrop_path, "w1280"),
+            voteAverage:
+              typeof rawItem.vote_average === "number"
+                ? Number(rawItem.vote_average.toFixed(1))
+                : null,
+          },
+        });
+      }
+    }
+
+    const sorted = Array.from(deduped.values())
+      .sort((a, b) => b.score - a.score)
+      .map((entry) => entry.item);
+
+    const totalResults = sorted.length;
+    const totalPages = totalResults === 0 ? 0 : Math.ceil(totalResults / pageSize);
+    const start = (page - 1) * pageSize;
+
+    return {
+      items: sorted.slice(start, start + pageSize),
+      page,
+      totalPages,
+      totalResults,
     };
   }
 

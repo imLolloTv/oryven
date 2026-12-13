@@ -295,7 +295,7 @@ export function Select({
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleKeyDown}
         className={cn(
-          "inline-flex w-full min-h-11 sm:min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border border-ink/[0.11] bg-canvas-subtle px-3.5 py-2 text-left text-sm text-ink transition-all duration-150 hover:border-ink/[0.22] focus:border-accent/80 focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50",
+          "inline-flex w-full min-h-11 sm:min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border border-ink/[0.11] bg-canvas-subtle px-3.5 py-2 text-left text-base sm:text-sm text-ink transition-all duration-150 hover:border-ink/[0.22] focus:border-accent/80 focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50",
           open && "border-accent/75 ring-2 ring-accent/22",
           hasError &&
             "border-state-crimson/65 focus:border-state-crimson focus:ring-state-crimson/25",

@@ -53,6 +53,8 @@ export function createRateLimitMiddleware(options: RateLimitOptions): Middleware
     c.header("X-RateLimit-Reset", String(Math.ceil(bucket.resetAt / 1000)));
 
     if (bucket.count > options.maxRequests) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+      c.header("Retry-After", String(retryAfterSeconds));
       const requestId = c.get("requestId") as string | undefined;
       const body: ApiErrorResponse = {
         error: {

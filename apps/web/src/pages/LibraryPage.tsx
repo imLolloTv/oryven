@@ -834,7 +834,7 @@ export function LibraryPage() {
                       className={cn(
                         "absolute top-2 left-2 z-10 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg border transition-colors sm:h-8 sm:w-8",
                         selected
-                          ? "border-ink bg-ink text-accent-ink"
+                          ? "border-accent-active bg-accent-active text-accent-ink"
                           : "border-ink/25 bg-canvas/80 text-ink/85 hover:border-ink",
                       )}
                     >
@@ -879,7 +879,7 @@ export function LibraryPage() {
                           className={cn(
                             "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border",
                             selected
-                              ? "border-ink bg-ink text-accent-ink"
+                              ? "border-accent-active bg-accent-active text-accent-ink"
                               : "border-ink/20 text-ink-secondary",
                           )}
                         >

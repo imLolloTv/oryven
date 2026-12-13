@@ -98,6 +98,15 @@
     outline-offset: 2px;
   }
 
+  /* Prevent iOS Safari / PWA auto-zoom on input focus (< 16px computed font-size) */
+  @media (max-width: 639px), (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;

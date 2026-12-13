@@ -82,6 +82,80 @@ export class MoviesService {
     year?: number;
     language?: string;
   }): Promise<DiscoverSearchResponse> {
+    const personCreditsPromise = this.tmdb.searchPersonCredits
+      ? this.tmdb
+          .searchPersonCredits({
+            query: query.q,
+            type: query.type,
+            page: query.page,
+            year: query.year,
+          })
+          .catch(() => ({ items: [], page: query.page, totalPages: 0, totalResults: 0 }))
+      : Promise.resolve({ items: [], page: query.page, totalPages: 0, totalResults: 0 });
+
+    const mergeWithPersonCredits = async (
+      baseItems: DiscoverSearchResponse["items"],
+      basePagination: DiscoverSearchResponse["pagination"],
+    ): Promise<DiscoverSearchResponse> => {
+      const personPage = await personCreditsPromise;
+      if (personPage.totalResults === 0 && personPage.items.length === 0) {
+        return {
+          items: baseItems,
+          pagination: basePagination,
+          attribution: this.tmdb.attribution,
+        };
+      }
+
+      const [localMovieMap, localTvMap] = await Promise.all([
+        findLocalExternalMap(
+          this.db,
+          personPage.items.filter((i) => i.mediaType === "movie").map((i) => i.tmdbId),
+          "movie",
+        ),
+        findLocalExternalMap(
+          this.db,
+          personPage.items.filter((i) => i.mediaType === "tv_show").map((i) => i.tmdbId),
+          "tv",
+        ),
+      ]);
+
+      const personItems: DiscoverSearchResponse["items"] = personPage.items.map((item) => ({
+        ...item,
+        localMediaItemId:
+          item.mediaType === "movie"
+            ? (localMovieMap.get(item.tmdbId) ?? null)
+            : (localTvMap.get(item.tmdbId) ?? null),
+      }));
+
+      const qLower = query.q.trim().toLowerCase();
+      const exactTitleMatches = baseItems.filter((i) => i.title.toLowerCase().includes(qLower));
+      const otherTitleMatches = baseItems.filter((i) => !i.title.toLowerCase().includes(qLower));
+
+      const seen = new Set<string>();
+      const merged: DiscoverSearchResponse["items"] = [];
+      for (const item of [...exactTitleMatches, ...personItems, ...otherTitleMatches]) {
+        const key = `${item.mediaType}:${item.tmdbId}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push(item);
+      }
+
+      return {
+        items: merged,
+        pagination: {
+          page: query.page,
+          pageSize: basePagination.pageSize,
+          totalItems: Math.max(basePagination.totalItems, personPage.totalResults, merged.length),
+          totalPages: Math.max(
+            basePagination.totalPages,
+            personPage.totalPages,
+            merged.length > 0 ? 1 : 0,
+          ),
+        },
+        attribution: this.tmdb.attribution,
+      };
+    };
+
     if (query.type === "movie") {
       const movies = await this.searchTmdbMovies({
         q: query.q,
@@ -89,14 +163,13 @@ export class MoviesService {
         year: query.year,
         language: query.language,
       });
-      return {
-        items: movies.items.map((item) => ({
+      return mergeWithPersonCredits(
+        movies.items.map((item) => ({
           ...item,
           mediaType: "movie" as const,
         })),
-        pagination: movies.pagination,
-        attribution: movies.attribution,
-      };
+        movies.pagination,
+      );
     }
 
     if (query.type === "tv_show") {
@@ -116,19 +189,18 @@ export class MoviesService {
         tvPage.items.map((item) => item.tmdbId),
         "tv",
       );
-      return {
-        items: tvPage.items.map((item) => ({
+      return mergeWithPersonCredits(
+        tvPage.items.map((item) => ({
           ...item,
           localMediaItemId: localTvMap.get(item.tmdbId) ?? null,
         })),
-        pagination: {
+        {
           page: tvPage.page,
           pageSize: 20,
           totalItems: tvPage.totalResults,
           totalPages: tvPage.totalPages,
         },
-        attribution: this.tmdb.attribution,
-      };
+      );
     }
 
     // Unified search ("all")
@@ -171,16 +243,12 @@ export class MoviesService {
         })),
       ].sort((a, b) => (b.voteAverage ?? -1) - (a.voteAverage ?? -1));
 
-      return {
-        items: merged,
-        pagination: {
-          page: query.page,
-          pageSize: 40,
-          totalItems: moviePage.totalResults + tvPage.totalResults,
-          totalPages: Math.max(moviePage.totalPages, tvPage.totalPages),
-        },
-        attribution: this.tmdb.attribution,
-      };
+      return mergeWithPersonCredits(merged, {
+        page: query.page,
+        pageSize: 40,
+        totalItems: moviePage.totalResults + tvPage.totalResults,
+        totalPages: Math.max(moviePage.totalPages, tvPage.totalPages),
+      });
     }
 
     if (this.tmdb.searchMulti) {
@@ -202,22 +270,21 @@ export class MoviesService {
         ),
       ]);
 
-      return {
-        items: multiPage.items.map((item) => ({
+      return mergeWithPersonCredits(
+        multiPage.items.map((item) => ({
           ...item,
           localMediaItemId:
             item.mediaType === "movie"
               ? (localMovieMap.get(item.tmdbId) ?? null)
               : (localTvMap.get(item.tmdbId) ?? null),
         })),
-        pagination: {
+        {
           page: multiPage.page,
           pageSize: 20,
           totalItems: multiPage.totalResults,
           totalPages: multiPage.totalPages,
         },
-        attribution: this.tmdb.attribution,
-      };
+      );
     }
 
     // Fallback if adapter only supports movies
@@ -226,11 +293,10 @@ export class MoviesService {
       page: query.page,
       year: query.year,
     });
-    return {
-      items: fallback.items.map((item) => ({ ...item, mediaType: "movie" as const })),
-      pagination: fallback.pagination,
-      attribution: fallback.attribution,
-    };
+    return mergeWithPersonCredits(
+      fallback.items.map((item) => ({ ...item, mediaType: "movie" as const })),
+      fallback.pagination,
+    );
   }
 
   async getTrendingDiscover(query: {

@@ -40,6 +40,7 @@ import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog
 import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
 import { MediaExtrasSection } from "../components/media/MediaExtrasSection.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { apiClient } from "../lib/api.ts";
 import {
   LIBRARY_STATUS_BADGE,
@@ -60,6 +61,7 @@ export function MovieDetailPage() {
 
   const [detail, setDetail] = useState<MovieDetailResponse | null>(null);
   const [preview, setPreview] = useState<TmdbMoviePreview | null>(null);
+  useDocumentTitle(detail?.item.title ?? preview?.title);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const skipNextLoadForIdRef = useRef<string | null>(null);
