@@ -13,6 +13,7 @@ export const PLUGIN_PERMISSIONS = [
   "events.subscribe",
   "jobs.schedule",
   "ui.register",
+  "ui.script",
 ] as const;
 
 export const pluginPermissionSchema = z.enum(PLUGIN_PERMISSIONS);

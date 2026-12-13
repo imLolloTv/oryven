@@ -65,6 +65,7 @@ const SAMPLE_PLUGIN_MANIFEST: PluginManifest = {
       route: "/plugins",
     },
   ],
+  clientScripts: [],
   dependencies: [],
 };
 

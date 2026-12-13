@@ -12,6 +12,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell.tsx";
+import { PluginClientScripts } from "./components/plugins/PluginClientScripts.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
 import { RouteDocumentTitle } from "./hooks/useDocumentTitle.ts";
 import { I18nProvider, useI18n } from "./i18n/I18nContext.tsx";
@@ -386,6 +387,7 @@ export function App() {
   return (
     <I18nProvider>
       <BrowserRouter>
+        <PluginClientScripts />
         <ScrollToTop />
         <RouteDocumentTitle />
         <ToastProvider>

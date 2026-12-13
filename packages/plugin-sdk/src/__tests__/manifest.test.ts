@@ -54,4 +54,28 @@ describe("validatePluginManifest", () => {
       }),
     ).toThrow();
   });
+
+  it("validates clientScripts and rejects unsafe paths", () => {
+    const parsed = validatePluginManifest({
+      ...validManifest,
+      permissions: ["ui.register", "ui.script"],
+      clientScripts: [
+        {
+          id: "pangolin-guard-loader",
+          entryPath: "public/loader.js",
+          publicAssets: ["public/pangolin-guard.js", "public/auth-callback.html"],
+        },
+      ],
+    });
+    expect(parsed.clientScripts).toHaveLength(1);
+    expect(parsed.clientScripts[0]?.entryPath).toBe("public/loader.js");
+
+    expect(() =>
+      validatePluginManifest({
+        ...validManifest,
+        permissions: ["ui.script"],
+        clientScripts: [{ id: "bad-script", entryPath: "../secrets.js" }],
+      }),
+    ).toThrow();
+  });
 });
