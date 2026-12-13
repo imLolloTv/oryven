@@ -31,10 +31,12 @@ import {
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useAuth } from "../../contexts/AuthContext.tsx";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 import { apiClient } from "../../lib/api.ts";
 
 export function AdminUsersSection() {
   const { user, markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   // Users table state
@@ -251,7 +253,7 @@ export function AdminUsersSection() {
                 setPage(1);
               }}
             >
-              <option value="">All roles</option>
+              <option value="">{t("admin.usersAllRoles")}</option>
               <option value="OWNER">OWNER</option>
               <option value="ADMIN">ADMIN</option>
               <option value="USER">USER</option>
@@ -278,18 +280,18 @@ export function AdminUsersSection() {
             </div>
           ) : users.length === 0 ? (
             <p className="py-6 text-center text-sm text-ink-secondary">
-              No users match your current filters.
+              {t("admin.usersNoMatches")}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-ink/[0.08]">
               <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-ink/[0.08] bg-canvas-subtle text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    <th className="px-4 py-3">User</th>
-                    <th className="px-4 py-3">Role</th>
-                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">{t("admin.usersColUser")}</th>
+                    <th className="px-4 py-3">{t("admin.usersColRole")}</th>
+                    <th className="px-4 py-3">{t("admin.usersColStatus")}</th>
                     <th className="px-4 py-3">Joined</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-3 text-right">{t("admin.usersColActions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink/[0.06]">

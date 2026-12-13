@@ -15,6 +15,7 @@ import {
 } from "@oryven/ui";
 import { CheckCircle2, Eye, Flag, RefreshCw, Search, ShieldAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 
 interface ModerationReportItem {
   id: string;
@@ -53,6 +54,7 @@ interface ModerationAppealItem {
 }
 
 export function AdminModerationSection() {
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [reports, setReports] = useState<ModerationReportItem[]>([]);
@@ -182,12 +184,9 @@ export function AdminModerationSection() {
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Flag className="h-4 w-4 text-accent" />
-                Moderation Queue ({filteredReports.length})
+                {t("admin.moderationTitle")} ({filteredReports.length})
               </CardTitle>
-              <CardDescription>
-                Inspect reported content and accounts, review decision history, and record auditable
-                moderation actions.
-              </CardDescription>
+              <CardDescription>{t("admin.moderationDesc")}</CardDescription>
             </div>
             <Button
               size="sm"
@@ -196,7 +195,7 @@ export function AdminModerationSection() {
               onClick={() => void loadModeration()}
             >
               <RefreshCw className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-              Refresh
+              {t("admin.refresh")}
             </Button>
           </div>
         </CardHeader>
@@ -208,7 +207,7 @@ export function AdminModerationSection() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search reporter, reason, target…"
+                placeholder={t("admin.moderationSearchPlaceholder")}
                 aria-label="Search moderation reports"
                 className="pl-9"
               />
@@ -243,7 +242,7 @@ export function AdminModerationSection() {
             </div>
           ) : filteredReports.length === 0 ? (
             <p className="py-6 text-center text-sm text-ink-secondary">
-              No moderation reports match your filters.
+              {t("admin.moderationNoReports")}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-ink/[0.08]">

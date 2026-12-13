@@ -1,5 +1,6 @@
 import { OryvenApiError } from "@oryven/api-client";
 import {
+  type ActivityEntry,
   type LibraryStatus,
   TMDB_ATTRIBUTION_TEXT,
   type TmdbTvShowPreview,
@@ -15,6 +16,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Dialog,
   EmptyState,
   Input,
   ProgressBar,
@@ -30,6 +32,7 @@ import {
   Bookmark,
   Check,
   CheckCheck,
+  ChevronDown,
   FolderPlus,
   Layers,
   Play,
@@ -42,6 +45,8 @@ import {
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog.tsx";
+import { LogActivityModal } from "../components/media/LogActivityModal.tsx";
+import { MediaActivityTab } from "../components/media/MediaActivityTab.tsx";
 import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
 import { MediaExtrasSection } from "../components/media/MediaExtrasSection.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
@@ -86,6 +91,12 @@ export function TvShowDetailPage() {
   const [savingLibrary, setSavingLibrary] = useState(false);
   const [libraryFeedback, setLibraryFeedback] = useState<string | null>(null);
   const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
+  const [logModalOpen, setLogModalOpen] = useState(false);
+  const [logModalEpisodeId, setLogModalEpisodeId] = useState<string | null>(null);
+  const [inspectedEpisode, setInspectedEpisode] = useState<TvEpisode | null>(null);
+  const [detailTab, setDetailTab] = useState<"overview" | "activity">("overview");
+  const [showActivities, setShowActivities] = useState<ActivityEntry[]>([]);
+  const [loadingActivities, setLoadingActivities] = useState(false);
 
   // Seasons & episode state
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState<number | null>(null);
@@ -596,40 +607,66 @@ export function TvShowDetailPage() {
               </Button>
             )}
             {detail?.progress.nextEpisode?.id && (
+              <div className="inline-flex items-stretch">
+                <Button
+                  className="rounded-r-none"
+                  disabled={loggingEpisodeId === detail.progress.nextEpisode.id}
+                  onClick={() => {
+                    const ep = activeSeason?.episodes.find(
+                      (e) => e.id === detail.progress.nextEpisode?.id,
+                    );
+                    if (ep) {
+                      void handleLogEpisode(ep);
+                    } else if (detail.progress.nextEpisode?.id) {
+                      const next = detail.progress.nextEpisode;
+                      void apiClient
+                        .logActivity({
+                          mediaItemId: detail.item.id,
+                          tvEpisodeId: next.id ?? undefined,
+                        })
+                        .then(async () => {
+                          const refreshed = await apiClient.getTvShowDetails(detail.item.id);
+                          setDetail(refreshed);
+                          syncFormFromDetail(refreshed);
+                          await loadSeason(detail.item.id, next.seasonNumber, true);
+                          notify(
+                            `Marked watched: ${formatEpisodeCode(next.seasonNumber, next.episodeNumber)}`,
+                            "success",
+                          );
+                        });
+                    }
+                  }}
+                >
+                  <Play className="h-4 w-4" />
+                  Watch{" "}
+                  {formatEpisodeCode(
+                    detail.progress.nextEpisode.seasonNumber,
+                    detail.progress.nextEpisode.episodeNumber,
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  aria-label="More logging options"
+                  className="rounded-l-none border-l border-accent-ink/20 px-2.5"
+                  onClick={() => {
+                    setLogModalEpisodeId(detail.progress.nextEpisode?.id ?? null);
+                    setLogModalOpen(true);
+                  }}
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+            {detail && !detail.progress.nextEpisode?.id && (
               <Button
-                disabled={loggingEpisodeId === detail.progress.nextEpisode.id}
+                type="button"
+                variant="secondary"
                 onClick={() => {
-                  const ep = activeSeason?.episodes.find(
-                    (e) => e.id === detail.progress.nextEpisode?.id,
-                  );
-                  if (ep) {
-                    void handleLogEpisode(ep);
-                  } else if (detail.progress.nextEpisode?.id) {
-                    const next = detail.progress.nextEpisode;
-                    void apiClient
-                      .logActivity({
-                        mediaItemId: detail.item.id,
-                        tvEpisodeId: next.id ?? undefined,
-                      })
-                      .then(async () => {
-                        const refreshed = await apiClient.getTvShowDetails(detail.item.id);
-                        setDetail(refreshed);
-                        syncFormFromDetail(refreshed);
-                        await loadSeason(detail.item.id, next.seasonNumber, true);
-                        notify(
-                          `Marked watched: ${formatEpisodeCode(next.seasonNumber, next.episodeNumber)}`,
-                          "success",
-                        );
-                      });
-                  }
+                  setLogModalEpisodeId(null);
+                  setLogModalOpen(true);
                 }}
               >
-                <Play className="h-4 w-4" />
-                Watch{" "}
-                {formatEpisodeCode(
-                  detail.progress.nextEpisode.seasonNumber,
-                  detail.progress.nextEpisode.episodeNumber,
-                )}
+                {t("logModal.button")}
               </Button>
             )}
             {detail && (
@@ -669,412 +706,667 @@ export function TvShowDetailPage() {
         }
       />
 
-      {/* Overall Progress & Personal Library */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <CardTitle>{t("detail.personalTracking")}</CardTitle>
-                <CardDescription className="mt-0.5">
-                  Private series status, rating, and personal notes.
-                </CardDescription>
-              </div>
-              {detail?.libraryEntry && (
-                <Button
-                  variant="danger"
-                  size="sm"
-                  disabled={savingLibrary}
-                  onClick={() => void handleRemoveFromLibrary()}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Remove
-                </Button>
-              )}
-            </div>
-          </CardHeader>
+      {/* Detail View Switcher (Overview / Activity) */}
+      {detail && (
+        <div className="flex items-center gap-1.5 border-b border-ink/[0.08] pb-2">
+          {(
+            [
+              ["overview", t("detail.tabOverview")],
+              ["activity", t("detail.tabActivity")],
+            ] as const
+          ).map(([tabKey, label]) => (
+            <button
+              key={tabKey}
+              type="button"
+              onClick={() => {
+                setDetailTab(tabKey);
+                if (tabKey === "activity" && detail) {
+                  setLoadingActivities(true);
+                  void apiClient
+                    .listActivities({ mediaItemId: detail.item.id, pageSize: 100 })
+                    .then((res) => setShowActivities(res.items))
+                    .finally(() => setLoadingActivities(false));
+                }
+              }}
+              className={
+                detailTab === tabKey
+                  ? "rounded-lg bg-accent-active px-3.5 py-1.5 text-xs font-semibold text-accent-ink"
+                  : "rounded-lg px-3.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
-          <CardContent>
-            <form onSubmit={(e) => void handleSaveLibrary(e)} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="tv-library-status"
-                    className="block text-xs font-medium text-ink-subtle"
-                  >
-                    Status
-                  </label>
-                  <Select
-                    id="tv-library-status"
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as LibraryStatus)}
-                  >
-                    {LIBRARY_STATUS_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </Select>
+      {detailTab === "activity" && detail ? (
+        loadingActivities ? (
+          <Skeleton className="h-48 w-full rounded-xl" />
+        ) : (
+          <MediaActivityTab
+            mode="tv"
+            activities={showActivities}
+            watchedEpisodes={detail.progress.watchedRegularEpisodes}
+            totalEpisodes={detail.progress.totalRegularEpisodes}
+            seasons={detail.seasons}
+            onDeleteActivity={async (activityId) => {
+              await apiClient.deleteActivity(activityId);
+              setShowActivities((prev) => prev.filter((a) => a.id !== activityId));
+              const refreshed = await apiClient.getTvShowDetails(detail.item.id);
+              setDetail(refreshed);
+              syncFormFromDetail(refreshed);
+              notify("Watch entry removed.", "info");
+            }}
+          />
+        )
+      ) : (
+        <>
+          {/* Overall Progress & Personal Library */}
+          <div className="grid gap-6 lg:grid-cols-3">
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <CardTitle>{t("detail.personalTracking")}</CardTitle>
+                    <CardDescription className="mt-0.5">
+                      Private series status, rating, and personal notes.
+                    </CardDescription>
+                  </div>
+                  {detail?.libraryEntry && (
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      disabled={savingLibrary}
+                      onClick={() => void handleRemoveFromLibrary()}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remove
+                    </Button>
+                  )}
                 </div>
+              </CardHeader>
 
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="tv-library-rating"
-                    className="block text-xs font-medium text-ink-subtle"
-                  >
-                    Personal rating (0–10)
+              <CardContent>
+                <form onSubmit={(e) => void handleSaveLibrary(e)} className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="tv-library-status"
+                        className="block text-xs font-medium text-ink-subtle"
+                      >
+                        Status
+                      </label>
+                      <Select
+                        id="tv-library-status"
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value as LibraryStatus)}
+                      >
+                        {LIBRARY_STATUS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="tv-library-rating"
+                        className="block text-xs font-medium text-ink-subtle"
+                      >
+                        Personal rating (0–10)
+                      </label>
+                      <div className="relative">
+                        <Star className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink" />
+                        <Input
+                          id="tv-library-rating"
+                          type="number"
+                          min={0}
+                          max={10}
+                          step={0.5}
+                          value={ratingInput}
+                          onChange={(e) => setRatingInput(e.target.value)}
+                          placeholder="e.g. 9.0"
+                          className="pl-10"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
+                    <input
+                      type="checkbox"
+                      checked={inWatchlist}
+                      onChange={(e) => setInWatchlist(e.target.checked)}
+                      className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
+                    />
+                    Keep on Watchlist
                   </label>
-                  <div className="relative">
-                    <Star className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink" />
-                    <Input
-                      id="tv-library-rating"
-                      type="number"
-                      min={0}
-                      max={10}
-                      step={0.5}
-                      value={ratingInput}
-                      onChange={(e) => setRatingInput(e.target.value)}
-                      placeholder="e.g. 9.0"
-                      className="pl-10"
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="tv-library-notes"
+                      className="block text-xs font-medium text-ink-subtle"
+                    >
+                      Private notes
+                    </label>
+                    <Textarea
+                      id="tv-library-notes"
+                      rows={3}
+                      maxLength={10000}
+                      value={notesInput}
+                      onChange={(e) => setNotesInput(e.target.value)}
+                      placeholder="Write private notes or favorite episodes…"
                     />
                   </div>
-                </div>
-              </div>
 
-              <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
-                <input
-                  type="checkbox"
-                  checked={inWatchlist}
-                  onChange={(e) => setInWatchlist(e.target.checked)}
-                  className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
-                />
-                Keep on Watchlist
-              </label>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="tv-library-notes"
-                  className="block text-xs font-medium text-ink-subtle"
-                >
-                  Private notes
-                </label>
-                <Textarea
-                  id="tv-library-notes"
-                  rows={3}
-                  maxLength={10000}
-                  value={notesInput}
-                  onChange={(e) => setNotesInput(e.target.value)}
-                  placeholder="Write private notes or favorite episodes…"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" disabled={savingLibrary}>
-                  <Plus className="h-4 w-4" />
-                  {savingLibrary
-                    ? "Saving…"
-                    : detail?.libraryEntry
-                      ? "Save changes"
-                      : "Add to library"}
-                </Button>
-                {libraryFeedback && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
-                    <Check className="h-3.5 w-3.5" />
-                    {libraryFeedback}
-                  </span>
-                )}
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Series Progress</CardTitle>
-            <CardDescription>
-              Regular seasons count toward automatic completion. Season 0 Specials are optional.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {detail ? (
-              <>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs tabular-nums">
-                    <span className="font-medium text-ink">
-                      {detail.progress.watchedRegularEpisodes} /{" "}
-                      {detail.progress.totalRegularEpisodes} episodes
-                    </span>
-                    <span className="font-semibold text-ink">
-                      {detail.progress.completionPercentage}%
-                    </span>
-                  </div>
-                  <ProgressBar
-                    value={detail.progress.completionPercentage}
-                    label="Series regular episodes completion"
-                  />
-                </div>
-
-                {detail.progress.nextEpisode ? (
-                  <div className="rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3.5">
-                    <div className="text-[11px] font-semibold tracking-wider text-ink uppercase">
-                      Next Up
-                    </div>
-                    <div className="mt-1 text-sm font-medium text-ink">
-                      {formatEpisodeCode(
-                        detail.progress.nextEpisode.seasonNumber,
-                        detail.progress.nextEpisode.episodeNumber,
-                      )}{" "}
-                      · {detail.progress.nextEpisode.name}
-                    </div>
-                    {detail.progress.nextEpisode.airDate && (
-                      <div className="mt-0.5 text-xs text-ink-secondary tabular-nums">
-                        Aired {formatDisplayDate(detail.progress.nextEpisode.airDate)}
-                      </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button type="submit" disabled={savingLibrary}>
+                      <Plus className="h-4 w-4" />
+                      {savingLibrary
+                        ? "Saving…"
+                        : detail?.libraryEntry
+                          ? "Save changes"
+                          : "Add to library"}
+                    </Button>
+                    {libraryFeedback && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
+                        <Check className="h-3.5 w-3.5" />
+                        {libraryFeedback}
+                      </span>
                     )}
                   </div>
+                </form>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Series Progress</CardTitle>
+                <CardDescription>
+                  Regular seasons count toward automatic completion. Season 0 Specials are optional.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {detail ? (
+                  <>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs tabular-nums">
+                        <span className="font-medium text-ink">
+                          {detail.progress.watchedRegularEpisodes} /{" "}
+                          {detail.progress.totalRegularEpisodes} episodes
+                        </span>
+                        <span className="font-semibold text-ink">
+                          {detail.progress.completionPercentage}%
+                        </span>
+                      </div>
+                      <ProgressBar
+                        value={detail.progress.completionPercentage}
+                        label="Series regular episodes completion"
+                      />
+                    </div>
+
+                    {detail.progress.nextEpisode ? (
+                      <div className="rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3.5">
+                        <div className="text-[11px] font-semibold tracking-wider text-ink uppercase">
+                          Next Up
+                        </div>
+                        <div className="mt-1 text-sm font-medium text-ink">
+                          {formatEpisodeCode(
+                            detail.progress.nextEpisode.seasonNumber,
+                            detail.progress.nextEpisode.episodeNumber,
+                          )}{" "}
+                          · {detail.progress.nextEpisode.name}
+                        </div>
+                        {detail.progress.nextEpisode.airDate && (
+                          <div className="mt-0.5 text-xs text-ink-secondary tabular-nums">
+                            Aired {formatDisplayDate(detail.progress.nextEpisode.airDate)}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3.5 text-xs text-ink-secondary">
+                        {detail.progress.totalRegularEpisodes > 0 &&
+                        detail.progress.watchedRegularEpisodes >=
+                          detail.progress.totalRegularEpisodes
+                          ? "All regular episodes watched!"
+                          : "Load a season below to start tracking episodes."}
+                      </div>
+                    )}
+                  </>
                 ) : (
-                  <div className="rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3.5 text-xs text-ink-secondary">
-                    {detail.progress.totalRegularEpisodes > 0 &&
-                    detail.progress.watchedRegularEpisodes >= detail.progress.totalRegularEpisodes
-                      ? "All regular episodes watched!"
-                      : "Load a season below to start tracking episodes."}
+                  <div className="space-y-3">
+                    <p className="text-xs leading-relaxed text-ink-secondary">
+                      Import this series to sync its seasons and track every episode and rewatch.
+                    </p>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={importing}
+                      onClick={() => void handleImportShow()}
+                    >
+                      <Layers className="h-3.5 w-3.5" />
+                      {importing ? "Importing…" : "Load seasons"}
+                    </Button>
                   </div>
                 )}
-              </>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-xs leading-relaxed text-ink-secondary">
-                  Import this series to sync its seasons and track every episode and rewatch.
-                </p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={importing}
-                  onClick={() => void handleImportShow()}
-                >
-                  <Layers className="h-3.5 w-3.5" />
-                  {importing ? "Importing…" : "Load seasons"}
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Seasons & Episodes */}
-      {detail && (
-        <section aria-label="Seasons and Episodes" className="space-y-4">
-          <div className="flex flex-col justify-between gap-3 border-b border-ink/[0.08] pb-3 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="text-lg font-semibold tracking-tight text-ink">
-                Seasons &amp; Episodes
-              </h2>
-              <p className="text-xs text-ink-secondary">
-                Episodes are synced on demand as you open each season.
-              </p>
-            </div>
+              </CardContent>
+            </Card>
           </div>
 
-          {detail.seasons.length === 0 ? (
-            <EmptyState
-              compact
-              icon={<Tv className="h-5 w-5" />}
-              title="No seasons listed on TMDB"
-              description="This series currently has no season metadata available from TMDB."
-            />
-          ) : (
-            <>
-              <div className="flex flex-wrap gap-2" role="tablist" aria-label="Select season">
-                {detail.seasons.map((season) => {
-                  const isActive = selectedSeasonNumber === season.seasonNumber;
-                  const isSpecials = season.seasonNumber === 0;
-                  return (
-                    <button
-                      key={season.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setSelectedSeasonNumber(season.seasonNumber)}
-                      className={cn(
-                        "inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink sm:min-h-9",
-                        isActive
-                          ? "border-ink/45 bg-ink/15 text-ink"
-                          : "border-ink/[0.09] bg-surface text-ink-secondary hover:border-ink/[0.18] hover:text-ink",
-                      )}
-                    >
-                      <span>{isSpecials ? "Specials" : `Season ${season.seasonNumber}`}</span>
-                      {isSpecials && <Badge variant="neutral">Season 0</Badge>}
-                      <span className="text-[11px] text-ink-secondary tabular-nums">
-                        {season.watchedEpisodes}/{season.episodeCount}
-                      </span>
-                    </button>
-                  );
-                })}
+          {/* Seasons & Episodes */}
+          {detail && (
+            <section aria-label="Seasons and Episodes" className="space-y-4">
+              <div className="flex flex-col justify-between gap-3 border-b border-ink/[0.08] pb-3 sm:flex-row sm:items-center">
+                <div>
+                  <h2 className="text-lg font-semibold tracking-tight text-ink">
+                    Seasons &amp; Episodes
+                  </h2>
+                  <p className="text-xs text-ink-secondary">
+                    Episodes are synced on demand as you open each season.
+                  </p>
+                </div>
               </div>
 
-              {seasonError && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
-                >
-                  {seasonError}
-                </div>
-              )}
-
-              {loadingSeason && !activeSeason ? (
-                <div className="space-y-3">
-                  <Skeleton className="h-24 w-full rounded-xl" />
-                  <Skeleton className="h-24 w-full rounded-xl" />
-                  <Skeleton className="h-24 w-full rounded-xl" />
-                </div>
-              ) : activeSeason ? (
-                <Card>
-                  <CardHeader>
-                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <CardTitle>{activeSeason.season.name}</CardTitle>
-                          {activeSeason.season.seasonNumber === 0 && (
-                            <Badge variant="neutral">Specials</Badge>
+              {detail.seasons.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<Tv className="h-5 w-5" />}
+                  title="No seasons listed on TMDB"
+                  description="This series currently has no season metadata available from TMDB."
+                />
+              ) : (
+                <>
+                  <div className="flex flex-wrap gap-2" role="tablist" aria-label="Select season">
+                    {detail.seasons.map((season) => {
+                      const isActive = selectedSeasonNumber === season.seasonNumber;
+                      const isSpecials = season.seasonNumber === 0;
+                      return (
+                        <button
+                          key={season.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          onClick={() => setSelectedSeasonNumber(season.seasonNumber)}
+                          className={cn(
+                            "inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink sm:min-h-9",
+                            isActive
+                              ? "border-ink/45 bg-ink/15 text-ink"
+                              : "border-ink/[0.09] bg-surface text-ink-secondary hover:border-ink/[0.18] hover:text-ink",
                           )}
-                        </div>
-                        <CardDescription>
-                          {activeSeason.season.watchedEpisodes} of {activeSeason.episodes.length}{" "}
-                          episodes watched
-                          {activeSeason.season.airDate
-                            ? ` · Premiered ${formatDisplayDate(activeSeason.season.airDate)}`
-                            : ""}
-                        </CardDescription>
-                      </div>
+                        >
+                          <span>{isSpecials ? "Specials" : `Season ${season.seasonNumber}`}</span>
+                          {isSpecials && <Badge variant="neutral">Season 0</Badge>}
+                          <span className="text-[11px] text-ink-secondary tabular-nums">
+                            {season.watchedEpisodes}/{season.episodeCount}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                      {activeSeason.episodes.length > 0 &&
-                        (() => {
-                          const allSeasonWatched =
-                            activeSeason.season.watchedEpisodes >= activeSeason.episodes.length;
-                          return (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={markingSeason}
-                              onClick={() =>
-                                void handleMarkSeasonWatched(
-                                  activeSeason.season.seasonNumber,
-                                  allSeasonWatched,
-                                )
-                              }
-                            >
-                              <CheckCheck className="h-4 w-4" />
-                              {markingSeason
-                                ? "Logging…"
-                                : allSeasonWatched
-                                  ? "Rewatch season"
-                                  : "Mark season watched"}
-                            </Button>
-                          );
-                        })()}
+                  {seasonError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
+                    >
+                      {seasonError}
                     </div>
-                  </CardHeader>
+                  )}
 
-                  <CardContent>
-                    {activeSeason.episodes.length === 0 ? (
-                      <p className="text-sm text-ink-secondary">
-                        No episodes are currently listed for this season on TMDB.
-                      </p>
-                    ) : (
-                      <ol className="space-y-2.5">
-                        {activeSeason.episodes.map((episode) => {
-                          const watched = episode.watchCount > 0;
-                          const code = formatEpisodeCode(
-                            episode.seasonNumber,
-                            episode.episodeNumber,
+                  {loadingSeason && !activeSeason ? (
+                    <div className="space-y-3">
+                      <Skeleton className="h-24 w-full rounded-xl" />
+                      <Skeleton className="h-24 w-full rounded-xl" />
+                      <Skeleton className="h-24 w-full rounded-xl" />
+                    </div>
+                  ) : activeSeason ? (
+                    <Card>
+                      <CardHeader>
+                        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <CardTitle>{activeSeason.season.name}</CardTitle>
+                              {activeSeason.season.seasonNumber === 0 && (
+                                <Badge variant="neutral">Specials</Badge>
+                              )}
+                            </div>
+                            <CardDescription>
+                              {activeSeason.season.watchedEpisodes} of{" "}
+                              {activeSeason.episodes.length} episodes watched
+                              {activeSeason.season.airDate
+                                ? ` · Premiered ${formatDisplayDate(activeSeason.season.airDate)}`
+                                : ""}
+                            </CardDescription>
+                            {activeSeason.episodes.length > 0 && (
+                              <div className="pt-1.5 max-w-sm">
+                                <ProgressBar
+                                  value={Math.round(
+                                    (activeSeason.season.watchedEpisodes /
+                                      activeSeason.episodes.length) *
+                                      100,
+                                  )}
+                                  label={`${activeSeason.season.name} completion`}
+                                />
+                              </div>
+                            )}
+                          </div>
+
+                          {activeSeason.episodes.length > 0 &&
+                            (() => {
+                              const allSeasonWatched =
+                                activeSeason.season.watchedEpisodes >= activeSeason.episodes.length;
+                              return (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={markingSeason}
+                                  onClick={() =>
+                                    void handleMarkSeasonWatched(
+                                      activeSeason.season.seasonNumber,
+                                      allSeasonWatched,
+                                    )
+                                  }
+                                >
+                                  <CheckCheck className="h-4 w-4" />
+                                  {markingSeason
+                                    ? "Logging…"
+                                    : allSeasonWatched
+                                      ? "Rewatch season"
+                                      : "Mark season watched"}
+                                </Button>
+                              );
+                            })()}
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="space-y-4">
+                        {/* NEXT UP Spotlight Card for partially watched season */}
+                        {(() => {
+                          const nextUnwatched = activeSeason.episodes.find(
+                            (ep) => ep.watchCount === 0,
+                          );
+                          if (!nextUnwatched || activeSeason.season.watchedEpisodes === 0)
+                            return null;
+                          const nextCode = formatEpisodeCode(
+                            nextUnwatched.seasonNumber,
+                            nextUnwatched.episodeNumber,
                           );
                           return (
-                            <li
-                              key={episode.id}
-                              className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 sm:flex-row sm:items-center"
-                            >
+                            <div className="flex flex-col justify-between gap-4 rounded-xl border border-accent/40 bg-accent/10 p-4 sm:flex-row sm:items-center">
                               <div className="flex items-start gap-3.5">
-                                {episode.stillUrl && (
+                                {nextUnwatched.stillUrl && (
                                   <img
-                                    src={episode.stillUrl}
-                                    alt={`${episode.name} still`}
+                                    src={nextUnwatched.stillUrl}
+                                    alt={`${nextUnwatched.name} still`}
                                     loading="lazy"
-                                    className="hidden h-16 w-28 shrink-0 rounded-lg border border-ink/[0.08] object-cover sm:block"
+                                    className="hidden h-20 w-36 shrink-0 rounded-lg border border-ink/[0.1] object-cover sm:block"
                                   />
                                 )}
                                 <div className="min-w-0 space-y-1">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <Badge variant={watched ? "success" : "neutral"}>{code}</Badge>
+                                    <Badge variant="accent">NEXT UP · {nextCode}</Badge>
                                     <span className="text-sm font-semibold text-ink">
-                                      {episode.name}
+                                      {nextUnwatched.name}
                                     </span>
-                                    {episode.watchCount > 1 && (
-                                      <Badge variant="accent">
-                                        <Repeat className="h-3 w-3" />
-                                        {episode.watchCount}×
-                                      </Badge>
-                                    )}
                                   </div>
-                                  <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary tabular-nums">
-                                    {episode.airDate && (
-                                      <span>{formatDisplayDate(episode.airDate)}</span>
-                                    )}
-                                    {episode.runtimeMinutes && (
-                                      <span>· {episode.runtimeMinutes}m</span>
-                                    )}
+                                  <div className="text-xs text-ink-secondary tabular-nums">
+                                    {nextUnwatched.airDate
+                                      ? formatDisplayDate(nextUnwatched.airDate)
+                                      : ""}
+                                    {nextUnwatched.runtimeMinutes
+                                      ? ` · ${nextUnwatched.runtimeMinutes}m`
+                                      : ""}
                                   </div>
-                                  {episode.overview && (
-                                    <p className="line-clamp-2 text-xs leading-relaxed text-ink-secondary">
-                                      {episode.overview}
+                                  {nextUnwatched.overview && (
+                                    <p className="line-clamp-2 text-xs text-ink-secondary">
+                                      {nextUnwatched.overview}
                                     </p>
                                   )}
                                 </div>
                               </div>
-
                               <Button
-                                variant={watched ? "secondary" : "primary"}
                                 size="sm"
                                 className="shrink-0 self-end sm:self-center"
-                                disabled={loggingEpisodeId === episode.id}
-                                onClick={() => void handleLogEpisode(episode)}
+                                disabled={loggingEpisodeId === nextUnwatched.id}
+                                onClick={() => void handleLogEpisode(nextUnwatched)}
                               >
-                                {watched ? (
-                                  <>
-                                    <Repeat className="h-3.5 w-3.5" />
-                                    {loggingEpisodeId === episode.id ? "Logging…" : "Log rewatch"}
-                                  </>
-                                ) : (
-                                  <>
-                                    <Check className="h-3.5 w-3.5" />
-                                    {loggingEpisodeId === episode.id ? "Saving…" : "Mark watched"}
-                                  </>
-                                )}
+                                <Check className="h-3.5 w-3.5" />
+                                {loggingEpisodeId === nextUnwatched.id ? "Saving…" : "Mark watched"}
                               </Button>
-                            </li>
+                            </div>
                           );
-                        })}
-                      </ol>
-                    )}
-                  </CardContent>
-                </Card>
-              ) : null}
-            </>
+                        })()}
+
+                        {activeSeason.episodes.length === 0 ? (
+                          <p className="text-sm text-ink-secondary">
+                            No episodes are currently listed for this season on TMDB.
+                          </p>
+                        ) : (
+                          <ol className="space-y-2.5">
+                            {activeSeason.episodes.map((episode) => {
+                              const watched = episode.watchCount > 0;
+                              const code = formatEpisodeCode(
+                                episode.seasonNumber,
+                                episode.episodeNumber,
+                              );
+                              return (
+                                <li
+                                  key={episode.id}
+                                  className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 sm:flex-row sm:items-center"
+                                >
+                                  <div className="flex items-start gap-3.5">
+                                    {episode.stillUrl && (
+                                      <img
+                                        src={episode.stillUrl}
+                                        alt={`${episode.name} still`}
+                                        loading="lazy"
+                                        className="hidden h-16 w-28 shrink-0 rounded-lg border border-ink/[0.08] object-cover sm:block"
+                                      />
+                                    )}
+                                    <div className="min-w-0 space-y-1">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <Badge variant={watched ? "success" : "neutral"}>
+                                          {code}
+                                        </Badge>
+                                        <button
+                                          type="button"
+                                          onClick={() => setInspectedEpisode(episode)}
+                                          className="text-left text-sm font-semibold text-ink hover:text-accent-hover"
+                                        >
+                                          {episode.name}
+                                        </button>
+                                        {episode.watchCount > 1 && (
+                                          <Badge variant="accent">
+                                            <Repeat className="h-3 w-3" />
+                                            {episode.watchCount}×
+                                          </Badge>
+                                        )}
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary tabular-nums">
+                                        {episode.airDate && (
+                                          <span>{formatDisplayDate(episode.airDate)}</span>
+                                        )}
+                                        {episode.runtimeMinutes && (
+                                          <span>· {episode.runtimeMinutes}m</span>
+                                        )}
+                                      </div>
+                                      {episode.overview && (
+                                        <p className="line-clamp-2 text-xs leading-relaxed text-ink-secondary">
+                                          {episode.overview}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <Button
+                                    variant={watched ? "secondary" : "primary"}
+                                    size="sm"
+                                    className="shrink-0 self-end sm:self-center"
+                                    disabled={loggingEpisodeId === episode.id}
+                                    onClick={() => void handleLogEpisode(episode)}
+                                  >
+                                    {watched ? (
+                                      <>
+                                        <Repeat className="h-3.5 w-3.5" />
+                                        {loggingEpisodeId === episode.id
+                                          ? "Logging…"
+                                          : "Log rewatch"}
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Check className="h-3.5 w-3.5" />
+                                        {loggingEpisodeId === episode.id
+                                          ? "Saving…"
+                                          : "Mark watched"}
+                                      </>
+                                    )}
+                                  </Button>
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        )}
+                      </CardContent>
+                    </Card>
+                  ) : null}
+                </>
+              )}
+            </section>
           )}
-        </section>
+
+          <MediaCastSection cast={cast} />
+
+          <MediaExtrasSection
+            mediaType="tv_show"
+            tmdbId={
+              tmdbId ??
+              detail?.item.externalIds.find((e) => e.provider === "tmdb")?.externalId ??
+              null
+            }
+          />
+        </>
       )}
-
-      <MediaCastSection cast={cast} />
-
-      <MediaExtrasSection
-        mediaType="tv_show"
-        tmdbId={
-          tmdbId ?? detail?.item.externalIds.find((e) => e.provider === "tmdb")?.externalId ?? null
-        }
-      />
 
       <footer className="border-t border-ink/[0.08] pt-4 text-xs text-ink-muted">
         {detail?.attribution ?? preview?.attribution ?? TMDB_ATTRIBUTION_TEXT}
       </footer>
+
+      {/* Episode Detail Modal */}
+      <Dialog
+        open={Boolean(inspectedEpisode)}
+        onClose={() => setInspectedEpisode(null)}
+        title={
+          inspectedEpisode
+            ? `${formatEpisodeCode(inspectedEpisode.seasonNumber, inspectedEpisode.episodeNumber)} · ${inspectedEpisode.name}`
+            : ""
+        }
+      >
+        {inspectedEpisode && (
+          <div className="space-y-4">
+            {inspectedEpisode.stillUrl && (
+              <img
+                src={inspectedEpisode.stillUrl}
+                alt={`${inspectedEpisode.name} still`}
+                className="aspect-video w-full rounded-xl border border-ink/[0.08] object-cover"
+              />
+            )}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary tabular-nums">
+              {inspectedEpisode.airDate && (
+                <span>{formatDisplayDate(inspectedEpisode.airDate)}</span>
+              )}
+              {inspectedEpisode.runtimeMinutes && <span>· {inspectedEpisode.runtimeMinutes}m</span>}
+              <Badge variant={inspectedEpisode.watchCount > 0 ? "success" : "neutral"}>
+                {inspectedEpisode.watchCount > 0
+                  ? `${inspectedEpisode.watchCount}× watched`
+                  : "Unwatched"}
+              </Badge>
+            </div>
+            {inspectedEpisode.overview && (
+              <p className="text-sm leading-relaxed text-ink-secondary">
+                {inspectedEpisode.overview}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink/[0.08] pt-3">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  const epId = inspectedEpisode.id;
+                  setInspectedEpisode(null);
+                  setLogModalEpisodeId(epId);
+                  setLogModalOpen(true);
+                }}
+              >
+                {t("logModal.logWithDetails")}
+              </Button>
+              <Button
+                size="sm"
+                disabled={loggingEpisodeId === inspectedEpisode.id}
+                onClick={() => {
+                  const ep = inspectedEpisode;
+                  setInspectedEpisode(null);
+                  void handleLogEpisode(ep);
+                }}
+              >
+                <Check className="h-3.5 w-3.5" />
+                {inspectedEpisode.watchCount > 0 ? "Log rewatch" : "Mark watched"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      {/* Log Activity Modal */}
+      {detail && (
+        <LogActivityModal
+          open={logModalOpen}
+          onClose={() => setLogModalOpen(false)}
+          mode="tv"
+          title={showTitle}
+          currentStatus={detail.libraryEntry?.status ?? null}
+          seasons={detail.seasons}
+          selectedSeasonNumber={selectedSeasonNumber}
+          episodes={activeSeason?.episodes ?? []}
+          defaultEpisodeId={logModalEpisodeId ?? detail.progress.nextEpisode?.id ?? null}
+          onSeasonChange={(sn) => setSelectedSeasonNumber(sn)}
+          onLogWatch={async (payload) => {
+            await apiClient.logActivity({
+              mediaItemId: detail.item.id,
+              tvEpisodeId: payload.tvEpisodeId,
+              watchedAt: payload.watchedAt,
+              notes: payload.notes,
+              isRewatch: payload.isRewatch,
+            });
+            const refreshed = await apiClient.getTvShowDetails(detail.item.id);
+            setDetail(refreshed);
+            syncFormFromDetail(refreshed);
+            if (selectedSeasonNumber !== null) {
+              await loadSeason(detail.item.id, selectedSeasonNumber, true);
+            }
+            notify("Activity logged.", "success");
+          }}
+          onChangeStatus={async (nextStatus) => {
+            if (detail.libraryEntry) {
+              await apiClient.updateLibraryEntry(detail.libraryEntry.id, {
+                status: nextStatus,
+                inWatchlist: nextStatus === "planned",
+              });
+            } else {
+              await apiClient.addLibraryEntry({
+                mediaItemId: detail.item.id,
+                status: nextStatus,
+                inWatchlist: nextStatus === "planned",
+              });
+            }
+            const refreshed = await apiClient.getTvShowDetails(detail.item.id);
+            setDetail(refreshed);
+            syncFormFromDetail(refreshed);
+            notify("Status updated.", "success");
+          }}
+        />
+      )}
 
       <AddToCollectionDialog
         open={collectionDialogOpen}

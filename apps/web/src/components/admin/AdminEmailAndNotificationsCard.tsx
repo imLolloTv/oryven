@@ -13,6 +13,7 @@ import {
 } from "@oryven/ui";
 import { Mail, Send } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 
 interface AdminEmailSettings {
   enabled: boolean;
@@ -32,6 +33,7 @@ interface AdminEmailSettings {
 
 export function AdminEmailAndNotificationsCard() {
   const { notify } = useToast();
+  const { t } = useI18n();
 
   const [loading, setLoading] = useState(true);
   const [emailCfg, setEmailCfg] = useState<AdminEmailSettings>({
@@ -97,7 +99,7 @@ export function AdminEmailAndNotificationsCard() {
       if (!res.ok) throw new Error("Failed to save email settings");
       setSmtpPasswordInput("");
       setRelayApiKeyInput("");
-      notify("Instance email settings saved.", "success");
+      notify(t("admin.emailSavedToast"), "success");
       await loadAll();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to save email settings.", "error");
@@ -117,9 +119,9 @@ export function AdminEmailAndNotificationsCard() {
       });
       const data = (await res.json().catch(() => ({}))) as { delivered?: boolean; error?: string };
       if (res.ok && data.delivered) {
-        notify("Test email sent successfully.", "success");
+        notify(t("admin.emailTestSuccess"), "success");
       } else {
-        notify(data.error ?? "Test email failed.", "error");
+        notify(data.error ?? t("admin.emailTestFailed"), "error");
       }
       await loadAll();
     } finally {
@@ -139,17 +141,13 @@ export function AdminEmailAndNotificationsCard() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Mail className="h-4 w-4 text-accent" />
-              Instance Email Service
+              {t("admin.emailServiceTitle")}
             </CardTitle>
             <Badge variant={emailCfg.enabled ? "success" : "neutral"}>
-              {emailCfg.enabled ? emailCfg.provider.toUpperCase() : "Disabled"}
+              {emailCfg.enabled ? emailCfg.provider.toUpperCase() : t("admin.emailDisabled")}
             </Badge>
           </div>
-          <CardDescription>
-            Configure SMTP (Implicit TLS on port 465 or STARTTLS on port 587) or an HTTP email relay
-            for password resets, invites, and account approval emails. Credentials are never exposed
-            to standard users.
-          </CardDescription>
+          <CardDescription>{t("admin.emailServiceDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={(e) => void handleSaveEmail(e)} className="space-y-4">
@@ -159,7 +157,7 @@ export function AdminEmailAndNotificationsCard() {
                   htmlFor="email-provider"
                   className="block text-xs font-medium text-ink-subtle"
                 >
-                  Provider
+                  {t("admin.emailProvider")}
                 </label>
                 <Select
                   id="email-provider"
@@ -172,14 +170,14 @@ export function AdminEmailAndNotificationsCard() {
                     })
                   }
                 >
-                  <option value="disabled">Disabled</option>
-                  <option value="smtp">SMTP Server</option>
-                  <option value="http_relay">HTTP Relay / Webhook</option>
+                  <option value="disabled">{t("admin.emailProviderDisabled")}</option>
+                  <option value="smtp">{t("admin.emailProviderSmtp")}</option>
+                  <option value="http_relay">{t("admin.emailProviderRelay")}</option>
                 </Select>
               </div>
               <div className="space-y-1">
                 <label htmlFor="email-from" className="block text-xs font-medium text-ink-subtle">
-                  From Address
+                  {t("admin.emailFromAddress")}
                 </label>
                 <Input
                   id="email-from"
@@ -237,9 +235,7 @@ export function AdminEmailAndNotificationsCard() {
                     onChange={(e) => setEmailCfg({ ...emailCfg, smtpSecure: e.target.checked })}
                     className="h-4 w-4 rounded accent-accent"
                   />
-                  <span>
-                    Use Implicit TLS / SSL (automatic on port 465; port 587 upgrades via STARTTLS)
-                  </span>
+                  <span>{t("admin.emailTlsHint")}</span>
                 </label>
               </div>
             )}
@@ -265,7 +261,7 @@ export function AdminEmailAndNotificationsCard() {
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button type="submit" size="sm" disabled={savingEmail}>
-                {savingEmail ? "Saving…" : "Save email config"}
+                {savingEmail ? t("common.saving") : t("admin.emailSave")}
               </Button>
               <Input
                 type="email"
@@ -283,7 +279,7 @@ export function AdminEmailAndNotificationsCard() {
                 onClick={() => void handleTestEmail()}
               >
                 <Send className="h-3.5 w-3.5" />
-                {testingEmail ? "Sending…" : "Send test"}
+                {testingEmail ? t("admin.emailSending") : t("admin.emailSendTest")}
               </Button>
               {emailCfg.lastTestStatus && (
                 <Badge variant={emailCfg.lastTestStatus === "ok" ? "success" : "danger"}>

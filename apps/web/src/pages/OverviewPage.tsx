@@ -27,14 +27,17 @@ import {
   Film,
   Library,
   PlayCircle,
+  Plus,
   Repeat,
   Search,
   Sparkles,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { ActivityHeatmapCard } from "../components/home/ActivityHeatmapCard.tsx";
 import { MediaCard } from "../components/media/MediaCard.tsx";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
+import { QuickAddModal } from "../components/media/QuickAddModal.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
@@ -91,6 +94,7 @@ export function OverviewPage() {
   const { notify } = useToast();
 
   const [quickQuery, setQuickQuery] = useState("");
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [inProgressItems, setInProgressItems] = useState<LibraryEntry[]>([]);
   const [nextUpItems, setNextUpItems] = useState<NextUpItem[]>([]);
@@ -98,6 +102,7 @@ export function OverviewPage() {
   const [loggingNextUpId, setLoggingNextUpId] = useState<string | null>(null);
   const [watchlistItems, setWatchlistItems] = useState<LibraryEntry[]>([]);
   const [recentWatches, setRecentWatches] = useState<ActivityEntry[]>([]);
+  const [allActivities, setAllActivities] = useState<ActivityEntry[]>([]);
   const [trendingItems, setTrendingItems] = useState<DiscoverItem[]>([]);
   const [trendingLoading, setTrendingLoading] = useState(true);
   const [counts, setCounts] = useState({
@@ -122,14 +127,15 @@ export function OverviewPage() {
           apiClient.getNextUp(),
           apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
           apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
-          apiClient.listActivities({ page: 1, pageSize: 6 }),
+          apiClient.listActivities({ page: 1, pageSize: 100 }),
         ]);
 
       setInProgressItems(inProgressRes.items);
       setNextUpItems(nextUpRes.items);
       setUpcomingNextUp(nextUpRes.upcoming ?? []);
       setWatchlistItems(watchlistRes.items.filter((item) => item.status !== "dropped"));
-      setRecentWatches(activityRes.items);
+      setAllActivities(activityRes.items);
+      setRecentWatches(activityRes.items.slice(0, 6));
       setCounts({
         total: allLib.pagination.totalItems,
         completed: completedRes.pagination.totalItems,
@@ -216,22 +222,28 @@ export function OverviewPage() {
           </p>
         </div>
 
-        <form onSubmit={handleQuickSearch} className="flex w-full gap-2 md:max-w-sm">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-            <Input
-              type="search"
-              aria-label={t("nav.searchAria")}
-              value={quickQuery}
-              onChange={(e) => setQuickQuery(e.target.value)}
-              placeholder={t("nav.searchPlaceholder")}
-              className="pl-10"
-            />
-          </div>
-          <Button type="submit" variant="secondary">
-            {t("common.search")}
+        <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
+          <form onSubmit={handleQuickSearch} className="flex flex-1 gap-2 md:w-72">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+              <Input
+                type="search"
+                aria-label={t("nav.searchAria")}
+                value={quickQuery}
+                onChange={(e) => setQuickQuery(e.target.value)}
+                placeholder={t("nav.searchPlaceholder")}
+                className="pl-10"
+              />
+            </div>
+            <Button type="submit" variant="secondary">
+              {t("common.search")}
+            </Button>
+          </form>
+          <Button type="button" onClick={() => setQuickAddOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {t("quickAdd.button")}
           </Button>
-        </form>
+        </div>
       </header>
 
       {/* First-time Personal Welcome Empty State */}
@@ -393,7 +405,6 @@ export function OverviewPage() {
                           rating={entry.rating}
                           status={entry.status}
                           inWatchlist={entry.inWatchlist}
-                          progressPercent={entry.progress?.completionPercentage ?? null}
                         />
                       );
                     })}
@@ -425,7 +436,6 @@ export function OverviewPage() {
                       }`}
                       posterUrl={item.posterUrl}
                       mediaType="tv_show"
-                      progressPercent={item.completionPercentage}
                     />
                   ))}
                   {upcomingTrackedMedia.map((entry) => {
@@ -582,7 +592,6 @@ export function OverviewPage() {
                     mediaType={normalizeDisplayMediaType(media?.mediaType)}
                     rating={entry.rating}
                     inWatchlist
-                    progressPercent={entry.progress?.completionPercentage ?? null}
                   />
                 );
               })}
@@ -649,6 +658,17 @@ export function OverviewPage() {
         </div>
       </section>
 
+      {/* Your Activity — 52-Week Heatmap & Streak */}
+      {!isLibraryCompletelyEmpty && (
+        <section aria-label={t("home.yourActivity")}>
+          <ActivityHeatmapCard
+            activities={allActivities}
+            completedCount={counts.completed}
+            loading={loading}
+          />
+        </section>
+      )}
+
       {/* Discover — Trending from TMDB */}
       <section aria-label="Discover" className="space-y-4">
         <ProgrammeSectionHeader
@@ -666,7 +686,7 @@ export function OverviewPage() {
           </div>
         ) : trendingItems.length > 0 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {trendingItems.map((item) => {
+            {trendingItems.map((item, idx) => {
               const year = formatReleaseYear(item.releaseDate);
               const href =
                 item.mediaType === "tv_show"
@@ -677,16 +697,23 @@ export function OverviewPage() {
                     ? `/movies/${item.localMediaItemId}`
                     : `/movies/tmdb/${item.tmdbId}`;
               return (
-                <MediaCard
-                  key={`${item.mediaType}-${item.tmdbId}`}
-                  to={href}
-                  title={item.title}
-                  subtitle={year ?? (item.mediaType === "tv_show" ? "TV Show" : "Movie")}
-                  posterUrl={item.posterUrl}
-                  mediaType={item.mediaType}
-                  rating={item.voteAverage}
-                  isLocal={Boolean(item.localMediaItemId)}
-                />
+                <div key={`${item.mediaType}-${item.tmdbId}`} className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-2 left-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-canvas/85 text-[11px] font-bold text-ink ring-1 ring-ink/15 backdrop-blur-sm tabular-nums"
+                  >
+                    {idx + 1}
+                  </span>
+                  <MediaCard
+                    to={href}
+                    title={item.title}
+                    subtitle={year ?? (item.mediaType === "tv_show" ? "TV Show" : "Movie")}
+                    posterUrl={item.posterUrl}
+                    mediaType={item.mediaType}
+                    rating={item.voteAverage}
+                    isLocal={Boolean(item.localMediaItemId)}
+                  />
+                </div>
               );
             })}
           </div>
@@ -705,6 +732,12 @@ export function OverviewPage() {
           />
         )}
       </section>
+
+      <QuickAddModal
+        open={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        onAdded={() => void loadHome()}
+      />
     </div>
   );
 }

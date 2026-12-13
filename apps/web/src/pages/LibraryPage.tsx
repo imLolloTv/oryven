@@ -38,6 +38,7 @@ import {
   Library,
   List,
   PlayCircle,
+  Plus,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -51,6 +52,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MediaCard } from "../components/media/MediaCard.tsx";
+import { QuickAddModal } from "../components/media/QuickAddModal.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
@@ -129,6 +131,7 @@ export function LibraryPage() {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [batchBusy, setBatchBusy] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [batchCollectionId, setBatchCollectionId] = useState("");
 
@@ -407,6 +410,10 @@ export function LibraryPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" onClick={() => setQuickAddOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {t("quickAdd.button")}
+          </Button>
           <fieldset
             aria-label="Library layout"
             className="inline-flex rounded-xl border border-ink/[0.09] bg-canvas-subtle p-0.5"
@@ -1011,6 +1018,12 @@ export function LibraryPage() {
           onPageChange={setPage}
         />
       )}
+
+      <QuickAddModal
+        open={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        onAdded={() => void fetchLibrary()}
+      />
     </div>
   );
 }
