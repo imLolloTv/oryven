@@ -59,6 +59,15 @@ describe("validatePluginManifest", () => {
     const parsed = validatePluginManifest({
       ...validManifest,
       permissions: ["ui.register", "ui.script"],
+      uiExtensions: [
+        {
+          id: "pangolin-guard-settings",
+          point: "settings.page",
+          title: "Pangolin Guard",
+          entryPath: "ui/index.html",
+          adminOnly: true,
+        },
+      ],
       clientScripts: [
         {
           id: "pangolin-guard-loader",
@@ -67,6 +76,7 @@ describe("validatePluginManifest", () => {
         },
       ],
     });
+    expect(parsed.uiExtensions[0]?.adminOnly).toBe(true);
     expect(parsed.clientScripts).toHaveLength(1);
     expect(parsed.clientScripts[0]?.entryPath).toBe("public/loader.js");
 
