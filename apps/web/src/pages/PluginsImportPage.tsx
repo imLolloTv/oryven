@@ -8,8 +8,9 @@ import {
   CardTitle,
   EmptyState,
   Skeleton,
+  buttonVariants,
 } from "@oryven/ui";
-import { ArrowRight, History, Puzzle, Shield } from "lucide-react";
+import { AlertCircle, ArrowRight, History, Puzzle, Shield } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
@@ -28,22 +29,36 @@ interface ImportJobItem {
   createdAt: string;
 }
 
+function statusBadgeVariant(status: string): "success" | "danger" | "accent" | "neutral" {
+  const s = status.toLowerCase();
+  if (s === "completed" || s === "succeeded") return "success";
+  if (s === "failed" || s === "error") return "danger";
+  if (s === "running" || s === "processing" || s === "pending") return "accent";
+  return "neutral";
+}
+
 export function PluginsImportPage() {
   const { user } = useAuth();
-  const { t } = useI18n();
+  const { t, formatDate } = useI18n();
   const { extensions, loading: loadingExtensions } = usePluginUiExtensions();
 
   const [jobs, setJobs] = useState<ImportJobItem[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
+  const [jobsError, setJobsError] = useState<string | null>(null);
 
   const loadJobs = useCallback(async () => {
     setLoadingJobs(true);
+    setJobsError(null);
     try {
       const jobsRes = await fetch("/api/v1/imports/jobs", { credentials: "include" });
       if (jobsRes.ok) {
         const data = (await jobsRes.json()) as { items: ImportJobItem[] };
         setJobs(data.items);
+      } else {
+        setJobsError("Failed to load import history.");
       }
+    } catch {
+      setJobsError("Could not reach the server to load import history.");
     } finally {
       setLoadingJobs(false);
     }
@@ -67,7 +82,7 @@ export function PluginsImportPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Puzzle className="h-4 w-4 text-accent" />
+            <Puzzle aria-hidden="true" className="h-4 w-4 text-accent" />
             Active Plugin Pages
           </CardTitle>
           <CardDescription>
@@ -86,11 +101,12 @@ export function PluginsImportPage() {
               description={t("plugins.emptyDesc")}
               action={
                 isAdmin ? (
-                  <Link to="/admin?section=plugins">
-                    <Button size="sm" variant="secondary">
-                      <Shield className="h-3.5 w-3.5" />
-                      Manage Plugins in Admin
-                    </Button>
+                  <Link
+                    to="/admin/plugins"
+                    className={buttonVariants({ size: "sm", variant: "secondary" })}
+                  >
+                    <Shield aria-hidden="true" className="h-3.5 w-3.5" />
+                    Manage Plugins in Admin
                   </Link>
                 ) : undefined
               }
@@ -103,7 +119,7 @@ export function PluginsImportPage() {
                   <Link
                     key={`${ext.pluginId}:${ext.id}`}
                     to={targetPath}
-                    className="group flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 transition-colors hover:border-accent/40 hover:bg-surface-hover"
+                    className="group flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 transition-colors hover:border-accent/40 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
@@ -119,9 +135,9 @@ export function PluginsImportPage() {
                         {ext.pluginName}
                         {ext.pluginVersion ? ` v${ext.pluginVersion}` : ""}
                       </span>
-                      <span className="inline-flex items-center gap-1 font-medium text-accent group-hover:translate-x-0.5 transition-transform">
+                      <span className="inline-flex items-center gap-1 font-medium text-accent transition-transform group-hover:translate-x-0.5">
                         Open
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
                       </span>
                     </div>
                   </Link>
@@ -136,7 +152,7 @@ export function PluginsImportPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <History className="h-4 w-4 text-ink-secondary" />
+            <History aria-hidden="true" className="h-4 w-4 text-ink-secondary" />
             Import History
           </CardTitle>
           <CardDescription>
@@ -144,7 +160,23 @@ export function PluginsImportPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {loadingJobs ? (
+          {jobsError ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
+            >
+              <div className="flex items-center gap-2">
+                <AlertCircle
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-state-crimson-soft"
+                />
+                <span>{jobsError}</span>
+              </div>
+              <Button size="sm" variant="secondary" onClick={() => void loadJobs()}>
+                {t("common.retry")}
+              </Button>
+            </div>
+          ) : loadingJobs ? (
             <Skeleton className="h-24 w-full rounded-xl" />
           ) : jobs.length === 0 ? (
             <p className="text-xs text-ink-muted">No import jobs recorded yet.</p>
@@ -155,16 +187,30 @@ export function PluginsImportPage() {
                   key={job.id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-xs"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="neutral">{job.source}</Badge>
+                    <Badge variant={statusBadgeVariant(job.status)}>{job.status}</Badge>
                     {job.dryRun && <Badge variant="warning">Dry run</Badge>}
                     <span className="text-ink-subtle tabular-nums">
-                      {job.importedItems} imported · {job.skippedItems} skipped · {job.failedItems}{" "}
-                      failed
+                      {job.importedItems} imported · {job.skippedItems} skipped
+                      {job.failedItems > 0 ? (
+                        <span className="font-medium text-state-crimson-soft">
+                          {" "}
+                          · {job.failedItems} failed
+                        </span>
+                      ) : (
+                        <span> · 0 failed</span>
+                      )}
                     </span>
                   </div>
                   <span className="text-ink-muted tabular-nums">
-                    {new Date(job.createdAt).toLocaleString()}
+                    {formatDate(job.createdAt, {
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
                   </span>
                 </div>
               ))}

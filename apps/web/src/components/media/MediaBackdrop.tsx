@@ -8,7 +8,8 @@ export interface MediaBackdropProps {
 }
 
 export function MediaBackdrop({ src, alt = "", className }: MediaBackdropProps) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = Boolean(src && failedSrc === src);
 
   return (
     <div className={cn("relative overflow-hidden bg-canvas-subtle", className)}>
@@ -16,7 +17,10 @@ export function MediaBackdrop({ src, alt = "", className }: MediaBackdropProps) 
         <img
           src={src}
           alt={alt}
-          onError={() => setFailed(true)}
+          width={1280}
+          height={720}
+          decoding="async"
+          onError={() => setFailedSrc(src)}
           className="h-full w-full object-cover object-center"
         />
       ) : (

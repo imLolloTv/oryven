@@ -8,6 +8,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmDialog,
   Input,
   Skeleton,
   Tabs,
@@ -99,6 +100,10 @@ export function SettingsPage() {
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [confirmLogoutAllOpen, setConfirmLogoutAllOpen] = useState(false);
+  const [pendingRevokeKey, setPendingRevokeKey] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const [exportingData, setExportingData] = useState(false);
   const [restoringData, setRestoringData] = useState(false);
   const [restorePreview, setRestorePreview] = useState<{
@@ -536,11 +541,11 @@ export function SettingsPage() {
                 <Download className="h-4 w-4" />
                 {exportingData ? "Preparing export…" : "Export personal data (JSON)"}
               </Button>
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-ink/[0.12] bg-surface-elevated px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover">
+              <label className="inline-flex min-h-11 sm:min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-ink/[0.12] bg-surface-elevated px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-within:ring-2 focus-within:ring-accent focus-within:ring-offset-2 focus-within:ring-offset-canvas">
                 <input
                   type="file"
                   accept="application/json,.json"
-                  className="hidden"
+                  className="sr-only"
                   disabled={restoringData}
                   onChange={(e) => {
                     const file = e.target.files?.[0] ?? null;
@@ -596,10 +601,10 @@ export function SettingsPage() {
                 </CardDescription>
               </div>
               <Button
-                variant="secondary"
+                variant="danger"
                 size="sm"
                 disabled={loggingOutAll || sessions.length === 0}
-                onClick={() => void handleLogoutAll()}
+                onClick={() => setConfirmLogoutAllOpen(true)}
               >
                 <LogOut className="h-3.5 w-3.5" />
                 {loggingOutAll ? "Signing out…" : "Revoke all sessions"}
@@ -795,7 +800,7 @@ export function SettingsPage() {
                         <Button
                           size="sm"
                           variant="danger"
-                          onClick={() => void handleRevokeApiKey(item.id)}
+                          onClick={() => setPendingRevokeKey({ id: item.id, name: item.name })}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Revoke
@@ -826,8 +831,8 @@ export function SettingsPage() {
                 <div>Header: Authorization: Bearer ory_pat_&lt;your-personal-key&gt;</div>
               </div>
               <p className="text-ink-muted">
-                Every Personal API Key is strictly isolated to your account via PostgreSQL RLS and
-                can be revoked immediately at any time.
+                Every Personal API Key is strictly isolated to your personal account and can be
+                revoked immediately at any time.
               </p>
             </CardContent>
           </Card>
@@ -835,6 +840,33 @@ export function SettingsPage() {
       )}
       {activeTab === "privacy" && <PrivacySettingsPanel />}
       {activeTab === "notifications" && <NotificationChannelsPanel />}
+
+      <ConfirmDialog
+        open={confirmLogoutAllOpen}
+        onClose={() => setConfirmLogoutAllOpen(false)}
+        onConfirm={async () => {
+          setConfirmLogoutAllOpen(false);
+          await handleLogoutAll();
+        }}
+        title="Revoke all sessions?"
+        description="This will sign you out of every device, including this browser."
+        confirmLabel="Revoke all sessions"
+        busy={loggingOutAll}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingRevokeKey)}
+        onClose={() => setPendingRevokeKey(null)}
+        onConfirm={async () => {
+          if (!pendingRevokeKey) return;
+          const id = pendingRevokeKey.id;
+          setPendingRevokeKey(null);
+          await handleRevokeApiKey(id);
+        }}
+        title={pendingRevokeKey ? `Revoke API key "${pendingRevokeKey.name}"?` : "Revoke API key?"}
+        description="Any script, plugin, or MCP client using this key will immediately lose access."
+        confirmLabel="Revoke key"
+      />
     </div>
   );
 }

@@ -21,7 +21,7 @@ import {
   Tv,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { MediaRemindersPanel } from "../components/notifications/MediaRemindersPanel.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -60,11 +60,40 @@ function formatDayHeading(iso: string): string {
 export function CalendarPage() {
   const { markSessionExpired } = useAuth();
   const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
   const now = useMemo(() => new Date(), []);
 
-  const [view, setView] = useState<CalendarView>("agenda");
-  const [cursorYear, setCursorYear] = useState(now.getFullYear());
-  const [cursorMonth, setCursorMonth] = useState(now.getMonth());
+  const view: CalendarView = searchParams.get("view") === "month" ? "month" : "agenda";
+  const cursorYear = useMemo(() => {
+    const parsed = Number(searchParams.get("year"));
+    return Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2100
+      ? parsed
+      : now.getFullYear();
+  }, [searchParams, now]);
+  const cursorMonth = useMemo(() => {
+    const parsed = Number(searchParams.get("month"));
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 12 ? parsed - 1 : now.getMonth();
+  }, [searchParams, now]);
+
+  const updateCalendarParams = (next: {
+    view?: CalendarView;
+    year?: number;
+    month?: number;
+  }) => {
+    const nextView = next.view ?? view;
+    const nextYear = next.year ?? cursorYear;
+    const nextMonth = next.month ?? cursorMonth;
+    const params: Record<string, string> = {};
+    if (nextView !== "agenda") params.view = nextView;
+    if (nextYear !== now.getFullYear() || nextMonth !== now.getMonth()) {
+      params.year = String(nextYear);
+      params.month = String(nextMonth + 1);
+    }
+    setSearchParams(params, { replace: true });
+  };
+
+  const setView = (nextView: CalendarView) => updateCalendarParams({ view: nextView });
+
   const [items, setItems] = useState<CalendarReleaseItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -94,14 +123,12 @@ export function CalendarPage() {
 
   const shiftMonth = (delta: number) => {
     const d = new Date(cursorYear, cursorMonth + delta, 1);
-    setCursorYear(d.getFullYear());
-    setCursorMonth(d.getMonth());
+    updateCalendarParams({ year: d.getFullYear(), month: d.getMonth() });
   };
 
   const resetToday = () => {
     const today = new Date();
-    setCursorYear(today.getFullYear());
-    setCursorMonth(today.getMonth());
+    updateCalendarParams({ year: today.getFullYear(), month: today.getMonth() });
   };
 
   const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString("en-US", {
@@ -203,9 +230,12 @@ export function CalendarPage() {
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-xs text-state-crimson-pale"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-xs text-state-crimson-pale"
         >
-          {error}
+          <span>{error}</span>
+          <Button size="sm" variant="secondary" onClick={() => void loadCalendar()}>
+            {t("common.retry")}
+          </Button>
         </div>
       )}
 

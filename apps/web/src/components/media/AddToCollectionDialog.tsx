@@ -2,7 +2,7 @@ import { OryvenApiError } from "@oryven/api-client";
 import type { CollectionSummary } from "@oryven/shared";
 import { Badge, Button, Dialog, Input, Skeleton, useToast } from "@oryven/ui";
 import { Check, FolderMinus, FolderPlus, Lock, Plus } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiClient } from "../../lib/api.ts";
 
@@ -29,17 +29,18 @@ export function AddToCollectionDialog({
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
-  const [resolvedMediaItemId, setResolvedMediaItemId] = useState<string | null>(mediaItemId);
+  const resolvedMediaItemIdRef = useRef<string | null>(mediaItemId);
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    setResolvedMediaItemId(mediaItemId);
+    resolvedMediaItemIdRef.current = mediaItemId;
   }, [mediaItemId]);
 
   const loadCollections = useCallback(
     async (targetMediaItemId?: string | null) => {
-      const lookupId = targetMediaItemId !== undefined ? targetMediaItemId : resolvedMediaItemId;
+      const lookupId =
+        targetMediaItemId !== undefined ? targetMediaItemId : resolvedMediaItemIdRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -57,7 +58,7 @@ export function AddToCollectionDialog({
         setLoading(false);
       }
     },
-    [onUnauthorized, resolvedMediaItemId],
+    [onUnauthorized],
   );
 
   useEffect(() => {
@@ -72,7 +73,7 @@ export function AddToCollectionDialog({
     setError(null);
     try {
       const targetId = await ensureLocalMediaItemId();
-      setResolvedMediaItemId(targetId);
+      resolvedMediaItemIdRef.current = targetId;
       await apiClient.addCollectionItem(collection.id, { mediaItemId: targetId });
       setAddedIds((prev) => ({ ...prev, [collection.id]: true }));
       notify(`Added to "${collection.name}".`, "success");
@@ -131,7 +132,7 @@ export function AddToCollectionDialog({
     setError(null);
     try {
       const targetId = await ensureLocalMediaItemId();
-      setResolvedMediaItemId(targetId);
+      resolvedMediaItemIdRef.current = targetId;
       const created = await apiClient.createCollection({ name: trimmed });
       await apiClient.addCollectionItem(created.id, { mediaItemId: targetId });
       setNewName("");

@@ -238,14 +238,21 @@ export function PrivacySettingsPanel() {
                 </span>
               </label>
 
-              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-subtle">
+              <label
+                className={
+                  privacy.activityVisibility === "private"
+                    ? "flex cursor-not-allowed items-start gap-2.5 text-sm text-ink-muted opacity-60"
+                    : "flex cursor-pointer items-start gap-2.5 text-sm text-ink-subtle"
+                }
+              >
                 <input
                   type="checkbox"
                   checked={privacy.autoPublishActivity}
+                  disabled={privacy.activityVisibility === "private"}
                   onChange={(e) =>
                     setPrivacy({ ...privacy, autoPublishActivity: e.target.checked })
                   }
-                  className="mt-0.5 h-4 w-4 rounded accent-accent"
+                  className="mt-0.5 h-4 w-4 rounded accent-accent disabled:cursor-not-allowed"
                 />
                 <span>
                   <span className="block font-medium text-ink">
@@ -295,10 +302,13 @@ export function PrivacySettingsPanel() {
                     size="sm"
                     variant="ghost"
                     onClick={() =>
-                      void apiClient.unmuteUser(u.id).then(() => {
-                        notify(`Unmuted @${u.username}`, "info");
-                        void loadPrivacy();
-                      })
+                      void apiClient
+                        .unmuteUser(u.id)
+                        .then(() => {
+                          notify(`Unmuted @${u.username}`, "info");
+                          void loadPrivacy();
+                        })
+                        .catch(() => notify("Failed to unmute account.", "error"))
                     }
                   >
                     <UserMinus className="h-3.5 w-3.5" />
@@ -329,10 +339,13 @@ export function PrivacySettingsPanel() {
                     size="sm"
                     variant="ghost"
                     onClick={() =>
-                      void apiClient.unblockUser(u.id).then(() => {
-                        notify(`Unblocked @${u.username}`, "info");
-                        void loadPrivacy();
-                      })
+                      void apiClient
+                        .unblockUser(u.id)
+                        .then(() => {
+                          notify(`Unblocked @${u.username}`, "info");
+                          void loadPrivacy();
+                        })
+                        .catch(() => notify("Failed to unblock account.", "error"))
                     }
                   >
                     <UserMinus className="h-3.5 w-3.5" />
@@ -368,6 +381,7 @@ export function PrivacySettingsPanel() {
               value={appealReason}
               onChange={(e) => setAppealReason(e.target.value)}
               placeholder="Explain why you believe this moderation decision should be reconsidered…"
+              aria-label="Appeal explanation"
               maxLength={2000}
             />
             <Button

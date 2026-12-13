@@ -3,12 +3,12 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "../utils.ts";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-all duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none",
+  "inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none",
   {
     variants: {
       variant: {
         primary:
-          "bg-accent text-accent-ink font-semibold hover:bg-accent-hover hover:-translate-y-[0.5px] active:bg-accent-active active:translate-y-0 shadow-[0_2px_10px_rgba(59,130,246,0.28)] hover:shadow-[0_4px_16px_rgba(59,130,246,0.38)]",
+          "bg-accent text-accent-ink font-semibold hover:bg-accent-hover hover:-translate-y-[0.5px] active:bg-accent-active active:translate-y-0 shadow-sm shadow-accent/30 hover:shadow-md hover:shadow-accent/35",
         secondary:
           "border border-ink/[0.11] bg-surface-elevated text-ink hover:bg-surface-hover hover:border-accent/40",
         subtle: "bg-ink/[0.06] text-ink hover:bg-accent/15 hover:text-accent-hover",
@@ -17,7 +17,7 @@ export const buttonVariants = cva(
           "border border-state-crimson/30 bg-state-crimson/12 text-state-crimson-soft hover:bg-state-crimson/20 hover:text-ink",
       },
       size: {
-        sm: "min-h-10 px-3 text-xs rounded-lg sm:min-h-8",
+        sm: "min-h-11 px-3 text-xs rounded-lg sm:min-h-8",
         md: "min-h-11 px-4 text-sm sm:min-h-9",
         lg: "min-h-11 px-5 text-sm",
         icon: "h-11 w-11 p-0 sm:h-9 sm:w-9",

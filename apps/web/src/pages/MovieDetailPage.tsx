@@ -18,6 +18,7 @@ import {
   Input,
   Select,
   Skeleton,
+  Tabs,
   Textarea,
   useToast,
 } from "@oryven/ui";
@@ -26,6 +27,7 @@ import {
   ArrowLeft,
   Bookmark,
   Check,
+  ChevronDown,
   Clock,
   Film,
   FolderPlus,
@@ -490,19 +492,28 @@ export function MovieDetailPage() {
         }
         actionsSlot={
           <>
-            <Button
-              onClick={() => {
-                setWatchedDate(toLocalDateInputValue());
-                setIsRewatch(watchCount > 0);
-                setWatchDialogOpen(true);
-              }}
-            >
-              <Repeat className="h-4 w-4" />
-              {watchCount > 0 ? t("detail.logRewatch") : t("detail.markMovieWatched")}
-            </Button>
-            <Button variant="secondary" onClick={() => setLogModalOpen(true)}>
-              {t("logModal.button")}
-            </Button>
+            <div className="inline-flex items-stretch">
+              <Button
+                className="rounded-r-none"
+                onClick={() => {
+                  setWatchedDate(toLocalDateInputValue());
+                  setIsRewatch(watchCount > 0);
+                  setWatchDialogOpen(true);
+                }}
+              >
+                <Repeat aria-hidden="true" className="h-4 w-4" />
+                {watchCount > 0 ? t("detail.logRewatch") : t("detail.markMovieWatched")}
+              </Button>
+              <Button
+                type="button"
+                aria-label={t("logModal.button")}
+                title={t("logModal.button")}
+                className="rounded-l-none border-l border-accent-ink/20 px-2.5"
+                onClick={() => setLogModalOpen(true)}
+              >
+                <ChevronDown aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            </div>
             <Button
               variant={inWatchlist ? "subtle" : "secondary"}
               disabled={savingLibrary}
@@ -521,26 +532,20 @@ export function MovieDetailPage() {
 
       {/* Detail View Switcher (Overview / Activity) */}
       {detail && (
-        <div className="flex items-center gap-1.5 border-b border-ink/[0.08] pb-2">
-          {(
-            [
-              ["overview", t("detail.tabOverview")],
-              ["activity", `${t("detail.tabActivity")} (${detail.recentActivities.length})`],
-            ] as const
-          ).map(([tabKey, label]) => (
-            <button
-              key={tabKey}
-              type="button"
-              onClick={() => setDetailTab(tabKey)}
-              className={
-                detailTab === tabKey
-                  ? "rounded-lg bg-accent-active px-3.5 py-1.5 text-xs font-semibold text-accent-ink"
-                  : "rounded-lg px-3.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
-              }
-            >
-              {label}
-            </button>
-          ))}
+        <div className="border-b border-ink/[0.08] pb-3">
+          <Tabs
+            ariaLabel="Movie detail sections"
+            value={detailTab}
+            onChange={setDetailTab}
+            items={[
+              { value: "overview", label: t("detail.tabOverview") },
+              {
+                value: "activity",
+                label: t("detail.tabActivity"),
+                count: detail.recentActivities.length,
+              },
+            ]}
+          />
         </div>
       )}
 
@@ -714,7 +719,7 @@ export function MovieDetailPage() {
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label="Delete watch entry"
+                          aria-label={`Delete watch entry from ${formatDisplayDate(entry.watchedAt)}`}
                           disabled={deletingActivityId === entry.id}
                           onClick={() => void handleDeleteActivity(entry.id)}
                           className="shrink-0 text-ink-secondary hover:bg-state-crimson/15 hover:text-state-crimson-soft"

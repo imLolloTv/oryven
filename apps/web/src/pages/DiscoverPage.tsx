@@ -285,7 +285,7 @@ export function DiscoverPage() {
             onChange={(nextType) => updateParams({ type: nextType, page: 1 })}
           />
 
-          {!loading && results && results.items.length > 0 && (
+          {!loading && activeType !== "anime" && results && results.items.length > 0 && (
             <p className="text-xs text-ink-secondary tabular-nums">
               {isTrendingView ? (
                 <span>Trending this week</span>
@@ -293,6 +293,18 @@ export function DiscoverPage() {
                 <span>
                   {results.pagination.totalItems.toLocaleString()} results for “{activeQuery}”
                 </span>
+              )}
+            </p>
+          )}
+
+          {!loading && activeType === "anime" && animeResults && animeResults.items.length > 0 && (
+            <p className="text-xs text-ink-secondary tabular-nums">
+              {activeQuery ? (
+                <span>
+                  {animeResults.pagination.totalItems.toLocaleString()} anime for “{activeQuery}”
+                </span>
+              ) : (
+                <span>Trending anime</span>
               )}
             </p>
           )}
@@ -395,6 +407,7 @@ export function DiscoverPage() {
                     posterUrl={item.posterUrl}
                     mediaType={item.mediaType}
                     rating={item.voteAverage}
+                    ratingSource="catalog"
                     isLocal={Boolean(item.localMediaItemId)}
                   />
                 </ContextMenu>
@@ -411,6 +424,27 @@ export function DiscoverPage() {
           />
         </div>
       )}
+
+      {!loading &&
+        !error &&
+        activeType === "anime" &&
+        animeResults &&
+        animeResults.items.length === 0 && (
+          <EmptyState
+            icon={<Compass className="h-5 w-5" />}
+            title={
+              activeQuery ? `No anime found for “${activeQuery}”` : t("discover.noResultsTitle")
+            }
+            description="Try a different anime title or clear your filters."
+            action={
+              activeQuery ? (
+                <Button variant="secondary" size="sm" onClick={clearSearch}>
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
 
       {!loading && activeType === "anime" && animeResults && animeResults.items.length > 0 && (
         <div className="space-y-6">
@@ -439,6 +473,7 @@ export function DiscoverPage() {
                   posterUrl={item.posterUrl}
                   mediaType="anime"
                   rating={item.averageScore}
+                  ratingSource="catalog"
                   isLocal={Boolean(item.localMediaItemId)}
                   className={importingAnilistId === item.anilistId ? "opacity-60" : undefined}
                 />

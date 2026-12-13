@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiClient } from "../../lib/api.ts";
 import { formatReleaseYear } from "../../lib/media.ts";
+import { MediaPoster } from "./MediaPoster.tsx";
 
 export interface MediaExtrasSectionProps {
   mediaType: "movie" | "tv_show";
@@ -73,19 +74,13 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
                     to={href}
                     className="group block overflow-hidden rounded-xl border border-ink/[0.08] bg-canvas-subtle transition-colors hover:border-ink/45"
                   >
-                    <div className="aspect-[2/3] w-full bg-surface-elevated">
-                      {rec.posterUrl ? (
-                        <img
-                          src={rec.posterUrl}
-                          alt={rec.title}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-[11px] text-ink-muted">
-                          No poster
-                        </div>
-                      )}
+                    <div className="transition-transform duration-200 group-hover:scale-[1.02]">
+                      <MediaPoster
+                        src={rec.posterUrl}
+                        alt={rec.title}
+                        mediaType={rec.mediaType}
+                        className="rounded-none"
+                      />
                     </div>
                     <div className="space-y-0.5 p-2.5">
                       <div className="truncate text-xs font-medium text-ink">{rec.title}</div>
@@ -120,17 +115,20 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
               <div className="space-y-2">
                 <div className="text-xs font-medium text-ink-secondary">Backdrops</div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {extras.backdrops.slice(0, 6).map((img) => (
+                  {extras.backdrops.slice(0, 6).map((img, idx) => (
                     <button
                       key={img.url}
                       type="button"
                       onClick={() => setPreviewUrl(img.url)}
-                      className="group aspect-video cursor-pointer overflow-hidden rounded-xl border border-ink/[0.08] bg-canvas-subtle"
+                      className="group aspect-video cursor-pointer overflow-hidden rounded-xl border border-ink/[0.08] bg-canvas-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
                       <img
                         src={img.url}
-                        alt="Backdrop"
+                        alt={`Backdrop ${idx + 1}`}
+                        width={640}
+                        height={360}
                         loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                       />
                     </button>
@@ -143,17 +141,20 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
               <div className="space-y-2">
                 <div className="text-xs font-medium text-ink-secondary">Posters</div>
                 <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-                  {extras.posters.slice(0, 6).map((img) => (
+                  {extras.posters.slice(0, 6).map((img, idx) => (
                     <button
                       key={img.url}
                       type="button"
                       onClick={() => setPreviewUrl(img.url)}
-                      className="group aspect-[2/3] cursor-pointer overflow-hidden rounded-xl border border-ink/[0.08] bg-canvas-subtle"
+                      className="group aspect-[2/3] cursor-pointer overflow-hidden rounded-xl border border-ink/[0.08] bg-canvas-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
                       <img
                         src={img.url}
-                        alt="Poster"
+                        alt={`Poster ${idx + 1}`}
+                        width={300}
+                        height={450}
                         loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                       />
                     </button>

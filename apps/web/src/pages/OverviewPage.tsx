@@ -4,6 +4,7 @@ import {
   type DiscoverItem,
   type LibraryEntry,
   type NextUpItem,
+  type StatisticsOverviewResponse,
   isDateInFuture,
 } from "@oryven/shared";
 import {
@@ -96,6 +97,7 @@ export function OverviewPage() {
   const [quickQuery, setQuickQuery] = useState("");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [homeError, setHomeError] = useState<string | null>(null);
   const [inProgressItems, setInProgressItems] = useState<LibraryEntry[]>([]);
   const [nextUpItems, setNextUpItems] = useState<NextUpItem[]>([]);
   const [upcomingNextUp, setUpcomingNextUp] = useState<NextUpItem[]>([]);
@@ -103,6 +105,7 @@ export function OverviewPage() {
   const [watchlistItems, setWatchlistItems] = useState<LibraryEntry[]>([]);
   const [recentWatches, setRecentWatches] = useState<ActivityEntry[]>([]);
   const [allActivities, setAllActivities] = useState<ActivityEntry[]>([]);
+  const [yearStats, setYearStats] = useState<StatisticsOverviewResponse | null>(null);
   const [trendingItems, setTrendingItems] = useState<DiscoverItem[]>([]);
   const [trendingLoading, setTrendingLoading] = useState(true);
   const [counts, setCounts] = useState({
@@ -114,8 +117,9 @@ export function OverviewPage() {
 
   const loadHome = useCallback(async () => {
     setLoading(true);
+    setHomeError(null);
     try {
-      const [allLib, inProgressRes, nextUpRes, completedRes, watchlistRes, activityRes] =
+      const [allLib, inProgressRes, nextUpRes, completedRes, watchlistRes, activityRes, statsRes] =
         await Promise.all([
           apiClient.listLibrary({ page: 1, pageSize: 1 }),
           apiClient.listLibrary({
@@ -128,6 +132,7 @@ export function OverviewPage() {
           apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
           apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
           apiClient.listActivities({ page: 1, pageSize: 100 }),
+          apiClient.getStatistics({ range: "365d" }).catch(() => null),
         ]);
 
       setInProgressItems(inProgressRes.items);
@@ -136,6 +141,7 @@ export function OverviewPage() {
       setWatchlistItems(watchlistRes.items.filter((item) => item.status !== "dropped"));
       setAllActivities(activityRes.items);
       setRecentWatches(activityRes.items.slice(0, 6));
+      setYearStats(statsRes);
       setCounts({
         total: allLib.pagination.totalItems,
         completed: completedRes.pagination.totalItems,
@@ -145,7 +151,9 @@ export function OverviewPage() {
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
+        return;
       }
+      setHomeError(err instanceof Error ? err.message : "Failed to load your dashboard.");
     } finally {
       setLoading(false);
     }
@@ -207,7 +215,8 @@ export function OverviewPage() {
   };
 
   const displayName = user?.displayName ?? user?.username ?? "there";
-  const isLibraryCompletelyEmpty = !loading && counts.total === 0 && recentWatches.length === 0;
+  const isLibraryCompletelyEmpty =
+    !loading && !homeError && counts.total === 0 && recentWatches.length === 0;
 
   return (
     <div className="space-y-9">
@@ -245,6 +254,19 @@ export function OverviewPage() {
           </Button>
         </div>
       </header>
+
+      {/* Error banner with retry */}
+      {homeError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 px-4 py-3 text-sm text-state-crimson-pale"
+        >
+          <span>{homeError}</span>
+          <Button size="sm" variant="secondary" onClick={() => void loadHome()}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      )}
 
       {/* First-time Personal Welcome Empty State */}
       {isLibraryCompletelyEmpty && (
@@ -643,7 +665,7 @@ export function OverviewPage() {
               <Link
                 key={stat.label}
                 to={stat.to}
-                className="group flex min-h-[72px] items-center justify-between rounded-xl border border-ink/[0.08] bg-surface px-4 py-3.5 transition-colors hover:border-ink/[0.16] hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                className="group flex min-h-[72px] items-center justify-between rounded-xl border border-ink/[0.08] bg-surface px-4 py-3.5 transition-colors hover:border-ink/[0.16] hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <div>
                   <div className="text-xs text-ink-secondary">{stat.label}</div>
@@ -664,6 +686,16 @@ export function OverviewPage() {
           <ActivityHeatmapCard
             activities={allActivities}
             completedCount={counts.completed}
+            serverStats={
+              yearStats
+                ? {
+                    totalMinutes: yearStats.watchTime.totalMinutes,
+                    currentStreakDays: yearStats.streaks.currentStreakDays,
+                    longestStreakDays: yearStats.streaks.longestStreakDays,
+                    activeDays: yearStats.streaks.activeDays,
+                  }
+                : null
+            }
             loading={loading}
           />
         </section>
@@ -700,7 +732,7 @@ export function OverviewPage() {
                 <div key={`${item.mediaType}-${item.tmdbId}`} className="relative">
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-2 left-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-canvas/85 text-[11px] font-bold text-ink ring-1 ring-ink/15 backdrop-blur-sm tabular-nums"
+                    className="pointer-events-none absolute top-2 right-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-canvas/85 text-[11px] font-bold text-ink ring-1 ring-ink/15 backdrop-blur-sm tabular-nums"
                   >
                     {idx + 1}
                   </span>
@@ -711,6 +743,7 @@ export function OverviewPage() {
                     posterUrl={item.posterUrl}
                     mediaType={item.mediaType}
                     rating={item.voteAverage}
+                    ratingSource="catalog"
                     isLocal={Boolean(item.localMediaItemId)}
                   />
                 </div>

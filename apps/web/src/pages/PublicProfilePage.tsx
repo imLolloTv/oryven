@@ -309,7 +309,7 @@ export function PublicProfilePage() {
                     <>
                       <div className="px-3 py-1.5 text-[11px] text-ink-secondary">
                         {member.isMuted
-                          ? "Muted â€” their posts are hidden from your feed."
+                          ? "Muted — their posts are hidden from your feed."
                           : "Mute hides posts from your feed without blocking."}
                       </div>
                       <DropdownItem
@@ -343,7 +343,7 @@ export function PublicProfilePage() {
                           close();
                           void runRelationAction(
                             () => apiClient.blockUser(member.id),
-                            `Blocked @${member.username}. You can unblock them anytime in Settings â†’ Privacy.`,
+                            `Blocked @${member.username}. You can unblock them anytime in Settings → Privacy.`,
                           );
                         }}
                       >
@@ -485,7 +485,7 @@ export function PublicProfilePage() {
                       />
                     ) : (
                       <div className="flex h-full items-center justify-center text-[10px] text-ink-muted">
-                        â€”
+                        —
                       </div>
                     )}
                   </div>
@@ -563,7 +563,7 @@ export function PublicProfilePage() {
                           </Link>
                           <div className="flex items-center gap-2 text-xs text-ink-muted tabular-nums">
                             {rev.rating !== null && (
-                              <Badge variant="neutral">â˜… {rev.rating}/10</Badge>
+                              <Badge variant="neutral">★ {rev.rating}/10</Badge>
                             )}
                             <span>{formatDisplayDate(rev.createdAt)}</span>
                           </div>

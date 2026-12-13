@@ -13,12 +13,14 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   Input,
   ProgressBar,
   Select,
   Skeleton,
+  buttonVariants,
   useToast,
 } from "@oryven/ui";
 import {
@@ -158,6 +160,9 @@ export function StatisticsPage() {
   const [goalMonth, setGoalMonth] = useState(String(new Date().getMonth() + 1));
   const [savingGoal, setSavingGoal] = useState(false);
   const [deletingGoalId, setDeletingGoalId] = useState<string | null>(null);
+  const [pendingDeleteGoal, setPendingDeleteGoal] = useState<{ id: string; title: string } | null>(
+    null,
+  );
 
   const loadStats = useCallback(async () => {
     setLoading(true);
@@ -335,7 +340,7 @@ export function StatisticsPage() {
               className="w-32"
             >
               <option value="all">All Time</option>
-              {[currentYear, currentYear - 1, currentYear - 2].map((y) => (
+              {Array.from({ length: 10 }, (_, i) => currentYear - i).map((y) => (
                 <option key={y} value={String(y)}>
                   {y}
                 </option>
@@ -350,7 +355,8 @@ export function StatisticsPage() {
                 aria-label="Start date"
                 value={customFrom}
                 onChange={(e) => setCustomFrom(e.target.value)}
-                className="w-36"
+                hasError={Boolean(customFrom && customTo && customFrom > customTo)}
+                className="w-40"
               />
               <span className="text-xs text-ink-muted">to</span>
               <Input
@@ -358,8 +364,14 @@ export function StatisticsPage() {
                 aria-label="End date"
                 value={customTo}
                 onChange={(e) => setCustomTo(e.target.value)}
-                className="w-36"
+                hasError={Boolean(customFrom && customTo && customFrom > customTo)}
+                className="w-40"
               />
+              {customFrom && customTo && customFrom > customTo && (
+                <span role="alert" className="text-xs text-state-crimson-soft">
+                  Start date must be before end date.
+                </span>
+              )}
             </div>
           )}
 
@@ -427,6 +439,17 @@ export function StatisticsPage() {
           </div>
           <Skeleton className="h-64 w-full rounded-xl" />
         </div>
+      ) : data && data.counts.totalWatches === 0 && data.goals.length === 0 ? (
+        <EmptyState
+          icon={<BarChart3 className="h-5 w-5" />}
+          title="No viewing statistics yet"
+          description="Log your first movie or episode to unlock watch time, genre breakdowns, streaks, and personal goals."
+          action={
+            <Link to="/discover" className={buttonVariants({ size: "sm" })}>
+              Explore Discover
+            </Link>
+          }
+        />
       ) : data ? (
         <>
           <section aria-label="Key metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -552,7 +575,7 @@ export function StatisticsPage() {
                           size="sm"
                           disabled={deletingGoalId === goal.id}
                           aria-label={`Delete goal ${goal.title}`}
-                          onClick={() => void handleDeleteGoal(goal.id)}
+                          onClick={() => setPendingDeleteGoal({ id: goal.id, title: goal.title })}
                           className="text-state-crimson-soft hover:bg-state-crimson/15 hover:text-ink"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -945,6 +968,21 @@ export function StatisticsPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteGoal)}
+        onClose={() => setPendingDeleteGoal(null)}
+        onConfirm={async () => {
+          if (!pendingDeleteGoal) return;
+          const id = pendingDeleteGoal.id;
+          setPendingDeleteGoal(null);
+          await handleDeleteGoal(id);
+        }}
+        title={pendingDeleteGoal ? `Delete goal "${pendingDeleteGoal.title}"?` : "Delete goal?"}
+        description="This removes the goal target. Your logged watch history will not be affected."
+        confirmLabel="Delete goal"
+        busy={Boolean(deletingGoalId)}
+      />
     </div>
   );
 }

@@ -22,6 +22,7 @@ import {
   ProgressBar,
   Select,
   Skeleton,
+  Tabs,
   Textarea,
   cn,
   useToast,
@@ -620,12 +621,16 @@ export function TvShowDetailPage() {
                       void handleLogEpisode(ep);
                     } else if (detail.progress.nextEpisode?.id) {
                       const next = detail.progress.nextEpisode;
-                      void apiClient
-                        .logActivity({
-                          mediaItemId: detail.item.id,
-                          tvEpisodeId: next.id ?? undefined,
-                        })
-                        .then(async () => {
+                      const nextId = next.id;
+                      if (!nextId) return;
+                      setLoggingEpisodeId(nextId);
+                      void (async () => {
+                        try {
+                          await apiClient.logActivity({
+                            mediaItemId: detail.item.id,
+                            tvEpisodeId: nextId,
+                            idempotencyKey: `hero-ep:${nextId}:${Math.floor(Date.now() / 5000)}`,
+                          });
                           const refreshed = await apiClient.getTvShowDetails(detail.item.id);
                           setDetail(refreshed);
                           syncFormFromDetail(refreshed);
@@ -634,7 +639,19 @@ export function TvShowDetailPage() {
                             `Marked watched: ${formatEpisodeCode(next.seasonNumber, next.episodeNumber)}`,
                             "success",
                           );
-                        });
+                        } catch (err) {
+                          if (err instanceof OryvenApiError && err.status === 401) {
+                            markSessionExpired();
+                            return;
+                          }
+                          notify(
+                            err instanceof Error ? err.message : "Failed to log episode watch.",
+                            "error",
+                          );
+                        } finally {
+                          setLoggingEpisodeId(null);
+                        }
+                      })();
                     }
                   }}
                 >
@@ -709,35 +726,35 @@ export function TvShowDetailPage() {
 
       {/* Detail View Switcher (Overview / Activity) */}
       {detail && (
-        <div className="flex items-center gap-1.5 border-b border-ink/[0.08] pb-2">
-          {(
-            [
-              ["overview", t("detail.tabOverview")],
-              ["activity", t("detail.tabActivity")],
-            ] as const
-          ).map(([tabKey, label]) => (
-            <button
-              key={tabKey}
-              type="button"
-              onClick={() => {
-                setDetailTab(tabKey);
-                if (tabKey === "activity" && detail) {
-                  setLoadingActivities(true);
-                  void apiClient
-                    .listActivities({ mediaItemId: detail.item.id, pageSize: 100 })
-                    .then((res) => setShowActivities(res.items))
-                    .finally(() => setLoadingActivities(false));
-                }
-              }}
-              className={
-                detailTab === tabKey
-                  ? "rounded-lg bg-accent-active px-3.5 py-1.5 text-xs font-semibold text-accent-ink"
-                  : "rounded-lg px-3.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+        <div className="border-b border-ink/[0.08] pb-3">
+          <Tabs
+            ariaLabel="TV show detail sections"
+            value={detailTab}
+            onChange={(tabKey) => {
+              setDetailTab(tabKey);
+              if (tabKey === "activity" && detail) {
+                setLoadingActivities(true);
+                void apiClient
+                  .listActivities({ mediaItemId: detail.item.id, pageSize: 100 })
+                  .then((res) => setShowActivities(res.items))
+                  .catch((err) => {
+                    if (err instanceof OryvenApiError && err.status === 401) {
+                      markSessionExpired();
+                      return;
+                    }
+                    notify(
+                      err instanceof Error ? err.message : "Failed to load activity history.",
+                      "error",
+                    );
+                  })
+                  .finally(() => setLoadingActivities(false));
               }
-            >
-              {label}
-            </button>
-          ))}
+            }}
+            items={[
+              { value: "overview", label: t("detail.tabOverview") },
+              { value: "activity", label: t("detail.tabActivity") },
+            ]}
+          />
         </div>
       )}
 
@@ -1010,9 +1027,20 @@ export function TvShowDetailPage() {
                   {seasonError && (
                     <div
                       role="alert"
-                      className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
                     >
-                      {seasonError}
+                      <span>{seasonError}</span>
+                      {detail && selectedSeasonNumber !== null && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            void loadSeason(detail.item.id, selectedSeasonNumber, true)
+                          }
+                        >
+                          {t("common.retry")}
+                        </Button>
+                      )}
                     </div>
                   )}
 

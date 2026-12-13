@@ -6,6 +6,9 @@ export interface PaginationProps {
   totalPages: number;
   totalItems?: number;
   itemLabel?: string;
+  previousLabel?: string;
+  nextLabel?: string;
+  ariaLabel?: string;
   onPageChange: (nextPage: number) => void;
   className?: string;
 }
@@ -15,6 +18,9 @@ export function Pagination({
   totalPages,
   totalItems,
   itemLabel = "items",
+  previousLabel = "Previous",
+  nextLabel = "Next",
+  ariaLabel = "Pagination",
   onPageChange,
   className,
 }: PaginationProps) {
@@ -24,7 +30,7 @@ export function Pagination({
 
   return (
     <nav
-      aria-label="Pagination"
+      aria-label={ariaLabel}
       className={cn(
         "flex flex-wrap items-center justify-between gap-3 border-t border-ink/[0.09] pt-5",
         className,
@@ -36,10 +42,10 @@ export function Pagination({
         disabled={page <= 1}
         onClick={() => onPageChange(Math.max(1, page - 1))}
       >
-        Previous
+        {previousLabel}
       </Button>
       <span className="text-xs text-ink-secondary tabular-nums">
-        Page <span className="font-medium text-ink">{page}</span> of{" "}
+        <span className="font-medium text-ink">{page}</span> /{" "}
         <span className="font-medium text-ink">{totalPages}</span>
         {totalItems !== undefined ? ` · ${totalItems.toLocaleString()} ${itemLabel}` : ""}
       </span>
@@ -49,7 +55,7 @@ export function Pagination({
         disabled={page >= totalPages}
         onClick={() => onPageChange(Math.min(totalPages, page + 1))}
       >
-        Next
+        {nextLabel}
       </Button>
     </nav>
   );

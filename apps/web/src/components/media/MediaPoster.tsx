@@ -17,8 +17,10 @@ export function MediaPoster({
   size = "default",
   className,
 }: MediaPosterProps) {
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const failed = Boolean(src && failedSrc === src);
+  const loaded = Boolean(src && loadedSrc === src);
   const Icon = mediaType === "tv_show" ? Tv : Film;
 
   if (!src || failed) {
@@ -30,6 +32,7 @@ export function MediaPoster({
         )}
       >
         <Icon
+          aria-hidden="true"
           className={cn(
             "text-ink-muted",
             size === "compact" ? "h-5 w-5" : size === "large" ? "h-9 w-9" : "h-7 w-7",
@@ -55,9 +58,12 @@ export function MediaPoster({
       <img
         src={src}
         alt={alt}
+        width={300}
+        height={450}
         loading="lazy"
-        onLoad={() => setLoaded(true)}
-        onError={() => setFailed(true)}
+        decoding="async"
+        onLoad={() => setLoadedSrc(src)}
+        onError={() => setFailedSrc(src)}
         className={cn(
           "h-full w-full object-cover transition-opacity duration-200",
           loaded ? "opacity-100" : "opacity-0",

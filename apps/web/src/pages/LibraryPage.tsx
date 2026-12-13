@@ -10,6 +10,7 @@ import type {
 import {
   Badge,
   Button,
+  ConfirmDialog,
   ContextMenu,
   type ContextMenuAction,
   Dialog,
@@ -18,6 +19,7 @@ import {
   Pagination,
   PosterSkeleton,
   Select,
+  Skeleton,
   Tabs,
   buttonVariants,
   cn,
@@ -49,7 +51,7 @@ import {
   Tv,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MediaCard } from "../components/media/MediaCard.tsx";
 import { QuickAddModal } from "../components/media/QuickAddModal.tsx";
@@ -111,12 +113,34 @@ export function LibraryPage() {
   const mediaTypeFilter = parseMediaTypeFilter(searchParams.get("type"));
   const watchlistOnly = searchParams.get("watchlist") === "true";
 
-  const [searchText, setSearchText] = useState("");
-  const [sort, setSort] = useState<LibrarySort>("updated_desc");
-  const [ratingFilter, setRatingFilter] = useState<RatingFilter>("any");
-  const [yearFilter, setYearFilter] = useState("");
+  const [searchText, setSearchText] = useState(() => searchParams.get("q") ?? "");
+  const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get("q") ?? "");
+  const [sort, setSort] = useState<LibrarySort>(() => {
+    const raw = searchParams.get("sort");
+    if (
+      raw === "updated_desc" ||
+      raw === "created_desc" ||
+      raw === "rating_desc" ||
+      raw === "title_asc"
+    ) {
+      return raw;
+    }
+    return "updated_desc";
+  });
+  const [ratingFilter, setRatingFilter] = useState<RatingFilter>(() => {
+    const raw = searchParams.get("rating");
+    if (raw === "9" || raw === "8" || raw === "7" || raw === "unrated") return raw;
+    return "any";
+  });
+  const [yearFilter, setYearFilter] = useState(() => searchParams.get("year") ?? "");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => {
+    const parsed = Number(searchParams.get("page"));
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  });
+  const [pendingRemoveEntry, setPendingRemoveEntry] = useState<LibraryEntry | null>(null);
+  const [confirmBatchRemoveOpen, setConfirmBatchRemoveOpen] = useState(false);
+  const fetchSeqRef = useRef(0);
 
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
@@ -164,9 +188,47 @@ export function LibraryPage() {
     setPage(1);
   };
 
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setDebouncedSearch(searchText);
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [searchText]);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (statusFilter !== "all") params.set("status", statusFilter);
+    if (mediaTypeFilter !== "all") params.set("type", mediaTypeFilter);
+    if (watchlistOnly) params.set("watchlist", "true");
+    if (debouncedSearch.trim()) params.set("q", debouncedSearch.trim());
+    if (sort !== "updated_desc") params.set("sort", sort);
+    if (ratingFilter !== "any") params.set("rating", ratingFilter);
+    if (yearFilter.trim()) params.set("year", yearFilter.trim());
+    if (page > 1) params.set("page", String(page));
+    const nextStr = params.toString();
+    const currStr = searchParams.toString();
+    if (nextStr !== currStr) {
+      setSearchParams(params, { replace: true });
+    }
+  }, [
+    statusFilter,
+    mediaTypeFilter,
+    watchlistOnly,
+    debouncedSearch,
+    sort,
+    ratingFilter,
+    yearFilter,
+    page,
+    searchParams,
+    setSearchParams,
+  ]);
+
   const fetchLibrary = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setError(null);
+    const trimmedYear = yearFilter.trim();
+    const parsedYear = /^\d{4}$/.test(trimmedYear) ? Number(trimmedYear) : undefined;
     try {
       const response = await apiClient.listLibrary({
         page,
@@ -174,20 +236,40 @@ export function LibraryPage() {
         mediaType: mediaTypeFilter === "all" ? undefined : mediaTypeFilter,
         status: statusFilter === "all" ? undefined : statusFilter,
         inWatchlist: watchlistOnly ? true : undefined,
-        q: searchText.trim() ? searchText.trim() : undefined,
+        q: debouncedSearch.trim() ? debouncedSearch.trim() : undefined,
+        minRating:
+          ratingFilter === "9" || ratingFilter === "8" || ratingFilter === "7"
+            ? Number(ratingFilter)
+            : undefined,
+        unrated: ratingFilter === "unrated" ? true : undefined,
+        releaseYear: parsedYear,
         sort,
       });
+      if (seq !== fetchSeqRef.current) return;
       setData(response);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
       setError(err instanceof Error ? err.message : "Failed to load your library.");
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [page, mediaTypeFilter, statusFilter, watchlistOnly, searchText, sort, markSessionExpired]);
+  }, [
+    page,
+    mediaTypeFilter,
+    statusFilter,
+    watchlistOnly,
+    debouncedSearch,
+    ratingFilter,
+    yearFilter,
+    sort,
+    markSessionExpired,
+  ]);
 
   useEffect(() => {
     void fetchLibrary();
@@ -205,18 +287,14 @@ export function LibraryPage() {
   const filteredItems = useMemo(() => {
     const items = data?.items ?? [];
     const trimmedYear = yearFilter.trim();
+    if (!trimmedYear || /^\d{4}$/.test(trimmedYear)) {
+      return items;
+    }
     return items.filter((entry) => {
-      if (ratingFilter === "unrated" && entry.rating !== null) return false;
-      if (ratingFilter === "9" && (entry.rating === null || entry.rating < 9)) return false;
-      if (ratingFilter === "8" && (entry.rating === null || entry.rating < 8)) return false;
-      if (ratingFilter === "7" && (entry.rating === null || entry.rating < 7)) return false;
-      if (trimmedYear) {
-        const yr = entry.mediaItem?.releaseDate?.slice(0, 4) ?? "";
-        if (!yr.startsWith(trimmedYear)) return false;
-      }
-      return true;
+      const yr = entry.mediaItem?.releaseDate?.slice(0, 4) ?? "";
+      return yr.startsWith(trimmedYear);
     });
-  }, [data?.items, ratingFilter, yearFilter]);
+  }, [data?.items, yearFilter]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -376,7 +454,7 @@ export function LibraryPage() {
         icon: <Trash2 className="h-3.5 w-3.5" />,
         danger: true,
         separatorBefore: true,
-        onSelect: () => void handleQuickRemove(entry),
+        onSelect: () => setPendingRemoveEntry(entry),
       },
     ];
   };
@@ -531,7 +609,7 @@ export function LibraryPage() {
               size="sm"
               variant="danger"
               disabled={batchBusy || selectedIds.size === 0}
-              onClick={() => void handleBatchRemove()}
+              onClick={() => setConfirmBatchRemoveOpen(true)}
             >
               <Trash2 className="h-3.5 w-3.5" />
               Remove
@@ -787,13 +865,20 @@ export function LibraryPage() {
         </div>
       )}
 
-      {loading && (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10"].map((key) => (
-            <PosterSkeleton key={key} />
-          ))}
-        </div>
-      )}
+      {loading &&
+        (viewMode === "grid" ? (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10"].map((key) => (
+              <PosterSkeleton key={key} />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {["lr1", "lr2", "lr3", "lr4", "lr5", "lr6"].map((key) => (
+              <Skeleton key={key} className="h-20 w-full rounded-xl" />
+            ))}
+          </div>
+        ))}
 
       {!loading && !error && data && filteredItems.length === 0 && (
         <EmptyState
@@ -810,9 +895,32 @@ export function LibraryPage() {
               : t("library.emptyDesc")
           }
           action={
-            <Link to="/discover" className={buttonVariants({ size: "sm" })}>
-              Discover titles
-            </Link>
+            searchText ||
+            statusFilter !== "all" ||
+            mediaTypeFilter !== "all" ||
+            watchlistOnly ||
+            ratingFilter !== "any" ||
+            yearFilter ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSearchText("");
+                  setDebouncedSearch("");
+                  setRatingFilter("any");
+                  setYearFilter("");
+                  setSort("updated_desc");
+                  setPage(1);
+                  setSearchParams({}, { replace: true });
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : (
+              <Link to="/discover" className={buttonVariants({ size: "sm" })}>
+                Discover titles
+              </Link>
+            )
           }
         />
       )}
@@ -855,6 +963,7 @@ export function LibraryPage() {
                     mediaType={normalizeDisplayMediaType(media?.mediaType)}
                     subtitle={subtitle}
                     rating={entry.rating}
+                    ratingSource="personal"
                     status={entry.status}
                     inWatchlist={entry.inWatchlist}
                   />
@@ -884,7 +993,7 @@ export function LibraryPage() {
                           aria-label={selected ? `Deselect ${title}` : `Select ${title}`}
                           onClick={() => toggleSelect(entry.id)}
                           className={cn(
-                            "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border",
+                            "inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border sm:h-7 sm:w-7",
                             selected
                               ? "border-accent-active bg-accent-active text-accent-ink"
                               : "border-ink/20 text-ink-secondary",
@@ -1023,6 +1132,37 @@ export function LibraryPage() {
         open={quickAddOpen}
         onClose={() => setQuickAddOpen(false)}
         onAdded={() => void fetchLibrary()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingRemoveEntry)}
+        onClose={() => setPendingRemoveEntry(null)}
+        onConfirm={async () => {
+          if (!pendingRemoveEntry) return;
+          const target = pendingRemoveEntry;
+          setPendingRemoveEntry(null);
+          await handleQuickRemove(target);
+        }}
+        title="Remove from library?"
+        description={
+          pendingRemoveEntry
+            ? `Remove "${pendingRemoveEntry.mediaItem?.title ?? "this title"}" from your personal library? Your watch history logs will remain intact.`
+            : undefined
+        }
+        confirmLabel="Remove"
+      />
+
+      <ConfirmDialog
+        open={confirmBatchRemoveOpen}
+        onClose={() => setConfirmBatchRemoveOpen(false)}
+        onConfirm={async () => {
+          setConfirmBatchRemoveOpen(false);
+          await handleBatchRemove();
+        }}
+        title={`Remove ${selectedIds.size} title(s) from library?`}
+        description="Selected titles will be removed from your personal library. Watch history logs will remain intact."
+        confirmLabel="Remove selected"
+        busy={batchBusy}
       />
     </div>
   );

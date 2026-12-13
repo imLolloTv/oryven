@@ -9,7 +9,7 @@ export function Card({ className, elevated = false, ...props }: CardProps) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-ink/[0.09] transition-all duration-200 ease-out",
+        "rounded-xl border border-ink/[0.09] transition-[border-color,background-color,box-shadow] duration-200 ease-out",
         elevated ? "bg-surface shadow-[0_8px_24px_rgba(0,0,0,0.4)]" : "bg-surface",
         className,
       )}

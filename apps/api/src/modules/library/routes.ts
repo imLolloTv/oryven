@@ -16,7 +16,7 @@ import {
   paginatedLibraryResponseSchema,
   updateLibraryEntrySchema,
 } from "@oryven/shared";
-import { and, asc, count, desc, eq, ilike } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, isNull } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
@@ -78,7 +78,18 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
 
   app.openapi(listLibraryRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { page, pageSize, mediaType, status, inWatchlist, q, sort } = c.req.valid("query");
+    const {
+      page,
+      pageSize,
+      mediaType,
+      status,
+      inWatchlist,
+      q,
+      minRating,
+      unrated,
+      releaseYear,
+      sort,
+    } = c.req.valid("query");
     const offset = (page - 1) * pageSize;
 
     const result = await withUserContext(deps.db, auth.user.id, async (tx) => {
@@ -94,6 +105,14 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
       }
       if (q && q.length > 0) {
         filters.push(ilike(mediaItems.title, `%${q}%`));
+      }
+      if (unrated === true) {
+        filters.push(isNull(userMedia.rating));
+      } else if (minRating !== undefined) {
+        filters.push(gte(userMedia.rating, String(minRating)));
+      }
+      if (releaseYear !== undefined) {
+        filters.push(ilike(mediaItems.releaseDate, `${releaseYear}%`));
       }
       const whereClause = and(...filters);
 

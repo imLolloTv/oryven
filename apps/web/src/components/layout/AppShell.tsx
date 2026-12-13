@@ -180,7 +180,7 @@ function OryvenBrand({ collapsed = false }: { collapsed?: boolean }) {
     <Link
       to="/"
       className={cn(
-        "flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink",
+        "flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         collapsed && "justify-center",
       )}
     >
@@ -311,16 +311,16 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                   to={item.to}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-all duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                    "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                     isCompact && "justify-center px-0",
                     isActive
-                      ? "bg-accent/16 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.28)]"
+                      ? "bg-accent/16 text-accent-hover ring-1 ring-inset ring-accent/30"
                       : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
                   )}
                 >
                   <Icon
                     className={cn(
-                      "h-[18px] w-[18px] shrink-0 transition-all duration-150",
+                      "h-[18px] w-[18px] shrink-0 transition-[transform,color] duration-150",
                       isActive
                         ? "scale-105 text-accent-hover"
                         : "text-ink-muted group-hover:text-ink-subtle",
@@ -358,17 +358,19 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 to={targetPath}
                 aria-current={isExtActive ? "page" : undefined}
                 className={cn(
-                  "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink",
+                  "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   isCompact && "justify-center px-0",
                   isExtActive
-                    ? "bg-ink/[0.13] text-ink"
+                    ? "bg-accent/16 text-accent-hover ring-1 ring-inset ring-accent/30"
                     : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
                 )}
               >
                 <Puzzle
                   className={cn(
                     "h-[18px] w-[18px] shrink-0 transition-colors",
-                    isExtActive ? "text-ink" : "text-ink-muted group-hover:text-ink-subtle",
+                    isExtActive
+                      ? "text-accent-hover"
+                      : "text-ink-muted group-hover:text-ink-subtle",
                   )}
                 />
                 {!isCompact && <span className="truncate">{ext.title}</span>}
@@ -401,17 +403,19 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 to="/admin"
                 aria-current={isAdminActive ? "page" : undefined}
                 className={cn(
-                  "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink",
+                  "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   isCompact && "justify-center px-0",
                   isAdminActive
-                    ? "bg-ink/[0.13] text-ink"
+                    ? "bg-accent/16 text-accent-hover ring-1 ring-inset ring-accent/30"
                     : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
                 )}
               >
                 <Shield
                   className={cn(
                     "h-[18px] w-[18px] shrink-0 transition-colors",
-                    isAdminActive ? "text-ink" : "text-ink-muted group-hover:text-ink-subtle",
+                    isAdminActive
+                      ? "text-accent-hover"
+                      : "text-ink-muted group-hover:text-ink-subtle",
                   )}
                 />
                 {!isCompact && <span className="truncate">{label}</span>}
@@ -450,7 +454,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 aria-label="Account menu"
                 onClick={toggle}
                 className={cn(
-                  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink",
+                  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   isCompact && "justify-center px-0",
                 )}
               >
@@ -549,7 +553,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 type="button"
                 aria-label={t("nav.collapseSidebar")}
                 onClick={toggleCollapsed}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <PanelLeftClose className="h-4 w-4" />
               </button>
@@ -564,7 +568,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 type="button"
                 aria-label={t("nav.expandSidebar")}
                 onClick={toggleCollapsed}
-                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
@@ -575,7 +579,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-ink/[0.09] bg-canvas px-3 py-2 text-xs text-ink-muted transition-colors hover:border-ink/[0.16] hover:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-ink/[0.09] bg-canvas px-3 py-2 text-xs text-ink-muted transition-colors hover:border-ink/[0.16] hover:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <span className="flex items-center gap-2 truncate">
                 <Search className="h-3.5 w-3.5 shrink-0" />
@@ -600,7 +604,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
             <Link
               to="/discover"
               aria-label={t("nav.searchAria")}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Search className="h-5 w-5" />
             </Link>
@@ -703,7 +707,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
             to="/"
             aria-current={isHomeActive ? "page" : undefined}
             className={cn(
-              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-all duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               isHomeActive
                 ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
                 : "text-ink-secondary hover:text-ink",
@@ -722,7 +726,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
             to="/discover"
             aria-current={isDiscoverActive ? "page" : undefined}
             className={cn(
-              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-all duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               isDiscoverActive
                 ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
                 : "text-ink-secondary hover:text-ink",
@@ -741,7 +745,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
             to="/library"
             aria-current={isLibraryActive ? "page" : undefined}
             className={cn(
-              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-all duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               isLibraryActive
                 ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
                 : "text-ink-secondary hover:text-ink",
@@ -762,7 +766,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
             aria-haspopup="dialog"
             onClick={() => setMoreSheetOpen((prev) => !prev)}
             className={cn(
-              "flex min-h-[48px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-all duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              "flex min-h-[48px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               moreSheetOpen || isMoreRouteActive
                 ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
                 : "text-ink-secondary hover:text-ink",
@@ -796,7 +800,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           />
           <div
             ref={moreSheetRef}
-            className="animate-sheet-up pb-safe relative z-10 max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border-t border-ink/[0.13] bg-canvas-subtle px-4 pt-3 pb-6 shadow-[0_-18px_48px_rgba(0,0,0,0.72)]"
+            className="animate-sheet-up pb-safe relative z-10 max-h-[85dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-ink/[0.13] bg-canvas-subtle px-4 pt-3 pb-6 shadow-[0_-18px_48px_rgba(0,0,0,0.72)]"
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-ink/[0.2]" aria-hidden="true" />
             <div className="mb-4 flex items-center justify-between px-1">
@@ -829,7 +833,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                         onClick={() => setMoreSheetOpen(false)}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "flex min-h-[48px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-all duration-150 active:scale-[0.98]",
+                          "flex min-h-[48px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98]",
                           active
                             ? "border-accent/40 bg-accent/15 text-accent-hover"
                             : "border-ink/[0.08] bg-surface text-ink-subtle hover:border-ink/[0.16] hover:bg-surface-hover",
@@ -863,7 +867,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                         onClick={() => setMoreSheetOpen(false)}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "flex min-h-[48px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-all duration-150 active:scale-[0.98]",
+                          "flex min-h-[48px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98]",
                           active
                             ? "border-accent/40 bg-accent/15 text-accent-hover"
                             : "border-ink/[0.08] bg-surface text-ink-subtle hover:border-ink/[0.16] hover:bg-surface-hover",
