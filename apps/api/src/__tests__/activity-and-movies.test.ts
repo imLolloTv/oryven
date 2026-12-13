@@ -599,11 +599,19 @@ describe("Milestone 2 — TMDB Movies Catalog, Personal Library, Watch History &
     expect(deleteRes.status).toBe(204);
 
     // ON DELETE RESTRICT protects canonical media_item while remaining activity exists
-    await expect(
-      withSystemBypassRls(ownerConn.db, async (tx) => {
+    let fkError: unknown;
+    try {
+      await withSystemBypassRls(ownerConn.db, async (tx) => {
         await tx.delete(mediaItems).where(eq(mediaItems.id, incId));
-      }),
-    ).rejects.toThrow(/foreign key constraint|violates/i);
+      });
+    } catch (err) {
+      fkError = err;
+    }
+    expect(fkError).toBeDefined();
+    const fkErrObj = fkError as { message?: string; cause?: { message?: string } };
+    expect(`${fkErrObj.message ?? ""} ${fkErrObj.cause?.message ?? ""}`).toMatch(
+      /foreign key constraint|violates/i,
+    );
   });
 
   it("enforces strict multi-user isolation, ADMIN boundaries, CSRF, and anti-forged userId on M2 routes", async () => {

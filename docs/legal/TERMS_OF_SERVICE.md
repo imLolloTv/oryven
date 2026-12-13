@@ -1,6 +1,6 @@
 # Terms of Service (Template for Self-Hosted Oryven Instances)
 
-*Last updated: 2026-12-06*
+_Last updated: 2026-12-06_
 
 > **Notice:** This document provides standard Terms of Service for using the Oryven software and a baseline template for self-hosted instance operators. It does not constitute legal advice. Instance operators opening Oryven to external users should review and adapt these terms to their local jurisdiction.
 
@@ -22,6 +22,7 @@
 ## 3. Acceptable Use (Multi-User Instances)
 
 Users granted access to an Oryven instance agree not to:
+
 - Attempt to bypass multi-user isolation, session security, or rate limits;
 - Abuse external provider integrations or upload malicious plugins/configurations;
 - Use the instance in violation of applicable laws.

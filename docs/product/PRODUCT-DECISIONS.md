@@ -22,6 +22,7 @@ Questo documento registra le decisioni espresse dall'utente. Distingue le decisi
 ## 2. Visione e posizionamento (Ciclo 1)
 
 ### PD-001 — Motivazione del prodotto
+
 **Stato:** APPROVATA
 
 Oryven deve essere il prodotto che l'autore avrebbe voluto utilizzare e che considera migliore rispetto alle alternative provate. La crescita degli utenti è positiva, ma non giustifica compromessi che peggiorino il prodotto per l'utente principale.
@@ -29,73 +30,87 @@ Oryven deve essere il prodotto che l'autore avrebbe voluto utilizzare e che cons
 **Conseguenze:** non inseguire feature dei concorrenti senza motivazione; tradurre "fatto meglio" in criteri verificabili di UX, completezza, affidabilità e libertà; evitare monetizzazione tramite blocchi artificiali.
 
 ### PD-002 — Problemi percepiti nelle alternative
+
 **Stato:** APPROVATA come motivazione
 
 Criticità riportate dall'autore su tracker esistenti come Trakt, Must e Letterboxd (motivazioni storiche, non valutazioni tecniche indipendenti).
 
 ### PD-003 — Priorità di prodotto
+
 **Stato:** APPROVATA
 
 Ordine dichiarato: 1. UX/UI. 2. Funzionalità. 3. Libertà.
 
 ### PD-004 — Identità dell'interfaccia
+
 **Stato:** APPROVATA
 
 Esperienza ibrida: estetica curata e cinematografica; dashboard e strumenti avanzati quando necessari; UI quotidiana semplice, senza rinunciare alla profondità.
 
 ### PD-005 — Personalizzazione estetica
+
 **Stato:** APPROVATA
 
 Design controllato dal prodotto e poche personalizzazioni. Non è richiesto un sistema esteso di layout/widget liberamente componibili.
 
 ### PD-006 — Core e plugin
+
 **Stato:** APPROVATA
 
 Il core deve essere completo nelle funzioni essenziali. I plugin estendono e integrano, non completano artificialmente il prodotto né sbloccano funzioni fondamentali tramite paywall.
 
 ### PD-007 — Categorie iniziali
+
 **Stato:** APPROVATA
 
 Priorità a: film, serie TV, anime. L'architettura non deve precludere altre categorie future, ma non devono diventare requisito di completezza iniziale.
 
 ### PD-008 — Tracking
+
 **Stato:** APPROVATA come direzione
 
 Tracking completo e altamente configurabile: stati, stagioni/episodi, progressi, date, voti, note, statistiche, obiettivi, streak, liste e cronologia.
 
 ### PD-009 — Community
+
 **Stato:** APPROVATA
 
 Oryven deve includere una vera community con profili e interazioni, non soltanto una funzione di condivisione occasionale.
 
 ### PD-010 — Plugin SDK
+
 **Stato:** APPROVATA come obiettivo
 
 SDK completo con API, UI extension point, eventi, hook e integrazioni profonde, in equilibrio con isolamento, sicurezza, permessi espliciti e stabilità del design system.
 
 ### PD-011 — Privacy
-**Stato:** APPROVATA *(con nota di tensione rispetto a PD-036)*
+
+**Stato:** APPROVATA _(con nota di tensione rispetto a PD-036)_
 
 **Decisione originale (Ciclo 1):** Privacy-first e condivisione esplicitamente facoltativa.
 
 **Aggiornamento (Ciclo 2 — 6 dicembre 2026):** Il principio privacy-first resta valido. L'introduzione della pubblicazione automatica delle attività disattivabile dall'utente (`PD-036`) crea una tensione con la condivisione facoltativa: nella baseline `ORYVEN-M2-BASELINE.md` è stata formulata una **PROPOSTA** di riconciliazione (subordinare qualsiasi autopubblicazione alla visibilità della sezione `attività`, privata per default), non ancora formalmente ratificata per il rilascio social.
 
 ### PD-012 — Fonti di metadati
-**Stato:** APPROVATA *(integrata da PD-041)*
+
+**Stato:** APPROVATA _(integrata da PD-041)_
 
 Più fonti contemporaneamente, con fallback e fusione dei metadati (matching, deduplicazione, gestione conflitti, provenienza per campo, protezione modifiche manuali). Vedi `PD-041` per l'ordine di attivazione dei provider.
 
 ### PD-013 — Piattaforme
+
 **Stato:** APPROVATA
 
 Web app responsive e PWA installabile. App native non prioritarie.
 
 ### PD-014 — Manutenzione
+
 **Stato:** APPROVATA
 
 Preferenza per release meno frequenti, conservative e molto testate, supportate da CI, security response e cadenza sostenibile.
 
 ### PD-015 — Priorità non negoziabile
+
 **Stato:** APPROVATA
 
 La qualità dell'interfaccia e dell'esperienza è la priorità assoluta.
@@ -105,11 +120,13 @@ La qualità dell'interfaccia e dell'esperienza è la priorità assoluta.
 ## 3. Decisioni community (Ciclo 1 con tracciabilità aggiornamenti Ciclo 2)
 
 ### PD-016 — Modello di community
+
 **Stato:** APPROVATA
 
 Community locale alla singola installazione: utenti, profili, amicizie e interazioni propri; nessuna federazione; nessun servizio social centrale; nessuna ricerca globale tra installazioni.
 
 ### PD-017 — Visibilità dei profili e delle sezioni
+
 **Stato:** AGGIORNATA nel Ciclo 2 (sostituita nei default da `PD-026`, `PD-027`, `PD-028`)
 
 - **Decisione precedente (Ciclo 1):** Visibilità configurabile su tre livelli (`privato`, `community/istanza`, `pubblico su Internet`) con default privato indicato come direzione approvata e granularità ancora aperta.
@@ -121,7 +138,8 @@ Community locale alla singola installazione: utenti, profili, amicizie e interaz
   - **visibilità pubblica anonima su Internet NON approvata** nel secondo ciclo (resta disabilitata salvo futura decisione esplicita).
 
 ### PD-018 — Relazioni
-**Stato:** APPROVATA *(estesa nel Ciclo 2 da `PD-030` e `PD-031`)*
+
+**Stato:** APPROVATA _(estesa nel Ciclo 2 da `PD-030` e `PD-031`)_
 
 - **Decisione precedente (Ciclo 1):** Amicizie reciproche con richiesta/accettazione e follower unidirezionali distinti (senza dedurre amicizia dal follow reciproco); block e mute distinti; restavano aperti follow approval e comportamento del block.
 - **Aggiornamento (Ciclo 2 — 6 dicembre 2026):**
@@ -130,13 +148,15 @@ Community locale alla singola installazione: utenti, profili, amicizie e interaz
   - Resta aperto il dettaglio operativo su moderazione di contenuti segnalati tra utenti bloccati.
 
 ### PD-019 — Feed
-**Stato:** APPROVATA *(confermata e precisata da `PD-032`)*
+
+**Stato:** APPROVATA _(confermata e precisata da `PD-032`)_
 
 - **Decisione precedente (Ciclo 1):** Feed personale (amici/follower) + sezione separata di scoperta; ordinamento cronologico sempre disponibile + algoritmo di rilevanza locale all'istanza e trasparente.
 - **Aggiornamento (Ciclo 2 — 6 dicembre 2026):** Confermato il feed cronologico sempre disponibile affiancato da un ranking **semplice e spiegabile** (`PD-032`).
 
 ### PD-020 — Interazioni social
-**Stato:** APPROVATA *(dettagliata nel Ciclo 2 da `PD-033`–`PD-039`)*
+
+**Stato:** APPROVATA _(dettagliata nel Ciclo 2 da `PD-033`–`PD-039`)_
 
 - **Decisione precedente (Ciclo 1):** Selezionati Like/reazioni, commenti, recensioni/voti, liste condivise, attività social, sondaggi. **Non selezionati:** messaggi privati e gruppi.
 - **Aggiornamento (Ciclo 2 — 6 dicembre 2026):**
@@ -153,26 +173,31 @@ Community locale alla singola installazione: utenti, profili, amicizie e interaz
 ## 4. Decisioni architetturali e operative (Ciclo 1)
 
 ### PD-021 — Identity Provider
+
 **Stato:** APPROVATA
 
 OIDC esterno generico. Identità federata basata esclusivamente sulla coppia `(issuer, subject)`; mai usare l'email come chiave per collegare automaticamente account.
 
 ### PD-022 — Primo amministratore
+
 **Stato:** APPROVATA
 
 Bootstrap tramite procedura protetta one-time con controlli server-side (implementato lato API in M1; UI web `/setup` pianificata in M2).
 
 ### PD-023 — Accesso amministratore ai dati
+
 **Stato:** APPROVATA
 
 L'amministratore gestisce l'istanza, non le librerie personali degli utenti; nessun bypass generalizzato delle policy RLS sui dati personali.
 
 ### PD-024 — Telemetria
+
 **Stato:** DIREZIONE APPROVATA, revisione privacy obbligatoria
 
 Telemetria opt-out attiva per default (`TELEMETRY_ENABLED=true` attuale) e disattivabile; collector non implementato. Revisione privacy/legale obbligatoria prima di qualsiasi invio; nessun contenuto o dato personale raccolto.
 
 ### PD-025 — Sessioni
+
 **Stato:** DIREZIONE TECNICA APPROVATA
 
 Sessioni server-side opache con digest sicuro, cookie protetti, scadenza e revoca. Idle/absolute timeout e policy multi-device da documentare puntualmente.
@@ -182,100 +207,120 @@ Sessioni server-side opache con digest sicuro, cookie protetti, scadenza e revoc
 ## 5. Nuove decisioni del secondo ciclo di Product Grilling (`PD-026` – `PD-042`)
 
 ### PD-026 — Granularità della privacy per sezione
+
 **Stato:** APPROVATA
 
 La privacy è configurabile separatamente per sezione: `profilo`, `libreria`, `attività`, `recensioni` e `liste`.
 
 ### PD-027 — Default di visibilità
+
 **Stato:** APPROVATA
 
-Il `profilo` è visibile alla community dell'istanza per default; i dati personali (`libreria`, `attività`, `recensioni`, `liste`) restano privati per default. *(Nota: non equivale a visibilità pubblica anonima su Internet.)*
+Il `profilo` è visibile alla community dell'istanza per default; i dati personali (`libreria`, `attività`, `recensioni`, `liste`) restano privati per default. _(Nota: non equivale a visibilità pubblica anonima su Internet.)_
 
 ### PD-028 — Divieto di indicizzazione
+
 **Stato:** APPROVATA
 
 I contenuti Oryven non devono essere indicizzabili dai motori di ricerca. Il controllo deve basarsi su autorizzazione server-side (non `robots.txt` come controllo di sicurezza).
 
 ### PD-029 — Modalità di registrazione configurabili
+
 **Stato:** APPROVATA
 
 L'amministratore può configurare la registrazione in tre modalità: aperta, solo su invito, oppure con approvazione.
 
 ### PD-030 — Controllo approvazione follower
+
 **Stato:** APPROVATA
 
 Ogni utente sceglie se accettare automaticamente i nuovi follower oppure richiedere approvazione.
 
 ### PD-031 — Block rigoroso e reciproco
+
 **Stato:** APPROVATA
 
 Il block è rigoroso e reciproco: gli utenti bloccati non possono trovarsi né interagire attraverso profili, contenuti, follow, amicizie, feed, commenti, reazioni o liste condivise.
 
 ### PD-032 — Ranking del feed
+
 **Stato:** APPROVATA
 
 Il feed offre una modalità cronologica (sempre disponibile) e una modalità con ranking semplice e spiegabile elaborato localmente.
 
 ### PD-033 — Separazione voto e recensione
+
 **Stato:** APPROVATA
 
 Voto e recensione sono separati: il voto è indipendente; la recensione testuale è facoltativa.
 
 ### PD-034 — Set limitato di reazioni
+
 **Stato:** DIREZIONE APPROVATA
 
 Oltre al Like è previsto un set limitato di reazioni (❤️, 😂, 😮 sono solo esempi indicativi; il catalogo definitivo resta da definire).
 
 ### PD-035 — Liste condivise e collaborative
+
 **Stato:** APPROVATA
 
 Sono previste liste condivise e liste collaborative con gestione dei permessi.
 
 ### PD-036 — Pubblicazione automatica delle attività
+
 **Stato:** DIREZIONE APPROVATA; regole di privacy da finalizzare
 
 La pubblicazione delle attività nel social è automatizzabile e l'utente deve poterla disattivare.
+
 - **Tensione aperta con `PD-011`:** per evitare condivisione implicita di dati privati, la baseline propone di subordinare qualsiasi autopubblicazione alla visibilità della sezione `attività` (`PROPOSTA`, non ancora ratificata). Restano da definire gli eventi pubblicabili e le eccezioni per singolo evento.
 
 ### PD-037 — Sondaggi avanzati
+
 **Stato:** APPROVATA come direzione
 
 Sono previsti sondaggi avanzati con: anonimato, voto multiplo, modifica del voto, scadenza e configurazione della visibilità dei risultati.
 
 ### PD-038 — Moderazione completa della community
+
 **Stato:** APPROVATA
 
 La community deve includere moderazione completa: segnalazioni, audit, motivazioni, ricorsi, anti-spam e rate limiting.
 
 ### PD-039 — Perimetro della prima release community
+
 **Stato:** APPROVATA
 
 Tutte le funzionalità social approvate nel primo ciclo rientrano nella prima release community: profili, relazioni, feed, Like/reazioni, commenti, recensioni/voti, liste condivise/collaborative, attività social e sondaggi (esclusi messaggi privati e gruppi).
 
 ### PD-040 — Statistiche v1 approfondite
+
 **Stato:** APPROVATA come obiettivo; metriche da specificare
 
 La v1 delle statistiche prevede: tempo di visione, generi, formati, timeline, serie, stagioni, obiettivi e streak. Formule, finestre temporali e semantica dei dati mancanti vanno definite prima dell'implementazione.
 
 ### PD-041 — Provider di metadati (TMDB primo attivo)
+
 **Stato:** APPROVATA
 
 TMDB è il primo provider di metadati attivo; l'architettura predispone adapter multipli senza obbligare a integrare più provider nella prima release.
 
 ### PD-042 — Importer esterni come plugin dedicati
+
 **Stato:** APPROVATA
 
 L'import da tracker esterni è realizzato esclusivamente come **plugin esterno dedicato** fuori dal core di Oryven.
 
 ### PD-043 — Autenticazione locale con password accanto a OIDC
-**Stato:** APPROVATA *(supera la regola M1 "nessuna password locale amministrativa / solo OIDC")*
+
+**Stato:** APPROVATA _(supera la regola M1 "nessuna password locale amministrativa / solo OIDC")_
 
 - **Decisione precedente (M1):** Solo autenticazione OIDC PKCE (`(issuer, subject)`), nessuna password locale amministrativa o credenziali locali gestite dal core.
 - **Motivo della modifica (6 dicembre 2026):** Rendere Oryven realmente self-hostable out-of-the-box anche senza un Identity Provider OIDC esterno (es. Pocket ID, Authentik, Keycloak), riducendo l'attrito iniziale per singoli utenti e famiglie.
 - **Decisione attuale:** Oryven supporta nativamente l'autenticazione locale tramite username/email e password (hashing sicuro server-side in `users.password_hash`, migration `0016_neat_doctor_octopus.sql`) e il bootstrap locale del primo amministratore protetto dal setup token monouso (`POST /api/v1/bootstrap/local`), mantenendo OIDC PKCE come metodo di accesso opzionale di prima classe accanto al login locale e preservando tutte le modalità di registrazione (`PD-029`), gli inviti e il flusso di approvazione admin.
 
 ### PD-044 — Default aggiornati per la visibilità delle sezioni profilo/community (`#36`)
-**Stato:** APPROVATA *(aggiorna i default iniziali di `PD-027`)*
+
+**Stato:** APPROVATA _(aggiorna i default iniziali di `PD-027`)_
 
 - **Decisione precedente (`PD-027`):** `profile = community`, tutte le altre sezioni (`library`, `activity`, `reviews`, `lists`) = `private`.
 - **Motivo della modifica (7 dicembre 2026):** Migliorare la fruibilità iniziale della community locale all'interno della propria istanza privata (sempre protetta da autenticazione e `X-Robots-Tag: noindex, nofollow, noarchive`), mantenendo comunque ogni sezione configurabile individualmente dall'utente.
@@ -303,6 +348,7 @@ Per completare M4–M7 senza inventare decisioni di prodotto definitive, l'imple
 ## 7. Regole di modifica del documento
 
 Quando una decisione cambia:
+
 1. registrare la decisione precedente e il motivo della modifica;
 2. aggiornare questo documento;
 3. aggiornare `PRD-v2.md`;

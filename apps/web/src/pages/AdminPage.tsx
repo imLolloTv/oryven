@@ -42,8 +42,8 @@ import {
   ShieldCheck,
   Trash2,
   UserCheck,
-  UserX,
   Users,
+  UserX,
   XCircle,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";

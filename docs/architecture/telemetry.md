@@ -25,12 +25,14 @@ Currently, **Settings** displays telemetry status in **read-only** mode; a writa
 ## Strict Data Boundaries
 
 ### What anonymous telemetry MAY include
+
 - Random, non-reversible instance UUID (generated locally, never tied to domain, IP, or hardware)
 - Oryven version and milestone identifier (e.g. `1.0.0-rc.1`)
 - Active media categories enabled on the instance (e.g. `["movie", "tv_show"]`)
 - Coarse deployment metadata (e.g. OS/arch, bucketed user count range rather than exact PII)
 
 ### What is NEVER collected
+
 - Usernames, emails, OIDC issuers/subjects, or session identifiers
 - IP addresses, hostnames, reverse proxy domains, or URLs
 - Personal libraries, tracked titles, ratings, reviews, notes, watch history, or collections

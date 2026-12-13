@@ -1,5 +1,5 @@
 import { OryvenApiError } from "@oryven/api-client";
-import { type SessionInfo, normalizeUsername } from "@oryven/shared";
+import { normalizeUsername, type SessionInfo } from "@oryven/shared";
 import {
   Badge,
   Button,

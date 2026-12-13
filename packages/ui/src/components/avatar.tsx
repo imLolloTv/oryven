@@ -44,6 +44,7 @@ export function Avatar({ src, name, size = "md", className }: AvatarProps) {
 
   return (
     <div
+      role="img"
       aria-label={name}
       className={cn(
         "flex shrink-0 items-center justify-center rounded-full border border-ink/30 bg-ink/14 font-semibold text-ink select-none",

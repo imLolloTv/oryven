@@ -10,18 +10,22 @@ Oryven ships with a self-contained `docker-compose.yml` running four services on
 ## Quick Deploy
 
 1. Create `.env` from `.env.example` and set strong credentials:
+
    ```sh
    cp .env.example .env
    ```
 2. Build and start the stack:
+
    ```sh
    docker compose up -d --build
    ```
 3. Run database migrations:
+
    ```sh
    docker compose exec -T oryven-api bun ./dist/migrate.js
    ```
 4. Verify health:
+
    ```sh
    curl -fsS http://127.0.0.1:8080/health
    curl -fsS http://127.0.0.1:8080/ready
