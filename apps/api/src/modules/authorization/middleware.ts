@@ -76,7 +76,10 @@ export function requireRole(requiredRole: UserRole): MiddlewareHandler<AppEnv> {
       return c.json(body, 401);
     }
 
-    if (auth.user.role !== requiredRole) {
+    const hasRequiredRole =
+      auth.user.role === requiredRole || (requiredRole === "ADMIN" && auth.user.role === "OWNER");
+
+    if (!hasRequiredRole) {
       const body: ApiErrorResponse = {
         error: {
           code: "FORBIDDEN",

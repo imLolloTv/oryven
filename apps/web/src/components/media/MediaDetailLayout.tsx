@@ -37,12 +37,11 @@ export function MediaDetailHero({
   actionsSlot,
 }: MediaDetailHeroProps) {
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-[#12121a]">
-      {/* Cinematic Full-Bleed Backdrop */}
+    <section className="relative overflow-hidden rounded-2xl border border-ink/[0.09] bg-canvas-subtle">
       <MediaBackdrop
         src={backdropUrl}
         alt=""
-        className="pointer-events-none absolute inset-0 h-full w-full opacity-55"
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
       />
 
       <div className="relative space-y-6 p-5 sm:p-8 lg:p-10">
@@ -55,7 +54,7 @@ export function MediaDetailHero({
               alt={title}
               mediaType={mediaType}
               size="large"
-              className="shadow-[0_16px_44px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.1]"
+              className="shadow-[0_16px_40px_rgba(0,0,0,0.65)] ring-1 ring-ink/[0.12]"
             />
           </div>
 
@@ -63,20 +62,20 @@ export function MediaDetailHero({
             {statusSlot && <div className="flex flex-wrap items-center gap-2">{statusSlot}</div>}
 
             <div className="space-y-1.5">
-              <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-4xl">
+              <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-4xl">
                 {title}
               </h1>
               {originalTitle && originalTitle !== title && (
-                <p className="text-sm text-[#9c9caa]">{originalTitle}</p>
+                <p className="text-sm text-ink-secondary">{originalTitle}</p>
               )}
-              {tagline && <p className="text-sm italic text-[#c4b8f8]/85">“{tagline}”</p>}
+              {tagline && <p className="text-sm italic text-ink/90">“{tagline}”</p>}
             </div>
 
             {metaItems.length > 0 && (
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[#d4d4dc]">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-ink-subtle tabular-nums">
                 {metaItems.map((item, idx) => (
                   <span key={item} className="inline-flex items-center gap-2.5">
-                    {idx > 0 && <span className="text-[#6b6b7a]">·</span>}
+                    {idx > 0 && <span className="text-ink-muted">·</span>}
                     <span>{item}</span>
                   </span>
                 ))}
@@ -88,7 +87,7 @@ export function MediaDetailHero({
                 {genres.map((genre) => (
                   <span
                     key={genre.slug}
-                    className="rounded-lg border border-white/[0.08] bg-[#09090d]/60 px-2.5 py-1 text-xs text-[#d4d4dc] backdrop-blur-sm"
+                    className="rounded-md border border-ink/[0.1] bg-surface/90 px-2.5 py-1 text-xs text-ink-subtle"
                   >
                     {genre.name}
                   </span>
@@ -97,13 +96,13 @@ export function MediaDetailHero({
             )}
 
             {overview && (
-              <p className="max-w-3xl text-sm leading-relaxed text-[#d4d4dc]/90">{overview}</p>
+              <p className="max-w-3xl text-sm leading-relaxed text-ink-subtle">{overview}</p>
             )}
 
             {creditsLine && (
-              <p className="text-xs text-[#9c9caa]">
+              <p className="text-xs text-ink-secondary">
                 <span>{creditsLine.label} </span>
-                <span className="font-medium text-[#f4f4f6]">{creditsLine.value}</span>
+                <span className="font-medium text-ink">{creditsLine.value}</span>
               </p>
             )}
 
@@ -122,21 +121,23 @@ export function MediaCastSection({ cast }: { cast: readonly MoviePersonCredit[] 
 
   return (
     <section aria-label="Cast" className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Users className="h-4 w-4 text-[#9c9caa]" />
-        <h2 className="text-lg font-semibold tracking-tight text-[#f4f4f6]">Cast</h2>
+      <div className="flex items-center gap-2 border-b border-ink/[0.08] pb-2.5">
+        <Users className="h-4 w-4 text-ink" />
+        <h2 className="text-base font-semibold tracking-tight text-ink">Cast</h2>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         {cast.map((person) => (
           <div
             key={`${person.name}-${person.orderIndex}`}
-            className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-[#12121a] p-2.5 transition-colors hover:border-white/[0.12]"
+            className="flex items-center gap-3 rounded-xl border border-ink/[0.08] bg-surface p-2.5 transition-colors hover:border-ink/[0.16]"
           >
             <Avatar src={person.profileUrl} name={person.name} size="md" />
             <div className="min-w-0">
-              <div className="truncate text-xs font-medium text-[#f4f4f6]">{person.name}</div>
+              <div className="truncate text-xs font-medium text-ink">{person.name}</div>
               {person.characterName && (
-                <div className="truncate text-[11px] text-[#9c9caa]">{person.characterName}</div>
+                <div className="truncate text-[11px] text-ink-secondary">
+                  {person.characterName}
+                </div>
               )}
             </div>
           </div>

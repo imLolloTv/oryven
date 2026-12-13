@@ -11,7 +11,7 @@ export function MediaBackdrop({ src, alt = "", className }: MediaBackdropProps) 
   const [failed, setFailed] = useState(false);
 
   return (
-    <div className={cn("relative overflow-hidden bg-[#12121a]", className)}>
+    <div className={cn("relative overflow-hidden bg-canvas-subtle", className)}>
       {src && !failed ? (
         <img
           src={src}
@@ -20,10 +20,10 @@ export function MediaBackdrop({ src, alt = "", className }: MediaBackdropProps) 
           className="h-full w-full object-cover object-center"
         />
       ) : (
-        <div className="h-full w-full bg-gradient-to-br from-[#191926] via-[#12121a] to-[#09090d]" />
+        <div className="h-full w-full bg-canvas-subtle" />
       )}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#09090d] via-[#09090d]/70 to-[#09090d]/25" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#09090d]/85 via-[#09090d]/35 to-transparent" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-canvas via-canvas/78 to-canvas/35" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-canvas/88 via-canvas/40 to-transparent" />
     </div>
   );
 }

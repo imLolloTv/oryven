@@ -3,8 +3,10 @@ import {
   type OryvenDatabase,
   instanceState,
   registrationInvites,
+  userApiKeys,
   users,
   withSystemBypassRls,
+  withUserContext,
 } from "@oryven/database";
 import {
   adminRegistrationSettingsSchema,
@@ -20,10 +22,11 @@ import {
   usernameAvailabilityResponseSchema,
   validateUsername,
 } from "@oryven/shared";
-import { and, count, desc, eq, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
+import { probeOidcDiscovery } from "../auth/oidc-wizard.ts";
 import { toUserProfileDto } from "../auth/routes.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 
@@ -35,11 +38,37 @@ export interface UsersRoutesDeps {
 
 export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesDeps): void {
   app.use("/api/v1/users/*", deps.requireAuth);
+  app.use("/api/v1/api-keys", deps.requireAuth);
+  app.use("/api/v1/api-keys/*", deps.requireAuth);
   app.use("/api/v1/admin/users", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/users/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/registration", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/telemetry", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/oidc/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites/*", deps.requireAuth, requireRole("ADMIN"));
+
+  app.post("/api/v1/admin/oidc/test", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      issuerUrl?: string;
+      hasClientSecret?: boolean;
+    };
+    if (!body.issuerUrl?.trim()) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "issuerUrl is required",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const result = await probeOidcDiscovery(body.issuerUrl.trim(), Boolean(body.hasClientSecret));
+    return c.json(result, 200);
+  });
 
   const getMeRoute = createRoute({
     method: "get",
@@ -135,6 +164,10 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         description: "Updated user profile",
         content: { "application/json": { schema: userProfileSchema } },
       },
+      403: {
+        description: "Cannot demote, deactivate, or reject the instance OWNER",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
       404: {
         description: "User not found",
         content: { "application/json": { schema: apiErrorSchema } },
@@ -182,6 +215,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
           ...(shouldConfirmUsername ? { usernameConfirmed: true } : {}),
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
+          ...(input.locale !== undefined ? { locale: input.locale.toLowerCase() } : {}),
           updatedAt: new Date(),
         })
         .where(eq(users.id, auth.user.id))
@@ -227,11 +261,15 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     method: "get",
     path: "/api/v1/admin/users",
     tags: ["Admin"],
-    summary: "List all users (ADMIN only)",
+    summary: "List all users with search, filters, and sorting (ADMIN only)",
     request: {
       query: z.object({
         page: z.coerce.number().int().min(1).default(1),
         pageSize: z.coerce.number().int().min(1).max(100).default(20),
+        q: z.string().trim().max(120).optional(),
+        role: z.enum(["OWNER", "ADMIN", "USER"]).optional(),
+        status: z.enum(["all", "pending", "approved", "rejected", "inactive"]).optional(),
+        sort: z.enum(["newest", "oldest", "username_asc"]).optional(),
       }),
     },
     responses: {
@@ -254,12 +292,46 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   });
 
   app.openapi(adminListUsersRoute, async (c) => {
-    const { page, pageSize } = c.req.valid("query");
+    const { page, pageSize, q, role, status, sort } = c.req.valid("query");
     const offset = (page - 1) * pageSize;
 
+    const conditions = [];
+    if (q && q.length > 0) {
+      const pattern = `%${q.toLowerCase()}%`;
+      conditions.push(
+        sql`(LOWER(${users.username}) LIKE ${pattern} OR LOWER(COALESCE(${users.displayName}, '')) LIKE ${pattern} OR LOWER(COALESCE(${users.email}, '')) LIKE ${pattern})`,
+      );
+    }
+    if (role) {
+      conditions.push(eq(users.role, role));
+    }
+    if (status === "pending") {
+      conditions.push(eq(users.approvalStatus, "pending"));
+    } else if (status === "rejected") {
+      conditions.push(eq(users.approvalStatus, "rejected"));
+    } else if (status === "approved") {
+      conditions.push(and(eq(users.approvalStatus, "approved"), eq(users.isActive, true)));
+    } else if (status === "inactive") {
+      conditions.push(and(eq(users.approvalStatus, "approved"), eq(users.isActive, false)));
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const orderExpr =
+      sort === "oldest"
+        ? users.createdAt
+        : sort === "username_asc"
+          ? users.username
+          : desc(users.createdAt);
+
     const [totalRow, rows] = await Promise.all([
-      deps.db.select({ value: count() }).from(users),
-      deps.db.select().from(users).orderBy(desc(users.createdAt)).limit(pageSize).offset(offset),
+      deps.db.select({ value: count() }).from(users).where(whereClause),
+      deps.db
+        .select()
+        .from(users)
+        .where(whereClause)
+        .orderBy(orderExpr)
+        .limit(pageSize)
+        .offset(offset),
     ]);
 
     const totalItems = Number(totalRow[0]?.value ?? 0);
@@ -294,6 +366,10 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         description: "Updated user",
         content: { "application/json": { schema: userProfileSchema } },
       },
+      403: {
+        description: "Cannot demote, deactivate, or reject the instance OWNER",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
       404: {
         description: "User not found",
         content: { "application/json": { schema: apiErrorSchema } },
@@ -316,37 +392,61 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         return { kind: "not_found" as const };
       }
 
+      if (target.role === "OWNER") {
+        const isDestructiveOwnerChange =
+          input.role !== undefined ||
+          input.isActive === false ||
+          input.approvalStatus === "rejected" ||
+          input.approvalStatus === "pending";
+        if (isDestructiveOwnerChange) {
+          return { kind: "owner_protected" as const };
+        }
+      }
+
+      const nextApprovalStatus = input.approvalStatus ?? target.approvalStatus;
+      const nextIsActive =
+        input.approvalStatus === "rejected"
+          ? false
+          : input.isActive !== undefined
+            ? input.isActive
+            : input.approvalStatus === "approved"
+              ? true
+              : target.isActive;
+
+      // Guard #54: cannot promote/change role on rejected, pending, or suspended/inactive accounts
+      if (input.role !== undefined && (nextApprovalStatus !== "approved" || !nextIsActive)) {
+        return { kind: "invalid_role_state" as const };
+      }
+
       const willRemoveAdminPrivilege =
         target.role === "ADMIN" &&
         target.isActive &&
-        (input.role === "USER" || input.isActive === false);
+        (input.role === "USER" || nextIsActive === false || nextApprovalStatus === "rejected");
 
       if (willRemoveAdminPrivilege) {
         const activeAdminsResult = await tx
           .select({ value: count() })
           .from(users)
-          .where(and(eq(users.role, "ADMIN"), eq(users.isActive, true)));
+          .where(and(inArray(users.role, ["OWNER", "ADMIN"]), eq(users.isActive, true)));
         const activeAdmins = Number(activeAdminsResult[0]?.value ?? 0);
         if (activeAdmins <= 1) {
           return { kind: "last_admin" as const };
         }
       }
 
-      const nextIsActive =
-        input.isActive !== undefined
-          ? input.isActive
-          : input.approvalStatus === "approved"
-            ? true
-            : input.approvalStatus === "rejected"
-              ? false
-              : undefined;
+      const resolvedRole =
+        input.approvalStatus === "rejected"
+          ? ("USER" as const)
+          : input.role !== undefined
+            ? input.role
+            : undefined;
 
       const updatedRows = await tx
         .update(users)
         .set({
-          ...(input.role !== undefined ? { role: input.role } : {}),
-          ...(nextIsActive !== undefined ? { isActive: nextIsActive } : {}),
-          ...(input.approvalStatus !== undefined ? { approvalStatus: input.approvalStatus } : {}),
+          ...(resolvedRole !== undefined ? { role: resolvedRole } : {}),
+          isActive: nextIsActive,
+          approvalStatus: nextApprovalStatus,
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           updatedAt: new Date(),
         })
@@ -366,6 +466,33 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
           },
         },
         404,
+      );
+    }
+
+    if (outcome.kind === "owner_protected") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message: "The instance OWNER account cannot be demoted, suspended, or rejected",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+
+    if (outcome.kind === "invalid_role_state") {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT" as const,
+            message:
+              "Cannot change roles for pending, rejected, or suspended accounts. Approve and activate the account first.",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
       );
     }
 
@@ -396,6 +523,90 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     }
 
     return c.json(toUserProfileDto(outcome.user), 200);
+  });
+
+  app.delete("/api/v1/admin/users/:userId", async (c) => {
+    const auth = getAuthContext(c);
+    const userId = c.req.param("userId");
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Invalid user ID",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+    if (userId === auth.user.id) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message: "You cannot delete your own account from the admin panel",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+
+    const outcome = await withSystemBypassRls(deps.db, async (tx) => {
+      const [target] = await tx.select().from(users).where(eq(users.id, userId)).limit(1);
+      if (!target) return { kind: "not_found" as const };
+      if (target.role === "OWNER") return { kind: "owner_protected" as const };
+      if (target.role === "ADMIN" && target.isActive) {
+        const activeAdminsResult = await tx
+          .select({ value: count() })
+          .from(users)
+          .where(and(inArray(users.role, ["OWNER", "ADMIN"]), eq(users.isActive, true)));
+        if (Number(activeAdminsResult[0]?.value ?? 0) <= 1) {
+          return { kind: "last_admin" as const };
+        }
+      }
+      await tx.delete(users).where(eq(users.id, userId));
+      return { kind: "deleted" as const };
+    });
+
+    if (outcome.kind === "not_found") {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "User not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+    if (outcome.kind === "owner_protected") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message: "The instance OWNER account cannot be deleted",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+    if (outcome.kind === "last_admin") {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT" as const,
+            message: "Cannot delete the last active ADMIN user",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
+      );
+    }
+    return c.body(null, 204);
   });
 
   const getRegistrationSettingsRoute = createRoute({
@@ -595,5 +806,133 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     }
 
     return c.body(null, 204);
+  });
+
+  // ── Personal Scoped API Keys (#14) ─────────────────────────────────────────
+  app.get("/api/v1/api-keys", async (c) => {
+    const auth = getAuthContext(c);
+    const rows = await withUserContext(deps.db, auth.user.id, async (tx) =>
+      tx
+        .select()
+        .from(userApiKeys)
+        .where(eq(userApiKeys.userId, auth.user.id))
+        .orderBy(desc(userApiKeys.createdAt)),
+    );
+    return c.json(
+      {
+        items: rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          keyPrefix: r.keyPrefix,
+          scopes: r.scopes,
+          lastUsedAt: r.lastUsedAt ? r.lastUsedAt.toISOString() : null,
+          expiresAt: r.expiresAt ? r.expiresAt.toISOString() : null,
+          revokedAt: r.revokedAt ? r.revokedAt.toISOString() : null,
+          createdAt: r.createdAt.toISOString(),
+        })),
+      },
+      200,
+    );
+  });
+
+  app.post("/api/v1/api-keys", async (c) => {
+    const auth = getAuthContext(c);
+    const body = (await c.req.json()) as {
+      name?: string;
+      scopes?: string[];
+      expiresInDays?: number | null;
+    };
+    const name = body.name?.trim();
+    if (!name || name.length > 128) {
+      return c.json(
+        { error: { code: "VALIDATION_ERROR", message: "Valid key name required" } },
+        400,
+      );
+    }
+    const scopes =
+      Array.isArray(body.scopes) && body.scopes.length > 0 ? body.scopes : ["library:read"];
+    const rawKey = `ory_pat_${generateRandomToken(24)}`;
+    const keyPrefix = rawKey.slice(0, 16);
+    const keyHash = await sha256Hex(rawKey);
+    const expiresAt =
+      typeof body.expiresInDays === "number" && body.expiresInDays > 0
+        ? new Date(Date.now() + body.expiresInDays * 86_400_000)
+        : null;
+
+    const [created] = await withUserContext(deps.db, auth.user.id, async (tx) =>
+      tx
+        .insert(userApiKeys)
+        .values({
+          userId: auth.user.id,
+          name,
+          keyPrefix,
+          keyHash,
+          scopes,
+          expiresAt,
+        })
+        .returning(),
+    );
+
+    if (!created) {
+      throw new Error("Failed to create personal API key");
+    }
+
+    return c.json(
+      {
+        apiKey: {
+          id: created.id,
+          name: created.name,
+          keyPrefix: created.keyPrefix,
+          scopes: created.scopes,
+          lastUsedAt: null,
+          expiresAt: created.expiresAt ? created.expiresAt.toISOString() : null,
+          revokedAt: null,
+          createdAt: created.createdAt.toISOString(),
+        },
+        token: rawKey,
+      },
+      201,
+    );
+  });
+
+  app.delete("/api/v1/api-keys/:keyId", async (c) => {
+    const auth = getAuthContext(c);
+    const keyId = c.req.param("keyId");
+    const updated = await withUserContext(deps.db, auth.user.id, async (tx) =>
+      tx
+        .update(userApiKeys)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(userApiKeys.id, keyId), eq(userApiKeys.userId, auth.user.id)))
+        .returning({ id: userApiKeys.id }),
+    );
+    if (updated.length === 0) {
+      return c.json({ error: { code: "NOT_FOUND", message: "API key not found" } }, 404);
+    }
+    return c.body(null, 204);
+  });
+
+  // ── Writable Admin Telemetry Toggle (#24) ──────────────────────────────────
+  app.get("/api/v1/admin/telemetry", async (c) => {
+    const rows = await deps.db
+      .select({ telemetryEnabled: instanceState.telemetryEnabled })
+      .from(instanceState)
+      .where(eq(instanceState.id, 1))
+      .limit(1);
+    return c.json({ telemetryEnabled: rows[0]?.telemetryEnabled ?? true }, 200);
+  });
+
+  app.patch("/api/v1/admin/telemetry", async (c) => {
+    const body = (await c.req.json()) as { telemetryEnabled?: boolean };
+    if (typeof body.telemetryEnabled !== "boolean") {
+      return c.json(
+        { error: { code: "VALIDATION_ERROR", message: "telemetryEnabled boolean is required" } },
+        400,
+      );
+    }
+    await deps.db
+      .update(instanceState)
+      .set({ telemetryEnabled: body.telemetryEnabled, updatedAt: new Date() })
+      .where(eq(instanceState.id, 1));
+    return c.json({ telemetryEnabled: body.telemetryEnabled }, 200);
   });
 }

@@ -34,6 +34,23 @@ export async function runMigrations(
 
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
   try {
+    // PostgreSQL forbids using a newly added enum value in the same transaction that added it
+    // (SQLSTATE 55P04). Because drizzle-orm's migrate() runs all pending SQL files inside one
+    // transaction, pre-commit 'OWNER' on existing databases before running 0020/0021.
+    const existingRoleEnum = await sql<{ exists: boolean }[]>`
+      SELECT EXISTS (
+        SELECT 1
+        FROM pg_type t
+        JOIN pg_namespace n ON n.oid = t.typnamespace
+        WHERE n.nspname = 'public' AND t.typname = 'user_role'
+      ) AS exists
+    `;
+    if (existingRoleEnum[0]?.exists) {
+      await sql.unsafe(
+        `ALTER TYPE "public"."user_role" ADD VALUE IF NOT EXISTS 'OWNER' BEFORE 'ADMIN'`,
+      );
+    }
+
     const db = drizzle(sql);
     await migrate(db, { migrationsFolder });
 

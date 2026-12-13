@@ -4,28 +4,72 @@ import {
   type DiscoverSearchResponse,
   TMDB_ATTRIBUTION_TEXT,
 } from "@oryven/shared";
-import { Button, EmptyState, Input, Pagination, PosterSkeleton, Tabs } from "@oryven/ui";
-import { AlertCircle, Compass, Film, Search, Sparkles, Tv, X } from "lucide-react";
+import {
+  Button,
+  ContextMenu,
+  EmptyState,
+  Input,
+  Pagination,
+  PosterSkeleton,
+  Tabs,
+  useToast,
+} from "@oryven/ui";
+import {
+  AlertCircle,
+  Compass,
+  Copy,
+  ExternalLink,
+  Film,
+  Search,
+  Sparkles,
+  Tv,
+  X,
+} from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { MediaCard } from "../components/media/MediaCard.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatReleaseYear } from "../lib/media.ts";
+
+type DiscoverTabFilter = DiscoverMediaTypeFilter | "anime";
+
+interface AnimeDiscoverItem {
+  anilistId: string;
+  mediaType: "anime";
+  title: string;
+  releaseDate: string | null;
+  posterUrl: string | null;
+  episodes: number | null;
+  averageScore: number | null;
+  localMediaItemId: string | null;
+}
+
+interface AnimeDiscoverResponse {
+  provider: string;
+  items: AnimeDiscoverItem[];
+  pagination: { page: number; pageSize: number; totalItems: number; totalPages: number };
+  attribution: string;
+}
 
 const MEDIA_TYPE_TABS = [
   { value: "all" as const, label: "All", icon: <Sparkles className="h-3.5 w-3.5" /> },
   { value: "movie" as const, label: "Movies", icon: <Film className="h-3.5 w-3.5" /> },
   { value: "tv_show" as const, label: "TV Shows", icon: <Tv className="h-3.5 w-3.5" /> },
+  { value: "anime" as const, label: "Anime", icon: <Sparkles className="h-3.5 w-3.5" /> },
 ];
 
-function parseMediaType(raw: string | null): DiscoverMediaTypeFilter {
-  if (raw === "movie" || raw === "tv_show") return raw;
+function parseMediaType(raw: string | null): DiscoverTabFilter {
+  if (raw === "movie" || raw === "tv_show" || raw === "anime") return raw;
   return "all";
 }
 
 export function DiscoverPage() {
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
+  const { notify } = useToast();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeQuery = searchParams.get("q")?.trim() ?? "";
@@ -36,26 +80,53 @@ export function DiscoverPage() {
   const [queryInput, setQueryInput] = useState(activeQuery);
   const [yearInput, setYearInput] = useState(activeYearRaw);
   const [results, setResults] = useState<DiscoverSearchResponse | null>(null);
+  const [animeResults, setAnimeResults] = useState<AnimeDiscoverResponse | null>(null);
+  const [importingAnilistId, setImportingAnilistId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadResults = useCallback(
-    async (q: string, type: DiscoverMediaTypeFilter, page: number, yearStr: string) => {
+    async (q: string, type: DiscoverTabFilter, page: number, yearStr: string) => {
       setLoading(true);
       setError(null);
       try {
-        if (!q) {
-          const trending = await apiClient.getTrendingDiscover({ type, page });
-          setResults(trending);
+        if (type === "anime") {
+          setResults(null);
+          const params = new URLSearchParams();
+          params.set("page", String(page));
+          if (q) params.set("q", q);
+          if (yearStr) params.set("year", yearStr);
+          const endpoint = q
+            ? `/api/v1/anime/search?${params.toString()}`
+            : `/api/v1/anime/trending?${params.toString()}`;
+          const res = await fetch(endpoint, { credentials: "include" });
+          if (res.status === 401) {
+            markSessionExpired();
+            return;
+          }
+          if (!res.ok) {
+            const errBody = (await res.json().catch(() => ({}))) as {
+              error?: { message?: string };
+            };
+            throw new Error(errBody.error?.message ?? "Failed to query AniList catalog.");
+          }
+          const data = (await res.json()) as AnimeDiscoverResponse;
+          setAnimeResults(data);
         } else {
-          const yearNum = yearStr ? Number.parseInt(yearStr, 10) : undefined;
-          const data = await apiClient.searchDiscover({
-            q,
-            type,
-            page,
-            year: yearNum && Number.isFinite(yearNum) ? yearNum : undefined,
-          });
-          setResults(data);
+          setAnimeResults(null);
+          if (!q) {
+            const trending = await apiClient.getTrendingDiscover({ type, page });
+            setResults(trending);
+          } else {
+            const yearNum = yearStr ? Number.parseInt(yearStr, 10) : undefined;
+            const data = await apiClient.searchDiscover({
+              q,
+              type,
+              page,
+              year: yearNum && Number.isFinite(yearNum) ? yearNum : undefined,
+            });
+            setResults(data);
+          }
         }
       } catch (err) {
         if (err instanceof OryvenApiError && err.status === 401) {
@@ -63,17 +134,46 @@ export function DiscoverPage() {
           return;
         }
         setResults(null);
-        setError(
-          err instanceof OryvenApiError
-            ? err.message
-            : "Failed to query TMDB catalog. Please try again.",
-        );
+        setAnimeResults(null);
+        setError(err instanceof Error ? err.message : "Failed to query catalog. Please try again.");
       } finally {
         setLoading(false);
       }
     },
     [markSessionExpired],
   );
+
+  const handleOpenAnime = async (item: AnimeDiscoverItem) => {
+    if (item.localMediaItemId) {
+      navigate(`/tv/${item.localMediaItemId}`);
+      return;
+    }
+    setImportingAnilistId(item.anilistId);
+    try {
+      const res = await fetch(
+        `/api/v1/anime/import/anilist/${encodeURIComponent(item.anilistId)}`,
+        {
+          method: "POST",
+          credentials: "include",
+        },
+      );
+      if (res.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        mediaItemId?: string;
+        error?: { message?: string };
+      };
+      if (!res.ok || !data.mediaItemId) {
+        notify(data.error?.message ?? "Failed to import anime from AniList.", "error");
+        return;
+      }
+      navigate(`/tv/${data.mediaItemId}`);
+    } finally {
+      setImportingAnilistId(null);
+    }
+  };
 
   useEffect(() => {
     setQueryInput(activeQuery);
@@ -83,7 +183,7 @@ export function DiscoverPage() {
 
   const updateParams = (next: {
     q?: string;
-    type?: DiscoverMediaTypeFilter;
+    type?: DiscoverTabFilter;
     year?: string;
     page?: number;
   }) => {
@@ -115,50 +215,48 @@ export function DiscoverPage() {
 
   return (
     <div className="space-y-7">
-      {/* Header */}
-      <header className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
-          Discover
+      <header className="space-y-1.5 border-b border-ink/[0.09] pb-5">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+          {t("discover.title")}
         </h1>
-        <p className="text-sm text-[#9c9caa]">
-          Search movies and TV shows on TMDB, inspect cast and details, and add films to your
-          personal library.
-        </p>
+        <p className="text-sm text-ink-secondary">{t("discover.subtitle")}</p>
       </header>
 
-      {/* Unified Search & Filter Controls */}
       <div className="space-y-4">
         <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-1.5">
-            <label htmlFor="discover-query" className="block text-xs font-medium text-[#9c9caa]">
+            <label
+              htmlFor="discover-query"
+              className="block text-xs font-medium text-ink-secondary"
+            >
               Search movies and TV shows
             </label>
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
               <Input
                 id="discover-query"
                 name="q"
                 type="search"
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
-                placeholder="Search by title (e.g. Inception, Severance, Arrival)…"
-                className="pl-10 pr-9"
+                placeholder={t("discover.searchPlaceholder")}
+                className="pr-10 pl-10"
               />
               {queryInput && (
                 <button
                   type="button"
                   aria-label="Clear search"
                   onClick={clearSearch}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-[#6b6b7a] hover:text-white"
+                  className="absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-muted hover:text-ink"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               )}
             </div>
           </div>
 
           <div className="w-full space-y-1.5 sm:w-28">
-            <label htmlFor="discover-year" className="block text-xs font-medium text-[#9c9caa]">
+            <label htmlFor="discover-year" className="block text-xs font-medium text-ink-secondary">
               Year
             </label>
             <Input
@@ -173,9 +271,9 @@ export function DiscoverPage() {
             />
           </div>
 
-          <Button type="submit" size="lg" disabled={loading} className="h-[42px]">
+          <Button type="submit" size="lg" disabled={loading}>
             <Search className="h-4 w-4" />
-            {loading ? "Searching…" : "Search"}
+            {loading ? "Searching…" : t("common.search")}
           </Button>
         </form>
 
@@ -188,7 +286,7 @@ export function DiscoverPage() {
           />
 
           {!loading && results && results.items.length > 0 && (
-            <p className="text-xs text-[#9c9caa]">
+            <p className="text-xs text-ink-secondary tabular-nums">
               {isTrendingView ? (
                 <span>Trending this week</span>
               ) : (
@@ -201,14 +299,13 @@ export function DiscoverPage() {
         </div>
       </div>
 
-      {/* Error State */}
       {error && (
         <div
           role="alert"
-          className="flex flex-col justify-between gap-3 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4] sm:flex-row sm:items-center"
+          className="flex flex-col justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale sm:flex-row sm:items-center"
         >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
             <span>{error}</span>
           </div>
           <Button
@@ -216,12 +313,11 @@ export function DiscoverPage() {
             size="sm"
             onClick={() => void loadResults(activeQuery, activeType, activePage, activeYearRaw)}
           >
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       )}
 
-      {/* Loading Skeletons */}
       {loading && (
         <div
           aria-label="Loading search results"
@@ -233,11 +329,12 @@ export function DiscoverPage() {
         </div>
       )}
 
-      {/* Empty Results */}
       {!loading && !error && results && results.items.length === 0 && (
         <EmptyState
           icon={<Compass className="h-5 w-5" />}
-          title={activeQuery ? `No results found for “${activeQuery}”` : "Search the TMDB catalog"}
+          title={
+            activeQuery ? `No results found for “${activeQuery}”` : t("discover.noResultsTitle")
+          }
           description={
             activeQuery
               ? "Try a different title, switch media type, or clear the release year filter."
@@ -253,10 +350,9 @@ export function DiscoverPage() {
         />
       )}
 
-      {/* Results Grid */}
       {!loading && results && results.items.length > 0 && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {results.items.map((item) => {
               const year = formatReleaseYear(item.releaseDate);
               const targetHref =
@@ -269,16 +365,39 @@ export function DiscoverPage() {
                     : `/movies/tmdb/${item.tmdbId}`;
 
               return (
-                <MediaCard
+                <ContextMenu
                   key={`${item.mediaType}-${item.tmdbId}`}
-                  to={targetHref}
                   title={item.title}
-                  subtitle={year ?? (item.mediaType === "tv_show" ? "TV Show" : "Release TBA")}
-                  posterUrl={item.posterUrl}
-                  mediaType={item.mediaType}
-                  rating={item.voteAverage}
-                  isLocal={Boolean(item.localMediaItemId)}
-                />
+                  items={[
+                    {
+                      id: "open",
+                      label: "Open details",
+                      icon: <ExternalLink className="h-3.5 w-3.5" />,
+                      onSelect: () => navigate(targetHref),
+                    },
+                    {
+                      id: "copy",
+                      label: "Copy link",
+                      icon: <Copy className="h-3.5 w-3.5" />,
+                      onSelect: () => {
+                        void navigator.clipboard.writeText(
+                          `${window.location.origin}${targetHref}`,
+                        );
+                        notify("Link copied to clipboard.", "success");
+                      },
+                    },
+                  ]}
+                >
+                  <MediaCard
+                    to={targetHref}
+                    title={item.title}
+                    subtitle={year ?? (item.mediaType === "tv_show" ? "TV Show" : "Release TBA")}
+                    posterUrl={item.posterUrl}
+                    mediaType={item.mediaType}
+                    rating={item.voteAverage}
+                    isLocal={Boolean(item.localMediaItemId)}
+                  />
+                </ContextMenu>
               );
             })}
           </div>
@@ -293,8 +412,54 @@ export function DiscoverPage() {
         </div>
       )}
 
-      <footer className="border-t border-white/[0.06] pt-4 text-xs text-[#6b6b7a]">
-        {results?.attribution ?? TMDB_ATTRIBUTION_TEXT}
+      {!loading && activeType === "anime" && animeResults && animeResults.items.length > 0 && (
+        <div className="space-y-6">
+          <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {animeResults.items.map((item) => {
+              const year = formatReleaseYear(item.releaseDate);
+              const subtitleParts = [
+                year,
+                item.episodes ? `${item.episodes} ep` : null,
+                importingAnilistId === item.anilistId ? "Importing…" : null,
+              ].filter(Boolean);
+              return (
+                <MediaCard
+                  key={`anime-${item.anilistId}`}
+                  to={item.localMediaItemId ? `/tv/${item.localMediaItemId}` : "#"}
+                  onClick={(e) => {
+                    if (!item.localMediaItemId) {
+                      e.preventDefault();
+                      if (importingAnilistId !== item.anilistId) {
+                        void handleOpenAnime(item);
+                      }
+                    }
+                  }}
+                  title={item.title}
+                  subtitle={subtitleParts.join(" · ") || "Anime"}
+                  posterUrl={item.posterUrl}
+                  mediaType="anime"
+                  rating={item.averageScore}
+                  isLocal={Boolean(item.localMediaItemId)}
+                  className={importingAnilistId === item.anilistId ? "opacity-60" : undefined}
+                />
+              );
+            })}
+          </div>
+
+          <Pagination
+            page={animeResults.pagination.page}
+            totalPages={animeResults.pagination.totalPages}
+            totalItems={animeResults.pagination.totalItems}
+            itemLabel="anime"
+            onPageChange={(nextPage) => updateParams({ page: nextPage })}
+          />
+        </div>
+      )}
+
+      <footer className="border-t border-ink/[0.08] pt-4 text-xs text-ink-muted">
+        {activeType === "anime"
+          ? (animeResults?.attribution ?? "Anime metadata powered by AniList.")
+          : (results?.attribution ?? TMDB_ATTRIBUTION_TEXT)}
       </footer>
     </div>
   );

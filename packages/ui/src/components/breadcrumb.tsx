@@ -21,22 +21,22 @@ export function Breadcrumb({ items, className }: BreadcrumbProps) {
           return (
             <li key={`${item.label}-${idx}`} className="flex items-center gap-1.5">
               {idx > 0 && (
-                <span aria-hidden="true" className="text-[#6b6b7a]">
+                <span aria-hidden="true" className="text-ink-muted">
                   /
                 </span>
               )}
               {isLast ? (
-                <span aria-current="page" className="font-medium text-[#f4f4f6]">
+                <span aria-current="page" className="font-medium text-ink">
                   {item.label}
                 </span>
               ) : item.renderLink ? (
                 item.renderLink(item.label)
               ) : item.href ? (
-                <a href={item.href} className="text-[#9c9caa] transition-colors hover:text-white">
+                <a href={item.href} className="text-ink-secondary transition-colors hover:text-ink">
                   {item.label}
                 </a>
               ) : (
-                <span className="text-[#9c9caa]">{item.label}</span>
+                <span className="text-ink-secondary">{item.label}</span>
               )}
             </li>
           );

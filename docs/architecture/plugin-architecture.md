@@ -2,7 +2,7 @@
 
 Extensibility is a first-class architectural pillar of Oryven. Core provides complete essential media-tracking capabilities without artificial paywalls (`PD-006`); third-party and first-party developers build plugins using `@oryven/plugin-sdk` against versioned `/api/v1` contracts—never by touching Oryven's database or internal source code. Metadata providers (such as TMDB, `PD-041`) feed the instance catalog directly and are distinct from plugins.
 
-> **Ryot importer (`PD-042`):** Per the product decisions baseline, Ryot migration will be delivered as a **dedicated plugin** after the first usable release of Oryven, rather than hardcoding Ryot-specific formats inside Oryven Core.
+> **External importers (`PD-042`):** Per the product decisions baseline, third-party tracker migrations are delivered as **dedicated external plugins**, rather than hardcoding third-party export formats inside Oryven Core.
 
 ## 1. Execution Model & Isolation
 

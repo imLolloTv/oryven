@@ -20,7 +20,7 @@ Each backend domain inside `apps/api/src/modules/` owns its routes, Zod schemas,
 | `community` | Post-M2 Community Release | Local profiles (per-section privacy), relations, feed, reactions, polls (`PD-039`) |
 | `moderation` | Post-M2 Community Release | Reports, appeals, audit log, anti-spam & rate limiting (`PD-038`) |
 | `integrations` | Post-M2 | Provider configuration & synchronization state |
-| `imports` | Post-M2 (Plugin) | Import API contracts; Ryot migration delivered as a dedicated plugin (`PD-042`) |
+| `imports` | Post-M2 (Plugin) | Import API contracts; external library migrations delivered as dedicated plugins (`PD-042`) |
 | `exports` | Post-M2 | Portable user data exports |
 | `plugins` | Post-M2 | Out-of-process plugin host, manifest validation, permission grants & outbox dispatch |
 

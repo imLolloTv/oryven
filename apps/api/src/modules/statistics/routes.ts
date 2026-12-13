@@ -28,6 +28,13 @@ import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
+import {
+  type AnalyticsActivityEvent,
+  computeMostWatchedRankings,
+  computePeriodComparison,
+  computeTimeOfDayDistribution,
+  resolveStatisticsWindow,
+} from "./analytics.ts";
 
 export interface StatisticsRoutesDeps {
   db: OryvenDatabase;
@@ -35,15 +42,19 @@ export interface StatisticsRoutesDeps {
 }
 
 interface ActivityStatRow {
+  activityId: string;
   mediaItemId: string;
+  title: string;
+  posterUrl: string | null;
   mediaType: string;
   tvEpisodeId: string | null;
-  watchedAt: Date;
+  watchedAt: Date | null;
   isRewatch: boolean;
   movieRuntime: number | null;
   episodeRuntime: number | null;
   showEpisodeRuntime: number | null;
   episodeSeasonNumber: number | null;
+  episodeNumber: number | null;
 }
 
 function resolveActivityMinutes(row: ActivityStatRow): { minutes: number; missing: boolean } {
@@ -120,6 +131,7 @@ function computeStreaks(dates: Date[]): {
 
 function evaluateGoalProgress(goal: UserGoalRow, activities: ActivityStatRow[]): GoalProgress {
   const matching = activities.filter((row) => {
+    if (!row.watchedAt) return false;
     const y = row.watchedAt.getUTCFullYear();
     const m = row.watchedAt.getUTCMonth() + 1;
     if (y !== goal.periodYear) return false;
@@ -171,7 +183,10 @@ async function fetchUserActivityStatRows(
 ): Promise<ActivityStatRow[]> {
   return tx
     .select({
+      activityId: mediaActivity.id,
       mediaItemId: mediaActivity.mediaItemId,
+      title: mediaItems.title,
+      posterUrl: mediaItems.posterUrl,
       mediaType: mediaItems.mediaType,
       tvEpisodeId: mediaActivity.tvEpisodeId,
       watchedAt: mediaActivity.watchedAt,
@@ -180,6 +195,7 @@ async function fetchUserActivityStatRows(
       episodeRuntime: tvEpisodes.runtimeMinutes,
       showEpisodeRuntime: tvShowDetails.episodeRunTimeMinutes,
       episodeSeasonNumber: tvEpisodes.seasonNumber,
+      episodeNumber: tvEpisodes.episodeNumber,
     })
     .from(mediaActivity)
     .innerJoin(mediaItems, eq(mediaActivity.mediaItemId, mediaItems.id))
@@ -222,7 +238,8 @@ export function registerStatisticsRoutes(
 
   app.openapi(getStatisticsRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { year } = c.req.valid("query");
+    const { year, range, from, to, compare } = c.req.valid("query");
+    const window = resolveStatisticsWindow({ year, range, from, to });
 
     const overview = await withUserContext(deps.db, auth.user.id, async (tx) => {
       const [allActivities, libraryRows, goalRows] = await Promise.all([
@@ -230,6 +247,8 @@ export function registerStatisticsRoutes(
         tx
           .select({
             mediaItemId: userMedia.mediaItemId,
+            title: mediaItems.title,
+            posterUrl: mediaItems.posterUrl,
             mediaType: mediaItems.mediaType,
             inWatchlist: userMedia.inWatchlist,
             rating: userMedia.rating,
@@ -244,9 +263,42 @@ export function registerStatisticsRoutes(
           .orderBy(desc(userGoals.periodYear), desc(userGoals.createdAt)),
       ]);
 
-      const scopedActivities = year
-        ? allActivities.filter((row) => row.watchedAt.getUTCFullYear() === year)
-        : allActivities;
+      const { from: winFrom, to: winTo, previousFrom, previousTo } = window;
+      const scopedActivities =
+        winFrom && winTo
+          ? allActivities.filter(
+              (row) => row.watchedAt !== null && row.watchedAt >= winFrom && row.watchedAt <= winTo,
+            )
+          : allActivities;
+
+      const toAnalyticsEvent = (row: ActivityStatRow): AnalyticsActivityEvent => ({
+        mediaItemId: row.mediaItemId,
+        title: row.title,
+        mediaType: row.mediaType,
+        posterUrl: row.posterUrl,
+        watchedAt: row.watchedAt,
+        isRewatch: row.isRewatch,
+        minutes: resolveActivityMinutes(row).minutes,
+        isEpisode: row.mediaType === "tv_show" || row.tvEpisodeId !== null,
+      });
+
+      const scopedAnalyticsEvents = scopedActivities.map(toAnalyticsEvent);
+      const comparison =
+        compare && previousFrom && previousTo
+          ? computePeriodComparison({
+              currentEvents: scopedAnalyticsEvents,
+              previousEvents: allActivities
+                .filter(
+                  (row) =>
+                    row.watchedAt !== null &&
+                    row.watchedAt >= previousFrom &&
+                    row.watchedAt <= previousTo,
+                )
+                .map(toAnalyticsEvent),
+              previousFrom,
+              previousTo,
+            })
+          : null;
 
       let movieMinutes = 0;
       let tvMinutes = 0;
@@ -274,21 +326,25 @@ export function registerStatisticsRoutes(
         if (missing) missingRuntimeEvents += 1;
         if (row.isRewatch) rewatches += 1;
 
-        const monthKey = toUtcMonthKey(row.watchedAt);
-        const monthBucket = monthlyMap.get(monthKey) ?? {
-          moviesWatched: 0,
-          episodesWatched: 0,
-          rewatches: 0,
-          minutesWatched: 0,
-        };
-        monthBucket.minutesWatched += minutes;
-        if (row.isRewatch) monthBucket.rewatches += 1;
+        const monthKey = row.watchedAt ? toUtcMonthKey(row.watchedAt) : null;
+        const monthBucket = monthKey
+          ? (monthlyMap.get(monthKey) ?? {
+              moviesWatched: 0,
+              episodesWatched: 0,
+              rewatches: 0,
+              minutesWatched: 0,
+            })
+          : null;
+        if (monthBucket) {
+          monthBucket.minutesWatched += minutes;
+          if (row.isRewatch) monthBucket.rewatches += 1;
+        }
 
         if (row.mediaType === "tv_show" || row.tvEpisodeId !== null) {
           episodeWatches += 1;
           tvMinutes += minutes;
           uniqueShows.add(row.mediaItemId);
-          monthBucket.episodesWatched += 1;
+          if (monthBucket) monthBucket.episodesWatched += 1;
           if (row.tvEpisodeId && row.episodeSeasonNumber !== null && row.episodeSeasonNumber > 0) {
             const key = `${row.mediaItemId}:${row.episodeSeasonNumber}`;
             const epSet = watchedEpisodesByShowSeason.get(key) ?? new Set<string>();
@@ -299,9 +355,11 @@ export function registerStatisticsRoutes(
           movieWatches += 1;
           movieMinutes += minutes;
           uniqueMovies.add(row.mediaItemId);
-          monthBucket.moviesWatched += 1;
+          if (monthBucket) monthBucket.moviesWatched += 1;
         }
-        monthlyMap.set(monthKey, monthBucket);
+        if (monthKey && monthBucket) {
+          monthlyMap.set(monthKey, monthBucket);
+        }
 
         const mStat = mediaWatchStats.get(row.mediaItemId) ?? { watches: 0, minutes: 0 };
         mStat.watches += 1;
@@ -382,8 +440,45 @@ export function registerStatisticsRoutes(
           ? Math.round((ratedValues.reduce((a, b) => a + b, 0) / ratedValues.length) * 10) / 10
           : null;
 
+      const topRatedTitles = libraryRows
+        .filter((r) => r.rating !== null && Number.isFinite(Number(r.rating)))
+        .map((r) => ({
+          mediaItemId: r.mediaItemId,
+          title: r.title,
+          mediaType: r.mediaType,
+          posterUrl: r.posterUrl,
+          rating: Number(r.rating),
+        }))
+        .sort((a, b) => b.rating - a.rating || a.title.localeCompare(b.title))
+        .slice(0, 8);
+
+      const contributingRecords = [...scopedActivities]
+        .sort((a, b) => (b.watchedAt?.getTime() ?? 0) - (a.watchedAt?.getTime() ?? 0))
+        .slice(0, 100)
+        .map((row) => {
+          const { minutes, missing } = resolveActivityMinutes(row);
+          return {
+            id: row.activityId,
+            mediaItemId: row.mediaItemId,
+            title: row.title,
+            mediaType: row.mediaType,
+            watchedAt: row.watchedAt ? row.watchedAt.toISOString() : null,
+            isRewatch: row.isRewatch,
+            minutes,
+            missingRuntime: missing,
+            seasonNumber: row.episodeSeasonNumber,
+            episodeNumber: row.episodeNumber,
+          };
+        });
+
       return {
         year: year ?? null,
+        period: {
+          range: window.range,
+          from: window.from ? window.from.toISOString().slice(0, 10) : null,
+          to: window.to ? window.to.toISOString().slice(0, 10) : null,
+        },
+        comparison,
         watchTime: {
           totalMinutes: movieMinutes + tvMinutes,
           movieMinutes,
@@ -403,9 +498,17 @@ export function registerStatisticsRoutes(
           watchlistCount: libraryRows.filter((r) => r.inWatchlist).length,
           averageRating,
         },
-        streaks: computeStreaks(allActivities.map((r) => r.watchedAt)),
+        streaks: computeStreaks(
+          allActivities.map((r) => r.watchedAt).filter((d): d is Date => d !== null),
+        ),
         topGenres,
         monthlyTimeline,
+        timeOfDay: computeTimeOfDayDistribution(scopedAnalyticsEvents),
+        rankings: {
+          mostWatchedTitles: computeMostWatchedRankings(scopedAnalyticsEvents, 8),
+          topRatedTitles,
+        },
+        contributingRecords,
         goals: goalRows.map((goal) => evaluateGoalProgress(goal, allActivities)),
       };
     });

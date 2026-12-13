@@ -1,16 +1,22 @@
 import { OryvenApiError } from "@oryven/api-client";
 import type { CollectionDetailResponse } from "@oryven/shared";
 import {
+  Avatar,
   Badge,
   Breadcrumb,
   Button,
   Card,
   CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
   Dialog,
   EmptyState,
   Input,
+  Select,
   Skeleton,
   Textarea,
+  buttonVariants,
   useToast,
 } from "@oryven/ui";
 import {
@@ -23,11 +29,15 @@ import {
   Pencil,
   Trash2,
   Tv,
+  UserPlus,
+  Users,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatReleaseYear, mediaDetailPath, normalizeDisplayMediaType } from "../lib/media.ts";
 
@@ -35,9 +45,11 @@ export function CollectionDetailPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<CollectionDetailResponse | null>(null);
+  useDocumentTitle(detail?.collection.name);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,6 +60,42 @@ export function CollectionDetailPage() {
   const [deletingCollection, setDeletingCollection] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [removingItemId, setRemovingItemId] = useState<string | null>(null);
+  const [collaborators, setCollaborators] = useState<
+    Array<{
+      userId: string;
+      username: string;
+      displayName: string | null;
+      avatarUrl: string | null;
+      role: "editor" | "viewer";
+    }>
+  >([]);
+  const [collabUsername, setCollabUsername] = useState("");
+  const [collabRole, setCollabRole] = useState<"editor" | "viewer">("editor");
+  const [addingCollab, setAddingCollab] = useState(false);
+
+  const loadCollaborators = useCallback(async () => {
+    if (!collectionId) return;
+    try {
+      const res = await fetch(
+        `/api/v1/collections/${encodeURIComponent(collectionId)}/collaborators`,
+        { credentials: "include" },
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          items: Array<{
+            userId: string;
+            username: string;
+            displayName: string | null;
+            avatarUrl: string | null;
+            role: "editor" | "viewer";
+          }>;
+        };
+        setCollaborators(data.items);
+      }
+    } catch {
+      // ignore optional collaborators in minimal mocks
+    }
+  }, [collectionId]);
 
   const loadCollection = useCallback(async () => {
     if (!collectionId) {
@@ -75,7 +123,50 @@ export function CollectionDetailPage() {
 
   useEffect(() => {
     void loadCollection();
-  }, [loadCollection]);
+    void loadCollaborators();
+  }, [loadCollection, loadCollaborators]);
+
+  const handleAddCollaborator = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!collectionId || !collabUsername.trim()) return;
+    setAddingCollab(true);
+    try {
+      const res = await fetch(
+        `/api/v1/collections/${encodeURIComponent(collectionId)}/collaborators`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            username: collabUsername.trim().replace(/^@/, ""),
+            role: collabRole,
+          }),
+        },
+      );
+      if (!res.ok) {
+        const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        notify(json.error?.message ?? "Could not add collaborator.", "error");
+        return;
+      }
+      setCollabUsername("");
+      notify("Collaborator added.", "success");
+      await loadCollaborators();
+    } finally {
+      setAddingCollab(false);
+    }
+  };
+
+  const handleRemoveCollaborator = async (userId: string) => {
+    if (!collectionId) return;
+    const res = await fetch(
+      `/api/v1/collections/${encodeURIComponent(collectionId)}/collaborators/${encodeURIComponent(userId)}`,
+      { method: "DELETE", credentials: "include" },
+    );
+    if (res.ok) {
+      notify("Collaborator removed.", "info");
+      await loadCollaborators();
+    }
+  };
 
   const handleSaveEdit = async (event: FormEvent) => {
     event.preventDefault();
@@ -166,24 +257,22 @@ export function CollectionDetailPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-28 w-full rounded-2xl" />
-        <Skeleton className="h-64 w-full rounded-2xl" />
+        <Skeleton className="h-28 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
       </div>
     );
   }
 
   if (!detail) {
     return (
-      <Card className="border-[#d96b6b]/30 bg-[#d96b6b]/10">
+      <Card className="border-state-crimson/35 bg-state-crimson/10">
         <CardContent className="space-y-3 pt-5">
-          <div className="flex items-center gap-2 text-sm text-[#f7d4d4]">
-            <AlertCircle className="h-4 w-4 text-[#eba1a1]" />
+          <div className="flex items-center gap-2 text-sm text-state-crimson-pale">
+            <AlertCircle className="h-4 w-4 text-state-crimson-soft" />
             <span>{error ?? "Collection not found."}</span>
           </div>
-          <Link to="/collections">
-            <Button variant="secondary" size="sm">
-              Back to Collections
-            </Button>
+          <Link to="/collections" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            {t("collections.backToCollections")}
           </Link>
         </CardContent>
       </Card>
@@ -194,13 +283,13 @@ export function CollectionDetailPage() {
 
   return (
     <div className="space-y-7">
-      <header className="space-y-4">
+      <header className="space-y-4 border-b border-ink/[0.09] pb-5">
         <Breadcrumb
           items={[
             {
-              label: "Collections",
+              label: t("collections.title"),
               renderLink: (label) => (
-                <Link to="/collections" className="text-[#9c9caa] hover:text-white">
+                <Link to="/collections" className="text-ink-secondary hover:text-ink">
                   {label}
                 </Link>
               ),
@@ -212,18 +301,18 @@ export function CollectionDetailPage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+              <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
                 {collection.name}
               </h1>
               <Badge variant="neutral">
                 <Lock className="h-3 w-3" />
-                Private
+                {t("common.private")}
               </Badge>
             </div>
             {collection.description && (
-              <p className="max-w-2xl text-sm text-[#9c9caa]">{collection.description}</p>
+              <p className="max-w-2xl text-sm text-ink-secondary">{collection.description}</p>
             )}
-            <p className="text-xs text-[#6b6b7a]">
+            <p className="text-xs text-ink-muted tabular-nums">
               {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
             </p>
           </div>
@@ -234,11 +323,10 @@ export function CollectionDetailPage() {
               Edit details
             </Button>
             <Button
-              variant="ghost"
+              variant="danger"
               size="sm"
               disabled={deletingCollection}
               onClick={() => void handleDeleteCollection()}
-              className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
             >
               <Trash2 className="h-3.5 w-3.5" />
               {deletingCollection ? "Deleting…" : "Delete"}
@@ -253,11 +341,9 @@ export function CollectionDetailPage() {
           title="This collection has no titles yet"
           description="Open any movie or TV series and click “Add to collection” to start adding items here."
           action={
-            <Link to="/discover">
-              <Button size="sm">
-                <Compass className="h-4 w-4" />
-                Explore Discover
-              </Button>
+            <Link to="/discover" className={buttonVariants({ size: "sm" })}>
+              <Compass className="h-4 w-4" />
+              Explore Discover
             </Link>
           }
         />
@@ -269,15 +355,15 @@ export function CollectionDetailPage() {
             return (
               <li
                 key={item.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.07] bg-[#12121a] p-3.5 sm:flex-row sm:items-center sm:p-4"
+                className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-surface p-3.5 sm:flex-row sm:items-center sm:p-4"
               >
                 <div className="flex items-center gap-3.5">
-                  <span className="w-7 shrink-0 text-center text-xs font-semibold text-[#6b6b7a]">
+                  <span className="w-7 shrink-0 text-center text-xs font-semibold text-ink-muted tabular-nums">
                     #{index + 1}
                   </span>
                   <Link
                     to={detailPath}
-                    className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
+                    className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
                   >
                     <MediaPoster
                       src={item.mediaItem.posterUrl}
@@ -290,7 +376,7 @@ export function CollectionDetailPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         to={detailPath}
-                        className="text-sm font-semibold text-[#f4f4f6] hover:text-white sm:text-base"
+                        className="text-sm font-semibold text-ink hover:text-accent-hover sm:text-base"
                       >
                         {item.mediaItem.title}
                       </Link>
@@ -307,9 +393,9 @@ export function CollectionDetailPage() {
                           </>
                         )}
                       </Badge>
-                      {year && <span className="text-xs text-[#6b6b7a]">{year}</span>}
+                      {year && <span className="text-xs text-ink-muted tabular-nums">{year}</span>}
                     </div>
-                    {item.notes && <p className="text-xs text-[#9c9caa]">{item.notes}</p>}
+                    {item.notes && <p className="text-xs text-ink-secondary">{item.notes}</p>}
                   </div>
                 </div>
 
@@ -333,12 +419,11 @@ export function CollectionDetailPage() {
                     <ArrowDown className="h-3.5 w-3.5" />
                   </Button>
                   <Button
-                    variant="ghost"
+                    variant="danger"
                     size="sm"
                     disabled={removingItemId === item.id}
                     aria-label={`Remove ${item.mediaItem.title} from collection`}
                     onClick={() => void handleRemoveItem(item.id)}
-                    className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Remove
@@ -350,6 +435,79 @@ export function CollectionDetailPage() {
         </ol>
       )}
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Users className="h-4 w-4 text-ink" />
+            Collaborators
+          </CardTitle>
+          <CardDescription>
+            Invite instance members as editors or viewers on this collection.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form
+            onSubmit={(e) => void handleAddCollaborator(e)}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
+            <Input
+              value={collabUsername}
+              onChange={(e) => setCollabUsername(e.target.value)}
+              placeholder="@username"
+              aria-label="Collaborator username"
+              maxLength={64}
+            />
+            <Select
+              aria-label="Collaborator role"
+              value={collabRole}
+              onChange={(e) => setCollabRole(e.target.value as "editor" | "viewer")}
+              className="sm:w-36"
+            >
+              <option value="editor">Editor</option>
+              <option value="viewer">Viewer</option>
+            </Select>
+            <Button type="submit" disabled={addingCollab || !collabUsername.trim()}>
+              <UserPlus className="h-4 w-4" />
+              {addingCollab ? "Adding…" : "Add"}
+            </Button>
+          </form>
+
+          {collaborators.length > 0 && (
+            <ul className="space-y-2">
+              {collaborators.map((collab) => (
+                <li
+                  key={collab.userId}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar
+                      src={collab.avatarUrl}
+                      name={collab.displayName ?? collab.username}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-ink">
+                        {collab.displayName ?? collab.username}
+                      </div>
+                      <div className="truncate text-ink-secondary">@{collab.username}</div>
+                    </div>
+                    <Badge variant="neutral">{collab.role}</Badge>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => void handleRemoveCollaborator(collab.userId)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
       <Dialog
         open={editOpen}
         onClose={() => setEditOpen(false)}
@@ -358,7 +516,7 @@ export function CollectionDetailPage() {
       >
         <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="edit-coll-name" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="edit-coll-name" className="block text-xs font-medium text-ink-subtle">
               Name
             </label>
             <Input
@@ -371,7 +529,7 @@ export function CollectionDetailPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="edit-coll-desc" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="edit-coll-desc" className="block text-xs font-medium text-ink-subtle">
               Description
             </label>
             <Textarea

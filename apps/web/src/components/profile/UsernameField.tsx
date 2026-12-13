@@ -90,13 +90,13 @@ export function UsernameField({
 
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-xs font-medium text-[#d4d4dc]">
+      <label htmlFor={id} className="block text-xs font-medium text-ink-subtle">
         {label}
       </label>
       <div className="relative">
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-[#6b6b7a]"
+          className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm text-ink-muted"
         >
           @
         </span>
@@ -113,14 +113,14 @@ export function UsernameField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder="your_username"
-          className="pl-8 pr-10"
+          className="pr-10 pl-8"
         />
-        <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
-          {status === "checking" && <Loader2 className="h-4 w-4 animate-spin text-[#9c9caa]" />}
+        <div className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">
+          {status === "checking" && <Loader2 className="h-4 w-4 animate-spin text-ink-secondary" />}
           {(status === "available" || status === "unchanged") && (
-            <CheckCircle2 className="h-4 w-4 text-[#4db6ac]" />
+            <CheckCircle2 className="h-4 w-4 text-state-emerald" />
           )}
-          {hasError && <AlertCircle className="h-4 w-4 text-[#d96b6b]" />}
+          {hasError && <AlertCircle className="h-4 w-4 text-state-crimson" />}
         </div>
       </div>
 
@@ -130,16 +130,16 @@ export function UsernameField({
           className={cn(
             "text-xs",
             hasError
-              ? "text-[#eba1a1]"
+              ? "text-state-crimson-soft"
               : status === "available"
-                ? "text-[#8ad8d0]"
-                : "text-[#9c9caa]",
+                ? "text-state-emerald-soft"
+                : "text-ink-secondary",
           )}
         >
           {message}
         </p>
       )}
-      <p className="text-[11px] text-[#6b6b7a]">
+      <p className="text-[11px] text-ink-muted">
         3–32 characters. Lowercase letters, numbers, underscores, or hyphens.
       </p>
     </div>

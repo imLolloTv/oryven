@@ -13,10 +13,10 @@ import { and, eq, or } from "drizzle-orm";
 export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
   bio: null,
   profileVisibility: "community",
-  libraryVisibility: "private",
-  activityVisibility: "private",
-  reviewsVisibility: "private",
-  listsVisibility: "private",
+  libraryVisibility: "followers",
+  activityVisibility: "community",
+  reviewsVisibility: "community",
+  listsVisibility: "friends",
   requireFollowApproval: false,
   autoPublishActivity: false,
 };

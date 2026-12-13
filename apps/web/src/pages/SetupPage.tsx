@@ -13,10 +13,12 @@ import { KeyRound, Lock, ShieldCheck, Terminal, User } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 export function SetupPage() {
   const { loading, bootstrapStatus, user, authError, refreshAuth } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const oidcConfigured = bootstrapStatus?.oidcConfigured ?? false;
 
@@ -104,15 +106,15 @@ export function SetupPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#09090d] px-4 py-12 text-[#f4f4f6]">
-      <div className="animate-page-in w-full max-w-lg space-y-6">
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-12 text-ink">
+      <div className="w-full max-w-lg space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.1] bg-[#181822] shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-ink/[0.12] bg-surface">
             <img src="/favicon.svg" alt="" className="h-7 w-7" />
           </div>
           <div>
-            <div className="text-xl font-semibold tracking-tight text-[#f4f4f6]">Oryven</div>
-            <div className="text-xs text-[#9c9caa]">Self-hosted instance setup</div>
+            <div className="text-xl font-semibold tracking-tight text-ink">Oryven</div>
+            <div className="text-xs text-ink-secondary">Self-hosted instance setup</div>
           </div>
         </div>
 
@@ -138,28 +140,28 @@ export function SetupPage() {
             {authError && (
               <div
                 role="alert"
-                className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3.5 text-xs text-[#f7d4d4]"
+                className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
               >
                 {authError}
               </div>
             )}
 
-            <div className="rounded-xl border border-white/[0.06] bg-[#0c0c12] p-3.5 text-xs leading-relaxed text-[#9c9caa]">
-              <div className="mb-1.5 flex items-center gap-2 font-medium text-[#f4f4f6]">
-                <Terminal className="h-3.5 w-3.5 text-[#8c7ae6]" />
+            <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 text-xs leading-relaxed text-ink-secondary">
+              <div className="mb-1.5 flex items-center gap-2 font-medium text-ink">
+                <Terminal className="h-3.5 w-3.5 text-ink" />
                 Where to find your setup token
               </div>
-              Check the <code className="text-[#d4d4dc]">oryven_api</code> startup logs, inspect{" "}
-              <code className="text-[#d4d4dc]">setup-token.txt</code> inside{" "}
-              <code className="text-[#d4d4dc]">ORYVEN_DATA_DIR</code>, or set{" "}
-              <code className="text-[#d4d4dc]">ORYVEN_SETUP_TOKEN</code>.
+              Check the <code className="text-ink-subtle">oryven_api</code> startup logs, inspect{" "}
+              <code className="text-ink-subtle">setup-token.txt</code> inside{" "}
+              <code className="text-ink-subtle">ORYVEN_DATA_DIR</code>, or set{" "}
+              <code className="text-ink-subtle">ORYVEN_SETUP_TOKEN</code>.
             </div>
 
             {oidcConfigured && (
               <div
                 role="tablist"
                 aria-label="Setup method"
-                className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0c0c12] p-1"
+                className="grid grid-cols-2 gap-1.5 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-1"
               >
                 <button
                   type="button"
@@ -169,13 +171,13 @@ export function SetupPage() {
                     setMode("oidc");
                     setError(null);
                   }}
-                  className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     mode === "oidc"
-                      ? "bg-[#8c7ae6] text-white"
-                      : "text-[#9c9caa] hover:text-[#f4f4f6]"
+                      ? "bg-accent-active text-accent-ink shadow-sm"
+                      : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                   }`}
                 >
-                  OIDC Sign-In
+                  {t("setup.oidcTab")}
                 </button>
                 <button
                   type="button"
@@ -185,13 +187,13 @@ export function SetupPage() {
                     setMode("local");
                     setError(null);
                   }}
-                  className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     mode === "local"
-                      ? "bg-[#8c7ae6] text-white"
-                      : "text-[#9c9caa] hover:text-[#f4f4f6]"
+                      ? "bg-accent-active text-accent-ink shadow-sm"
+                      : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                   }`}
                 >
-                  Local Account
+                  {t("setup.localTab")}
                 </button>
               </div>
             )}
@@ -199,7 +201,7 @@ export function SetupPage() {
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3.5 text-xs text-[#f7d4d4]"
+                className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
               >
                 {error}
               </div>
@@ -208,11 +210,14 @@ export function SetupPage() {
             {mode === "oidc" && oidcConfigured ? (
               <form onSubmit={(e) => void handleOidcSubmit(e)} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="setup-token" className="block text-xs font-medium text-[#d4d4dc]">
+                  <label
+                    htmlFor="setup-token"
+                    className="block text-xs font-medium text-ink-subtle"
+                  >
                     One-time setup token
                   </label>
                   <div className="relative">
-                    <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+                    <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                     <Input
                       id="setup-token"
                       name="setupToken"
@@ -236,11 +241,14 @@ export function SetupPage() {
             ) : (
               <form onSubmit={(e) => void handleLocalSubmit(e)} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="setup-token" className="block text-xs font-medium text-[#d4d4dc]">
+                  <label
+                    htmlFor="setup-token"
+                    className="block text-xs font-medium text-ink-subtle"
+                  >
                     One-time setup token
                   </label>
                   <div className="relative">
-                    <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+                    <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                     <Input
                       id="setup-token"
                       name="setupToken"
@@ -259,12 +267,12 @@ export function SetupPage() {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="setup-username"
-                      className="block text-xs font-medium text-[#d4d4dc]"
+                      className="block text-xs font-medium text-ink-subtle"
                     >
                       Admin username
                     </label>
                     <div className="relative">
-                      <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+                      <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                       <Input
                         id="setup-username"
                         name="username"
@@ -281,7 +289,7 @@ export function SetupPage() {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="setup-display-name"
-                      className="block text-xs font-medium text-[#d4d4dc]"
+                      className="block text-xs font-medium text-ink-subtle"
                     >
                       Display name (optional)
                     </label>
@@ -296,7 +304,10 @@ export function SetupPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="setup-email" className="block text-xs font-medium text-[#d4d4dc]">
+                  <label
+                    htmlFor="setup-email"
+                    className="block text-xs font-medium text-ink-subtle"
+                  >
                     Email (optional)
                   </label>
                   <Input
@@ -313,12 +324,12 @@ export function SetupPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="setup-password"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Password (min 8 characters)
                   </label>
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+                    <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                     <Input
                       id="setup-password"
                       name="password"

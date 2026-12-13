@@ -41,26 +41,26 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="true"
-        className="pointer-events-none fixed bottom-5 right-5 z-50 flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0"
+        className="pointer-events-none fixed right-4 bottom-24 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 lg:right-5 lg:bottom-5 lg:w-full"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
             role={toast.tone === "error" ? "alert" : "status"}
             className={cn(
-              "oryven-glass animate-toast-in pointer-events-auto flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.5)]",
-              toast.tone === "success" && "border-[#4db6ac]/35 text-[#d7f5f2]",
-              toast.tone === "error" && "border-[#d96b6b]/40 text-[#f7d4d4]",
-              toast.tone === "info" && "border-white/[0.12] text-[#f4f4f6]",
+              "animate-toast-in pointer-events-auto flex items-center justify-between gap-3 rounded-xl border bg-surface px-4 py-3 text-sm shadow-[0_14px_36px_rgba(0,0,0,0.62)]",
+              toast.tone === "success" && "border-state-emerald/35 text-state-emerald-pale",
+              toast.tone === "error" && "border-state-crimson/40 text-state-crimson-pale",
+              toast.tone === "info" && "border-ink/[0.14] text-ink",
             )}
           >
             <div className="flex items-center gap-2.5">
               <span
                 className={cn(
                   "h-2 w-2 shrink-0 rounded-full",
-                  toast.tone === "success" && "bg-[#4db6ac]",
-                  toast.tone === "error" && "bg-[#d96b6b]",
-                  toast.tone === "info" && "bg-[#8c7ae6]",
+                  toast.tone === "success" && "bg-state-emerald",
+                  toast.tone === "error" && "bg-state-crimson",
+                  toast.tone === "info" && "bg-ink",
                 )}
               />
               <span>{toast.message}</span>
@@ -69,7 +69,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               aria-label="Dismiss notification"
               onClick={() => dismiss(toast.id)}
-              className="cursor-pointer rounded p-0.5 text-[#9c9caa] transition-colors hover:text-white"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-ink/[0.08] hover:text-ink sm:h-7 sm:w-7"
             >
               ×
             </button>

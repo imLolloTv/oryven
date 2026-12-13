@@ -8,23 +8,13 @@ import {
   CardTitle,
   EmptyState,
   Skeleton,
-  Textarea,
-  useToast,
 } from "@oryven/ui";
-import { Check, Power, PowerOff, Puzzle, ShieldCheck, Trash2, Upload } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { ArrowRight, History, Puzzle, Shield } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
-
-interface InstalledPluginItem {
-  id: string;
-  name: string;
-  version: string;
-  description: string;
-  author: string;
-  status: string;
-  approvedPermissions: string[];
-  manifest: { permissions: string[] };
-}
+import { usePluginUiExtensions } from "../hooks/usePluginUiExtensions.ts";
+import { useI18n } from "../i18n/I18nContext.tsx";
 
 interface ImportJobItem {
   id: string;
@@ -40,293 +30,148 @@ interface ImportJobItem {
 
 export function PluginsImportPage() {
   const { user } = useAuth();
-  const { notify } = useToast();
-  const isAdmin = user?.role === "ADMIN";
+  const { t } = useI18n();
+  const { extensions, loading: loadingExtensions } = usePluginUiExtensions();
 
-  const [plugins, setPlugins] = useState<InstalledPluginItem[]>([]);
   const [jobs, setJobs] = useState<ImportJobItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [ryotJsonText, setRyotJsonText] = useState("");
-  const [dryRun, setDryRun] = useState(true);
-  const [importing, setImporting] = useState(false);
+  const [loadingJobs, setLoadingJobs] = useState(true);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadJobs = useCallback(async () => {
+    setLoadingJobs(true);
     try {
       const jobsRes = await fetch("/api/v1/imports/jobs", { credentials: "include" });
       if (jobsRes.ok) {
         const data = (await jobsRes.json()) as { items: ImportJobItem[] };
         setJobs(data.items);
       }
-      if (isAdmin) {
-        const plugRes = await fetch("/api/v1/admin/plugins", { credentials: "include" });
-        if (plugRes.ok) {
-          const data = (await plugRes.json()) as { items: InstalledPluginItem[] };
-          setPlugins(data.items);
-        }
-      }
     } finally {
-      setLoading(false);
+      setLoadingJobs(false);
     }
-  }, [isAdmin]);
+  }, []);
 
   useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    void loadJobs();
+  }, [loadJobs]);
 
-  const handleInstallRyotPlugin = async () => {
-    const res = await fetch("/api/v1/admin/plugins/install", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ builtinId: "oryven-plugin-ryot-importer" }),
-    });
-    if (res.ok) {
-      notify("Ryot Importer plugin installed. Approve permissions to activate.", "success");
-      await loadAll();
-    } else {
-      notify("Failed to install plugin.", "error");
-    }
-  };
-
-  const handleActivatePlugin = async (plugin: InstalledPluginItem) => {
-    const res = await fetch(`/api/v1/admin/plugins/${encodeURIComponent(plugin.id)}/activate`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ approvedPermissions: plugin.manifest.permissions }),
-    });
-    if (res.ok) {
-      notify(`Activated "${plugin.name}" with scoped token.`, "success");
-      await loadAll();
-    } else {
-      notify("Failed to activate plugin.", "error");
-    }
-  };
-
-  const handleDeactivatePlugin = async (pluginId: string) => {
-    const res = await fetch(`/api/v1/admin/plugins/${encodeURIComponent(pluginId)}/deactivate`, {
-      method: "POST",
-      credentials: "include",
-    });
-    if (res.ok) {
-      notify("Plugin deactivated and scoped token revoked.", "info");
-      await loadAll();
-    }
-  };
-
-  const handleUninstallPlugin = async (pluginId: string) => {
-    const res = await fetch(`/api/v1/admin/plugins/${encodeURIComponent(pluginId)}`, {
-      method: "DELETE",
-      credentials: "include",
-    });
-    if (res.ok) {
-      notify("Plugin uninstalled. Your media and watch history were preserved.", "info");
-      await loadAll();
-    }
-  };
-
-  const handleRunRyotImport = async (event: FormEvent) => {
-    event.preventDefault();
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(ryotJsonText);
-    } catch {
-      notify("Paste valid Ryot export JSON first.", "error");
-      return;
-    }
-
-    setImporting(true);
-    try {
-      const res = await fetch("/api/v1/imports/ryot", {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ payload: parsed, dryRun }),
-      });
-      const json = (await res.json()) as {
-        importedItems?: number;
-        skippedItems?: number;
-        failedItems?: number;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        notify(json.error?.message ?? "Import failed.", "error");
-        return;
-      }
-      notify(
-        `${dryRun ? "Dry run" : "Import"} complete: ${json.importedItems ?? 0} imported, ${json.skippedItems ?? 0} skipped, ${json.failedItems ?? 0} failed.`,
-        "success",
-      );
-      await loadAll();
-    } finally {
-      setImporting(false);
-    }
-  };
+  const isAdmin = user?.role === "ADMIN" || (user?.role as string | undefined) === "OWNER";
 
   return (
     <div className="mx-auto max-w-4xl space-y-7">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
-          Plugins &amp; Importers
+      <header className="space-y-1 border-b border-ink/[0.09] pb-5">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+          {t("plugins.title")}
         </h1>
-        <p className="text-sm text-[#9c9caa]">
-          Out-of-process isolated plugins with explicit permission approval and idempotent Ryot
-          import (PD-042).
-        </p>
+        <p className="text-sm text-ink-secondary">{t("plugins.subtitle")}</p>
       </header>
 
-      {isAdmin && (
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <CardTitle className="flex items-center gap-2">
-                  <Puzzle className="h-4 w-4 text-[#c4b8f8]" />
-                  Installed Plugins (Admin)
-                </CardTitle>
-                <CardDescription>
-                  Plugins run out-of-process against /api/v1 with revocable scoped tokens and zero
-                  direct database access.
-                </CardDescription>
-              </div>
-              {!plugins.some((p) => p.id === "oryven-plugin-ryot-importer") && (
-                <Button size="sm" onClick={() => void handleInstallRyotPlugin()}>
-                  Install Ryot Importer Plugin
-                </Button>
-              )}
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {loading ? (
-              <Skeleton className="h-24 w-full rounded-xl" />
-            ) : plugins.length === 0 ? (
-              <EmptyState
-                compact
-                icon={<Puzzle className="h-5 w-5" />}
-                title="No plugins installed"
-                description="Install the dedicated first-party Ryot Importer plugin above to enable Ryot migrations."
-              />
-            ) : (
-              plugins.map((plugin) => (
-                <div
-                  key={plugin.id}
-                  className="flex flex-col justify-between gap-4 rounded-xl border border-white/[0.07] bg-[#0c0c12] p-4 sm:flex-row sm:items-center"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-[#f4f4f6]">{plugin.name}</span>
-                      <Badge variant={plugin.status === "active" ? "success" : "neutral"}>
-                        {plugin.status}
-                      </Badge>
-                      <span className="text-xs text-[#6b6b7a]">v{plugin.version}</span>
-                    </div>
-                    <p className="text-xs text-[#9c9caa]">{plugin.description}</p>
-                    <div className="flex flex-wrap gap-1 pt-1">
-                      {plugin.manifest.permissions.map((perm) => (
-                        <Badge key={perm} variant="neutral">
-                          <ShieldCheck className="h-2.5 w-2.5" />
-                          {perm}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {plugin.status !== "active" ? (
-                      <Button size="sm" onClick={() => void handleActivatePlugin(plugin)}>
-                        <Power className="h-3.5 w-3.5" />
-                        Approve &amp; Activate
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => void handleDeactivatePlugin(plugin.id)}
-                      >
-                        <PowerOff className="h-3.5 w-3.5" />
-                        Deactivate
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void handleUninstallPlugin(plugin.id)}
-                      className="text-[#eba1a1]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Ryot Importer Runner */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Upload className="h-4 w-4 text-[#8ad8d0]" />
-            Import from Ryot (JSON)
+            <Puzzle className="h-4 w-4 text-accent" />
+            Active Plugin Pages
           </CardTitle>
           <CardDescription>
-            Paste your Ryot JSON export below. Run a Dry Run first to preview counts before writing
-            idempotently to your personal library.
+            Plugins with approved <code>ui.register</code> permissions appear here with their own
+            dedicated workspace.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={(e) => void handleRunRyotImport(e)} className="space-y-4">
-            <Textarea
-              rows={6}
-              value={ryotJsonText}
-              onChange={(e) => setRyotJsonText(e.target.value)}
-              placeholder='{"media": [{"source_id": "27205", "lot": "movie", "title": "Inception", "seen_history": [{"ended_on": "2025-01-10T20:00:00Z"}]}]}'
+          {loadingExtensions ? (
+            <Skeleton className="h-24 w-full rounded-xl" />
+          ) : extensions.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Puzzle className="h-5 w-5" />}
+              title={t("plugins.emptyTitle")}
+              description={t("plugins.emptyDesc")}
+              action={
+                isAdmin ? (
+                  <Link to="/admin?section=plugins">
+                    <Button size="sm" variant="secondary">
+                      <Shield className="h-3.5 w-3.5" />
+                      Manage Plugins in Admin
+                    </Button>
+                  </Link>
+                ) : undefined
+              }
             />
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-[#d4d4dc]">
-              <input
-                type="checkbox"
-                checked={dryRun}
-                onChange={(e) => setDryRun(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#8c7ae6]"
-              />
-              Dry run only (preview without saving)
-            </label>
-            <Button type="submit" disabled={importing || !ryotJsonText.trim()}>
-              <Check className="h-4 w-4" />
-              {importing ? "Processing…" : dryRun ? "Run dry-run preview" : "Run idempotent import"}
-            </Button>
-          </form>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {extensions.map((ext) => {
+                const targetPath = `/plugins/${encodeURIComponent(ext.pluginId)}/${encodeURIComponent(ext.id)}`;
+                return (
+                  <Link
+                    key={`${ext.pluginId}:${ext.id}`}
+                    to={targetPath}
+                    className="group flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 transition-colors hover:border-accent/40 hover:bg-surface-hover"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-ink">{ext.title}</span>
+                        <Badge variant="neutral">{ext.point}</Badge>
+                      </div>
+                      <p className="text-xs text-ink-secondary">
+                        {ext.description ?? ext.pluginDescription ?? ext.pluginName}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-ink-muted">
+                      <span>
+                        {ext.pluginName}
+                        {ext.pluginVersion ? ` v${ext.pluginVersion}` : ""}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-medium text-accent group-hover:translate-x-0.5 transition-transform">
+                        Open
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
       {/* Import History */}
-      {jobs.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent Import Jobs</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {jobs.map((job) => (
-              <div
-                key={job.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5 text-xs"
-              >
-                <div className="flex items-center gap-2">
-                  <Badge variant={job.dryRun ? "info" : "success"}>
-                    {job.dryRun ? "Dry Run" : job.source.toUpperCase()}
-                  </Badge>
-                  <span className="text-[#f4f4f6]">
-                    {job.importedItems} imported · {job.skippedItems} skipped · {job.failedItems}{" "}
-                    failed
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <History className="h-4 w-4 text-ink-secondary" />
+            Import History
+          </CardTitle>
+          <CardDescription>
+            Idempotent import runs executed by installed importer plugins for your account.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loadingJobs ? (
+            <Skeleton className="h-24 w-full rounded-xl" />
+          ) : jobs.length === 0 ? (
+            <p className="text-xs text-ink-muted">No import jobs recorded yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {jobs.map((job) => (
+                <div
+                  key={job.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-xs"
+                >
+                  <div className="flex items-center gap-2">
+                    <Badge variant="neutral">{job.source}</Badge>
+                    {job.dryRun && <Badge variant="warning">Dry run</Badge>}
+                    <span className="text-ink-subtle tabular-nums">
+                      {job.importedItems} imported · {job.skippedItems} skipped · {job.failedItems}{" "}
+                      failed
+                    </span>
+                  </div>
+                  <span className="text-ink-muted tabular-nums">
+                    {new Date(job.createdAt).toLocaleString()}
                   </span>
                 </div>
-                <span className="text-[#6b6b7a]">{new Date(job.createdAt).toLocaleString()}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

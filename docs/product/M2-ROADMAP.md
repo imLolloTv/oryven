@@ -1,8 +1,10 @@
 # Oryven — Roadmap Milestone 2 (Baseline Ufficiale)
 
-**Stato:** Baseline pianificata — **implementazione NON avviata** (richiede conferma esplicita)  
+**Stato:** **Completata** (M2 consegnata; il progetto è avanzato a `v1.0.0-rc.1` con Milestone M0–M7 completate — vedi [PRD-v2.md](PRD-v2.md#21-stato-implementativo-reale-vs-requisiti) e [RELEASE-READINESS.md](RELEASE-READINESS.md))  
 **Fonte normativa:** `ORYVEN-M2-BASELINE.md` (6 dicembre 2026)  
 **Direzione:** **M2 = Movies + TMDB + esperienza utente completa + libreria personale + cronologia visioni e rewatch**
+
+> *Nota storica:* Questo documento conserva la baseline approvata di M2 per tracciabilità. Successivamente a M2 è stata inoltre introdotta l'autenticazione locale con password accanto a OIDC (`PD-043`).
 
 ---
 
@@ -63,7 +65,7 @@ Consegnare la prima **vertical slice personale completa e utilizzabile** di Oryv
 - Flussi dedicati Anime (salvo compatibilità di schema ove già esistente).
 - Community, feed, follow, amicizie, block/mute, commenti, reazioni, recensioni social, liste collaborative, sondaggi e moderazione.
 - Dashboard statistiche approfondita (M2 si limita a preservare eventi affidabili).
-- Plugin di import Ryot (`PD-042` — sarà un plugin dedicato dopo il primo rilascio utilizzabile).
+- Plugin di import esterni (`PD-042` — realizzati come plugin esterni dedicati fuori dal core).
 - Runtime/marketplace completo dei plugin, salvo salvaguardare i contratti di `@oryven/plugin-sdk`.
 - Provider di metadati aggiuntivi oltre TMDB.
 

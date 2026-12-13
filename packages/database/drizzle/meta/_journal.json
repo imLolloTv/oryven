@@ -120,6 +120,76 @@
       "when": 1796579106746,
       "tag": "0016_neat_doctor_octopus",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796640658918,
+      "tag": "0017_right_titania",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796642031652,
+      "tag": "0018_steep_james_howlett",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796642032993,
+      "tag": "0019_user_api_keys_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796659200000,
+      "tag": "0020_add_owner_role_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796659201000,
+      "tag": "0021_promote_bootstrap_owner",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796662800000,
+      "tag": "0022_notifications_and_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796662801000,
+      "tag": "0023_notifications_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796666400000,
+      "tag": "0024_nullable_watched_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797159600000,
+      "tag": "0025_user_locale_and_media_localizations",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797163200000,
+      "tag": "0026_admin_email_and_push_notifications",
+      "breakpoints": true
     }
   ]
 }

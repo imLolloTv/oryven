@@ -5,7 +5,7 @@ export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>
   return (
     <div
       aria-hidden="true"
-      className={cn("skeleton-shimmer rounded-xl bg-white/[0.04]", className)}
+      className={cn("skeleton-shimmer rounded-lg bg-ink/[0.05]", className)}
       {...props}
     />
   );

@@ -31,7 +31,7 @@ Oryven deve essere il prodotto che l'autore avrebbe voluto utilizzare e che cons
 ### PD-002 — Problemi percepiti nelle alternative
 **Stato:** APPROVATA come motivazione
 
-Criticità riportate dall'autore su Ryot, Trakt, Must e Letterboxd (motivazioni storiche, non valutazioni tecniche indipendenti).
+Criticità riportate dall'autore su tracker esistenti come Trakt, Must e Letterboxd (motivazioni storiche, non valutazioni tecniche indipendenti).
 
 ### PD-003 — Priorità di prodotto
 **Stato:** APPROVATA
@@ -262,10 +262,24 @@ La v1 delle statistiche prevede: tempo di visione, generi, formati, timeline, se
 
 TMDB è il primo provider di metadati attivo; l'architettura predispone adapter multipli senza obbligare a integrare più provider nella prima release.
 
-### PD-042 — Import Ryot come plugin dedicato
+### PD-042 — Importer esterni come plugin dedicati
 **Stato:** APPROVATA
 
-L'import da Ryot sarà realizzato come **plugin dedicato** dopo il primo rilascio utilizzabile di Oryven (fuori da M2).
+L'import da tracker esterni è realizzato esclusivamente come **plugin esterno dedicato** fuori dal core di Oryven.
+
+### PD-043 — Autenticazione locale con password accanto a OIDC
+**Stato:** APPROVATA *(supera la regola M1 "nessuna password locale amministrativa / solo OIDC")*
+
+- **Decisione precedente (M1):** Solo autenticazione OIDC PKCE (`(issuer, subject)`), nessuna password locale amministrativa o credenziali locali gestite dal core.
+- **Motivo della modifica (6 dicembre 2026):** Rendere Oryven realmente self-hostable out-of-the-box anche senza un Identity Provider OIDC esterno (es. Pocket ID, Authentik, Keycloak), riducendo l'attrito iniziale per singoli utenti e famiglie.
+- **Decisione attuale:** Oryven supporta nativamente l'autenticazione locale tramite username/email e password (hashing sicuro server-side in `users.password_hash`, migration `0016_neat_doctor_octopus.sql`) e il bootstrap locale del primo amministratore protetto dal setup token monouso (`POST /api/v1/bootstrap/local`), mantenendo OIDC PKCE come metodo di accesso opzionale di prima classe accanto al login locale e preservando tutte le modalità di registrazione (`PD-029`), gli inviti e il flusso di approvazione admin.
+
+### PD-044 — Default aggiornati per la visibilità delle sezioni profilo/community (`#36`)
+**Stato:** APPROVATA *(aggiorna i default iniziali di `PD-027`)*
+
+- **Decisione precedente (`PD-027`):** `profile = community`, tutte le altre sezioni (`library`, `activity`, `reviews`, `lists`) = `private`.
+- **Motivo della modifica (7 dicembre 2026):** Migliorare la fruibilità iniziale della community locale all'interno della propria istanza privata (sempre protetta da autenticazione e `X-Robots-Tag: noindex, nofollow, noarchive`), mantenendo comunque ogni sezione configurabile individualmente dall'utente.
+- **Default attuali:** `profile = community`, `library = followers` (Followers & Friends), `activity = community`, `reviews = community`, `lists = friends` (Friends only).
 
 ---
 

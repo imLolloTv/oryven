@@ -1,8 +1,8 @@
 # Oryven — Product Requirements Document
 
-**Versione:** 2.1 — baseline consolidata dopo il secondo ciclo di Product Grilling  
-**Data:** 6 dicembre 2026  
-**Stato:** direzione di prodotto e baseline M2 consolidate; implementazione M2 non avviata  
+**Versione:** 2.2 — allineata allo stato `v1.0.0-rc.1` (M0–M7 completate + autenticazione locale)  
+**Data:** 7 dicembre 2026  
+**Stato:** `v1.0.0-rc.1` — Milestone M0–M7 completate (vedi Sezione 21 per lo stato implementativo reale)  
 **Nome:** Oryven  
 **Repository:** `oryven`  
 **Tagline proposta:** "Your media, your universe."  
@@ -92,7 +92,7 @@ L'amministratore può configurare la modalità di registrazione dell'istanza sce
 - registrazione solo su invito;
 - registrazione con approvazione dell'amministratore.
 
-*(Nota tecnica: fino all'implementazione delle modalità invito e approvazione nelle milestone successive, la configurazione booleana `PUBLIC_REGISTRATION_ENABLED` resta il controllo binario iniziale del core.)*
+*(Nota tecnica: dalla Milestone 4 tutte e quattro le modalità — `open`, `invite_only`, `approval_required`, `disabled` — sono implementate in `instance_state.registration_mode` insieme agli inviti monouso. L'accesso supporta sia l'autenticazione locale con username/email e password sia OIDC PKCE opzionale, `PD-043`.)*
 
 Ogni utente possiede dati personali isolati, inclusi:
 - libreria;
@@ -308,12 +308,12 @@ L'amministratore/moderatore non ottiene per questo accesso alle librerie private
 
 ## 9. Import ed export
 
-### 9.1 Importazione (Plugin Ryot)
+### 9.1 Importazione (Plugin Esterni)
 
-La migrazione completa da Ryot è un requisito strategico e sarà realizzata come **plugin dedicato** dopo il primo rilascio utilizzabile di Oryven (`PD-042`).
+La migrazione da tracker esterni è realizzata esclusivamente come **plugin esterno dedicato** (`PD-042`), fuori dal codice core di Oryven.
 
-Prima di implementare il plugin importer:
-- esaminare un export reale di Ryot;
+Prima di implementare un plugin importer:
+- esaminare export reali nel repository del plugin dedicato;
 - documentare lo schema effettivo e le differenze tra versioni;
 - identificare mapping e limiti;
 - prevedere dry-run;
@@ -321,7 +321,7 @@ Prima di implementare il plugin importer:
 - supportare ripresa e idempotenza tramite le API ufficiali (`/api/v1`) e `@oryven/plugin-sdk`;
 - evitare duplicazioni e perdita di cronologia.
 
-Non si deve inventare o presumere il formato di export di Ryot, né anticipare l'importer a M2.
+Non si devono inventare formati di export proprietari né includerli nel codice core.
 
 ### 9.2 Esportazione
 
@@ -339,7 +339,7 @@ Il core deve essere completo nelle funzionalità essenziali (`PD-006`). I plugin
 
 I plugin potranno:
 - integrare servizi esterni;
-- importare e sincronizzare media e attività (incluso il futuro plugin di import Ryot, `PD-042`, e `oryven-plugin-streamvault`);
+- importare e sincronizzare media e attività tramite plugin esterni dedicati (`PD-042`, es. `oryven-plugin-streamvault`);
 - sottoscrivere eventi;
 - eseguire job asincroni o pianificati;
 - esporre configurazioni;
@@ -361,7 +361,7 @@ L'SDK completo, il runtime out-of-process, il dispatcher eventi, i job plugin e 
 
 I provider di metadati e i plugin sono concetti distinti:
 - **provider:** alimentano il catalogo con metadati (TMDB primo provider attivo, `PD-041`);
-- **plugin:** estendono il prodotto o integrano servizi (es. import Ryot `PD-042`, StreamVault, Jellyfin, Trakt).
+- **plugin:** estendono il prodotto o integrano servizi (es. importer esterni `PD-042`, StreamVault, Jellyfin, Trakt).
 
 ### 10.4 API
 
@@ -522,11 +522,11 @@ Il PRD non costituisce certificazione di implementazione. Stato verificabile nel
     - **Privacy & non indicizzazione (`PD-026`, `PD-027`, `PD-028`):** header globale `X-Robots-Tag: noindex, nofollow, noarchive` su tutte le risposte API e Nginx, zero accesso anonimo, `user_privacy_settings` con default conservativi (`library/activity/collections/statistics = private`, `profile/reviews = community`, `requireFollowApproval = true`).
     - **Relazioni & Block reciproco (`PD-030`, `PD-031`):** `user_follows`, `user_friendships`, `user_blocks` (invisibilità reciproca rigorosa in feed, membri, commenti, recensioni), `user_mutes` (PostgreSQL RLS `0013_community_rls_and_grants.sql`).
     - **Feed, Recensioni, Reazioni, Liste collaborative, Sondaggi & Moderazione (`PD-032`–`PD-039`):** feed cronologico e ranked spiegabile (`/api/v1/community/feed`), recensioni con flag spoiler, commenti, reazioni limitate, collaboratori liste (`editor`/`viewer`), sondaggi (pubblici o anonimi), segnalazioni/azioni/ricorsi di moderazione con audit; pagina `/community`.
-  - **M6 (Milestone 6 — Out-of-Process Plugin Host & Dedicated Ryot Importer — `PD-042`):**
+  - **M6 (Milestone 6 — Out-of-Process Plugin Host — `PD-042`):**
     - **Plugin Host & Scoped Tokens:** `installed_plugins`, `plugin_audit_logs`, `import_jobs`, `import_errors` (`0014_marvelous_the_call.sql`, `0015_plugins_and_imports_rls.sql` con PostgreSQL RLS su `import_jobs` e `import_errors`), validazione manifest `@oryven/plugin-sdk`, approvazione esplicita permessi, token scoped revocabili SHA-256, `/api/v1/plugins/self`, `/api/v1/plugins/ui-extensions`, worker handlers `outbox.dispatch` e `plugin.job.execute`.
-    - **Plugin Ryot Importer dedicato (`PD-042`):** manifest `oryven-plugin-ryot-importer`, runner out-of-process (`plugins/oryven-plugin-ryot-importer/src/runner.ts`) senza accesso diretto al DB, `/api/v1/imports/ryot` con dry-run, idempotenza e preservazione dati alla disinstallazione; pagina `/plugins`.
-  - **M7 (v1.0.0-rc.1 — Release Candidate Hardening):**
-    - Rimozione placeholder residui, `X-Robots-Tag` su Nginx, copertura PostgreSQL RLS su tutte le 9 tabelle personali (`oryven_app`), test unit/integration/RLS/Playwright E2E e collaudo stack Docker Compose live.
+    - **Plugin esterni dedicati (`PD-042`):** installazione da GitHub/ZIP, runner out-of-process senza accesso diretto al DB, `/api/v1/imports/jobs` con preservazione dati alla disinstallazione; pagina `/plugins`.
+  - **M7 (v1.0.0-rc.1 — Release Candidate Hardening & Auth locale):**
+    - Autenticazione locale con username/email e password (`0016_neat_doctor_octopus.sql`, `PD-043`) e bootstrap amministratore locale (`/api/v1/bootstrap/local`, `/api/v1/auth/local/*`) affiancati a OIDC PKCE opzionale, workflow release GHCR versionato (`release.yml`), rimozione placeholder residui, `X-Robots-Tag` su Nginx, copertura PostgreSQL RLS su tutte le 9 tabelle personali (`oryven_app`), test unit/integration/RLS/Playwright E2E e collaudo stack Docker Compose live.
 - **Fuori perimetro v1.0.0-rc.1 (rinviati a post-1.0):**
   - Wizard web di configurazione OIDC in-app (OIDC è configurato tramite variabili ambiente `OIDC_*`).
   - Provider aggiuntivi oltre TMDB (es. AniList/IGDB/OpenLibrary), plugin esterni aggiuntivi (`oryven-plugin-streamvault`, Jellyfin/Trakt), collector telemetria esterno.

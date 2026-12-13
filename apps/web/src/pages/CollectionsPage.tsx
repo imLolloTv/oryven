@@ -1,17 +1,31 @@
 import { OryvenApiError } from "@oryven/api-client";
 import type { CollectionSummary } from "@oryven/shared";
-import { Badge, Button, Dialog, EmptyState, Input, Skeleton, Textarea, useToast } from "@oryven/ui";
-import { AlertCircle, Compass, FolderHeart, Lock, Plus } from "lucide-react";
+import {
+  Badge,
+  Button,
+  ContextMenu,
+  Dialog,
+  EmptyState,
+  Input,
+  Skeleton,
+  Textarea,
+  buttonVariants,
+  useToast,
+} from "@oryven/ui";
+import { AlertCircle, Compass, Copy, ExternalLink, FolderHeart, Lock, Plus } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatDisplayDate } from "../lib/media.ts";
 
 export function CollectionsPage() {
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
+  const navigate = useNavigate();
 
   const [items, setItems] = useState<CollectionSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,33 +84,31 @@ export function CollectionsPage() {
 
   return (
     <div className="space-y-7">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-4 border-b border-ink/[0.09] pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
-            Collections
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+            {t("collections.title")}
           </h1>
-          <p className="text-sm text-[#9c9caa]">
-            Private ordered lists for films and TV series curated by you.
-          </p>
+          <p className="text-sm text-ink-secondary">{t("collections.subtitle")}</p>
         </div>
 
         <Button onClick={() => setCreateOpen(true)}>
           <Plus className="h-4 w-4" />
-          New collection
+          {t("collections.newCollection")}
         </Button>
       </header>
 
       {error && (
         <div
           role="alert"
-          className="flex flex-col justify-between gap-3 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4] sm:flex-row sm:items-center"
+          className="flex flex-col justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale sm:flex-row sm:items-center"
         >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
             <span>{error}</span>
           </div>
           <Button variant="secondary" size="sm" onClick={() => void loadCollections()}>
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       )}
@@ -104,7 +116,7 @@ export function CollectionsPage() {
       {loading && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {["c1", "c2", "c3"].map((key) => (
-            <Skeleton key={key} className="h-48 w-full rounded-2xl" />
+            <Skeleton key={key} className="h-48 w-full rounded-xl" />
           ))}
         </div>
       )}
@@ -112,19 +124,17 @@ export function CollectionsPage() {
       {!loading && !error && items.length === 0 && (
         <EmptyState
           icon={<FolderHeart className="h-5 w-5" />}
-          title="No collections yet"
-          description="Group movies and TV shows into your own private lists—ranked marathons, seasonal watches, or director retrospectives."
+          title={t("collections.emptyTitle")}
+          description={t("collections.emptyDesc")}
           action={
             <div className="flex flex-wrap justify-center gap-2.5">
               <Button size="sm" onClick={() => setCreateOpen(true)}>
                 <Plus className="h-4 w-4" />
                 Create collection
               </Button>
-              <Link to="/discover">
-                <Button variant="secondary" size="sm">
-                  <Compass className="h-4 w-4" />
-                  Browse Discover
-                </Button>
+              <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                <Compass className="h-4 w-4" />
+                Browse Discover
               </Link>
             </div>
           }
@@ -134,48 +144,71 @@ export function CollectionsPage() {
       {!loading && items.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((collection) => (
-            <Link
+            <ContextMenu
               key={collection.id}
-              to={`/collections/${collection.id}`}
-              className="group flex flex-col justify-between rounded-2xl border border-white/[0.07] bg-[#12121a] p-4 transition-all hover:border-white/[0.15] hover:bg-[#161621] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70"
-            >
-              <div className="space-y-3">
-                <div className="grid grid-cols-4 gap-2">
-                  {[0, 1, 2, 3].map((slot) => {
-                    const poster = collection.previewPosters[slot] ?? null;
-                    return (
-                      <div key={slot} className="overflow-hidden rounded-lg">
-                        <MediaPoster src={poster} alt="" size="compact" />
-                      </div>
+              title={collection.name}
+              items={[
+                {
+                  id: "open",
+                  label: "Open collection",
+                  icon: <ExternalLink className="h-3.5 w-3.5" />,
+                  onSelect: () => navigate(`/collections/${collection.id}`),
+                },
+                {
+                  id: "copy",
+                  label: "Copy link",
+                  icon: <Copy className="h-3.5 w-3.5" />,
+                  onSelect: () => {
+                    void navigator.clipboard.writeText(
+                      `${window.location.origin}/collections/${collection.id}`,
                     );
-                  })}
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="truncate text-base font-semibold text-[#f4f4f6] group-hover:text-white">
-                      {collection.name}
-                    </h2>
-                    <Badge variant="neutral">
-                      <Lock className="h-2.5 w-2.5" />
-                      Private
-                    </Badge>
+                    notify("Collection link copied.", "success");
+                  },
+                },
+              ]}
+            >
+              <Link
+                to={`/collections/${collection.id}`}
+                className="group flex h-full flex-col justify-between rounded-xl border border-ink/[0.09] bg-surface p-4 transition-colors hover:border-ink/[0.18] hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+              >
+                <div className="space-y-3">
+                  <div className="grid grid-cols-4 gap-2">
+                    {[0, 1, 2, 3].map((slot) => {
+                      const poster = collection.previewPosters[slot] ?? null;
+                      return (
+                        <div key={slot} className="overflow-hidden rounded-lg">
+                          <MediaPoster src={poster} alt="" size="compact" />
+                        </div>
+                      );
+                    })}
                   </div>
-                  {collection.description && (
-                    <p className="line-clamp-2 text-xs leading-relaxed text-[#9c9caa]">
-                      {collection.description}
-                    </p>
-                  )}
-                </div>
-              </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-3 text-xs text-[#9c9caa]">
-                <span>
-                  {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
-                </span>
-                <span>Updated {formatDisplayDate(collection.updatedAt)}</span>
-              </div>
-            </Link>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="truncate text-base font-semibold text-ink group-hover:text-accent-hover">
+                        {collection.name}
+                      </h2>
+                      <Badge variant="neutral">
+                        <Lock className="h-2.5 w-2.5" />
+                        Private
+                      </Badge>
+                    </div>
+                    {collection.description && (
+                      <p className="line-clamp-2 text-xs leading-relaxed text-ink-secondary">
+                        {collection.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-ink/[0.08] pt-3 text-xs text-ink-secondary tabular-nums">
+                  <span>
+                    {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
+                  </span>
+                  <span>Updated {formatDisplayDate(collection.updatedAt)}</span>
+                </div>
+              </Link>
+            </ContextMenu>
           ))}
         </div>
       )}
@@ -184,11 +217,11 @@ export function CollectionsPage() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Create private collection"
-        description="Collections stay private to your account in Milestone 3."
+        description="Collections stay private to your account unless you invite collaborators."
       >
         <form onSubmit={(e) => void handleCreate(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="collection-name" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="collection-name" className="block text-xs font-medium text-ink-subtle">
               Name
             </label>
             <Input
@@ -204,7 +237,7 @@ export function CollectionsPage() {
           <div className="space-y-1.5">
             <label
               htmlFor="collection-description"
-              className="block text-xs font-medium text-[#d4d4dc]"
+              className="block text-xs font-medium text-ink-subtle"
             >
               Description (optional)
             </label>

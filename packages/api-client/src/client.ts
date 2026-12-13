@@ -5,12 +5,14 @@ import {
   type AddLibraryEntryInput,
   type AdminRegistrationSettings,
   type AdminUpdateUserInput,
+  type AdminUserListResponse,
   type ApiErrorResponse,
   type AuthMeResponse,
   type AuthProvidersResponse,
   type BootstrapLocalRequest,
   type BootstrapStartResponse,
   type BootstrapStatusResponse,
+  type CalendarResponse,
   type CatalogItem,
   type CatalogListQuery,
   type CollectionDetailResponse,
@@ -20,6 +22,7 @@ import {
   type CommunityFeedResponse,
   type CommunityMemberSummary,
   type CommunityProfileResponse,
+  type CommunitySafetyResponse,
   type CreateCatalogItemInput,
   type CreateCollectionInput,
   type CreateCommentInput,
@@ -42,6 +45,7 @@ import {
   type LocalRegisterRequest,
   type LogActivityInput,
   type MarkSeasonWatchedInput,
+  type MediaExtrasResponse,
   type MovieDetailResponse,
   type NextUpResponse,
   type PaginatedActivityResponse,
@@ -77,11 +81,13 @@ import {
   type VotePollInput,
   activityEntrySchema,
   adminRegistrationSettingsSchema,
+  adminUserListResponseSchema,
   apiErrorSchema,
   authMeResponseSchema,
   authProvidersResponseSchema,
   bootstrapStartResponseSchema,
   bootstrapStatusResponseSchema,
+  calendarResponseSchema,
   catalogItemSchema,
   collectionDetailResponseSchema,
   collectionItemSchema,
@@ -90,6 +96,7 @@ import {
   communityFeedResponseSchema,
   communityMemberListResponseSchema,
   communityProfileResponseSchema,
+  communitySafetyResponseSchema,
   createdRegistrationInviteResponseSchema,
   discoverSearchResponseSchema,
   goalListResponseSchema,
@@ -98,6 +105,7 @@ import {
   idResponseSchema,
   libraryEntrySchema,
   localAuthResponseSchema,
+  mediaExtrasResponseSchema,
   moderationReportCreatedResponseSchema,
   movieDetailResponseSchema,
   nextUpResponseSchema,
@@ -173,6 +181,24 @@ export class OryvenApiClient {
     };
   }
 
+  private resolveActiveLocaleHeader(): Record<string, string> {
+    const g = globalThis as {
+      localStorage?: { getItem: (key: string) => string | null };
+      document?: { documentElement?: { lang?: string } };
+    };
+    try {
+      const stored = g.localStorage?.getItem("oryven.locale")?.trim();
+      if (stored) return { "X-Oryven-Locale": stored };
+    } catch {
+      // ignore storage errors
+    }
+    const docLang = g.document?.documentElement?.lang?.trim();
+    if (docLang) {
+      return { "X-Oryven-Locale": docLang };
+    }
+    return {};
+  }
+
   private async request<T>(
     path: string,
     schema: { parse: (data: unknown) => T } | null,
@@ -186,6 +212,7 @@ export class OryvenApiClient {
         ...init,
         headers: {
           ...this.defaultHeaders,
+          ...this.resolveActiveLocaleHeader(),
           ...(init?.body ? { "Content-Type": "application/json" } : {}),
           ...(init?.headers ?? {}),
         },
@@ -411,6 +438,20 @@ export class OryvenApiClient {
     );
   }
 
+  async markTvSeriesWatched(
+    mediaItemId: string,
+    input?: Partial<MarkSeasonWatchedInput>,
+  ): Promise<TvShowDetailResponse> {
+    return this.request(
+      `/api/v1/tv/${encodeURIComponent(mediaItemId)}/watch`,
+      tvShowDetailResponseSchema,
+      {
+        method: "POST",
+        body: JSON.stringify(input ?? {}),
+      },
+    );
+  }
+
   async searchMovies(query: Partial<TmdbSearchQuery> & { q: string }): Promise<TmdbSearchResponse> {
     const params = new URLSearchParams();
     params.set("q", query.q);
@@ -480,35 +521,38 @@ export class OryvenApiClient {
     if (query?.pageSize) params.set("pageSize", String(query.pageSize));
     if (query?.mediaItemId) params.set("mediaItemId", query.mediaItemId);
     const qs = params.toString();
-    return this.request(`/api/v1/activity${qs ? `?${qs}` : ""}`, paginatedActivityResponseSchema);
+    return this.request(`/api/v1/watches${qs ? `?${qs}` : ""}`, paginatedActivityResponseSchema);
   }
 
   async logActivity(input: LogActivityInput): Promise<ActivityEntry> {
-    return this.request("/api/v1/activity", activityEntrySchema, {
+    return this.request("/api/v1/watches", activityEntrySchema, {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async updateActivity(activityId: string, input: UpdateActivityInput): Promise<ActivityEntry> {
-    return this.request(`/api/v1/activity/${encodeURIComponent(activityId)}`, activityEntrySchema, {
+    return this.request(`/api/v1/watches/${encodeURIComponent(activityId)}`, activityEntrySchema, {
       method: "PATCH",
       body: JSON.stringify(input),
     });
   }
 
   async deleteActivity(activityId: string): Promise<void> {
-    await this.request<void>(`/api/v1/activity/${encodeURIComponent(activityId)}`, null, {
+    await this.request<void>(`/api/v1/watches/${encodeURIComponent(activityId)}`, null, {
       method: "DELETE",
     });
   }
 
   async getNextUp(): Promise<NextUpResponse> {
-    return this.request("/api/v1/activity/next-up", nextUpResponseSchema);
+    return this.request("/api/v1/watches/next-up", nextUpResponseSchema);
   }
 
-  async listCollections(): Promise<CollectionListResponse> {
-    return this.request("/api/v1/collections", collectionListResponseSchema);
+  async listCollections(query?: { mediaItemId?: string }): Promise<CollectionListResponse> {
+    const params = new URLSearchParams();
+    if (query?.mediaItemId) params.set("mediaItemId", query.mediaItemId);
+    const qs = params.toString();
+    return this.request(`/api/v1/collections${qs ? `?${qs}` : ""}`, collectionListResponseSchema);
   }
 
   async createCollection(input: CreateCollectionInput): Promise<CollectionSummary> {
@@ -581,9 +625,42 @@ export class OryvenApiClient {
     );
   }
 
-  async getStatistics(query?: { year?: number }): Promise<StatisticsOverviewResponse> {
-    const qs = query?.year ? `?year=${encodeURIComponent(String(query.year))}` : "";
-    return this.request(`/api/v1/statistics${qs}`, statisticsOverviewResponseSchema);
+  async getCalendar(query?: { from?: string; to?: string }): Promise<CalendarResponse> {
+    const params = new URLSearchParams();
+    if (query?.from) params.set("from", query.from);
+    if (query?.to) params.set("to", query.to);
+    const qs = params.toString();
+    return this.request(`/api/v1/calendar${qs ? `?${qs}` : ""}`, calendarResponseSchema);
+  }
+
+  async getMediaExtras(
+    mediaType: "movie" | "tv_show",
+    tmdbId: string,
+  ): Promise<MediaExtrasResponse> {
+    return this.request(
+      `/api/v1/discover/extras/${encodeURIComponent(mediaType)}/${encodeURIComponent(tmdbId)}`,
+      mediaExtrasResponseSchema,
+    );
+  }
+
+  async getStatistics(query?: {
+    year?: number;
+    range?: "all" | "7d" | "30d" | "90d" | "365d" | "custom";
+    from?: string;
+    to?: string;
+    compare?: boolean;
+  }): Promise<StatisticsOverviewResponse> {
+    const params = new URLSearchParams();
+    if (query?.year) params.set("year", String(query.year));
+    if (query?.range) params.set("range", query.range);
+    if (query?.from) params.set("from", query.from);
+    if (query?.to) params.set("to", query.to);
+    if (query?.compare) params.set("compare", "true");
+    const qs = params.toString();
+    return this.request(
+      `/api/v1/statistics${qs ? `?${qs}` : ""}`,
+      statisticsOverviewResponseSchema,
+    );
   }
 
   async listGoals(): Promise<GoalListResponse> {
@@ -650,10 +727,32 @@ export class OryvenApiClient {
     });
   }
 
+  async listAdminUsers(
+    page = 1,
+    pageSize = 50,
+    filters?: { q?: string; role?: string; status?: string; sort?: string },
+  ): Promise<AdminUserListResponse> {
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    if (filters?.q) params.set("q", filters.q);
+    if (filters?.role) params.set("role", filters.role);
+    if (filters?.status && filters.status !== "all") params.set("status", filters.status);
+    if (filters?.sort) params.set("sort", filters.sort);
+    return this.request(`/api/v1/admin/users?${params.toString()}`, adminUserListResponseSchema);
+  }
+
   async updateAdminUser(userId: string, input: AdminUpdateUserInput): Promise<UserProfile> {
     return this.request(`/api/v1/admin/users/${encodeURIComponent(userId)}`, userProfileSchema, {
       method: "PATCH",
       body: JSON.stringify(input),
+    });
+  }
+
+  async deleteAdminUser(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/admin/users/${encodeURIComponent(userId)}`, null, {
+      method: "DELETE",
     });
   }
 
@@ -704,10 +803,26 @@ export class OryvenApiClient {
     });
   }
 
+  async unblockUser(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/block`, null, {
+      method: "DELETE",
+    });
+  }
+
   async muteUser(userId: string): Promise<void> {
     await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/mute`, null, {
       method: "POST",
     });
+  }
+
+  async unmuteUser(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/mute`, null, {
+      method: "DELETE",
+    });
+  }
+
+  async getCommunitySafety(): Promise<CommunitySafetyResponse> {
+    return this.request("/api/v1/community/safety", communitySafetyResponseSchema);
   }
 
   async getCommunityFeed(query?: {

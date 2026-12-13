@@ -26,6 +26,19 @@ export const libraryStatusSchema = z.enum([
 ]);
 export type LibraryStatus = z.infer<typeof libraryStatusSchema>;
 
+/**
+ * Returns true if a YYYY-MM-DD (or ISO) date string is strictly in the future
+ * relative to today (UTC date). Returns false for null, empty, or invalid dates
+ * so unknown release/air dates are never falsely classified as upcoming.
+ */
+export function isDateInFuture(dateStr: string | null | undefined, todayIso?: string): boolean {
+  if (!dateStr) return false;
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(dateStr.trim());
+  if (!match?.[1]) return false;
+  const today = todayIso ?? new Date().toISOString().slice(0, 10);
+  return match[1] > today;
+}
+
 export interface ProviderSearchQuery {
   query: string;
   mediaType: MediaType;
@@ -91,8 +104,7 @@ export interface ImportExecutionResult {
 }
 
 /**
- * Architectural contract for external library importers (e.g. future Ryot importer).
- * Concrete Ryot parsing logic is deferred until real export samples are analyzed in Milestone 6.
+ * Architectural contract for external library importer plugins.
  */
 export interface MediaImporter<TSourceInput = unknown> {
   readonly sourceId: string;

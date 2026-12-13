@@ -135,7 +135,7 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
       pendingApproval: boolean;
     };
     expect(setupBody.user.username).toBe("localboss");
-    expect(setupBody.user.role).toBe("ADMIN");
+    expect(setupBody.user.role).toBe("OWNER");
     expect(setupBody.pendingApproval).toBe(false);
 
     // 3. Repeat bootstrap blocked (409)

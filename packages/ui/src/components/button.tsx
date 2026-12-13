@@ -2,26 +2,26 @@ import { type VariantProps, cva } from "class-variance-authority";
 import type { ButtonHTMLAttributes } from "react";
 import { cn } from "../utils.ts";
 
-const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-xl text-sm font-medium transition-all duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090d] disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none",
+export const buttonVariants = cva(
+  "inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-all duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none",
   {
     variants: {
       variant: {
         primary:
-          "bg-[#8c7ae6] text-[#09090d] font-semibold hover:bg-[#9d8df1] active:bg-[#7a68d6] shadow-[0_1px_2px_rgba(0,0,0,0.4)]",
+          "bg-accent text-accent-ink font-semibold hover:bg-accent-hover hover:-translate-y-[0.5px] active:bg-accent-active active:translate-y-0 shadow-[0_2px_10px_rgba(59,130,246,0.28)] hover:shadow-[0_4px_16px_rgba(59,130,246,0.38)]",
         secondary:
-          "border border-white/[0.09] bg-[#181822] text-[#f4f4f6] hover:bg-[#222230] hover:border-white/[0.15]",
-        subtle: "bg-white/[0.05] text-[#f4f4f6] hover:bg-white/[0.1]",
-        ghost: "text-[#9c9caa] hover:bg-white/[0.06] hover:text-[#f4f4f6]",
+          "border border-ink/[0.11] bg-surface-elevated text-ink hover:bg-surface-hover hover:border-accent/40",
+        subtle: "bg-ink/[0.06] text-ink hover:bg-accent/15 hover:text-accent-hover",
+        ghost: "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink",
         danger:
-          "border border-[#d96b6b]/25 bg-[#d96b6b]/12 text-[#f0a3a3] hover:bg-[#d96b6b]/20 hover:text-white",
+          "border border-state-crimson/30 bg-state-crimson/12 text-state-crimson-soft hover:bg-state-crimson/20 hover:text-ink",
       },
       size: {
-        sm: "h-8 px-3 text-xs rounded-lg",
-        md: "h-9 px-4 text-sm",
-        lg: "h-11 px-5 text-sm",
-        icon: "h-9 w-9 p-0",
-        "icon-sm": "h-8 w-8 p-0 rounded-lg",
+        sm: "min-h-10 px-3 text-xs rounded-lg sm:min-h-8",
+        md: "min-h-11 px-4 text-sm sm:min-h-9",
+        lg: "min-h-11 px-5 text-sm",
+        icon: "h-11 w-11 p-0 sm:h-9 sm:w-9",
+        "icon-sm": "h-11 w-11 p-0 rounded-lg sm:h-8 sm:w-8",
       },
     },
     defaultVariants: {

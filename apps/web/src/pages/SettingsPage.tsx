@@ -1,12 +1,5 @@
 import { OryvenApiError } from "@oryven/api-client";
-import {
-  type ReadinessResponse,
-  type RegistrationInviteSummary,
-  type RegistrationMode,
-  type SessionInfo,
-  type SystemInfoResponse,
-  normalizeUsername,
-} from "@oryven/shared";
+import { type SessionInfo, normalizeUsername } from "@oryven/shared";
 import {
   Badge,
   Button,
@@ -16,43 +9,80 @@ import {
   CardHeader,
   CardTitle,
   Input,
-  Select,
   Skeleton,
   Tabs,
   useToast,
 } from "@oryven/ui";
 import {
-  Activity,
   AlertCircle,
+  Bell,
   Check,
   Copy,
-  Database,
   Download,
+  Globe,
+  KeyRound,
   Laptop,
-  Layers,
-  Link2,
+  Lock,
   LogOut,
   Plus,
-  Puzzle,
-  RefreshCw,
-  Server,
   Shield,
+  Smartphone,
+  Tablet,
   Trash2,
   User,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { NotificationChannelsPanel } from "../components/notifications/NotificationChannelsPanel.tsx";
 import { UsernameField } from "../components/profile/UsernameField.tsx";
+import { PrivacySettingsPanel } from "../components/settings/PrivacySettingsPanel.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
+import { detectSessionDevice } from "../lib/device.ts";
 
-type SettingsTab = "account" | "sessions" | "system";
+type SettingsTab = "account" | "privacy" | "sessions" | "api-keys" | "notifications";
+
+interface PersonalApiKeyItem {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+const API_KEY_SCOPES = [
+  "library:read",
+  "library:write",
+  "activity:read",
+  "activity:write",
+  "collections:read",
+  "collections:write",
+] as const;
 
 export function SettingsPage() {
   const { user, setUserProfile, markSessionExpired, logoutAll } = useAuth();
+  const { locale, setLocale, t } = useI18n();
   const { notify } = useToast();
-  const isAdmin = user?.role === "ADMIN";
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>("account");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTabParam = searchParams.get("tab");
+  const validInitialTab: SettingsTab =
+    initialTabParam === "privacy" ||
+    initialTabParam === "sessions" ||
+    initialTabParam === "api-keys" ||
+    initialTabParam === "notifications"
+      ? initialTabParam
+      : "account";
+  const [activeTab, setActiveTabState] = useState<SettingsTab>(validInitialTab);
+
+  const setActiveTab = (tab: SettingsTab) => {
+    setActiveTabState(tab);
+    setSearchParams(tab === "account" ? {} : { tab }, { replace: true });
+  };
 
   // Profile / account form state
   const [username, setUsername] = useState(user?.username ?? "");
@@ -69,21 +99,86 @@ export function SettingsPage() {
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
-
-  // Admin-only system diagnostics state
-  const [systemInfo, setSystemInfo] = useState<SystemInfoResponse | null>(null);
-  const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
-  const [systemLoading, setSystemLoading] = useState(false);
-  const [systemError, setSystemError] = useState<string | null>(null);
   const [exportingData, setExportingData] = useState(false);
+  const [restoringData, setRestoringData] = useState(false);
+  const [restorePreview, setRestorePreview] = useState<{
+    filename: string;
+    rawBackup: unknown;
+    libraryRestored: number;
+    libraryUnmatched: number;
+    collectionsRestored: number;
+    goalsRestored: number;
+  } | null>(null);
 
-  // Admin registration & invite controls (PD-029)
-  const [registrationMode, setRegistrationMode] = useState<RegistrationMode>("invite_only");
-  const [savingRegMode, setSavingRegMode] = useState(false);
-  const [invites, setInvites] = useState<RegistrationInviteSummary[]>([]);
-  const [inviteLabel, setInviteLabel] = useState("");
-  const [creatingInvite, setCreatingInvite] = useState(false);
-  const [latestInviteUrl, setLatestInviteUrl] = useState<string | null>(null);
+  // Personal API Keys state (#14)
+  const [apiKeys, setApiKeys] = useState<PersonalApiKeyItem[]>([]);
+  const [loadingKeys, setLoadingKeys] = useState(false);
+  const [newKeyName, setNewKeyName] = useState("");
+  const [newKeyScopes, setNewKeyScopes] = useState<string[]>(["library:read", "activity:read"]);
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [latestCreatedToken, setLatestCreatedToken] = useState<string | null>(null);
+
+  const loadApiKeys = useCallback(async () => {
+    setLoadingKeys(true);
+    try {
+      const res = await fetch("/api/v1/api-keys", { credentials: "include" });
+      if (res.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      if (res.ok) {
+        const data = (await res.json()) as { items: PersonalApiKeyItem[] };
+        setApiKeys(data.items);
+      }
+    } finally {
+      setLoadingKeys(false);
+    }
+  }, [markSessionExpired]);
+
+  useEffect(() => {
+    if (activeTab === "api-keys") {
+      void loadApiKeys();
+    }
+  }, [activeTab, loadApiKeys]);
+
+  const handleCreateApiKey = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!newKeyName.trim()) return;
+    setCreatingKey(true);
+    try {
+      const res = await fetch("/api/v1/api-keys", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: newKeyName.trim(),
+          scopes: newKeyScopes.length > 0 ? newKeyScopes : ["library:read"],
+        }),
+      });
+      if (!res.ok) {
+        notify("Failed to create API key.", "error");
+        return;
+      }
+      const data = (await res.json()) as { token: string };
+      setLatestCreatedToken(data.token);
+      setNewKeyName("");
+      notify("Personal API key created. Copy it now — it won't be shown again.", "success");
+      await loadApiKeys();
+    } finally {
+      setCreatingKey(false);
+    }
+  };
+
+  const handleRevokeApiKey = async (keyId: string) => {
+    const res = await fetch(`/api/v1/api-keys/${encodeURIComponent(keyId)}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (res.ok) {
+      notify("API key revoked.", "info");
+      await loadApiKeys();
+    }
+  };
 
   useEffect(() => {
     setUsername(user?.username ?? "");
@@ -108,33 +203,9 @@ export function SettingsPage() {
     }
   }, [markSessionExpired]);
 
-  const loadSystemDiagnostics = useCallback(async () => {
-    if (!isAdmin) return;
-    setSystemLoading(true);
-    setSystemError(null);
-    try {
-      const [sys, ready] = await Promise.all([
-        apiClient.getSystemInfo(),
-        apiClient.getReadiness().catch(() => null),
-      ]);
-      setSystemInfo(sys);
-      setReadiness(ready);
-    } catch (err) {
-      setSystemError(err instanceof Error ? err.message : "Failed to reach Oryven API.");
-    } finally {
-      setSystemLoading(false);
-    }
-  }, [isAdmin]);
-
   useEffect(() => {
     void loadSessions();
   }, [loadSessions]);
-
-  useEffect(() => {
-    if (isAdmin && activeTab === "system" && !systemInfo) {
-      void loadSystemDiagnostics();
-    }
-  }, [isAdmin, activeTab, systemInfo, loadSystemDiagnostics]);
 
   const handleSaveProfile = async (event: FormEvent) => {
     event.preventDefault();
@@ -222,97 +293,92 @@ export function SettingsPage() {
     }
   };
 
-  const loadAdminRegistration = useCallback(async () => {
-    if (!isAdmin) return;
+  const handleSelectBackupFile = async (file: File | null) => {
+    if (!file) return;
+    setRestoringData(true);
     try {
-      const [reg, invList] = await Promise.all([
-        apiClient.getAdminRegistrationSettings(),
-        apiClient.listRegistrationInvites(),
-      ]);
-      setRegistrationMode(reg.registrationMode);
-      setInvites(invList.items);
-    } catch {
-      // Optional diagnostics in mock/dev tests
-    }
-  }, [isAdmin]);
-
-  useEffect(() => {
-    if (isAdmin && activeTab === "system") {
-      void loadAdminRegistration();
-    }
-  }, [isAdmin, activeTab, loadAdminRegistration]);
-
-  const handleSaveRegistrationMode = async (nextMode: RegistrationMode) => {
-    setSavingRegMode(true);
-    try {
-      const res = await apiClient.updateAdminRegistrationSettings({ registrationMode: nextMode });
-      setRegistrationMode(res.registrationMode);
-      notify("Registration policy updated.", "success");
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to update registration policy.", "error");
-    } finally {
-      setSavingRegMode(false);
-    }
-  };
-
-  const handleCreateInvite = async (event: FormEvent) => {
-    event.preventDefault();
-    setCreatingInvite(true);
-    try {
-      const res = await apiClient.createRegistrationInvite({
-        label: inviteLabel.trim() ? inviteLabel.trim() : null,
-        maxUses: 1,
-        expiresInDays: 7,
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const res = await fetch("/api/v1/export/restore", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dryRun: true, backup: parsed }),
       });
-      setInviteLabel("");
-      setLatestInviteUrl(`${window.location.origin}${res.invitePath}`);
-      notify("Registration invite link created.", "success");
-      await loadAdminRegistration();
+      if (!res.ok) throw new Error("Invalid Oryven portable backup JSON file.");
+      const summary = (await res.json()) as {
+        libraryRestored: number;
+        libraryUnmatched: number;
+        collectionsRestored: number;
+        goalsRestored: number;
+      };
+      setRestorePreview({
+        filename: file.name,
+        rawBackup: parsed,
+        ...summary,
+      });
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to create invite.", "error");
+      setRestorePreview(null);
+      notify(err instanceof Error ? err.message : "Failed to inspect backup file.", "error");
     } finally {
-      setCreatingInvite(false);
+      setRestoringData(false);
     }
   };
 
-  const handleRevokeInvite = async (inviteId: string) => {
+  const handleConfirmRestore = async () => {
+    if (!restorePreview) return;
+    setRestoringData(true);
     try {
-      await apiClient.revokeRegistrationInvite(inviteId);
-      notify("Invite revoked.", "info");
-      await loadAdminRegistration();
+      const res = await fetch("/api/v1/export/restore", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dryRun: false, backup: restorePreview.rawBackup }),
+      });
+      if (!res.ok) throw new Error("Failed to restore backup.");
+      const summary = (await res.json()) as {
+        libraryRestored: number;
+        collectionsRestored: number;
+        goalsRestored: number;
+      };
+      notify(
+        `Backup restored: ${summary.libraryRestored} library items, ${summary.collectionsRestored} collections, ${summary.goalsRestored} goals.`,
+        "success",
+      );
+      setRestorePreview(null);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to revoke invite.", "error");
+      notify(err instanceof Error ? err.message : "Failed to restore backup.", "error");
+    } finally {
+      setRestoringData(false);
     }
   };
 
   const tabs = [
     { value: "account" as const, label: "Account", icon: <User className="h-3.5 w-3.5" /> },
+    { value: "privacy" as const, label: "Privacy", icon: <Lock className="h-3.5 w-3.5" /> },
     {
       value: "sessions" as const,
       label: "Security & Sessions",
       icon: <Shield className="h-3.5 w-3.5" />,
     },
-    ...(isAdmin
-      ? [
-          {
-            value: "system" as const,
-            label: "Instance & System",
-            icon: <Server className="h-3.5 w-3.5" />,
-          },
-        ]
-      : []),
+    {
+      value: "api-keys" as const,
+      label: "API Keys & Apps",
+      icon: <KeyRound className="h-3.5 w-3.5" />,
+    },
+    {
+      value: "notifications" as const,
+      label: "Notifications",
+      icon: <Bell className="h-3.5 w-3.5" />,
+    },
   ];
-
-  const dbStatus = readiness?.checks.database.status ?? "down";
 
   return (
     <div className="mx-auto max-w-4xl space-y-7">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
-          Settings
-        </h1>
-        <p className="text-sm text-[#9c9caa]">
-          Manage your account identity, active sessions, and preferences.
+      <header className="space-y-1 border-b border-ink/[0.09] pb-5">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Settings</h1>
+        <p className="text-sm text-ink-secondary">
+          Manage your account identity, active sessions, and personal data exports.
         </p>
       </header>
 
@@ -322,7 +388,7 @@ export function SettingsPage() {
       {activeTab === "account" && (
         <Card>
           <CardHeader>
-            <CardTitle>Profile & Username</CardTitle>
+            <CardTitle>Profile &amp; Username</CardTitle>
             <CardDescription>
               Update your unique Oryven username, display name, or avatar URL.
             </CardDescription>
@@ -346,7 +412,7 @@ export function SettingsPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="profile-display-name"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Display name
                   </label>
@@ -366,7 +432,7 @@ export function SettingsPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="profile-avatar-url"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Avatar URL
                   </label>
@@ -387,9 +453,9 @@ export function SettingsPage() {
               {profileError && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3 text-xs text-[#f7d4d4]"
+                  className="flex items-start gap-2 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
                   <span>{profileError}</span>
                 </div>
               )}
@@ -399,7 +465,7 @@ export function SettingsPage() {
                   {savingProfile ? "Saving…" : "Save profile"}
                 </Button>
                 {profileSaved && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8ad8d0]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
                     <Check className="h-3.5 w-3.5" />
                     Saved
                   </span>
@@ -413,21 +479,106 @@ export function SettingsPage() {
       {activeTab === "account" && (
         <Card>
           <CardHeader>
-            <CardTitle>Portable Data Export</CardTitle>
-            <CardDescription>
-              Download your personal library, watch history, collections, and goals as a portable
-              JSON file (separated from shared catalog metadata).
-            </CardDescription>
+            <CardTitle className="flex items-center gap-2">
+              <Globe className="h-4 w-4 text-accent" />
+              {t("settings.languageTitle")}
+            </CardTitle>
+            <CardDescription>{t("settings.languageDesc")}</CardDescription>
           </CardHeader>
           <CardContent>
-            <Button
-              variant="secondary"
-              disabled={exportingData}
-              onClick={() => void handleExportPersonalData()}
-            >
-              <Download className="h-4 w-4" />
-              {exportingData ? "Preparing export…" : "Export personal data (JSON)"}
-            </Button>
+            <fieldset className="flex flex-wrap gap-2 border-0 p-0">
+              <legend className="sr-only">{t("settings.languageLabel")}</legend>
+              {SUPPORTED_LOCALES.map((entry) => {
+                const selected = locale === entry.code;
+                return (
+                  <Button
+                    key={entry.code}
+                    type="button"
+                    aria-pressed={selected}
+                    variant={selected ? "primary" : "secondary"}
+                    size="sm"
+                    onClick={() => {
+                      const nextLocale = entry.code as SupportedLocale;
+                      setLocale(nextLocale);
+                      notify(t("settings.languageUpdated", { language: entry.label }), "success");
+                      void apiClient
+                        .updateMyProfile({ locale: nextLocale })
+                        .then((updated) => setUserProfile(updated))
+                        .catch(() => undefined);
+                    }}
+                  >
+                    {entry.label} ({entry.code.toUpperCase()})
+                  </Button>
+                );
+              })}
+            </fieldset>
+          </CardContent>
+        </Card>
+      )}
+
+      {activeTab === "account" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Portable Data Export &amp; Restore</CardTitle>
+            <CardDescription>
+              Download your personal library, watch history, collections, and goals as a portable
+              JSON file (separated from shared catalog metadata), or restore an Oryven backup
+              idempotently.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="secondary"
+                disabled={exportingData}
+                onClick={() => void handleExportPersonalData()}
+              >
+                <Download className="h-4 w-4" />
+                {exportingData ? "Preparing export…" : "Export personal data (JSON)"}
+              </Button>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-ink/[0.12] bg-surface-elevated px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover">
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  disabled={restoringData}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    void handleSelectBackupFile(file);
+                    e.target.value = "";
+                  }}
+                />
+                <span>{restoringData ? "Inspecting backup…" : "Restore from JSON backup…"}</span>
+              </label>
+            </div>
+
+            {restorePreview && (
+              <div className="space-y-2.5 rounded-xl border border-accent/35 bg-accent/10 p-3.5 text-xs">
+                <div className="font-medium text-ink">
+                  Ready to restore: <span className="font-mono">{restorePreview.filename}</span>
+                </div>
+                <div className="text-ink-secondary">
+                  {restorePreview.libraryRestored} matched library items ·{" "}
+                  {restorePreview.collectionsRestored} collections · {restorePreview.goalsRestored}{" "}
+                  goals
+                  {restorePreview.libraryUnmatched > 0
+                    ? ` (${restorePreview.libraryUnmatched} unmatched external IDs skipped)`
+                    : ""}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    disabled={restoringData}
+                    onClick={() => void handleConfirmRestore()}
+                  >
+                    {restoringData ? "Restoring…" : "Confirm restore"}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setRestorePreview(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
@@ -460,7 +611,7 @@ export function SettingsPage() {
             {sessionsError && (
               <div
                 role="alert"
-                className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3 text-xs text-[#f7d4d4]"
+                className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
               >
                 {sessionsError}
               </div>
@@ -472,288 +623,218 @@ export function SettingsPage() {
                 <Skeleton className="h-16 w-full rounded-xl" />
               </div>
             ) : sessions.length === 0 ? (
-              <p className="text-sm text-[#9c9caa]">No active sessions found.</p>
+              <p className="text-sm text-ink-secondary">No active sessions found.</p>
             ) : (
               <ul className="space-y-2.5">
-                {sessions.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#0c0c12] p-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Laptop className="h-4 w-4 text-[#9c9caa]" />
-                        <span className="text-sm font-medium text-[#f4f4f6]">
-                          {item.userAgent || "Unknown browser / client"}
-                        </span>
-                        {item.isCurrent && <Badge variant="success">Current session</Badge>}
-                      </div>
-                      <div className="text-xs text-[#9c9caa]">
-                        {item.ipAddress ? `IP ${item.ipAddress} · ` : ""}
-                        Last active {new Date(item.lastSeenAt).toLocaleString()} · Expires{" "}
-                        {new Date(item.expiresAt).toLocaleDateString()}
-                      </div>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={revokingId === item.id}
-                      onClick={() => void handleRevokeSession(item.id)}
-                      className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
+                {sessions.map((item) => {
+                  const device = detectSessionDevice(item.userAgent);
+                  const DeviceIcon =
+                    device.type === "mobile"
+                      ? Smartphone
+                      : device.type === "tablet"
+                        ? Tablet
+                        : device.type === "desktop"
+                          ? Laptop
+                          : Globe;
+                  return (
+                    <li
+                      key={item.id}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      {revokingId === item.id ? "Revoking…" : "Revoke"}
-                    </Button>
-                  </li>
-                ))}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <DeviceIcon
+                            aria-hidden="true"
+                            className="h-4 w-4 shrink-0 text-ink-secondary"
+                          />
+                          <span
+                            className="text-sm font-medium text-ink"
+                            title={item.userAgent ?? undefined}
+                          >
+                            {device.label}
+                          </span>
+                          {item.isCurrent && <Badge variant="success">Current session</Badge>}
+                        </div>
+                        <div className="text-xs text-ink-secondary tabular-nums">
+                          {item.ipAddress ? `IP ${item.ipAddress} · ` : ""}
+                          Last active {new Date(item.lastSeenAt).toLocaleString()} · Expires{" "}
+                          {new Date(item.expiresAt).toLocaleDateString()}
+                        </div>
+                        {item.userAgent && device.label !== item.userAgent && (
+                          <div className="truncate text-[11px] text-ink-muted">
+                            {item.userAgent}
+                          </div>
+                        )}
+                      </div>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={revokingId === item.id}
+                        onClick={() => void handleRevokeSession(item.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {revokingId === item.id ? "Revoking…" : "Revoke"}
+                      </Button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </CardContent>
         </Card>
       )}
 
-      {/* Admin-Only Instance / System Diagnostics Tab */}
-      {isAdmin && activeTab === "system" && (
+      {/* Personal API Keys & Connected Apps Tab (#14) */}
+      {activeTab === "api-keys" && (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold text-[#f4f4f6]">Instance Diagnostics</h2>
-              <p className="text-xs text-[#9c9caa]">
-                Visible only to instance administrators. Technical status and module readiness.
-              </p>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={systemLoading}
-              onClick={() => void loadSystemDiagnostics()}
-            >
-              <RefreshCw className={systemLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-              {systemLoading ? "Checking…" : "Refresh status"}
-            </Button>
-          </div>
-
-          {systemError && (
-            <div
-              role="alert"
-              className="rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3.5 text-xs text-[#f7d4d4]"
-            >
-              {systemError}
-            </div>
-          )}
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-[#9c9caa]">
-                    API Server
-                  </span>
-                  <Activity className="h-4 w-4 text-[#9c9caa]" />
-                </div>
-                <CardTitle className="text-lg">
-                  {systemLoading ? "Checking…" : systemInfo ? `v${systemInfo.version}` : "Offline"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Badge variant={systemInfo ? "success" : "danger"}>
-                  {systemInfo ? `REST ${systemInfo.apiVersion}` : "Unreachable"}
-                </Badge>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-[#9c9caa]">
-                    PostgreSQL
-                  </span>
-                  <Database className="h-4 w-4 text-[#9c9caa]" />
-                </div>
-                <CardTitle className="text-lg">
-                  {systemLoading ? "Checking…" : dbStatus === "up" ? "Connected" : "Unavailable"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Badge variant={dbStatus === "up" ? "success" : "warning"}>
-                  {readiness?.checks.database.latencyMs !== undefined
-                    ? `${readiness.checks.database.latencyMs} ms`
-                    : "No connection"}
-                </Badge>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-[#9c9caa]">
-                    Plugin SDK
-                  </span>
-                  <Puzzle className="h-4 w-4 text-[#9c9caa]" />
-                </div>
-                <CardTitle className="text-lg">
-                  v{systemInfo?.pluginSdkVersion ?? "0.1.0"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Badge variant="neutral">{systemInfo?.milestone ?? "Core"}</Badge>
-              </CardContent>
-            </Card>
-          </div>
-
-          {isAdmin && (
-            <Card>
-              <CardHeader>
-                <div className="flex items-center gap-2">
-                  <Link2 className="h-4 w-4 text-[#9c9caa]" />
-                  <CardTitle>Registration Policy &amp; Invites</CardTitle>
-                </div>
-                <CardDescription>
-                  Control how new users can register on this Oryven instance (PD-029).
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="space-y-0.5">
-                    <div className="text-xs font-medium text-[#f4f4f6]">Registration Mode</div>
-                    <p className="text-xs text-[#9c9caa]">
-                      Choose open sign-up, invite-only links, or administrator approval.
-                    </p>
-                  </div>
-                  <Select
-                    aria-label="Registration mode"
-                    value={registrationMode}
-                    disabled={savingRegMode}
-                    onChange={(e) =>
-                      void handleSaveRegistrationMode(e.target.value as RegistrationMode)
-                    }
-                    className="sm:w-56"
-                  >
-                    <option value="open">Open registration</option>
-                    <option value="invite_only">Invite only</option>
-                    <option value="approval_required">Approval required</option>
-                  </Select>
-                </div>
-
-                <form
-                  onSubmit={(e) => void handleCreateInvite(e)}
-                  className="flex flex-col gap-2 border-t border-white/[0.06] pt-4 sm:flex-row"
-                >
+          <Card>
+            <CardHeader>
+              <CardTitle>Personal API Keys</CardTitle>
+              <CardDescription>
+                Create scoped, revocable Bearer tokens (<code>ory_pat_…</code>) for plugins,
+                scripts, webhooks, and MCP clients. Tokens are stored hashed with SHA-256 and shown
+                only once.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <form onSubmit={(e) => void handleCreateApiKey(e)} className="space-y-4">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <Input
-                    value={inviteLabel}
-                    onChange={(e) => setInviteLabel(e.target.value)}
-                    placeholder="Invite label (e.g. Friend's name)"
-                    aria-label="Invite label"
+                    value={newKeyName}
+                    onChange={(e) => setNewKeyName(e.target.value)}
+                    placeholder="Key label (e.g. MCP Client, Jellyfin Sync)"
+                    aria-label="API key name"
                     maxLength={128}
+                    required
                   />
-                  <Button type="submit" disabled={creatingInvite} className="shrink-0">
+                  <Button type="submit" disabled={creatingKey || !newKeyName.trim()}>
                     <Plus className="h-4 w-4" />
-                    {creatingInvite ? "Creating…" : "Create invite link"}
+                    {creatingKey ? "Creating…" : "Create API key"}
                   </Button>
-                </form>
+                </div>
 
-                {latestInviteUrl && (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#8c7ae6]/35 bg-[#8c7ae6]/10 p-3 text-xs text-[#f4f4f6]">
-                    <code className="truncate">{latestInviteUrl}</code>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(latestInviteUrl);
-                        notify("Invite URL copied to clipboard.", "success");
-                      }}
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      Copy
-                    </Button>
-                  </div>
-                )}
-
-                {invites.length > 0 && (
-                  <ul className="space-y-2">
-                    {invites.map((inv) => (
-                      <li
-                        key={inv.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5 text-xs"
+                <div className="flex flex-wrap gap-2">
+                  {API_KEY_SCOPES.map((scope) => {
+                    const checked = newKeyScopes.includes(scope);
+                    return (
+                      <label
+                        key={scope}
+                        className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-ink/[0.09] bg-canvas-subtle px-2.5 py-1.5 text-xs text-ink-subtle"
                       >
-                        <div className="min-w-0">
-                          <div className="font-medium text-[#f4f4f6]">
-                            {inv.label ?? "Unnamed invite"}
-                          </div>
-                          <div className="text-[#9c9caa]">
-                            Uses: {inv.useCount}/{inv.maxUses}
-                            {inv.revokedAt ? " · Revoked" : ""}
-                          </div>
-                        </div>
-                        {!inv.revokedAt && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => void handleRevokeInvite(inv.id)}
-                            className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Revoke
-                          </Button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
-          {systemInfo && (
-            <Card>
-              <CardHeader>
-                <div className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-[#9c9caa]" />
-                  <CardTitle>Modules & Instance Policy</CardTitle>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setNewKeyScopes((prev) =>
+                              checked ? prev.filter((s) => s !== scope) : [...prev, scope],
+                            )
+                          }
+                          className="h-3.5 w-3.5 rounded accent-ink"
+                        />
+                        <code>{scope}</code>
+                      </label>
+                    );
+                  })}
                 </div>
-                <CardDescription>
-                  Live readiness reported by <code>/api/v1/system</code>.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {systemInfo.modules.map((mod) => (
-                    <div
-                      key={mod.name}
-                      className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5"
+              </form>
+
+              {latestCreatedToken && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-ink/40 bg-ink/12 p-3 text-xs text-ink">
+                  <code className="truncate">{latestCreatedToken}</code>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(latestCreatedToken);
+                      notify("API key copied to clipboard.", "success");
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy
+                  </Button>
+                </div>
+              )}
+
+              {loadingKeys ? (
+                <Skeleton className="h-16 w-full rounded-xl" />
+              ) : apiKeys.length === 0 ? (
+                <p className="text-xs text-ink-secondary">No personal API keys created yet.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {apiKeys.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 text-xs sm:flex-row sm:items-center"
                     >
-                      <div>
-                        <div className="text-xs font-medium capitalize text-[#f4f4f6]">
-                          {mod.name}
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-ink">{item.name}</span>
+                          <code className="text-ink-secondary">{item.keyPrefix}…</code>
+                          {item.revokedAt ? (
+                            <Badge variant="danger">Revoked</Badge>
+                          ) : (
+                            <Badge variant="success">Active</Badge>
+                          )}
                         </div>
-                        <div className="text-[11px] text-[#6b6b7a]">{mod.milestone}</div>
+                        <div className="flex flex-wrap gap-1">
+                          {item.scopes.map((s) => (
+                            <Badge key={s} variant="neutral">
+                              {s}
+                            </Badge>
+                          ))}
+                        </div>
+                        <div className="text-[11px] text-ink-muted tabular-nums">
+                          Created {new Date(item.createdAt).toLocaleDateString()}
+                          {item.lastUsedAt
+                            ? ` · Last used ${new Date(item.lastUsedAt).toLocaleString()}`
+                            : " · Never used"}
+                        </div>
                       </div>
-                      <Badge variant={mod.status === "implemented" ? "success" : "neutral"}>
-                        {mod.status}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
 
-                <div className="grid gap-2 border-t border-white/[0.06] pt-4 text-xs text-[#9c9caa] sm:grid-cols-2">
-                  <div className="flex items-center justify-between rounded-lg bg-[#0c0c12] px-3 py-2">
-                    <span>Public registration</span>
-                    <span className="font-medium text-[#f4f4f6]">
-                      {systemInfo.publicRegistrationEnabled ? "Enabled" : "Disabled"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between rounded-lg bg-[#0c0c12] px-3 py-2">
-                    <span>Anonymous telemetry</span>
-                    <span className="font-medium text-[#f4f4f6]">
-                      {systemInfo.telemetryEnabled ? "Enabled (opt-out)" : "Disabled"}
-                    </span>
-                  </div>
+                      {!item.revokedAt && (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() => void handleRevokeApiKey(item.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Revoke
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Connected Apps, OAuth & MCP Integration (#14) */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Connected Apps, OAuth &amp; MCP Clients</CardTitle>
+              <CardDescription>
+                Connect external scripts, importer plugins, or MCP assistants to your Oryven account
+                using a scoped Personal API Key above.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs text-ink-secondary">
+              <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 font-mono text-[11px] text-ink">
+                <div>
+                  Base URL:{" "}
+                  {typeof window !== "undefined" ? `${window.location.origin}/api/v1` : "/api/v1"}
                 </div>
-              </CardContent>
-            </Card>
-          )}
+                <div>Header: Authorization: Bearer ory_pat_&lt;your-personal-key&gt;</div>
+              </div>
+              <p className="text-ink-muted">
+                Every Personal API Key is strictly isolated to your account via PostgreSQL RLS and
+                can be revoked immediately at any time.
+              </p>
+            </CardContent>
+          </Card>
         </div>
       )}
+      {activeTab === "privacy" && <PrivacySettingsPanel />}
+      {activeTab === "notifications" && <NotificationChannelsPanel />}
     </div>
   );
 }

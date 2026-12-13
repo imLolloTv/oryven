@@ -4,6 +4,7 @@ export interface OidcIdentityClaims {
   issuer: string;
   subject: string;
   email: string | null;
+  emailVerified?: boolean;
   preferredUsername: string | null;
   displayName: string | null;
   avatarUrl: string | null;
@@ -18,6 +19,7 @@ export interface OidcAuthorizationRequest {
 
 export interface OidcProviderClient {
   readonly isConfigured: boolean;
+  readonly issuerUrl?: string | null;
   createAuthorizationRequest(): Promise<OidcAuthorizationRequest>;
   exchangeCode(params: {
     callbackUrl: URL;
@@ -105,6 +107,10 @@ export class OpenIdClientProvider implements OidcProviderClient {
     return Boolean(this.options.issuerUrl && this.options.clientId);
   }
 
+  get issuerUrl(): string | null {
+    return this.options.issuerUrl ?? null;
+  }
+
   private async getConfig(): Promise<client.Configuration> {
     if (!this.options.issuerUrl || !this.options.clientId) {
       throw new Error(
@@ -185,15 +191,21 @@ export class OpenIdClientProvider implements OidcProviderClient {
     }
 
     let email = typeof claims.email === "string" ? claims.email : null;
+    let emailVerified = claims.email_verified === true;
     let preferredUsername =
       typeof claims.preferred_username === "string" ? claims.preferred_username : null;
     let displayName = typeof claims.name === "string" ? claims.name : null;
     let avatarUrl = typeof claims.picture === "string" ? claims.picture : null;
 
-    if ((!preferredUsername || !displayName || !email) && tokens.access_token) {
+    if ((!preferredUsername || !displayName || !email || !emailVerified) && tokens.access_token) {
       try {
         const userInfo = await client.fetchUserInfo(config, tokens.access_token, claims.sub);
-        email = email ?? (typeof userInfo.email === "string" ? userInfo.email : null);
+        if (!email && typeof userInfo.email === "string") {
+          email = userInfo.email;
+        }
+        if (userInfo.email_verified === true) {
+          emailVerified = true;
+        }
         preferredUsername =
           preferredUsername ??
           (typeof userInfo.preferred_username === "string" ? userInfo.preferred_username : null);
@@ -208,6 +220,7 @@ export class OpenIdClientProvider implements OidcProviderClient {
       issuer: claims.iss,
       subject: claims.sub,
       email,
+      emailVerified,
       preferredUsername,
       displayName,
       avatarUrl,

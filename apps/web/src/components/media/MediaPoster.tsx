@@ -25,18 +25,18 @@ export function MediaPoster({
     return (
       <div
         className={cn(
-          "relative flex aspect-[2/3] w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border border-white/[0.07] bg-gradient-to-br from-[#181824] via-[#12121a] to-[#0c0c12] p-3 text-center select-none",
+          "relative flex aspect-[2/3] w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3 text-center select-none",
           className,
         )}
       >
         <Icon
           className={cn(
-            "text-[#6b6b7a]",
+            "text-ink-muted",
             size === "compact" ? "h-5 w-5" : size === "large" ? "h-9 w-9" : "h-7 w-7",
           )}
         />
         {size !== "compact" && (
-          <span className="line-clamp-2 text-[11px] font-medium leading-snug text-[#9c9caa]">
+          <span className="line-clamp-2 text-[11px] font-medium leading-snug text-ink-secondary">
             {alt}
           </span>
         )}
@@ -47,7 +47,7 @@ export function MediaPoster({
   return (
     <div
       className={cn(
-        "relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-[#12121a]",
+        "relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-surface",
         className,
       )}
     >
@@ -59,7 +59,7 @@ export function MediaPoster({
         onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
         className={cn(
-          "h-full w-full object-cover transition-opacity duration-300",
+          "h-full w-full object-cover transition-opacity duration-200",
           loaded ? "opacity-100" : "opacity-0",
         )}
       />

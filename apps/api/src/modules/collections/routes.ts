@@ -36,6 +36,7 @@ function toCollectionSummary(
   row: CollectionRow,
   itemCount: number,
   previewPosters: Array<string | null>,
+  membership?: { containsMediaItem: boolean; matchingItemId: string | null },
 ): CollectionSummary {
   const visibility: "private" | "friends" | "followers" | "community" =
     row.visibility === "friends"
@@ -53,6 +54,12 @@ function toCollectionSummary(
     visibility,
     itemCount,
     previewPosters,
+    ...(membership
+      ? {
+          containsMediaItem: membership.containsMediaItem,
+          matchingItemId: membership.matchingItemId,
+        }
+      : {}),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -86,10 +93,34 @@ function normalizeCollectionMediaType(mediaType: string): "movie" | "tv_show" {
 async function buildCollectionSummaryStats(
   tx: Parameters<Parameters<OryvenDatabase["transaction"]>[0]>[0],
   collectionIds: string[],
-): Promise<Map<string, { itemCount: number; previewPosters: Array<string | null> }>> {
-  const stats = new Map<string, { itemCount: number; previewPosters: Array<string | null> }>();
+  checkMediaItemId?: string,
+): Promise<
+  Map<
+    string,
+    {
+      itemCount: number;
+      previewPosters: Array<string | null>;
+      containsMediaItem: boolean;
+      matchingItemId: string | null;
+    }
+  >
+> {
+  const stats = new Map<
+    string,
+    {
+      itemCount: number;
+      previewPosters: Array<string | null>;
+      containsMediaItem: boolean;
+      matchingItemId: string | null;
+    }
+  >();
   for (const id of collectionIds) {
-    stats.set(id, { itemCount: 0, previewPosters: [] });
+    stats.set(id, {
+      itemCount: 0,
+      previewPosters: [],
+      containsMediaItem: false,
+      matchingItemId: null,
+    });
   }
   if (collectionIds.length === 0) {
     return stats;
@@ -97,7 +128,9 @@ async function buildCollectionSummaryStats(
 
   const rows = await tx
     .select({
+      itemId: collectionItems.id,
       collectionId: collectionItems.collectionId,
+      mediaItemId: collectionItems.mediaItemId,
       posterUrl: mediaItems.posterUrl,
     })
     .from(collectionItems)
@@ -113,6 +146,10 @@ async function buildCollectionSummaryStats(
     entry.itemCount += 1;
     if (entry.previewPosters.length < 4) {
       entry.previewPosters.push(row.posterUrl);
+    }
+    if (checkMediaItemId && row.mediaItemId === checkMediaItemId) {
+      entry.containsMediaItem = true;
+      entry.matchingItemId = row.itemId;
     }
   }
 
@@ -174,6 +211,11 @@ export function registerCollectionsRoutes(
     path: "/api/v1/collections",
     tags: ["Collections"],
     summary: "List the authenticated user's private collections",
+    request: {
+      query: z.object({
+        mediaItemId: z.string().uuid().optional(),
+      }),
+    },
     responses: {
       200: {
         description: "Personal private collections",
@@ -188,6 +230,7 @@ export function registerCollectionsRoutes(
 
   app.openapi(listCollectionsRoute, async (c) => {
     const auth = getAuthContext(c);
+    const { mediaItemId } = c.req.valid("query");
     const items = await withUserContext(deps.db, auth.user.id, async (tx) => {
       const rows = await tx
         .select()
@@ -198,11 +241,27 @@ export function registerCollectionsRoutes(
       const stats = await buildCollectionSummaryStats(
         tx,
         rows.map((row) => row.id),
+        mediaItemId,
       );
 
       return rows.map((row) => {
-        const stat = stats.get(row.id) ?? { itemCount: 0, previewPosters: [] };
-        return toCollectionSummary(row, stat.itemCount, stat.previewPosters);
+        const stat = stats.get(row.id) ?? {
+          itemCount: 0,
+          previewPosters: [],
+          containsMediaItem: false,
+          matchingItemId: null,
+        };
+        return toCollectionSummary(
+          row,
+          stat.itemCount,
+          stat.previewPosters,
+          mediaItemId
+            ? {
+                containsMediaItem: stat.containsMediaItem,
+                matchingItemId: stat.matchingItemId,
+              }
+            : undefined,
+        );
       });
     });
 

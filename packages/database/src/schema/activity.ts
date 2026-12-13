@@ -27,7 +27,7 @@ export const mediaActivity = pgTable(
       .notNull()
       .references(() => mediaItems.id, { onDelete: "restrict" }),
     tvEpisodeId: uuid("tv_episode_id").references(() => tvEpisodes.id, { onDelete: "restrict" }),
-    watchedAt: timestamp("watched_at", { withTimezone: true }).notNull(),
+    watchedAt: timestamp("watched_at", { withTimezone: true }),
     isRewatch: boolean("is_rewatch").default(false).notNull(),
     notes: text("notes"),
     idempotencyKey: varchar("idempotency_key", { length: 255 }),

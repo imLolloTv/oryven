@@ -1,25 +1,60 @@
 import { OryvenApiError } from "@oryven/api-client";
 import type {
+  CollectionSummary,
+  LibraryEntry,
   LibrarySort,
   LibraryStatus,
   MediaType,
   PaginatedLibraryResponse,
 } from "@oryven/shared";
 import {
+  Badge,
   Button,
+  ContextMenu,
+  type ContextMenuAction,
+  Dialog,
   EmptyState,
   Input,
   Pagination,
   PosterSkeleton,
   Select,
   Tabs,
+  buttonVariants,
   cn,
+  useToast,
 } from "@oryven/ui";
-import { AlertCircle, Bookmark, Compass, Film, Library, Search, Sparkles, Tv } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import {
+  AlertCircle,
+  Bookmark,
+  Check,
+  CheckCircle2,
+  CheckSquare,
+  Compass,
+  Copy,
+  ExternalLink,
+  Film,
+  FolderPlus,
+  LayoutGrid,
+  Library,
+  List,
+  PlayCircle,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Square,
+  Star,
+  Table2,
+  Trash2,
+  Tv,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MediaCard } from "../components/media/MediaCard.tsx";
+import { QuickAddModal } from "../components/media/QuickAddModal.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
   LIBRARY_STATUS_OPTIONS,
@@ -28,6 +63,11 @@ import {
   mediaDetailPath,
   normalizeDisplayMediaType,
 } from "../lib/media.ts";
+
+type ViewMode = "grid" | "list" | "table";
+type RatingFilter = "any" | "9" | "8" | "7" | "unrated";
+
+const VIEW_STORAGE_KEY = "oryven.library.view";
 
 const STATUS_TABS = [
   { value: "all" as const, label: "All" },
@@ -62,6 +102,9 @@ function parseStatus(raw: string | null): LibraryStatus | "all" {
 
 export function LibraryPage() {
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
+  const { notify } = useToast();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const statusFilter = parseStatus(searchParams.get("status"));
@@ -70,11 +113,40 @@ export function LibraryPage() {
 
   const [searchText, setSearchText] = useState("");
   const [sort, setSort] = useState<LibrarySort>("updated_desc");
+  const [ratingFilter, setRatingFilter] = useState<RatingFilter>("any");
+  const [yearFilter, setYearFilter] = useState("");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [page, setPage] = useState(1);
+
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(VIEW_STORAGE_KEY);
+      if (saved === "grid" || saved === "list" || saved === "table") return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return "grid";
+  });
+
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [collections, setCollections] = useState<CollectionSummary[]>([]);
+  const [batchCollectionId, setBatchCollectionId] = useState("");
 
   const [data, setData] = useState<PaginatedLibraryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const setAndPersistView = (mode: ViewMode) => {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, mode);
+    } catch {
+      // ignore
+    }
+  };
 
   const updateQuery = (next: {
     status?: LibraryStatus | "all";
@@ -121,38 +193,353 @@ export function LibraryPage() {
     void fetchLibrary();
   }, [fetchLibrary]);
 
+  useEffect(() => {
+    if (selectMode && collections.length === 0) {
+      void apiClient
+        .listCollections()
+        .then((res) => setCollections(res.items))
+        .catch(() => {});
+    }
+  }, [selectMode, collections.length]);
+
+  const filteredItems = useMemo(() => {
+    const items = data?.items ?? [];
+    const trimmedYear = yearFilter.trim();
+    return items.filter((entry) => {
+      if (ratingFilter === "unrated" && entry.rating !== null) return false;
+      if (ratingFilter === "9" && (entry.rating === null || entry.rating < 9)) return false;
+      if (ratingFilter === "8" && (entry.rating === null || entry.rating < 8)) return false;
+      if (ratingFilter === "7" && (entry.rating === null || entry.rating < 7)) return false;
+      if (trimmedYear) {
+        const yr = entry.mediaItem?.releaseDate?.slice(0, 4) ?? "";
+        if (!yr.startsWith(trimmedYear)) return false;
+      }
+      return true;
+    });
+  }, [data?.items, ratingFilter, yearFilter]);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectAllVisible = () => {
+    setSelectedIds(new Set(filteredItems.map((i) => i.id)));
+  };
+
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const handleQuickUpdate = async (
+    entry: LibraryEntry,
+    patch: { status?: LibraryStatus; inWatchlist?: boolean },
+    msg: string,
+  ) => {
+    try {
+      await apiClient.updateLibraryEntry(entry.id, patch);
+      notify(msg, "success");
+      await fetchLibrary();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Update failed.", "error");
+    }
+  };
+
+  const handleQuickRemove = async (entry: LibraryEntry) => {
+    try {
+      await apiClient.deleteLibraryEntry(entry.id);
+      notify(`Removed "${entry.mediaItem?.title ?? "title"}" from library.`, "info");
+      await fetchLibrary();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Remove failed.", "error");
+    }
+  };
+
+  const handleBatchStatus = async (status: LibraryStatus) => {
+    if (selectedIds.size === 0) return;
+    setBatchBusy(true);
+    try {
+      await Promise.all(
+        Array.from(selectedIds).map((id) => apiClient.updateLibraryEntry(id, { status })),
+      );
+      notify(`Updated ${selectedIds.size} item(s) to "${status.replace("_", " ")}".`, "success");
+      clearSelection();
+      await fetchLibrary();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Batch status update failed.", "error");
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const handleBatchAddToCollection = async (collectionId: string) => {
+    if (!collectionId || selectedIds.size === 0) return;
+    const targets = filteredItems.filter((item) => selectedIds.has(item.id));
+    setBatchBusy(true);
+    try {
+      await Promise.all(
+        targets.map((item) =>
+          apiClient.addCollectionItem(collectionId, { mediaItemId: item.mediaItemId }),
+        ),
+      );
+      notify(`Added ${targets.length} item(s) to collection.`, "success");
+      setBatchCollectionId("");
+      clearSelection();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to add to collection.", "error");
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const handleBatchRemove = async () => {
+    if (selectedIds.size === 0) return;
+    setBatchBusy(true);
+    try {
+      await Promise.all(Array.from(selectedIds).map((id) => apiClient.deleteLibraryEntry(id)));
+      notify(`Removed ${selectedIds.size} item(s) from library.`, "info");
+      clearSelection();
+      await fetchLibrary();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Batch removal failed.", "error");
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const buildItemContextActions = (entry: LibraryEntry): ContextMenuAction[] => {
+    const media = entry.mediaItem;
+    const href = mediaDetailPath(entry.mediaItemId, media?.mediaType);
+    return [
+      {
+        id: "open",
+        label: "Open details",
+        icon: <ExternalLink className="h-3.5 w-3.5" />,
+        onSelect: () => navigate(href),
+      },
+      {
+        id: "complete",
+        label: "Mark completed",
+        icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+        disabled: entry.status === "completed",
+        onSelect: () =>
+          void handleQuickUpdate(entry, { status: "completed" }, "Marked as completed."),
+      },
+      {
+        id: "in_progress",
+        label: "Mark in progress",
+        icon: <PlayCircle className="h-3.5 w-3.5" />,
+        disabled: entry.status === "in_progress",
+        onSelect: () =>
+          void handleQuickUpdate(entry, { status: "in_progress" }, "Marked as in progress."),
+      },
+      {
+        id: "dropped",
+        label: "Mark as dropped",
+        icon: <X className="h-3.5 w-3.5" />,
+        disabled: entry.status === "dropped",
+        onSelect: () =>
+          void handleQuickUpdate(
+            entry,
+            { status: "dropped", inWatchlist: false },
+            "Marked as dropped. Watch history preserved.",
+          ),
+      },
+      {
+        id: "watchlist",
+        label: entry.inWatchlist ? "Remove from watchlist" : "Add to watchlist",
+        icon: <Bookmark className="h-3.5 w-3.5" />,
+        onSelect: () =>
+          void handleQuickUpdate(
+            entry,
+            { inWatchlist: !entry.inWatchlist },
+            entry.inWatchlist ? "Removed from watchlist." : "Added to watchlist.",
+          ),
+      },
+      {
+        id: "copy",
+        label: "Copy link",
+        icon: <Copy className="h-3.5 w-3.5" />,
+        separatorBefore: true,
+        onSelect: () => {
+          void navigator.clipboard.writeText(`${window.location.origin}${href}`);
+          notify("Link copied to clipboard.", "success");
+        },
+      },
+      {
+        id: "remove",
+        label: "Remove from library",
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        danger: true,
+        separatorBefore: true,
+        onSelect: () => void handleQuickRemove(entry),
+      },
+    ];
+  };
+
   const pageHeading = watchlistOnly
-    ? "Watchlist"
+    ? t("common.watchlist")
     : statusFilter === "in_progress"
-      ? "In Progress"
+      ? t("common.inProgress")
       : statusFilter === "completed"
-        ? "Completed"
-        : "Library";
+        ? t("common.completed")
+        : statusFilter === "dropped"
+          ? t("common.dropped")
+          : statusFilter === "paused"
+            ? t("common.onHold")
+            : statusFilter === "planned"
+              ? t("common.planned")
+              : t("library.title");
 
   return (
-    <div className="space-y-7">
-      {/* Header */}
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div className="space-y-6">
+      <header className="flex flex-col justify-between gap-4 border-b border-ink/[0.09] pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             {pageHeading}
           </h1>
-          <p className="text-sm text-[#9c9caa]">
+          <p className="text-sm text-ink-secondary tabular-nums">
             {data && !loading
-              ? `${data.pagination.totalItems.toLocaleString()} ${data.pagination.totalItems === 1 ? "title" : "titles"} in this view`
-              : "Your private collection of films, ratings, and watchlists."}
+              ? `${filteredItems.length.toLocaleString()} shown (${data.pagination.totalItems.toLocaleString()} total)`
+              : t("library.subtitle")}
           </p>
         </div>
 
-        <Link to="/discover">
-          <Button variant="secondary">
-            <Compass className="h-4 w-4" />
-            Discover titles
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" onClick={() => setQuickAddOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {t("quickAdd.button")}
           </Button>
-        </Link>
+          <fieldset
+            aria-label="Library layout"
+            className="inline-flex rounded-xl border border-ink/[0.09] bg-canvas-subtle p-0.5"
+          >
+            {(
+              [
+                { mode: "grid", label: "Grid view", icon: LayoutGrid },
+                { mode: "list", label: "List view", icon: List },
+                { mode: "table", label: "Table view", icon: Table2 },
+              ] as const
+            ).map(({ mode, label, icon: Icon }) => (
+              <button
+                key={mode}
+                type="button"
+                aria-label={label}
+                aria-pressed={viewMode === mode}
+                onClick={() => setAndPersistView(mode)}
+                className={cn(
+                  "inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg transition-all duration-150 active:scale-95 sm:h-8 sm:w-8",
+                  viewMode === mode
+                    ? "bg-accent text-accent-ink shadow-[0_2px_8px_rgba(59,130,246,0.3)]"
+                    : "text-ink-secondary hover:text-ink",
+                )}
+              >
+                <Icon className="h-4 w-4" />
+              </button>
+            ))}
+          </fieldset>
+
+          <Button
+            variant={selectMode ? "primary" : "secondary"}
+            size="sm"
+            onClick={() => {
+              setSelectMode((prev) => {
+                if (prev) clearSelection();
+                return !prev;
+              });
+            }}
+          >
+            <CheckSquare className="h-4 w-4" />
+            {selectMode ? "Done selecting" : "Select"}
+          </Button>
+
+          <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            <Compass className="h-4 w-4" />
+            {t("nav.discover")}
+          </Link>
+        </div>
       </header>
 
-      {/* Filter Bar */}
+      {selectMode && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/35 bg-ink/10 px-4 py-3">
+          <div className="flex items-center gap-3 text-xs font-medium text-ink tabular-nums">
+            <span>{selectedIds.size} selected</span>
+            <button
+              type="button"
+              onClick={selectAllVisible}
+              className="cursor-pointer text-ink hover:underline"
+            >
+              Select all ({filteredItems.length})
+            </button>
+            {selectedIds.size > 0 && (
+              <button
+                type="button"
+                onClick={clearSelection}
+                className="cursor-pointer text-ink-secondary hover:text-ink"
+              >
+                {t("common.clear")}
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              aria-label="Batch change status"
+              disabled={batchBusy || selectedIds.size === 0}
+              value=""
+              onChange={(e) => {
+                if (e.target.value) void handleBatchStatus(e.target.value as LibraryStatus);
+              }}
+              className="min-h-9 w-40 text-xs sm:min-h-8"
+            >
+              <option value="">Set status…</option>
+              {LIBRARY_STATUS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
+
+            {collections.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <FolderPlus className="h-3.5 w-3.5 text-ink" />
+                <Select
+                  aria-label="Batch add to collection"
+                  disabled={batchBusy || selectedIds.size === 0}
+                  value={batchCollectionId}
+                  onChange={(e) => {
+                    setBatchCollectionId(e.target.value);
+                    if (e.target.value) void handleBatchAddToCollection(e.target.value);
+                  }}
+                  className="min-h-9 w-44 text-xs sm:min-h-8"
+                >
+                  <option value="">Add to collection…</option>
+                  {collections.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={batchBusy || selectedIds.size === 0}
+              onClick={() => void handleBatchRemove()}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Remove
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <Tabs
@@ -170,9 +557,9 @@ export function LibraryPage() {
           />
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+        <div className="flex items-center gap-2 sm:flex-row sm:flex-wrap">
+          <div className="relative min-w-0 flex-1 sm:min-w-[200px]">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
             <Input
               type="search"
               aria-label="Filter library by title"
@@ -181,9 +568,174 @@ export function LibraryPage() {
                 setSearchText(e.target.value);
                 setPage(1);
               }}
-              placeholder="Filter by title…"
+              placeholder={t("library.filterPlaceholder")}
               className="pl-10"
             />
+          </div>
+
+          {/* Mobile compact filter sheet trigger */}
+          <Button
+            type="button"
+            variant={
+              ratingFilter !== "any" || yearFilter.trim() !== "" || watchlistOnly
+                ? "primary"
+                : "secondary"
+            }
+            size="md"
+            onClick={() => setMobileFiltersOpen(true)}
+            className="shrink-0 sm:hidden"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            <span>Filters</span>
+            {(ratingFilter !== "any" || yearFilter.trim() !== "" || watchlistOnly) && (
+              <span className="rounded-full bg-canvas/20 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
+                {
+                  [ratingFilter !== "any", yearFilter.trim() !== "", watchlistOnly].filter(Boolean)
+                    .length
+                }
+              </span>
+            )}
+          </Button>
+
+          {/* Desktop / tablet inline secondary filters */}
+          <div className="hidden flex-wrap items-center gap-2.5 sm:flex">
+            <Select
+              aria-label="Filter by rating"
+              value={ratingFilter}
+              onChange={(e) => setRatingFilter(e.target.value as RatingFilter)}
+              className="w-36"
+            >
+              <option value="any">Any rating</option>
+              <option value="9">Rated 9+</option>
+              <option value="8">Rated 8+</option>
+              <option value="7">Rated 7+</option>
+              <option value="unrated">Unrated</option>
+            </Select>
+
+            <Input
+              type="text"
+              inputMode="numeric"
+              maxLength={4}
+              aria-label="Filter by release year"
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value.replace(/[^0-9]/g, ""))}
+              placeholder="Year (e.g. 2024)"
+              className="w-36"
+            />
+
+            <button
+              type="button"
+              aria-pressed={watchlistOnly}
+              onClick={() => updateQuery({ watchlist: !watchlistOnly })}
+              className={cn(
+                "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border px-3.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink",
+                watchlistOnly
+                  ? "border-ink/40 bg-ink/15 text-ink"
+                  : "border-ink/[0.11] bg-canvas-subtle text-ink-secondary hover:border-ink/[0.18] hover:text-ink",
+              )}
+            >
+              <Bookmark className={cn("h-3.5 w-3.5", watchlistOnly && "fill-current text-ink")} />
+              {t("common.watchlist")}
+            </button>
+
+            <Select
+              aria-label="Sort library"
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value as LibrarySort);
+                setPage(1);
+              }}
+              className="w-44"
+            >
+              <option value="updated_desc">{t("library.sortRecent")}</option>
+              <option value="created_desc">Recently added</option>
+              <option value="rating_desc">{t("library.sortRating")}</option>
+              <option value="title_asc">{t("library.sortTitle")}</option>
+            </Select>
+
+            {(ratingFilter !== "any" || yearFilter.trim() !== "") && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setRatingFilter("any");
+                  setYearFilter("");
+                }}
+              >
+                <X className="h-3.5 w-3.5" />
+                Reset filters
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Filters Bottom Sheet */}
+      <Dialog
+        open={mobileFiltersOpen}
+        onClose={() => setMobileFiltersOpen(false)}
+        title="Filter & Sort Library"
+        description="Refine your personal archive by rating, year, watchlist, or sort order."
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="mobile-filter-rating"
+              className="block text-xs font-medium text-ink-subtle"
+            >
+              Rating
+            </label>
+            <Select
+              id="mobile-filter-rating"
+              value={ratingFilter}
+              onChange={(e) => setRatingFilter(e.target.value as RatingFilter)}
+            >
+              <option value="any">Any rating</option>
+              <option value="9">Rated 9+</option>
+              <option value="8">Rated 8+</option>
+              <option value="7">Rated 7+</option>
+              <option value="unrated">Unrated</option>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="mobile-filter-year"
+              className="block text-xs font-medium text-ink-subtle"
+            >
+              Release year
+            </label>
+            <Input
+              id="mobile-filter-year"
+              type="text"
+              inputMode="numeric"
+              maxLength={4}
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value.replace(/[^0-9]/g, ""))}
+              placeholder="e.g. 2024"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="mobile-filter-sort"
+              className="block text-xs font-medium text-ink-subtle"
+            >
+              Sort by
+            </label>
+            <Select
+              id="mobile-filter-sort"
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value as LibrarySort);
+                setPage(1);
+              }}
+            >
+              <option value="updated_desc">{t("library.sortRecent")}</option>
+              <option value="created_desc">Recently added</option>
+              <option value="rating_desc">{t("library.sortRating")}</option>
+              <option value="title_asc">{t("library.sortTitle")}</option>
+            </Select>
           </div>
 
           <button
@@ -191,52 +743,50 @@ export function LibraryPage() {
             aria-pressed={watchlistOnly}
             onClick={() => updateQuery({ watchlist: !watchlistOnly })}
             className={cn(
-              "inline-flex h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border px-3.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70",
+              "flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition-colors",
               watchlistOnly
-                ? "border-[#8c7ae6]/40 bg-[#8c7ae6]/15 text-[#f4f4f6]"
-                : "border-white/[0.09] bg-[#0c0c12] text-[#9c9caa] hover:border-white/[0.15] hover:text-[#f4f4f6]",
+                ? "border-ink/40 bg-ink/15 text-ink"
+                : "border-ink/[0.11] bg-canvas-subtle text-ink-secondary",
             )}
           >
-            <Bookmark
-              className={cn("h-3.5 w-3.5", watchlistOnly && "fill-current text-[#c4b8f8]")}
-            />
-            Watchlist only
+            <Bookmark className={cn("h-4 w-4", watchlistOnly && "fill-current text-ink")} />
+            {watchlistOnly ? "Showing Watchlist only" : "Watchlist only"}
           </button>
 
-          <Select
-            aria-label="Sort library"
-            value={sort}
-            onChange={(e) => {
-              setSort(e.target.value as LibrarySort);
-              setPage(1);
-            }}
-            className="sm:w-44"
-          >
-            <option value="updated_desc">Recently updated</option>
-            <option value="created_desc">Recently added</option>
-            <option value="rating_desc">Highest rated</option>
-            <option value="title_asc">Title (A–Z)</option>
-          </Select>
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setRatingFilter("any");
+                setYearFilter("");
+                if (watchlistOnly) updateQuery({ watchlist: false });
+              }}
+            >
+              Reset all
+            </Button>
+            <Button size="md" onClick={() => setMobileFiltersOpen(false)}>
+              Apply
+            </Button>
+          </div>
         </div>
-      </div>
+      </Dialog>
 
-      {/* Error */}
       {error && (
         <div
           role="alert"
-          className="flex flex-col justify-between gap-3 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4] sm:flex-row sm:items-center"
+          className="flex flex-col justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale sm:flex-row sm:items-center"
         >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
             <span>{error}</span>
           </div>
           <Button variant="secondary" size="sm" onClick={() => void fetchLibrary()}>
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       )}
 
-      {/* Loading */}
       {loading && (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10"].map((key) => (
@@ -245,83 +795,235 @@ export function LibraryPage() {
         </div>
       )}
 
-      {/* Empty */}
-      {!loading && !error && data && data.items.length === 0 && (
+      {!loading && !error && data && filteredItems.length === 0 && (
         <EmptyState
           icon={<Library className="h-5 w-5" />}
-          title={
-            statusFilter === "all" && !watchlistOnly && !searchText
-              ? "Your library is empty"
-              : "No titles match these filters"
-          }
+          title={t("library.emptyTitle")}
           description={
-            statusFilter === "all" && !watchlistOnly && !searchText
-              ? "Search TMDB in Discover to add your first movie and start tracking your collection."
-              : "Try adjusting your filters or clearing the search query."
+            searchText ||
+            statusFilter !== "all" ||
+            mediaTypeFilter !== "all" ||
+            watchlistOnly ||
+            ratingFilter !== "any" ||
+            yearFilter
+              ? "Try adjusting your search or clearing active filters."
+              : t("library.emptyDesc")
           }
           action={
-            statusFilter !== "all" || watchlistOnly || searchText ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setSearchText("");
-                  setSearchParams({});
-                  setPage(1);
-                }}
-              >
-                Clear filters
-              </Button>
-            ) : (
-              <Link to="/discover">
-                <Button size="sm">
-                  <Compass className="h-4 w-4" />
-                  Browse Discover
-                </Button>
-              </Link>
-            )
+            <Link to="/discover" className={buttonVariants({ size: "sm" })}>
+              Discover titles
+            </Link>
           }
         />
       )}
 
-      {/* Poster Grid */}
-      {!loading && data && data.items.length > 0 && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {data.items.map((entry) => {
-              const media = entry.mediaItem;
-              const year = formatReleaseYear(media?.releaseDate);
-              const subtitle =
-                media?.mediaType === "tv_show" && entry.progress
-                  ? `${entry.progress.watchedEpisodes}/${entry.progress.totalEpisodes} eps`
-                  : [year, formatRuntime(media?.runtimeMinutes)].filter(Boolean).join(" · ") ||
-                    (media?.mediaType === "tv_show" ? "TV Series" : "Movie");
-              return (
-                <MediaCard
-                  key={entry.id}
-                  to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
-                  title={media?.title ?? "Untitled"}
-                  subtitle={subtitle}
-                  posterUrl={media?.posterUrl}
-                  mediaType={normalizeDisplayMediaType(media?.mediaType)}
-                  rating={entry.rating}
-                  status={entry.status}
-                  inWatchlist={entry.inWatchlist}
-                  progressPercent={entry.progress?.completionPercentage ?? null}
-                />
-              );
-            })}
-          </div>
+      {!loading && !error && filteredItems.length > 0 && viewMode === "grid" && (
+        <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {filteredItems.map((entry) => {
+            const media = entry.mediaItem;
+            const title = media?.title ?? "Untitled";
+            const year = formatReleaseYear(media?.releaseDate);
+            const runtime = formatRuntime(media?.runtimeMinutes);
+            const selected = selectedIds.has(entry.id);
+            const subtitle =
+              media?.mediaType === "tv_show" && entry.progress
+                ? `${entry.progress.watchedEpisodes}/${entry.progress.totalEpisodes} eps · ${entry.progress.completionPercentage}%`
+                : [year, runtime].filter(Boolean).join(" · ") || undefined;
 
-          <Pagination
-            page={data.pagination.page}
-            totalPages={data.pagination.totalPages}
-            totalItems={data.pagination.totalItems}
-            itemLabel="titles"
-            onPageChange={setPage}
-          />
+            return (
+              <ContextMenu key={entry.id} title={title} items={buildItemContextActions(entry)}>
+                <div className="relative">
+                  {selectMode && (
+                    <button
+                      type="button"
+                      aria-label={selected ? `Deselect ${title}` : `Select ${title}`}
+                      onClick={() => toggleSelect(entry.id)}
+                      className={cn(
+                        "absolute top-2 left-2 z-10 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg border transition-colors sm:h-8 sm:w-8",
+                        selected
+                          ? "border-accent-active bg-accent-active text-accent-ink"
+                          : "border-ink/25 bg-canvas/80 text-ink/85 hover:border-ink",
+                      )}
+                    >
+                      {selected ? <Check className="h-4 w-4" /> : <Square className="h-4 w-4" />}
+                    </button>
+                  )}
+                  <MediaCard
+                    to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
+                    title={title}
+                    posterUrl={media?.posterUrl}
+                    mediaType={normalizeDisplayMediaType(media?.mediaType)}
+                    subtitle={subtitle}
+                    rating={entry.rating}
+                    status={entry.status}
+                    inWatchlist={entry.inWatchlist}
+                  />
+                </div>
+              </ContextMenu>
+            );
+          })}
         </div>
       )}
+
+      {!loading && !error && filteredItems.length > 0 && viewMode === "list" && (
+        <ul className="space-y-2.5">
+          {filteredItems.map((entry) => {
+            const media = entry.mediaItem;
+            const title = media?.title ?? "Untitled";
+            const selected = selectedIds.has(entry.id);
+            const href = mediaDetailPath(entry.mediaItemId, media?.mediaType);
+
+            return (
+              <li key={entry.id}>
+                <ContextMenu title={title} items={buildItemContextActions(entry)}>
+                  <div className="flex items-center justify-between gap-4 rounded-xl border border-ink/[0.08] bg-surface p-3 transition-colors hover:border-ink/[0.16]">
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      {selectMode && (
+                        <button
+                          type="button"
+                          aria-label={selected ? `Deselect ${title}` : `Select ${title}`}
+                          onClick={() => toggleSelect(entry.id)}
+                          className={cn(
+                            "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border",
+                            selected
+                              ? "border-accent-active bg-accent-active text-accent-ink"
+                              : "border-ink/20 text-ink-secondary",
+                          )}
+                        >
+                          {selected ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <Square className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      )}
+                      <Link
+                        to={href}
+                        className="h-16 w-11 shrink-0 overflow-hidden rounded-lg bg-canvas-subtle"
+                      >
+                        {media?.posterUrl && (
+                          <img
+                            src={media.posterUrl}
+                            alt={title}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover"
+                          />
+                        )}
+                      </Link>
+                      <div className="min-w-0 space-y-1">
+                        <Link
+                          to={href}
+                          className="block truncate text-sm font-semibold text-ink hover:text-accent-hover"
+                        >
+                          {title}
+                        </Link>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary tabular-nums">
+                          <Badge variant="neutral">
+                            {media?.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                          </Badge>
+                          <Badge variant="accent">{entry.status.replace("_", " ")}</Badge>
+                          {formatReleaseYear(media?.releaseDate) && (
+                            <span>{formatReleaseYear(media?.releaseDate)}</span>
+                          )}
+                          {entry.inWatchlist && <Badge variant="info">Watchlist</Badge>}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-3">
+                      {entry.rating !== null && (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink tabular-nums">
+                          <Star className="h-3.5 w-3.5 fill-current" />
+                          {entry.rating}/10
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </ContextMenu>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {!loading && !error && filteredItems.length > 0 && viewMode === "table" && (
+        <div className="overflow-x-auto rounded-xl border border-ink/[0.09] bg-canvas-subtle">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-ink/[0.09] text-[11px] font-medium tracking-wider text-ink-muted uppercase">
+                {selectMode && <th className="w-10 px-3 py-3" />}
+                <th className="px-4 py-3">Title</th>
+                <th className="px-3 py-3">Type</th>
+                <th className="px-3 py-3">Year</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="px-3 py-3">Rating</th>
+                <th className="px-3 py-3">Watchlist</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink/[0.06] tabular-nums">
+              {filteredItems.map((entry) => {
+                const media = entry.mediaItem;
+                const title = media?.title ?? "Untitled";
+                const selected = selectedIds.has(entry.id);
+                const href = mediaDetailPath(entry.mediaItemId, media?.mediaType);
+
+                return (
+                  <tr key={entry.id} className="transition-colors hover:bg-ink/[0.03]">
+                    {selectMode && (
+                      <td className="px-3 py-3">
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          aria-label={`Select ${title}`}
+                          onChange={() => toggleSelect(entry.id)}
+                          className="h-4 w-4 rounded accent-ink"
+                        />
+                      </td>
+                    )}
+                    <td className="px-4 py-3 font-medium text-ink">
+                      <ContextMenu title={title} items={buildItemContextActions(entry)}>
+                        <Link to={href} className="hover:text-accent-hover">
+                          {title}
+                        </Link>
+                      </ContextMenu>
+                    </td>
+                    <td className="px-3 py-3 text-ink-secondary">
+                      {media?.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                    </td>
+                    <td className="px-3 py-3 text-ink-secondary">
+                      {formatReleaseYear(media?.releaseDate) ?? "—"}
+                    </td>
+                    <td className="px-3 py-3">
+                      <Badge variant="neutral">{entry.status.replace("_", " ")}</Badge>
+                    </td>
+                    <td className="px-3 py-3 font-medium text-ink">
+                      {entry.rating !== null ? `★ ${entry.rating}/10` : "—"}
+                    </td>
+                    <td className="px-3 py-3 text-ink-secondary">
+                      {entry.inWatchlist ? "Yes" : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {!loading && data && data.pagination.totalPages > 1 && (
+        <Pagination
+          page={data.pagination.page}
+          totalPages={data.pagination.totalPages}
+          onPageChange={setPage}
+        />
+      )}
+
+      <QuickAddModal
+        open={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        onAdded={() => void fetchLibrary()}
+      />
     </div>
   );
 }

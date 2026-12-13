@@ -1,0 +1,29 @@
+version: 2
+updates:
+  # Oryven is a Bun workspace monorepo (bun.lock + workspace:* protocol).
+  # Explicitly configuring package-ecosystem: "bun" prevents GitHub's default
+  # npm_and_yarn updater from failing on workspace:* specifiers.
+  - package-ecosystem: "bun"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      bun-dependencies:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: "docker"
+    directory: "/infrastructure/docker"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3

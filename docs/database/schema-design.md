@@ -81,7 +81,7 @@ erDiagram
 - `reviews`, `social_comments`, `social_reactions`, `collection_collaborators`, `polls`, `poll_options`, `poll_votes`
 - `moderation_reports`, `moderation_actions`, `moderation_appeals`
 
-### Implemented in Milestone 6 (Plugin Host & Dedicated Ryot Importer)
+### Implemented in Milestone 6 (Plugin Host & Import Jobs)
 - `installed_plugins` (manifest, granted permissions, SHA-256 scoped token hash, status) & `plugin_audit_logs` (`0014_marvelous_the_call.sql`)
 - `import_jobs` & `import_errors` (**PostgreSQL RLS enabled & forced** on both tables, `0015_plugins_and_imports_rls.sql`)
 

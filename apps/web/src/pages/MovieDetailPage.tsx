@@ -37,8 +37,13 @@ import {
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog.tsx";
+import { LogActivityModal } from "../components/media/LogActivityModal.tsx";
+import { MediaActivityTab } from "../components/media/MediaActivityTab.tsx";
 import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
+import { MediaExtrasSection } from "../components/media/MediaExtrasSection.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
   LIBRARY_STATUS_BADGE,
@@ -55,10 +60,12 @@ export function MovieDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<MovieDetailResponse | null>(null);
   const [preview, setPreview] = useState<TmdbMoviePreview | null>(null);
+  useDocumentTitle(detail?.item.title ?? preview?.title);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const skipNextLoadForIdRef = useRef<string | null>(null);
@@ -73,8 +80,11 @@ export function MovieDetailPage() {
 
   // Watch logging dialog state
   const [watchDialogOpen, setWatchDialogOpen] = useState(false);
+  const [logModalOpen, setLogModalOpen] = useState(false);
+  const [detailTab, setDetailTab] = useState<"overview" | "activity">("overview");
   const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
   const [watchedDate, setWatchedDate] = useState(() => toLocalDateInputValue());
+  const [dateUnknown, setDateUnknown] = useState(false);
   const [isRewatch, setIsRewatch] = useState(false);
   const [markCompleted, setMarkCompleted] = useState(true);
   const [watchNotes, setWatchNotes] = useState("");
@@ -286,7 +296,7 @@ export function MovieDetailPage() {
       const targetId = await ensureImportedLocalId();
       await apiClient.logActivity({
         mediaItemId: targetId,
-        watchedAt: localDateInputToIso(watchedDate),
+        watchedAt: dateUnknown ? null : localDateInputToIso(watchedDate),
         isRewatch,
         notes: watchNotes.trim() ? watchNotes.trim() : null,
         idempotencyKey: crypto.randomUUID(),
@@ -294,6 +304,7 @@ export function MovieDetailPage() {
       });
 
       setWatchNotes("");
+      setDateUnknown(false);
       setWatchDialogOpen(false);
       const refreshed = await apiClient.getMovieDetails(targetId);
       setDetail(refreshed);
@@ -342,10 +353,10 @@ export function MovieDetailPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-80 w-full rounded-3xl" />
+        <Skeleton className="h-80 w-full rounded-2xl" />
         <div className="grid gap-6 lg:grid-cols-3">
-          <Skeleton className="h-72 rounded-2xl lg:col-span-2" />
-          <Skeleton className="h-72 rounded-2xl" />
+          <Skeleton className="h-72 rounded-xl lg:col-span-2" />
+          <Skeleton className="h-72 rounded-xl" />
         </div>
       </div>
     );
@@ -388,15 +399,15 @@ export function MovieDetailPage() {
       <div className="space-y-4">
         <Link
           to="/discover"
-          className="inline-flex items-center gap-2 text-xs font-medium text-[#9c9caa] hover:text-white"
+          className="inline-flex min-h-9 items-center gap-2 text-xs font-medium text-ink-secondary hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Discover
         </Link>
-        <Card className="border-[#d96b6b]/30 bg-[#d96b6b]/10">
+        <Card className="border-state-crimson/35 bg-state-crimson/10">
           <CardHeader>
-            <CardTitle className="text-[#f7d4d4]">Unable to load movie</CardTitle>
-            <CardDescription className="text-[#f7d4d4]/80">
+            <CardTitle className="text-state-crimson-pale">Unable to load movie</CardTitle>
+            <CardDescription className="text-state-crimson-pale/80">
               {error ?? "Movie could not be found."}
             </CardDescription>
           </CardHeader>
@@ -420,9 +431,9 @@ export function MovieDetailPage() {
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4]"
+          className="flex items-start gap-2.5 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
           <span>{error}</span>
         </div>
       )}
@@ -435,7 +446,7 @@ export function MovieDetailPage() {
             renderLink: (label) => (
               <Link
                 to={detail?.libraryEntry ? "/library" : "/discover"}
-                className="text-[#9c9caa] hover:text-white"
+                className="text-ink-secondary hover:text-ink"
               >
                 {label}
               </Link>
@@ -465,13 +476,13 @@ export function MovieDetailPage() {
               </Badge>
             )}
             <Badge variant="neutral">
-              <Film className="h-3 w-3 text-[#9c9caa]" />
+              <Film className="h-3 w-3 text-ink-secondary" />
               {watchCount} {watchCount === 1 ? "watch" : "watches"}
             </Badge>
             {detail?.libraryEntry?.rating !== null &&
               detail?.libraryEntry?.rating !== undefined && (
                 <Badge variant="warning">
-                  <Star className="h-3 w-3 fill-[#d9a441] text-[#d9a441]" />
+                  <Star className="h-3 w-3 fill-state-amber text-state-amber" />
                   {detail.libraryEntry.rating.toFixed(1)} / 10
                 </Badge>
               )}
@@ -487,217 +498,272 @@ export function MovieDetailPage() {
               }}
             >
               <Repeat className="h-4 w-4" />
-              {watchCount > 0 ? "Log rewatch" : "Log watch"}
+              {watchCount > 0 ? t("detail.logRewatch") : t("detail.markMovieWatched")}
+            </Button>
+            <Button variant="secondary" onClick={() => setLogModalOpen(true)}>
+              {t("logModal.button")}
             </Button>
             <Button
               variant={inWatchlist ? "subtle" : "secondary"}
               disabled={savingLibrary}
               onClick={() => void handleQuickWatchlist()}
             >
-              <Bookmark
-                className={inWatchlist ? "h-4 w-4 fill-current text-[#c4b8f8]" : "h-4 w-4"}
-              />
-              {inWatchlist ? "In Watchlist" : "Add to Watchlist"}
+              <Bookmark className={inWatchlist ? "h-4 w-4 fill-current text-ink" : "h-4 w-4"} />
+              {inWatchlist ? t("common.watchlist") : t("detail.addToWatchlist")}
             </Button>
             <Button variant="secondary" onClick={() => setCollectionDialogOpen(true)}>
               <FolderPlus className="h-4 w-4" />
-              Add to collection
+              {t("detail.addToCollection")}
             </Button>
           </>
         }
       />
 
-      {/* Personal Library & Watch History */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Personal Library Panel */}
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <CardTitle>Personal Library</CardTitle>
-                <CardDescription className="mt-0.5">
-                  Private status, rating, and personal notes.
-                </CardDescription>
-              </div>
-              {detail?.libraryEntry && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={savingLibrary}
-                  onClick={() => void handleRemoveFromLibrary()}
-                  className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Remove
-                </Button>
-              )}
-            </div>
-          </CardHeader>
+      {/* Detail View Switcher (Overview / Activity) */}
+      {detail && (
+        <div className="flex items-center gap-1.5 border-b border-ink/[0.08] pb-2">
+          {(
+            [
+              ["overview", t("detail.tabOverview")],
+              ["activity", `${t("detail.tabActivity")} (${detail.recentActivities.length})`],
+            ] as const
+          ).map(([tabKey, label]) => (
+            <button
+              key={tabKey}
+              type="button"
+              onClick={() => setDetailTab(tabKey)}
+              className={
+                detailTab === tabKey
+                  ? "rounded-lg bg-accent-active px-3.5 py-1.5 text-xs font-semibold text-accent-ink"
+                  : "rounded-lg px-3.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
-          <CardContent>
-            <form onSubmit={(e) => void handleSaveLibrary(e)} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="library-status"
-                    className="block text-xs font-medium text-[#d4d4dc]"
-                  >
-                    Status
-                  </label>
-                  <Select
-                    id="library-status"
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as LibraryStatus)}
-                  >
-                    {LIBRARY_STATUS_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="library-rating"
-                    className="block text-xs font-medium text-[#d4d4dc]"
-                  >
-                    Personal rating (0–10)
-                  </label>
-                  <div className="relative">
-                    <Star className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#d9a441]" />
-                    <Input
-                      id="library-rating"
-                      type="number"
-                      min={0}
-                      max={10}
-                      step={0.5}
-                      value={ratingInput}
-                      onChange={(e) => setRatingInput(e.target.value)}
-                      placeholder="e.g. 8.5"
-                      className="pl-10"
-                    />
+      {detailTab === "activity" && detail ? (
+        <MediaActivityTab
+          mode="movie"
+          activities={detail.recentActivities}
+          runtimeMinutes={detail.item.movieDetails?.runtimeMinutes ?? null}
+          onDeleteActivity={async (activityId) => {
+            await handleDeleteActivity(activityId);
+          }}
+        />
+      ) : (
+        <>
+          {/* Personal Library & Watch History */}
+          <div className="grid gap-6 lg:grid-cols-3">
+            {/* Personal Library Panel */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <CardTitle>{t("detail.personalTracking")}</CardTitle>
+                    <CardDescription className="mt-0.5">
+                      Private status, rating, and personal notes.
+                    </CardDescription>
                   </div>
-                </div>
-              </div>
-
-              <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
-                <input
-                  type="checkbox"
-                  checked={inWatchlist}
-                  onChange={(e) => setInWatchlist(e.target.checked)}
-                  className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
-                />
-                Keep on Watchlist
-              </label>
-
-              <div className="space-y-1.5">
-                <label htmlFor="library-notes" className="block text-xs font-medium text-[#d4d4dc]">
-                  Private notes
-                </label>
-                <Textarea
-                  id="library-notes"
-                  rows={3}
-                  maxLength={10000}
-                  value={notesInput}
-                  onChange={(e) => setNotesInput(e.target.value)}
-                  placeholder="Write private thoughts, reminders, or viewing context…"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" disabled={savingLibrary}>
-                  <Plus className="h-4 w-4" />
-                  {savingLibrary
-                    ? "Saving…"
-                    : detail?.libraryEntry
-                      ? "Save changes"
-                      : "Add to library"}
-                </Button>
-                {libraryFeedback && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8ad8d0]">
-                    <Check className="h-3.5 w-3.5" />
-                    {libraryFeedback}
-                  </span>
-                )}
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-
-        {/* Watch History for This Film */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle>Your Watches</CardTitle>
-              <Link to="/history" className="text-xs font-medium text-[#9c9caa] hover:text-white">
-                All history →
-              </Link>
-            </div>
-            <CardDescription>Every viewing recorded for this film.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {detail && detail.recentActivities.length > 0 ? (
-              <ul className="space-y-2">
-                {detail.recentActivities.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0c0c12] px-3.5 py-2.5"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-medium text-[#f4f4f6]">
-                          {formatDisplayDate(entry.watchedAt)}
-                        </span>
-                        {entry.isRewatch && <Badge variant="accent">Rewatch</Badge>}
-                      </div>
-                      {entry.notes && (
-                        <p className="text-xs leading-relaxed text-[#9c9caa]">{entry.notes}</p>
-                      )}
-                    </div>
-
+                  {detail?.libraryEntry && (
                     <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Delete watch entry"
-                      disabled={deletingActivityId === entry.id}
-                      onClick={() => void handleDeleteActivity(entry.id)}
-                      className="shrink-0 text-[#9c9caa] hover:bg-[#d96b6b]/15 hover:text-[#eba1a1]"
+                      variant="danger"
+                      size="sm"
+                      disabled={savingLibrary}
+                      onClick={() => void handleRemoveFromLibrary()}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
+                      Remove
                     </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState
-                compact
-                icon={<Clock className="h-4 w-4" />}
-                title="No watches logged"
-                description="Log your first screening to add this film to your timeline."
-                action={
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setWatchedDate(toLocalDateInputValue());
-                      setIsRewatch(false);
-                      setWatchDialogOpen(true);
-                    }}
+                  )}
+                </div>
+              </CardHeader>
+
+              <CardContent>
+                <form onSubmit={(e) => void handleSaveLibrary(e)} className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="library-status"
+                        className="block text-xs font-medium text-ink-subtle"
+                      >
+                        Status
+                      </label>
+                      <Select
+                        id="library-status"
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value as LibraryStatus)}
+                      >
+                        {LIBRARY_STATUS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="library-rating"
+                        className="block text-xs font-medium text-ink-subtle"
+                      >
+                        Personal rating (0–10)
+                      </label>
+                      <div className="relative">
+                        <Star className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink" />
+                        <Input
+                          id="library-rating"
+                          type="number"
+                          min={0}
+                          max={10}
+                          step={0.5}
+                          value={ratingInput}
+                          onChange={(e) => setRatingInput(e.target.value)}
+                          placeholder="e.g. 8.5"
+                          className="pl-10"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
+                    <input
+                      type="checkbox"
+                      checked={inWatchlist}
+                      onChange={(e) => setInWatchlist(e.target.checked)}
+                      className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
+                    />
+                    Keep on Watchlist
+                  </label>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="library-notes"
+                      className="block text-xs font-medium text-ink-subtle"
+                    >
+                      Private notes
+                    </label>
+                    <Textarea
+                      id="library-notes"
+                      rows={3}
+                      maxLength={10000}
+                      value={notesInput}
+                      onChange={(e) => setNotesInput(e.target.value)}
+                      placeholder="Write private thoughts, reminders, or viewing context…"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button type="submit" disabled={savingLibrary}>
+                      <Plus className="h-4 w-4" />
+                      {savingLibrary
+                        ? "Saving…"
+                        : detail?.libraryEntry
+                          ? "Save changes"
+                          : "Add to library"}
+                    </Button>
+                    {libraryFeedback && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
+                        <Check className="h-3.5 w-3.5" />
+                        {libraryFeedback}
+                      </span>
+                    )}
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+
+            {/* Watch History for This Film */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle>Your Watches</CardTitle>
+                  <Link
+                    to="/history"
+                    className="text-xs font-medium text-ink hover:text-accent-hover"
                   >
-                    Log watch
-                  </Button>
-                }
-              />
-            )}
-          </CardContent>
-        </Card>
-      </div>
+                    All history →
+                  </Link>
+                </div>
+                <CardDescription>Every viewing recorded for this film.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {detail && detail.recentActivities.length > 0 ? (
+                  <ul className="space-y-2">
+                    {detail.recentActivities.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="flex items-start justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-medium text-ink tabular-nums">
+                              {formatDisplayDate(entry.watchedAt)}
+                            </span>
+                            {entry.isRewatch && <Badge variant="accent">Rewatch</Badge>}
+                          </div>
+                          {entry.notes && (
+                            <p className="text-xs leading-relaxed text-ink-secondary">
+                              {entry.notes}
+                            </p>
+                          )}
+                        </div>
 
-      {/* Cast */}
-      <MediaCastSection cast={movie.cast} />
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Delete watch entry"
+                          disabled={deletingActivityId === entry.id}
+                          onClick={() => void handleDeleteActivity(entry.id)}
+                          className="shrink-0 text-ink-secondary hover:bg-state-crimson/15 hover:text-state-crimson-soft"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <EmptyState
+                    compact
+                    icon={<Clock className="h-4 w-4" />}
+                    title="No watches logged"
+                    description="Log your first screening to add this film to your timeline."
+                    action={
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setWatchedDate(toLocalDateInputValue());
+                          setIsRewatch(false);
+                          setWatchDialogOpen(true);
+                        }}
+                      >
+                        Log watch
+                      </Button>
+                    }
+                  />
+                )}
+              </CardContent>
+            </Card>
+          </div>
 
-      <footer className="border-t border-white/[0.06] pt-4 text-xs text-[#6b6b7a]">
+          {/* Cast */}
+          <MediaCastSection cast={movie.cast} />
+
+          <MediaExtrasSection
+            mediaType="movie"
+            tmdbId={
+              tmdbId ??
+              detail?.item.externalIds.find((e) => e.provider === "tmdb")?.externalId ??
+              null
+            }
+          />
+        </>
+      )}
+
+      <footer className="border-t border-ink/[0.08] pt-4 text-xs text-ink-muted">
         {movie.attribution ?? TMDB_ATTRIBUTION_TEXT}
       </footer>
 
@@ -710,42 +776,52 @@ export function MovieDetailPage() {
       >
         <form onSubmit={(e) => void handleLogWatch(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="watch-date" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="watch-date" className="block text-xs font-medium text-ink-subtle">
               Watch date
             </label>
             <Input
               id="watch-date"
               type="date"
-              required
+              required={!dateUnknown}
+              disabled={dateUnknown}
               value={watchedDate}
               onChange={(e) => setWatchedDate(e.target.value)}
             />
+            <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs text-ink-secondary">
+              <input
+                type="checkbox"
+                checked={dateUnknown}
+                onChange={(e) => setDateUnknown(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-ink/20 bg-canvas-subtle accent-accent"
+              />
+              Unknown watch date
+            </label>
           </div>
 
           <div className="space-y-2.5">
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
               <input
                 type="checkbox"
                 checked={isRewatch}
                 onChange={(e) => setIsRewatch(e.target.checked)}
-                className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
+                className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
               />
               Mark as rewatch
             </label>
 
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
               <input
                 type="checkbox"
                 checked={markCompleted}
                 onChange={(e) => setMarkCompleted(e.target.checked)}
-                className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
+                className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
               />
               Mark library entry as Completed
             </label>
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="watch-notes" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="watch-notes" className="block text-xs font-medium text-ink-subtle">
               Watch notes (optional)
             </label>
             <Textarea
@@ -769,10 +845,52 @@ export function MovieDetailPage() {
         </form>
       </Dialog>
 
+      <LogActivityModal
+        open={logModalOpen}
+        onClose={() => setLogModalOpen(false)}
+        mode="movie"
+        title={movie.title}
+        currentStatus={detail?.libraryEntry?.status ?? null}
+        onLogWatch={async (payload) => {
+          const targetId = await ensureImportedLocalId();
+          await apiClient.logActivity({
+            mediaItemId: targetId,
+            watchedAt: payload.watchedAt,
+            dateUnknown: payload.dateUnknown,
+            notes: payload.notes,
+            isRewatch: payload.isRewatch,
+          });
+          const refreshed = await apiClient.getMovieDetails(targetId);
+          setDetail(refreshed);
+          syncFormFromDetail(refreshed);
+          notify("Activity logged.", "success");
+        }}
+        onChangeStatus={async (nextStatus) => {
+          const targetId = await ensureImportedLocalId();
+          if (detail?.libraryEntry) {
+            await apiClient.updateLibraryEntry(detail.libraryEntry.id, {
+              status: nextStatus,
+              inWatchlist: nextStatus === "planned",
+            });
+          } else {
+            await apiClient.addLibraryEntry({
+              mediaItemId: targetId,
+              status: nextStatus,
+              inWatchlist: nextStatus === "planned",
+            });
+          }
+          const refreshed = await apiClient.getMovieDetails(targetId);
+          setDetail(refreshed);
+          syncFormFromDetail(refreshed);
+          notify("Status updated.", "success");
+        }}
+      />
+
       <AddToCollectionDialog
         open={collectionDialogOpen}
         onClose={() => setCollectionDialogOpen(false)}
         title={movie.title}
+        mediaItemId={detail?.item.id ?? mediaItemId ?? null}
         ensureLocalMediaItemId={async () => {
           const targetId = await ensureImportedLocalId();
           if (tmdbId && !mediaItemId) {

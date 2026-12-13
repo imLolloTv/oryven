@@ -8,15 +8,95 @@ import {
   CardTitle,
   Input,
 } from "@oryven/ui";
-import { AlertCircle, CheckCircle2, Lock, LogIn, RefreshCw, ShieldAlert, User } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Lock,
+  LogIn,
+  RefreshCw,
+  ShieldAlert,
+  User,
+} from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { OidcProviderButton } from "../components/auth/OidcProviderButton.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
+
+interface AuthStatusBanner {
+  tone: "pending" | "warning" | "danger";
+  title: string;
+  message: string;
+}
+
+function getAuthStatusBanner(status: string | null): AuthStatusBanner | null {
+  switch (status) {
+    case "pending_approval":
+      return {
+        tone: "pending",
+        title: "Account pending administrator approval",
+        message:
+          "Your account request has been received. You will be able to sign in as soon as an administrator approves it.",
+      };
+    case "account_rejected":
+      return {
+        tone: "danger",
+        title: "Registration request declined",
+        message: "Your registration request was declined by an administrator on this instance.",
+      };
+    case "account_disabled":
+      return {
+        tone: "danger",
+        title: "Account suspended",
+        message:
+          "This account has been deactivated by an administrator. Contact your instance owner for help.",
+      };
+    case "invite_required":
+      return {
+        tone: "warning",
+        title: "Invitation required",
+        message:
+          "Public registration is disabled on this Oryven instance. Ask your administrator for an invite link.",
+      };
+    case "invite_invalid":
+      return {
+        tone: "danger",
+        title: "Invalid or expired invite",
+        message:
+          "This registration invite link is invalid, expired, or has already reached its limit.",
+      };
+    case "invalid_state":
+      return {
+        tone: "warning",
+        title: "Sign-in session expired",
+        message: "Your sign-in flow expired or was already completed. Please try signing in again.",
+      };
+    case "oidc_not_configured":
+      return {
+        tone: "warning",
+        title: "OIDC sign-in unavailable",
+        message:
+          "Single sign-on is not currently configured on this instance. Sign in with local credentials instead.",
+      };
+    case "oidc_error":
+      return {
+        tone: "danger",
+        title: "Single sign-on failed",
+        message: "The identity provider could not complete sign-in. Please try again.",
+      };
+    default:
+      return null;
+  }
+}
 
 export function LoginPage() {
   const { loading, bootstrapStatus, authProviders, user, authError, sessionExpired, refreshAuth } =
     useAuth();
+  const { t } = useI18n();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -32,6 +112,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [pendingNotice, setPendingNotice] = useState<string | null>(null);
+  const [copiedRequestId, setCopiedRequestId] = useState(false);
 
   if (!loading && bootstrapStatus?.status === "UNINITIALIZED") {
     return <Navigate to="/setup" replace />;
@@ -48,13 +129,32 @@ export function LoginPage() {
   }
 
   const callbackError = searchParams.get("error");
+  const statusParam = searchParams.get("status");
+  const requestIdParam = searchParams.get("requestId");
+  const statusBanner = getAuthStatusBanner(statusParam);
   const oidcEnabled = authProviders?.oidcEnabled ?? false;
   const registrationMode =
     authProviders?.registrationMode ??
     (authProviders?.publicRegistrationEnabled ? "open" : "invite_only");
+  const canSignup =
+    Boolean(initialInvite.trim()) ||
+    (Boolean(authProviders) &&
+      (registrationMode === "open" || registrationMode === "approval_required"));
+  const effectiveMode: "signin" | "register" = canSignup ? mode : "signin";
   const loginHref = `${authProviders?.loginPath ?? "/api/v1/auth/login"}?redirectTo=${encodeURIComponent(fromPath)}${
     inviteToken.trim() ? `&invite=${encodeURIComponent(inviteToken.trim())}` : ""
   }`;
+
+  const handleCopyRequestId = async () => {
+    if (!requestIdParam) return;
+    try {
+      await navigator.clipboard.writeText(requestIdParam);
+      setCopiedRequestId(true);
+      window.setTimeout(() => setCopiedRequestId(false), 2000);
+    } catch {
+      // Clipboard may be unavailable.
+    }
+  };
 
   const handleLocalLogin = async (event: FormEvent) => {
     event.preventDefault();
@@ -107,22 +207,22 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#09090d] px-4 py-12 text-[#f4f4f6]">
-      <div className="animate-page-in w-full max-w-md space-y-6">
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-12 text-ink">
+      <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.1] bg-[#181822] shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-ink/[0.12] bg-surface">
             <img src="/favicon.svg" alt="" className="h-7 w-7" />
           </div>
           <div>
-            <div className="text-xl font-semibold tracking-tight text-[#f4f4f6]">Oryven</div>
-            <div className="text-xs text-[#9c9caa]">Your personal media universe</div>
+            <div className="text-xl font-semibold tracking-tight text-ink">Oryven</div>
+            <div className="text-xs text-ink-secondary">Your media, your universe.</div>
           </div>
         </div>
 
         <Card elevated>
           <CardHeader className="space-y-1.5">
             <CardTitle className="text-xl">
-              {mode === "signin" ? "Sign in to Oryven" : "Create your Oryven account"}
+              {effectiveMode === "signin" ? "Sign in to Oryven" : "Create your Oryven account"}
             </CardTitle>
             <CardDescription>
               Your library, watchlist, ratings, and watch history stay private to your account.
@@ -131,25 +231,72 @@ export function LoginPage() {
 
           <CardContent className="space-y-4">
             {sessionExpired && (
-              <output className="flex items-start gap-2.5 rounded-xl border border-[#d9a441]/30 bg-[#d9a441]/10 p-3.5 text-xs text-[#f2d699]">
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#d9a441]" />
+              <output className="flex items-start gap-2.5 rounded-xl border border-ink/30 bg-ink/10 p-3.5 text-xs text-ink">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
                 <span>Your session expired or was revoked. Please sign in again.</span>
               </output>
             )}
 
             {pendingNotice && (
-              <output className="flex items-start gap-2.5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3.5 text-xs text-emerald-200">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <output className="flex items-start gap-2.5 rounded-xl border border-state-emerald/35 bg-state-emerald/12 p-3.5 text-xs text-state-emerald-pale">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-state-emerald" />
                 <span>{pendingNotice}</span>
               </output>
+            )}
+
+            {statusBanner && (
+              <div
+                role={statusBanner.tone === "pending" ? "status" : "alert"}
+                className={`space-y-2 rounded-xl border p-3.5 text-xs ${
+                  statusBanner.tone === "pending"
+                    ? "border-accent/35 bg-accent/10 text-ink"
+                    : statusBanner.tone === "warning"
+                      ? "border-state-amber/35 bg-state-amber/10 text-ink"
+                      : "border-state-crimson/35 bg-state-crimson/10 text-state-crimson-pale"
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {statusBanner.tone === "pending" ? (
+                    <Clock className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
+                  )}
+                  <div className="space-y-1">
+                    <p className="font-semibold text-ink">{statusBanner.title}</p>
+                    <p className="text-ink-subtle">{statusBanner.message}</p>
+                  </div>
+                </div>
+                {requestIdParam && (
+                  <div className="flex items-center justify-between gap-2 border-t border-ink/[0.08] pt-2 text-[11px] text-ink-muted">
+                    <span className="truncate font-mono">Ref: {requestIdParam}</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyRequestId()}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-ink-subtle hover:text-ink"
+                    >
+                      {copiedRequestId ? (
+                        <>
+                          <Check className="h-3 w-3 text-state-emerald" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy ID
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {callbackError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3.5 text-xs text-[#f7d4d4]"
+                className="flex items-start gap-2.5 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
                 <span>Authentication failed: {callbackError}</span>
               </div>
             )}
@@ -157,7 +304,7 @@ export function LoginPage() {
             {authError && (
               <div
                 role="alert"
-                className="space-y-3 rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3.5 text-xs text-[#f7d4d4]"
+                className="space-y-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
               >
                 <p>{authError}</p>
                 <Button variant="secondary" size="sm" onClick={() => void refreshAuth()}>
@@ -170,63 +317,65 @@ export function LoginPage() {
             {formError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-3.5 text-xs text-[#f7d4d4]"
+                className="flex items-start gap-2.5 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
                 <span>{formError}</span>
               </div>
             )}
 
-            <div
-              role="tablist"
-              aria-label="Authentication mode"
-              className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0c0c12] p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === "signin"}
-                onClick={() => {
-                  setMode("signin");
-                  setFormError(null);
-                }}
-                className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
-                  mode === "signin"
-                    ? "bg-[#8c7ae6] text-white"
-                    : "text-[#9c9caa] hover:text-[#f4f4f6]"
-                }`}
+            {canSignup && (
+              <div
+                role="tablist"
+                aria-label="Authentication mode"
+                className="grid grid-cols-2 gap-1.5 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-1"
               >
-                Sign in
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === "register"}
-                onClick={() => {
-                  setMode("register");
-                  setFormError(null);
-                }}
-                className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
-                  mode === "register"
-                    ? "bg-[#8c7ae6] text-white"
-                    : "text-[#9c9caa] hover:text-[#f4f4f6]"
-                }`}
-              >
-                Create account
-              </button>
-            </div>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveMode === "signin"}
+                  onClick={() => {
+                    setMode("signin");
+                    setFormError(null);
+                  }}
+                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    effectiveMode === "signin"
+                      ? "bg-accent-active text-accent-ink shadow-sm"
+                      : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+                  }`}
+                >
+                  {t("auth.signIn")}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveMode === "register"}
+                  onClick={() => {
+                    setMode("register");
+                    setFormError(null);
+                  }}
+                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    effectiveMode === "register"
+                      ? "bg-accent-active text-accent-ink shadow-sm"
+                      : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+                  }`}
+                >
+                  {t("auth.createAccount")}
+                </button>
+              </div>
+            )}
 
-            {mode === "signin" ? (
+            {effectiveMode === "signin" ? (
               <form onSubmit={(e) => void handleLocalLogin(e)} className="space-y-3.5">
                 <div className="space-y-1.5">
                   <label
                     htmlFor="login-identifier"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Username or email
                   </label>
                   <div className="relative">
-                    <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+                    <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                     <Input
                       id="login-identifier"
                       name="identifier"
@@ -243,12 +392,12 @@ export function LoginPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="login-password"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Password
                   </label>
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6b7a]" />
+                    <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                     <Input
                       id="login-password"
                       name="password"
@@ -273,7 +422,7 @@ export function LoginPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="register-username"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Username
                   </label>
@@ -292,7 +441,7 @@ export function LoginPage() {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="register-display-name"
-                      className="block text-xs font-medium text-[#d4d4dc]"
+                      className="block text-xs font-medium text-ink-subtle"
                     >
                       Display name
                     </label>
@@ -307,7 +456,7 @@ export function LoginPage() {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="register-email"
-                      className="block text-xs font-medium text-[#d4d4dc]"
+                      className="block text-xs font-medium text-ink-subtle"
                     >
                       Email
                     </label>
@@ -326,7 +475,7 @@ export function LoginPage() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="register-password"
-                    className="block text-xs font-medium text-[#d4d4dc]"
+                    className="block text-xs font-medium text-ink-subtle"
                   >
                     Password (min 8 characters)
                   </label>
@@ -347,7 +496,7 @@ export function LoginPage() {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="register-invite"
-                      className="block text-xs font-medium text-[#d4d4dc]"
+                      className="block text-xs font-medium text-ink-subtle"
                     >
                       Invite token{" "}
                       {registrationMode === "invite_only" ? "(required)" : "(optional)"}
@@ -372,29 +521,23 @@ export function LoginPage() {
             {oidcEnabled && (
               <>
                 <div className="relative flex items-center py-1">
-                  <div className="flex-grow border-t border-white/[0.08]" />
-                  <span className="mx-3 shrink text-[11px] uppercase tracking-wider text-[#6b6b7a]">
+                  <div className="flex-grow border-t border-ink/[0.09]" />
+                  <span className="mx-3 shrink text-[11px] tracking-wider text-ink-muted uppercase">
                     or
                   </span>
-                  <div className="flex-grow border-t border-white/[0.08]" />
+                  <div className="flex-grow border-t border-ink/[0.09]" />
                 </div>
 
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  className="w-full"
-                  disabled={loading}
+                <OidcProviderButton
+                  provider={authProviders?.oidcProvider}
+                  loading={loading}
                   onClick={() => window.location.assign(loginHref)}
-                >
-                  <LogIn className="h-4 w-4" />
-                  {loading ? "Checking instance…" : "Continue with OIDC"}
-                </Button>
+                />
               </>
             )}
 
             {authProviders && (
-              <p className="text-center text-xs text-[#6b6b7a]">
+              <p className="text-center text-xs text-ink-muted">
                 {registrationMode === "open"
                   ? "Open registration is enabled on this instance."
                   : registrationMode === "approval_required"

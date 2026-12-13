@@ -12,8 +12,10 @@ export const logActivitySchema = z
     watchedAt: z
       .string()
       .datetime({ offset: true })
+      .nullable()
       .optional()
-      .transform((value) => value ?? new Date().toISOString()),
+      .transform((value) => (value === undefined ? new Date().toISOString() : value)),
+    dateUnknown: z.boolean().optional(),
     isRewatch: z.boolean().optional(),
     notes: z.string().max(10_000).nullable().optional(),
     idempotencyKey: z.string().trim().min(1).max(255).optional(),
@@ -22,9 +24,16 @@ export const logActivitySchema = z
   .strict();
 export type LogActivityInput = z.input<typeof logActivitySchema>;
 
+export const batchLogActivitySchema = z
+  .object({
+    items: z.array(logActivitySchema).min(1).max(200),
+  })
+  .strict();
+export type BatchLogActivityInput = z.input<typeof batchLogActivitySchema>;
+
 export const updateActivitySchema = z
   .object({
-    watchedAt: z.string().datetime({ offset: true }).optional(),
+    watchedAt: z.string().datetime({ offset: true }).nullable().optional(),
     isRewatch: z.boolean().optional(),
     notes: z.string().max(10_000).nullable().optional(),
   })
@@ -51,7 +60,7 @@ export const activityEntrySchema = z.object({
   userId: z.string().uuid(),
   mediaItemId: z.string().uuid(),
   tvEpisodeId: z.string().uuid().nullable().default(null),
-  watchedAt: z.string(),
+  watchedAt: z.string().nullable(),
   isRewatch: z.boolean(),
   notes: z.string().nullable(),
   idempotencyKey: z.string().nullable(),
@@ -83,6 +92,7 @@ export type NextUpItem = z.infer<typeof nextUpItemSchema>;
 
 export const nextUpResponseSchema = z.object({
   items: z.array(nextUpItemSchema),
+  upcoming: z.array(nextUpItemSchema).default([]),
 });
 export type NextUpResponse = z.infer<typeof nextUpResponseSchema>;
 

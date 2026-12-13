@@ -150,10 +150,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
         };
         return route.fulfill({ json: currentUser });
       }
-      if (url.pathname === "/api/v1/activity/next-up") {
+      if (url.pathname === "/api/v1/watches/next-up") {
         return route.fulfill({ json: { items: [] } });
       }
-      if (url.pathname === "/api/v1/library" || url.pathname === "/api/v1/activity") {
+      if (url.pathname === "/api/v1/library" || url.pathname === "/api/v1/watches") {
         return route.fulfill({
           json: { items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } },
         });
@@ -545,10 +545,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
-      if (url.pathname === "/api/v1/activity/next-up") {
+      if (url.pathname === "/api/v1/watches/next-up") {
         return route.fulfill({ json: { items: [] } });
       }
-      if (url.pathname === "/api/v1/activity" && method === "GET") {
+      if (url.pathname === "/api/v1/watches" && method === "GET") {
         return route.fulfill({
           json: {
             items: activities,
@@ -556,7 +556,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
-      if (url.pathname === "/api/v1/activity" && method === "POST") {
+      if (url.pathname === "/api/v1/watches" && method === "POST") {
         const body = route.request().postDataJSON() as {
           watchedAt?: string;
           isRewatch?: boolean;
@@ -685,8 +685,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await expect(page.getByText("Rewatch at home")).toBeVisible();
     await expect(page.getByText("First screening")).toBeVisible();
 
-    // 6. Settings -> Username change -> Sessions -> Admin Instance Diagnostics
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    // 6. Settings (via Account avatar menu per #75) -> Username change -> Sessions -> Admin Instance Diagnostics
+    await page.getByRole("button", { name: "Account menu" }).first().click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await expect(page).toHaveURL(/\/settings$/);
     await page.getByLabel(/^Username$/i).fill("ada_updated");
     await expect(page.getByText(/@ada_updated is available/i)).toBeVisible();
@@ -695,8 +696,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
 
     await page.getByRole("tab", { name: /Security & Sessions/i }).click();
     await expect(page.getByText("Chromium Playwright")).toBeVisible();
+    await expect(page.getByRole("tab", { name: /Instance & System/i })).toHaveCount(0);
 
-    await page.getByRole("tab", { name: /Instance & System/i }).click();
+    await page.getByRole("link", { name: /^Admin( Console)?$/i }).click();
+    await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByText(/Instance Diagnostics/i)).toBeVisible();
 
     // 7. Mid-session 401 expiry redirects cleanly to /login with expired notice
@@ -729,10 +732,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/auth/me") {
         return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
       }
-      if (url.pathname === "/api/v1/activity/next-up") {
+      if (url.pathname === "/api/v1/watches/next-up") {
         return route.fulfill({ json: { items: [] } });
       }
-      if (url.pathname === "/api/v1/library" || url.pathname === "/api/v1/activity") {
+      if (url.pathname === "/api/v1/library" || url.pathname === "/api/v1/watches") {
         return route.fulfill({
           json: { items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } },
         });
@@ -758,8 +761,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     );
     expect(hasOverflow).toBe(false);
 
-    // Open mobile drawer and navigate to Discover
-    await page.getByRole("button", { name: /Open navigation menu/i }).click();
+    // Open mobile More bottom sheet, verify secondary navigation, then navigate to Discover via floating dock
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Collections", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Close", exact: true }).last().click();
     await page.getByRole("link", { name: "Discover", exact: true }).click();
     await expect(page).toHaveURL(/\/discover$/);
   });
@@ -921,6 +926,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/auth/me") {
         return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
       }
+      if (url.pathname === "/api/v1/plugins/ui-extensions") {
+        return route.fulfill({ json: { items: [] } });
+      }
       if (
         url.pathname === "/api/v1/discover/trending" ||
         url.pathname === "/api/v1/discover/search"
@@ -1016,7 +1024,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
-      if (url.pathname === "/api/v1/activity" && method === "POST") {
+      if (url.pathname === "/api/v1/watches" && method === "POST") {
         const body = route.request().postDataJSON() as {
           tvEpisodeId?: string;
           isRewatch?: boolean;
@@ -1057,7 +1065,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
         activityEntries.unshift(entry);
         return route.fulfill({ status: 201, json: entry });
       }
-      if (url.pathname === "/api/v1/activity/next-up" && method === "GET") {
+      if (url.pathname === "/api/v1/watches/next-up" && method === "GET") {
         if (!importedTv || ep1Watches === 0 || ep2Watches > 0) {
           return route.fulfill({ json: { items: [] } });
         }
@@ -1085,7 +1093,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
-      if (url.pathname === "/api/v1/activity" && method === "GET") {
+      if (url.pathname === "/api/v1/watches" && method === "GET") {
         return route.fulfill({
           json: {
             items: activityEntries,
@@ -1253,6 +1261,19 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
+      if (url.pathname.endsWith("/collaborators") && method === "GET") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname.startsWith("/api/v1/discover/extras/")) {
+        return route.fulfill({
+          json: {
+            recommendations: [],
+            posters: [],
+            backdrops: [],
+            attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+          },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -1318,7 +1339,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     expect(errors).toEqual([]);
   });
 
-  test("navigates Statistics, Community, and Plugins & Ryot Import cleanly without console errors", async ({
+  test("navigates Statistics, Community, and Plugins cleanly without console errors", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -1485,6 +1506,361 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await page.getByRole("link", { name: "Plugins & Import", exact: true }).click();
     await expect(page).toHaveURL(/\/plugins$/);
     await expect(page.getByRole("heading", { name: /Plugins & Import/i })).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test("manages users, plugins, and moderation in dedicated /admin console and blocks non-admins", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
+
+    const pendingUserId = "99999999-9999-4999-8999-999999999999";
+    const reportId = "88888888-8888-4888-8888-888888888888";
+    let pendingUser = {
+      id: pendingUserId,
+      username: "new_member",
+      usernameConfirmed: true,
+      displayName: "New Member",
+      email: "new@example.test",
+      avatarUrl: null,
+      role: "USER" as const,
+      isActive: false,
+      approvalStatus: "pending" as "pending" | "approved" | "rejected",
+      createdAt: "2026-03-01T00:00:00.000Z",
+      updatedAt: "2026-03-01T00:00:00.000Z",
+    };
+    let reportStatus = "open";
+    let currentRole: "ADMIN" | "USER" = "ADMIN";
+
+    await page.route("**/api/v1/**", async (route) => {
+      const url = new URL(route.request().url());
+      const method = route.request().method();
+
+      if (url.pathname === "/api/v1/bootstrap/status") {
+        return route.fulfill({ json: { status: "INITIALIZED", oidcConfigured: true } });
+      }
+      if (url.pathname === "/api/v1/auth/providers") {
+        return route.fulfill({
+          json: {
+            oidcEnabled: true,
+            publicRegistrationEnabled: false,
+            loginPath: "/api/v1/auth/login",
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/auth/me") {
+        return route.fulfill({
+          json: { user: { ...BASE_USER, role: currentRole }, session: SAMPLE_SESSION },
+        });
+      }
+      if (url.pathname === "/api/v1/system") {
+        return route.fulfill({
+          json: {
+            name: "oryven",
+            version: "1.0.0-rc.1",
+            milestone: "v1.0.0-rc.1",
+            apiVersion: "v1",
+            pluginSdkVersion: "0.1.0",
+            environment: "test",
+            publicRegistrationEnabled: false,
+            telemetryEnabled: true,
+            activeMediaTypes: ["movie", "tv_show"],
+            plannedMediaTypes: ["anime"],
+            modules: [],
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/admin/registration") {
+        return route.fulfill({ json: { registrationMode: "approval_required" } });
+      }
+      if (url.pathname === "/api/v1/admin/invites") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/admin/users" && method === "GET") {
+        return route.fulfill({
+          json: {
+            items: [{ ...BASE_USER, approvalStatus: "approved" }, pendingUser],
+            pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 1 },
+          },
+        });
+      }
+      if (url.pathname === `/api/v1/admin/users/${pendingUserId}` && method === "PATCH") {
+        pendingUser = { ...pendingUser, approvalStatus: "approved", isActive: true };
+        return route.fulfill({ json: pendingUser });
+      }
+      if (url.pathname === "/api/v1/admin/plugins") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/moderation/reports" && method === "GET") {
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                id: reportId,
+                reporterId: BASE_USER.id,
+                targetType: "review",
+                targetId: MOVIE_ID,
+                category: "spam",
+                reason: "Off-topic spam review",
+                status: reportStatus,
+                resolutionNote: reportStatus === "resolved" ? "Removed spam content" : null,
+                createdAt: "2026-03-02T12:00:00.000Z",
+              },
+            ],
+          },
+        });
+      }
+      if (url.pathname === `/api/v1/moderation/reports/${reportId}/resolve` && method === "POST") {
+        reportStatus = "resolved";
+        return route.fulfill({ json: { actionId: "77777777-7777-4777-8777-777777777777" } });
+      }
+      if (url.pathname === "/api/v1/moderation/actions") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/moderation/appeals") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/admin/email/settings") {
+        return route.fulfill({
+          json: {
+            enabled: false,
+            provider: "disabled",
+            fromAddress: null,
+            fromName: "Oryven",
+            smtpHost: null,
+            smtpPort: 587,
+            smtpSecure: false,
+            smtpUser: null,
+            hasSmtpPassword: false,
+            relayUrl: null,
+            hasRelayApiKey: false,
+            lastTestStatus: null,
+            lastTestedAt: null,
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/admin/notifications/channels") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      return route.fulfill({ status: 404, json: {} });
+    });
+
+    await page.goto("/admin/users");
+    await expect(page.getByRole("heading", { name: /^Administration$/i })).toBeVisible();
+    await expect(page.getByText("@new_member")).toBeVisible();
+    await page.getByRole("button", { name: /^Approve$/i }).click();
+    await expect(page.getByText("Pending approval")).toHaveCount(0);
+
+    await page.getByRole("tab", { name: /Moderation/i }).click();
+    await expect(page).toHaveURL(/\/admin\/moderation$/);
+    await expect(page.getByText("Off-topic spam review")).toBeVisible();
+    await page.getByRole("button", { name: /^Review$/i }).click();
+    await page.getByLabel(/Internal note/i).fill("Removed spam content");
+    await page.getByRole("button", { name: /Apply decision/i }).click();
+    await expect(page.getByText(/Moderation decision recorded/i)).toBeVisible();
+
+    // Non-admin user is blocked from /admin
+    currentRole = "USER";
+    await page.goto("/admin");
+    await expect(page.getByText(/Administrator access required/i)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Admin Console", exact: true })).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+  });
+
+  test("renders full personal /profile showcase and public member profile /u/:username", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
+
+    let followingBob = false;
+    const bobId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+    await page.route("**/api/v1/**", async (route) => {
+      const url = new URL(route.request().url());
+      const method = route.request().method();
+
+      if (url.pathname === "/api/v1/bootstrap/status") {
+        return route.fulfill({ json: { status: "INITIALIZED", oidcConfigured: true } });
+      }
+      if (url.pathname === "/api/v1/auth/providers") {
+        return route.fulfill({
+          json: {
+            oidcEnabled: true,
+            publicRegistrationEnabled: true,
+            loginPath: "/api/v1/auth/login",
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/auth/me") {
+        return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
+      }
+      if (url.pathname === "/api/v1/community/privacy") {
+        return route.fulfill({
+          json: {
+            bio: "Sci-fi and cinema enthusiast.",
+            profileVisibility: "community",
+            libraryVisibility: "private",
+            activityVisibility: "private",
+            reviewsVisibility: "community",
+            listsVisibility: "private",
+            requireFollowApproval: true,
+            autoPublishActivity: false,
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/community/profiles/cinephile") {
+        return route.fulfill({
+          json: {
+            member: {
+              id: BASE_USER.id,
+              username: BASE_USER.username,
+              displayName: BASE_USER.displayName,
+              avatarUrl: null,
+              bio: "Sci-fi and cinema enthusiast.",
+              isFollowing: false,
+              followPending: false,
+              isFriend: false,
+              friendRequestPending: false,
+              isMuted: false,
+            },
+            stats: { followersCount: 4, followingCount: 3, friendsCount: 2, reviewsCount: 1 },
+            visibleSections: { library: true, activity: true, reviews: true, lists: true },
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/community/profiles/bob_cinema") {
+        return route.fulfill({
+          json: {
+            member: {
+              id: bobId,
+              username: "bob_cinema",
+              displayName: "Bob Cinema",
+              avatarUrl: null,
+              bio: "Classic noir fan.",
+              isFollowing: followingBob,
+              followPending: false,
+              isFriend: false,
+              friendRequestPending: false,
+              isMuted: false,
+            },
+            stats: {
+              followersCount: followingBob ? 6 : 5,
+              followingCount: 2,
+              friendsCount: 1,
+              reviewsCount: 3,
+            },
+            visibleSections: { library: false, activity: false, reviews: true, lists: false },
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/community/profiles/hidden_user") {
+        return route.fulfill({
+          status: 404,
+          json: { error: { code: "NOT_FOUND", message: "Profile not found" } },
+        });
+      }
+      if (url.pathname === `/api/v1/community/users/${bobId}/follow` && method === "POST") {
+        followingBob = true;
+        return route.fulfill({ status: 204 });
+      }
+      if (url.pathname === "/api/v1/statistics") {
+        return route.fulfill({
+          json: {
+            year: null,
+            watchTime: {
+              totalMinutes: 420,
+              movieMinutes: 300,
+              tvMinutes: 120,
+              missingRuntimeEvents: 0,
+            },
+            counts: {
+              totalWatches: 7,
+              movieWatches: 4,
+              episodeWatches: 3,
+              rewatches: 1,
+              uniqueMoviesWatched: 3,
+              uniqueShowsWatched: 1,
+              completedSeasons: 0,
+              libraryMovies: 5,
+              libraryTvShows: 2,
+              watchlistCount: 1,
+              averageRating: 8.5,
+            },
+            streaks: {
+              currentStreakDays: 3,
+              longestStreakDays: 10,
+              activeDays: 15,
+              lastWatchDate: "2026-03-01",
+            },
+            topGenres: [],
+            monthlyTimeline: [],
+            goals: [],
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/library") {
+        return route.fulfill({
+          json: {
+            items: [
+              {
+                id: LIBRARY_ID,
+                userId: BASE_USER.id,
+                mediaItemId: MOVIE_ID,
+                status: "completed",
+                inWatchlist: false,
+                rating: 9,
+                notes: null,
+                createdAt: "2026-01-01T00:00:00.000Z",
+                updatedAt: "2026-01-01T00:00:00.000Z",
+                mediaItem: {
+                  id: MOVIE_ID,
+                  mediaType: "movie",
+                  title: "Inception",
+                  originalTitle: "Inception",
+                  overview: "Dreams within dreams.",
+                  releaseDate: "2010-07-16",
+                  posterUrl: null,
+                  backdropUrl: null,
+                  runtimeMinutes: 148,
+                },
+              },
+            ],
+            pagination: { page: 1, pageSize: 8, totalItems: 1, totalPages: 1 },
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/watches") {
+        return route.fulfill({
+          json: { items: [], pagination: { page: 1, pageSize: 8, totalItems: 0, totalPages: 0 } },
+        });
+      }
+      if (url.pathname === "/api/v1/collections") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/community/reviews") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      return route.fulfill({ status: 404, json: {} });
+    });
+
+    await page.goto("/profile");
+    await expect(page.getByRole("heading", { name: "Ada Cinephile" })).toBeVisible();
+    await expect(page.getByText("Sci-fi and cinema enthusiast.")).toBeVisible();
+    await expect(page.getByText("7h")).toBeVisible();
+    await expect(page.getByText("Inception")).toBeVisible();
+
+    await page.goto("/u/bob_cinema");
+    await expect(page.getByRole("heading", { name: "Bob Cinema" })).toBeVisible();
+    await expect(page.getByText("Classic noir fan.")).toBeVisible();
+    await page.getByRole("button", { name: /^Follow$/i }).click();
+    await expect(page.getByRole("button", { name: /Following/i })).toBeVisible();
+
+    await page.goto("/u/hidden_user");
+    await expect(page.getByText(/Profile unavailable/i)).toBeVisible();
 
     expect(errors).toEqual([]);
   });

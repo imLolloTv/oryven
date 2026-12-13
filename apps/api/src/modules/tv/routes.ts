@@ -9,6 +9,7 @@ import {
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
+import { resolveRequestLocale } from "../movies/localization.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
 import { TvService } from "./service.ts";
 
@@ -50,7 +51,7 @@ export function registerTvRoutes(app: OpenAPIHono<AppEnv>, deps: TvRoutesDeps): 
   app.openapi(importTvRoute, async (c) => {
     const auth = getAuthContext(c);
     const { tmdbId } = c.req.valid("param");
-    const detail = await service.importTmdbTvShow(tmdbId, auth.user.id);
+    const detail = await service.importTmdbTvShow(tmdbId, auth.user.id, resolveRequestLocale(c));
     return c.json(detail, 200);
   });
 
@@ -77,7 +78,11 @@ export function registerTvRoutes(app: OpenAPIHono<AppEnv>, deps: TvRoutesDeps): 
   app.openapi(getTvShowRoute, async (c) => {
     const auth = getAuthContext(c);
     const { mediaItemId } = c.req.valid("param");
-    const detail = await service.getLocalTvShowDetails(mediaItemId, auth.user.id);
+    const detail = await service.getLocalTvShowDetails(
+      mediaItemId,
+      auth.user.id,
+      resolveRequestLocale(c),
+    );
     if (!detail) {
       return c.json(
         {
@@ -119,7 +124,12 @@ export function registerTvRoutes(app: OpenAPIHono<AppEnv>, deps: TvRoutesDeps): 
   app.openapi(getTvSeasonRoute, async (c) => {
     const auth = getAuthContext(c);
     const { mediaItemId, seasonNumber } = c.req.valid("param");
-    const seasonDetail = await service.getSeasonDetails(mediaItemId, seasonNumber, auth.user.id);
+    const seasonDetail = await service.getSeasonDetails(
+      mediaItemId,
+      seasonNumber,
+      auth.user.id,
+      resolveRequestLocale(c),
+    );
     if (!seasonDetail) {
       return c.json(
         {
@@ -185,5 +195,57 @@ export function registerTvRoutes(app: OpenAPIHono<AppEnv>, deps: TvRoutesDeps): 
       );
     }
     return c.json(seasonDetail, 200);
+  });
+
+  const markSeriesWatchedRoute = createRoute({
+    method: "post",
+    path: "/api/v1/tv/{mediaItemId}/watch",
+    tags: ["TV Shows"],
+    summary:
+      "Mark all regular seasons of a TV show watched or rewatched for the authenticated user",
+    request: {
+      params: z.object({
+        mediaItemId: z.string().uuid(),
+      }),
+      body: {
+        required: false,
+        content: { "application/json": { schema: markSeasonWatchedInputSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: "Updated TV show details after logging watches",
+        content: { "application/json": { schema: tvShowDetailResponseSchema } },
+      },
+      404: {
+        description: "TV show not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(markSeriesWatchedRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const { mediaItemId } = c.req.valid("param");
+    const body = c.req.valid("json") ?? markSeasonWatchedInputSchema.parse({});
+    const detail = await service.markSeriesWatched(
+      mediaItemId,
+      auth.user.id,
+      body,
+      resolveRequestLocale(c),
+    );
+    if (!detail) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "TV show not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+    return c.json(detail, 200);
   });
 }

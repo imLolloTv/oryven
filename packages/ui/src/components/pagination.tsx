@@ -26,7 +26,7 @@ export function Pagination({
     <nav
       aria-label="Pagination"
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-5",
+        "flex flex-wrap items-center justify-between gap-3 border-t border-ink/[0.09] pt-5",
         className,
       )}
     >
@@ -38,9 +38,9 @@ export function Pagination({
       >
         Previous
       </Button>
-      <span className="text-xs text-[#9c9caa]">
-        Page <span className="font-medium text-[#f4f4f6]">{page}</span> of{" "}
-        <span className="font-medium text-[#f4f4f6]">{totalPages}</span>
+      <span className="text-xs text-ink-secondary tabular-nums">
+        Page <span className="font-medium text-ink">{page}</span> of{" "}
+        <span className="font-medium text-ink">{totalPages}</span>
         {totalItems !== undefined ? ` · ${totalItems.toLocaleString()} ${itemLabel}` : ""}
       </span>
       <Button

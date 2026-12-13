@@ -9,6 +9,7 @@ import {
   Pagination,
   Skeleton,
   Textarea,
+  buttonVariants,
   useToast,
 } from "@oryven/ui";
 import { AlertCircle, Calendar, Clock, Compass, Pencil, Repeat, Trash2 } from "lucide-react";
@@ -16,6 +17,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react
 import { Link } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
   formatDisplayDate,
@@ -32,10 +34,11 @@ function groupByMonth(
 ): Array<{ label: string; entries: ActivityEntry[] }> {
   const groups = new Map<string, ActivityEntry[]>();
   for (const item of items) {
-    const parsed = new Date(item.watchedAt);
-    const key = Number.isNaN(parsed.getTime())
-      ? "Unknown date"
-      : parsed.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    const parsed = item.watchedAt ? new Date(item.watchedAt) : null;
+    const key =
+      !parsed || Number.isNaN(parsed.getTime())
+        ? "Unknown date"
+        : parsed.toLocaleDateString("en-US", { month: "long", year: "numeric" });
     const list = groups.get(key) ?? [];
     list.push(item);
     groups.set(key, list);
@@ -45,6 +48,7 @@ function groupByMonth(
 
 export function HistoryPage() {
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [page, setPage] = useState(1);
@@ -83,10 +87,8 @@ export function HistoryPage() {
 
   const openEditDialog = (entry: ActivityEntry) => {
     setEditingEntry(entry);
-    const parsed = new Date(entry.watchedAt);
-    setEditDate(
-      Number.isNaN(parsed.getTime()) ? toLocalDateInputValue() : toLocalDateInputValue(parsed),
-    );
+    const parsed = entry.watchedAt ? new Date(entry.watchedAt) : null;
+    setEditDate(!parsed || Number.isNaN(parsed.getTime()) ? "" : toLocalDateInputValue(parsed));
     setEditIsRewatch(entry.isRewatch);
     setEditNotes(entry.notes ?? "");
   };
@@ -98,7 +100,7 @@ export function HistoryPage() {
     setError(null);
     try {
       await apiClient.updateActivity(editingEntry.id, {
-        watchedAt: localDateInputToIso(editDate),
+        watchedAt: editDate.trim() ? localDateInputToIso(editDate) : null,
         isRewatch: editIsRewatch,
         notes: editNotes.trim() ? editNotes.trim() : null,
       });
@@ -142,35 +144,31 @@ export function HistoryPage() {
 
   return (
     <div className="space-y-7">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-4 border-b border-ink/[0.09] pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f6] sm:text-3xl">
-            Watch History
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+            {t("history.title")}
           </h1>
-          <p className="text-sm text-[#9c9caa]">
-            Your personal chronological timeline of every screening and rewatch.
-          </p>
+          <p className="text-sm text-ink-secondary">{t("history.subtitle")}</p>
         </div>
 
-        <Link to="/discover">
-          <Button variant="secondary">
-            <Compass className="h-4 w-4" />
-            Find a movie to log
-          </Button>
+        <Link to="/discover" className={buttonVariants({ variant: "secondary" })}>
+          <Compass className="h-4 w-4" />
+          Find a title to log
         </Link>
       </header>
 
       {error && (
         <div
           role="alert"
-          className="flex flex-col justify-between gap-3 rounded-2xl border border-[#d96b6b]/30 bg-[#d96b6b]/10 p-4 text-sm text-[#f7d4d4] sm:flex-row sm:items-center"
+          className="flex flex-col justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale sm:flex-row sm:items-center"
         >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#eba1a1]" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
             <span>{error}</span>
           </div>
           <Button variant="secondary" size="sm" onClick={() => void loadHistory()}>
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       )}
@@ -178,7 +176,7 @@ export function HistoryPage() {
       {loading && (
         <div className="space-y-3">
           {["h1", "h2", "h3", "h4", "h5"].map((key) => (
-            <Skeleton key={key} className="h-24 w-full rounded-2xl" />
+            <Skeleton key={key} className="h-24 w-full rounded-xl" />
           ))}
         </div>
       )}
@@ -189,11 +187,9 @@ export function HistoryPage() {
           title="No watch history yet"
           description="Open any movie from Discover or your Library to log your first screening or rewatch."
           action={
-            <Link to="/discover">
-              <Button size="sm">
-                <Compass className="h-4 w-4" />
-                Explore Discover
-              </Button>
+            <Link to="/discover" className={buttonVariants({ size: "sm" })}>
+              <Compass className="h-4 w-4" />
+              Explore Discover
             </Link>
           }
         />
@@ -203,29 +199,28 @@ export function HistoryPage() {
         <div className="space-y-8">
           {grouped.map((group) => (
             <section key={group.label} className="space-y-3">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#9c9caa]">
+              <h2 className="border-b border-ink/[0.08] pb-2 text-xs font-semibold tracking-[0.1em] text-ink uppercase">
                 {group.label}
               </h2>
 
-              <ol className="relative space-y-3 border-l border-white/[0.08] pl-5 sm:pl-6">
+              <ol className="relative space-y-3 border-l border-ink/[0.1] pl-5 sm:pl-6">
                 {group.entries.map((entry) => {
                   const year = formatReleaseYear(entry.mediaItem?.releaseDate);
                   return (
                     <li
                       key={entry.id}
-                      className="relative rounded-2xl border border-white/[0.06] bg-[#12121a] p-3.5 transition-colors hover:border-white/[0.12] sm:p-4"
+                      className="relative rounded-xl border border-ink/[0.08] bg-surface p-3.5 transition-colors hover:border-ink/[0.16] sm:p-4"
                     >
-                      {/* Timeline node dot */}
                       <span
                         aria-hidden="true"
-                        className="absolute -left-[25px] top-6 h-2.5 w-2.5 rounded-full border-2 border-[#09090d] bg-[#8c7ae6] sm:-left-[29px]"
+                        className="absolute top-6 -left-[25px] h-2.5 w-2.5 rounded-full border-2 border-canvas bg-ink sm:-left-[29px]"
                       />
 
                       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                         <div className="flex items-start gap-3.5">
                           <Link
                             to={mediaDetailPath(entry.mediaItemId, entry.mediaItem?.mediaType)}
-                            className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c7ae6]/70 sm:w-14"
+                            className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink sm:w-14"
                           >
                             <MediaPoster
                               src={entry.mediaItem?.posterUrl}
@@ -239,11 +234,13 @@ export function HistoryPage() {
                             <div className="flex flex-wrap items-center gap-2">
                               <Link
                                 to={mediaDetailPath(entry.mediaItemId, entry.mediaItem?.mediaType)}
-                                className="text-sm font-semibold text-[#f4f4f6] transition-colors hover:text-white sm:text-base"
+                                className="text-sm font-semibold text-ink transition-colors hover:text-accent-hover sm:text-base"
                               >
                                 {entry.mediaItem?.title ?? "Title"}
                               </Link>
-                              {year && <span className="text-xs text-[#6b6b7a]">{year}</span>}
+                              {year && (
+                                <span className="text-xs text-ink-muted tabular-nums">{year}</span>
+                              )}
                               {entry.episode && (
                                 <Badge variant="info">
                                   {formatEpisodeCode(
@@ -261,13 +258,17 @@ export function HistoryPage() {
                               )}
                             </div>
 
-                            <div className="flex items-center gap-1.5 text-xs text-[#9c9caa]">
-                              <Calendar className="h-3.5 w-3.5 text-[#6b6b7a]" />
-                              <span>{formatDisplayDate(entry.watchedAt)}</span>
+                            <div className="flex items-center gap-1.5 text-xs text-ink-secondary tabular-nums">
+                              <Calendar className="h-3.5 w-3.5 text-ink-muted" />
+                              <span>
+                                {entry.watchedAt
+                                  ? formatDisplayDate(entry.watchedAt)
+                                  : "Unknown date"}
+                              </span>
                             </div>
 
                             {entry.notes && (
-                              <p className="pt-0.5 text-xs leading-relaxed text-[#d4d4dc] sm:text-sm">
+                              <p className="pt-0.5 text-xs leading-relaxed text-ink-subtle sm:text-sm">
                                 {entry.notes}
                               </p>
                             )}
@@ -285,12 +286,11 @@ export function HistoryPage() {
                             Edit
                           </Button>
                           <Button
-                            variant="ghost"
+                            variant="danger"
                             size="sm"
                             aria-label="Delete watch entry"
                             disabled={deletingId === entry.id}
                             onClick={() => void handleDelete(entry.id)}
-                            className="text-[#eba1a1] hover:bg-[#d96b6b]/15 hover:text-white"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             {deletingId === entry.id ? "Removing…" : "Delete"}
@@ -323,7 +323,7 @@ export function HistoryPage() {
       >
         <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="edit-watch-date" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="edit-watch-date" className="block text-xs font-medium text-ink-subtle">
               Watch date
             </label>
             <Input
@@ -335,18 +335,18 @@ export function HistoryPage() {
             />
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#d4d4dc]">
+          <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
             <input
               type="checkbox"
               checked={editIsRewatch}
               onChange={(e) => setEditIsRewatch(e.target.checked)}
-              className="h-4 w-4 rounded border-white/20 bg-[#0c0c12] accent-[#8c7ae6]"
+              className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
             />
             Mark as rewatch
           </label>
 
           <div className="space-y-1.5">
-            <label htmlFor="edit-watch-notes" className="block text-xs font-medium text-[#d4d4dc]">
+            <label htmlFor="edit-watch-notes" className="block text-xs font-medium text-ink-subtle">
               Notes
             </label>
             <Textarea

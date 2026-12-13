@@ -369,7 +369,7 @@ describe("Milestone 1 — Protected Bootstrap, OIDC Auth, CSRF, RBAC & Multi-Use
       await openApp.request("/api/v1/auth/me", { headers: { Cookie: user2Login.cookie } })
     ).json()) as { user: { id: string; role: string } };
 
-    expect(adminMe.user.role).toBe("ADMIN");
+    expect(adminMe.user.role).toBe("OWNER");
     expect(user2Me.user.role).toBe("USER");
     expect(user2Me.user.id).not.toBe(adminMe.user.id);
   });
@@ -592,17 +592,17 @@ describe("Milestone 1 — Protected Bootstrap, OIDC Auth, CSRF, RBAC & Multi-Use
       (await app.request("/api/v1/admin/users", { headers: { Cookie: cookieU1 } })).status,
     ).toBe(403);
 
-    // Last active ADMIN cannot demote themselves
+    // Bootstrap OWNER cannot be demoted or deactivated (403)
     const listRes = await app.request("/api/v1/admin/users", {
       headers: { Cookie: admin.cookie },
     });
     const listBody = (await listRes.json()) as { items: Array<{ id: string; role: string }> };
-    const adminUser = listBody.items.find((u) => u.role === "ADMIN");
+    const ownerUser = listBody.items.find((u) => u.role === "OWNER");
     const regularUser = listBody.items.find((u) => u.role === "USER");
 
     expect(
       (
-        await app.request(`/api/v1/admin/users/${adminUser?.id}`, {
+        await app.request(`/api/v1/admin/users/${ownerUser?.id}`, {
           method: "PATCH",
           headers: {
             Cookie: admin.cookie,
@@ -612,7 +612,21 @@ describe("Milestone 1 — Protected Bootstrap, OIDC Auth, CSRF, RBAC & Multi-Use
           body: JSON.stringify({ role: "USER" }),
         })
       ).status,
-    ).toBe(409);
+    ).toBe(403);
+
+    expect(
+      (
+        await app.request(`/api/v1/admin/users/${ownerUser?.id}`, {
+          method: "PATCH",
+          headers: {
+            Cookie: admin.cookie,
+            Origin: "http://localhost:8080",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ isActive: false }),
+        })
+      ).status,
+    ).toBe(403);
 
     // Deactivating regularUser immediately invalidates their active session
     expect(

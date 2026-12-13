@@ -5,22 +5,26 @@ import type { ApiErrorResponse } from "@oryven/shared";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { createCsrfMiddleware } from "./middleware/csrf.ts";
-import { createErrorHandler, handleNotFound } from "./middleware/error-handler.ts";
+import { createErrorHandler, createNotFoundHandler } from "./middleware/error-handler.ts";
 import { createRateLimitMiddleware } from "./middleware/rate-limit.ts";
 import { createRequestLoggerMiddleware } from "./middleware/request-logger.ts";
 import { registerActivityRoutes } from "./modules/activity/routes.ts";
+import { registerAnimeRoutes } from "./modules/anime/routes.ts";
 import type { OidcProviderClient } from "./modules/auth/oidc.ts";
 import { registerAuthRoutes } from "./modules/auth/routes.ts";
 import { AuthService } from "./modules/auth/service.ts";
 import { createRequireAuthMiddleware } from "./modules/authorization/middleware.ts";
+import { registerCalendarRoutes } from "./modules/calendar/routes.ts";
 import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
 import { registerCollectionsRoutes } from "./modules/collections/routes.ts";
 import { registerCommunityRoutes } from "./modules/community/routes.ts";
+import { registerEmailRoutes } from "./modules/email/routes.ts";
 import { registerExportRoutes } from "./modules/export/routes.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerLibraryRoutes } from "./modules/library/routes.ts";
 import { registerMoviesRoutes } from "./modules/movies/routes.ts";
 import { type TmdbAdapterClient, TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
+import { registerNotificationsRoutes } from "./modules/notifications/routes.ts";
 import { registerPluginsRoutes } from "./modules/plugins/routes.ts";
 import { registerStatisticsRoutes } from "./modules/statistics/routes.ts";
 import { registerTvRoutes } from "./modules/tv/routes.ts";
@@ -82,8 +86,20 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       origin: options.corsOrigin.split(",").map((origin) => origin.trim()),
       credentials: true,
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowHeaders: ["Content-Type", "Authorization", "X-Request-Id", "Idempotency-Key"],
-      exposeHeaders: ["X-Request-Id", "X-RateLimit-Limit", "X-RateLimit-Remaining"],
+      allowHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-Request-Id",
+        "Idempotency-Key",
+        "X-Oryven-Locale",
+      ],
+      exposeHeaders: [
+        "X-Request-Id",
+        "X-RateLimit-Limit",
+        "X-RateLimit-Remaining",
+        "X-RateLimit-Reset",
+        "Retry-After",
+      ],
     }),
   );
   app.use("*", createRequestLoggerMiddleware(options.logger));
@@ -95,8 +111,8 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     }),
   );
 
-  app.notFound(handleNotFound);
-  app.onError(createErrorHandler(options.logger));
+  app.notFound(createNotFoundHandler(options.appUrl));
+  app.onError(createErrorHandler(options.logger, options.appUrl));
 
   registerHealthRoutes(app, {
     version: options.version,
@@ -175,6 +191,11 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       requireAuth,
     });
 
+    registerAnimeRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
+
     registerActivityRoutes(app, {
       db: options.db,
       requireAuth,
@@ -182,6 +203,23 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
 
     registerCollectionsRoutes(app, {
       db: options.db,
+      requireAuth,
+    });
+
+    registerCalendarRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
+
+    registerNotificationsRoutes(app, {
+      db: options.db,
+      requireAuth,
+    });
+
+    registerEmailRoutes(app, {
+      db: options.db,
+      logger: options.logger,
+      appUrl: options.appUrl,
       requireAuth,
     });
 
@@ -204,6 +242,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       db: options.db,
       tmdb,
       requireAuth,
+      dataDir: options.dataDir,
     });
   }
 
@@ -213,7 +252,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       title: "Oryven API",
       version: options.version,
       description:
-        "Self-hosted, multi-user media tracking platform API (v1.0.0-rc.1). Complete personal tracking, statistics, exports, local community, moderation, out-of-process plugin host, and Ryot importer.",
+        "Self-hosted, multi-user media tracking platform API (v1.0.0-rc.1). Complete personal tracking, statistics, exports, local community, moderation, and out-of-process plugin host.",
     },
     servers: [{ url: "/" }],
   });

@@ -73,6 +73,53 @@ export const communityMemberSummarySchema = z.object({
 });
 export type CommunityMemberSummary = z.infer<typeof communityMemberSummarySchema>;
 
+export const publicProfileLibraryItemSchema = z.object({
+  id: z.string().uuid(),
+  mediaItemId: z.string().uuid(),
+  mediaType: mediaTypeSchema,
+  title: z.string(),
+  posterUrl: z.string().nullable(),
+  status: z.string(),
+  rating: z.number().nullable(),
+  updatedAt: z.string(),
+});
+export type PublicProfileLibraryItem = z.infer<typeof publicProfileLibraryItemSchema>;
+
+export const publicProfileActivityItemSchema = z.object({
+  id: z.string().uuid(),
+  mediaItemId: z.string().uuid(),
+  mediaType: mediaTypeSchema,
+  title: z.string(),
+  posterUrl: z.string().nullable(),
+  watchedAt: z.string().nullable(),
+  isRewatch: z.boolean(),
+  notes: z.string().nullable(),
+});
+export type PublicProfileActivityItem = z.infer<typeof publicProfileActivityItemSchema>;
+
+export const publicProfileReviewItemSchema = z.object({
+  id: z.string().uuid(),
+  mediaItemId: z.string().uuid(),
+  mediaType: mediaTypeSchema,
+  title: z.string(),
+  posterUrl: z.string().nullable(),
+  rating: z.number().nullable(),
+  body: z.string().nullable(),
+  containsSpoilers: z.boolean(),
+  createdAt: z.string(),
+});
+export type PublicProfileReviewItem = z.infer<typeof publicProfileReviewItemSchema>;
+
+export const publicProfileCollectionItemSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  description: z.string().nullable(),
+  visibility: z.string(),
+  itemCount: z.number().int().nonnegative(),
+  updatedAt: z.string(),
+});
+export type PublicProfileCollectionItem = z.infer<typeof publicProfileCollectionItemSchema>;
+
 export const communityProfileResponseSchema = z.object({
   member: communityMemberSummarySchema,
   stats: z.object({
@@ -80,6 +127,8 @@ export const communityProfileResponseSchema = z.object({
     followingCount: z.number().int().nonnegative(),
     friendsCount: z.number().int().nonnegative(),
     reviewsCount: z.number().int().nonnegative(),
+    libraryCount: z.number().int().nonnegative().default(0),
+    watchesCount: z.number().int().nonnegative().default(0),
   }),
   visibleSections: z.object({
     library: z.boolean(),
@@ -87,6 +136,10 @@ export const communityProfileResponseSchema = z.object({
     reviews: z.boolean(),
     lists: z.boolean(),
   }),
+  featuredLibrary: z.array(publicProfileLibraryItemSchema).default([]),
+  recentActivity: z.array(publicProfileActivityItemSchema).default([]),
+  reviews: z.array(publicProfileReviewItemSchema).default([]),
+  collections: z.array(publicProfileCollectionItemSchema).default([]),
 });
 export type CommunityProfileResponse = z.infer<typeof communityProfileResponseSchema>;
 
@@ -286,6 +339,21 @@ export type CreateModerationAppealInput = z.infer<typeof createModerationAppealS
 export const communityMemberListResponseSchema = z.object({
   items: z.array(communityMemberSummarySchema),
 });
+
+export const communitySafetyUserSchema = z.object({
+  id: z.string().uuid(),
+  username: z.string(),
+  displayName: z.string().nullable(),
+  avatarUrl: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type CommunitySafetyUser = z.infer<typeof communitySafetyUserSchema>;
+
+export const communitySafetyResponseSchema = z.object({
+  mutedUsers: z.array(communitySafetyUserSchema),
+  blockedUsers: z.array(communitySafetyUserSchema),
+});
+export type CommunitySafetyResponse = z.infer<typeof communitySafetyResponseSchema>;
 export const reviewListResponseSchema = z.object({
   items: z.array(reviewItemSchema),
 });

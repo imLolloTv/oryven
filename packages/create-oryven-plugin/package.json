@@ -1,0 +1,12 @@
+{
+  "name": "@oryven/create-oryven-plugin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "create-oryven-plugin": "./src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

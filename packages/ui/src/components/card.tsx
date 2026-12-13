@@ -9,8 +9,8 @@ export function Card({ className, elevated = false, ...props }: CardProps) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/[0.07] transition-colors",
-        elevated ? "bg-[#181822] shadow-[0_8px_24px_rgba(0,0,0,0.35)]" : "bg-[#12121a]",
+        "rounded-xl border border-ink/[0.09] transition-all duration-200 ease-out",
+        elevated ? "bg-surface shadow-[0_8px_24px_rgba(0,0,0,0.4)]" : "bg-surface",
         className,
       )}
       {...props}
@@ -24,15 +24,12 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
 
 export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h3
-      className={cn("text-base font-semibold tracking-tight text-[#f4f4f6]", className)}
-      {...props}
-    />
+    <h3 className={cn("text-base font-semibold tracking-tight text-ink", className)} {...props} />
   );
 }
 
 export function CardDescription({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn("text-sm text-[#9c9caa]", className)} {...props} />;
+  return <p className={cn("text-sm text-ink-secondary", className)} {...props} />;
 }
 
 export function CardContent({ className, ...props }: HTMLAttributes<HTMLDivElement>) {

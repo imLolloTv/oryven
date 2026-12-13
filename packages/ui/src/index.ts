@@ -1,7 +1,7 @@
 export { Avatar, type AvatarProps } from "./components/avatar.tsx";
 export { Badge, type BadgeProps } from "./components/badge.tsx";
 export { Breadcrumb, type BreadcrumbItem, type BreadcrumbProps } from "./components/breadcrumb.tsx";
-export { Button, type ButtonProps } from "./components/button.tsx";
+export { Button, buttonVariants, type ButtonProps } from "./components/button.tsx";
 export {
   Card,
   CardContent,
@@ -10,6 +10,11 @@ export {
   CardTitle,
   type CardProps,
 } from "./components/card.tsx";
+export {
+  ContextMenu,
+  type ContextMenuAction,
+  type ContextMenuProps,
+} from "./components/context-menu.tsx";
 export { Dialog, type DialogProps } from "./components/dialog.tsx";
 export {
   DropdownItem,

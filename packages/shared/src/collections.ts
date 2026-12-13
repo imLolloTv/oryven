@@ -53,6 +53,8 @@ export const collectionSummarySchema = z.object({
   visibility: collectionVisibilitySchema,
   itemCount: z.number().int().nonnegative(),
   previewPosters: z.array(z.string().nullable()),
+  containsMediaItem: z.boolean().optional(),
+  matchingItemId: z.string().uuid().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

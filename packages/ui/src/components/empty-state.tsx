@@ -21,16 +21,16 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "animate-fade-in flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.09] bg-[#12121a]/60 text-center",
+        "animate-fade-in flex flex-col items-center justify-center rounded-xl border border-dashed border-ink/[0.11] bg-canvas-subtle text-center",
         compact ? "px-5 py-8" : "px-6 py-12",
         className,
       )}
     >
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/[0.04] text-[#9c9caa]">
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-ink/[0.08] bg-surface-elevated text-ink">
         {icon}
       </div>
-      <h3 className="mt-3.5 text-sm font-semibold text-[#f4f4f6]">{title}</h3>
-      <p className="mt-1 max-w-md text-xs leading-relaxed text-[#9c9caa]">{description}</p>
+      <h3 className="mt-3.5 text-sm font-semibold text-ink">{title}</h3>
+      <p className="mt-1 max-w-md text-xs leading-relaxed text-ink-secondary">{description}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
   );

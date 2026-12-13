@@ -72,6 +72,13 @@
         "zod": "^3.24.2",
       },
     },
+    "packages/create-oryven-plugin": {
+      "name": "@oryven/create-oryven-plugin",
+      "version": "1.0.0",
+      "bin": {
+        "create-oryven-plugin": "./src/cli.ts",
+      },
+    },
     "packages/database": {
       "name": "@oryven/database",
       "version": "0.1.0",
@@ -107,10 +114,13 @@
       },
       "devDependencies": {
         "@types/react": "^19.1.0",
+        "@types/react-dom": "^19.1.0",
         "react": "^19.1.0",
+        "react-dom": "^19.1.0",
       },
       "peerDependencies": {
         "react": "^19.0.0",
+        "react-dom": "^19.0.0",
       },
     },
   },
@@ -250,6 +260,8 @@
     "@oryven/api-client": ["@oryven/api-client@workspace:packages/api-client"],
 
     "@oryven/config": ["@oryven/config@workspace:packages/config"],
+
+    "@oryven/create-oryven-plugin": ["@oryven/create-oryven-plugin@workspace:packages/create-oryven-plugin"],
 
     "@oryven/database": ["@oryven/database@workspace:packages/database"],
 

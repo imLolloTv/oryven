@@ -51,7 +51,7 @@ export type MovieGenre = z.infer<typeof movieGenreSchema>;
 
 export const movieActivitySummarySchema = z.object({
   id: z.string().uuid(),
-  watchedAt: z.string(),
+  watchedAt: z.string().nullable(),
   isRewatch: z.boolean(),
   notes: z.string().nullable(),
   createdAt: z.string(),

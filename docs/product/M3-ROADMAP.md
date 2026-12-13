@@ -59,7 +59,7 @@ Completare la seconda grande categoria multimediale di Oryven (**Serie TV**) e i
 - Community / Social (`PD-026`–`PD-039`), liste collaborative (`PD-035`), commenti, reazioni, sondaggi e moderazione.
 - Statistiche approfondite (`PD-040`).
 - Modalità registrazione admin su invito o approvazione (`PD-029`).
-- Plugin host/runtime, Ryot importer (`PD-042`), Export JSON completo e collector telemetria.
+- Plugin host/runtime, plugin esterni di import (`PD-042`), Export JSON completo e collector telemetria.
 
 ---
 

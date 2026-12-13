@@ -1,33 +1,44 @@
-import { type OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, extname, resolve, sep } from "node:path";
+import type { OpenAPIHono } from "@hono/zod-openapi";
 import {
   type OryvenDatabase,
-  collectionItems,
-  collections,
-  importErrors,
   importJobs,
   installedPlugins,
-  mediaActivity,
   pluginAuditLogs,
-  userMedia,
   withUserContext,
 } from "@oryven/database";
 import { validatePluginManifest } from "@oryven/plugin-sdk";
-import { apiErrorSchema } from "@oryven/shared";
 import { and, desc, eq } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
-import { MoviesService } from "../movies/service.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
-import { TvService } from "../tv/service.ts";
-import { RYOT_IMPORTER_MANIFEST, parseRyotExport } from "./ryot-importer.ts";
+import { ORYVEN_PLUGIN_SDK_VERSION } from "./compatibility.ts";
+import { extractPluginBundleFromZip, fetchGitHubPluginManifest } from "./installer.ts";
+import { ORYVEN_PLUGIN_THEME_CSS } from "./theme.ts";
 
 export interface PluginsRoutesDeps {
   db: OryvenDatabase;
   tmdb: TmdbAdapterClient;
   requireAuth: MiddlewareHandler<AppEnv>;
+  dataDir?: string;
 }
+
+const ASSET_MIME_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+};
 
 /**
  * Out-of-process Plugin Host & Idempotent Importer API (M6, PD-042).
@@ -37,13 +48,131 @@ export interface PluginsRoutesDeps {
  * - Import jobs & errors strictly isolated per user under PostgreSQL RLS.
  */
 export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRoutesDeps): void {
-  const moviesService = new MoviesService(deps.db, deps.tmdb);
-  const tvService = new TvService(deps.db, deps.tmdb);
+  const pluginsRootDir = resolve(
+    deps.dataDir ?? process.env.DATA_DIR ?? "/var/lib/oryven",
+    "plugins",
+  );
 
   app.use("/api/v1/admin/plugins", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/plugins/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/plugins/ui-extensions", deps.requireAuth);
+  app.use("/api/v1/plugins/registry", deps.requireAuth);
+  app.use("/api/v1/plugins/:pluginId/assets/*", deps.requireAuth);
   app.use("/api/v1/imports/*", deps.requireAuth);
+
+  // ── Optional Plugin Registry Metadata & Host SDK Version (#3) ──────────────
+  app.get("/api/v1/plugins/registry", (c) => {
+    return c.json(
+      {
+        sdkVersion: ORYVEN_PLUGIN_SDK_VERSION,
+        items: [],
+      },
+      200,
+    );
+  });
+
+  // ── Shared Oryven Plugin Theme Stylesheet ──────────────────────────────────
+  app.get("/api/v1/plugins/theme.css", (c) => {
+    return c.body(ORYVEN_PLUGIN_THEME_CSS, 200, {
+      "content-type": "text/css; charset=utf-8",
+      "cache-control": "no-cache",
+    });
+  });
+
+  // ── Bundled Plugin UI Assets (extracted from uploaded .zip) ────────────────
+  app.get("/api/v1/plugins/:pluginId/assets/*", async (c) => {
+    const pluginId = c.req.param("pluginId");
+    if (!/^[a-z][a-z0-9-]{2,63}$/.test(pluginId)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid plugin ID",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const [plugin] = await deps.db
+      .select({
+        status: installedPlugins.status,
+        approvedPermissions: installedPlugins.approvedPermissions,
+      })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.id, pluginId))
+      .limit(1);
+
+    if (
+      !plugin ||
+      plugin.status !== "active" ||
+      !plugin.approvedPermissions.includes("ui.register")
+    ) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Plugin is not active or lacks ui.register permission",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+
+    const prefix = `/api/v1/plugins/${pluginId}/assets/`;
+    const rawRelPath = decodeURIComponent(c.req.path.slice(prefix.length)).replace(/^\/+/, "");
+    if (!rawRelPath || rawRelPath.includes("..")) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid asset path",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const pluginDir = resolve(pluginsRootDir, pluginId);
+    const targetFile = resolve(pluginDir, rawRelPath);
+    if (!targetFile.startsWith(`${pluginDir}${sep}`)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid asset path",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    try {
+      const content = await readFile(targetFile);
+      const mime =
+        ASSET_MIME_TYPES[extname(targetFile).toLowerCase()] ?? "application/octet-stream";
+      return c.body(content, 200, {
+        "content-type": mime,
+        "cache-control": "no-cache",
+        "x-content-type-options": "nosniff",
+      });
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            message: "Plugin asset not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+  });
 
   // ── Scoped Plugin Token Introspection (for out-of-process plugins) ─────────
   app.get("/api/v1/plugins/self", async (c) => {
@@ -100,6 +229,8 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       .select({
         id: installedPlugins.id,
         name: installedPlugins.name,
+        version: installedPlugins.version,
+        description: installedPlugins.description,
         manifestJson: installedPlugins.manifestJson,
         approvedPermissions: installedPlugins.approvedPermissions,
       })
@@ -114,6 +245,8 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         extensions.push({
           pluginId: plugin.id,
           pluginName: plugin.name,
+          pluginVersion: plugin.version,
+          pluginDescription: plugin.description,
           ...ext,
         });
       }
@@ -130,7 +263,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
 
     return c.json(
       {
-        availableBuiltins: [RYOT_IMPORTER_MANIFEST],
+        availableBuiltins: [],
         items: plugins.map((p) => ({
           id: p.id,
           name: p.name,
@@ -157,15 +290,62 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     );
   });
 
+  async function installValidatedPlugin(
+    manifest: ReturnType<typeof validatePluginManifest>,
+    actorUserId: string,
+    sourceMeta: Record<string, unknown>,
+  ) {
+    await deps.db.transaction(async (tx) => {
+      await tx
+        .insert(installedPlugins)
+        .values({
+          id: manifest.id,
+          name: manifest.name,
+          version: manifest.version,
+          description: manifest.description,
+          author: manifest.author.name,
+          status: "installed",
+          manifestJson: manifest,
+          approvedPermissions: [],
+          configJson: { _source: sourceMeta },
+          tokenHash: null,
+          installedByUserId: actorUserId,
+        })
+        .onConflictDoUpdate({
+          target: installedPlugins.id,
+          set: {
+            name: manifest.name,
+            version: manifest.version,
+            description: manifest.description,
+            author: manifest.author.name,
+            manifestJson: manifest,
+            configJson: { _source: sourceMeta },
+            status: "installed",
+            tokenHash: null,
+            updatedAt: new Date(),
+          },
+        });
+
+      await tx.insert(pluginAuditLogs).values({
+        pluginId: manifest.id,
+        actorUserId,
+        action: "install",
+        details: {
+          version: manifest.version,
+          requestedPermissions: manifest.permissions,
+          source: sourceMeta,
+        },
+      });
+    });
+  }
+
   app.post("/api/v1/admin/plugins/install", async (c) => {
     const auth = getAuthContext(c);
-    const body = (await c.req.json()) as { manifest?: unknown; builtinId?: string };
-    const candidate =
-      body.builtinId === RYOT_IMPORTER_MANIFEST.id ? RYOT_IMPORTER_MANIFEST : body.manifest;
+    const body = (await c.req.json()) as { manifest?: unknown };
 
     let manifest: ReturnType<typeof validatePluginManifest>;
     try {
-      manifest = validatePluginManifest(candidate);
+      manifest = validatePluginManifest(body.manifest);
     } catch (err) {
       return c.json(
         {
@@ -179,41 +359,129 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
-    await deps.db.transaction(async (tx) => {
-      await tx
-        .insert(installedPlugins)
-        .values({
-          id: manifest.id,
-          name: manifest.name,
-          version: manifest.version,
-          description: manifest.description,
-          author: manifest.author.name,
-          status: "installed",
-          manifestJson: manifest,
-          approvedPermissions: [],
-          configJson: {},
-          tokenHash: null,
-          installedByUserId: auth.user.id,
-        })
-        .onConflictDoUpdate({
-          target: installedPlugins.id,
-          set: {
-            name: manifest.name,
-            version: manifest.version,
-            description: manifest.description,
-            manifestJson: manifest,
-            status: "installed",
-            tokenHash: null,
-            updatedAt: new Date(),
-          },
-        });
+    await installValidatedPlugin(manifest, auth.user.id, { type: "manifest" });
 
-      await tx.insert(pluginAuditLogs).values({
-        pluginId: manifest.id,
-        actorUserId: auth.user.id,
-        action: "install",
-        details: { version: manifest.version, requestedPermissions: manifest.permissions },
-      });
+    return c.json(
+      {
+        id: manifest.id,
+        name: manifest.name,
+        version: manifest.version,
+        status: "installed",
+        requestedPermissions: manifest.permissions,
+      },
+      201,
+    );
+  });
+
+  app.post("/api/v1/admin/plugins/install/github", async (c) => {
+    const auth = getAuthContext(c);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      repositoryUrl?: string;
+      ref?: string;
+    };
+
+    if (!body.repositoryUrl?.trim()) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "repositoryUrl is required (e.g. https://github.com/owner/repo)",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    let fetched: Awaited<ReturnType<typeof fetchGitHubPluginManifest>>;
+    try {
+      fetched = await fetchGitHubPluginManifest(body.repositoryUrl, body.ref);
+    } catch (err) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: err instanceof Error ? err.message : "Failed to fetch plugin from GitHub",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    await installValidatedPlugin(fetched.manifest, auth.user.id, {
+      type: "github",
+      repositoryUrl: fetched.repo.normalizedUrl,
+      ref: fetched.resolvedRef,
+    });
+
+    return c.json(
+      {
+        id: fetched.manifest.id,
+        name: fetched.manifest.name,
+        version: fetched.manifest.version,
+        status: "installed",
+        source: {
+          type: "github",
+          repositoryUrl: fetched.repo.normalizedUrl,
+          ref: fetched.resolvedRef,
+        },
+        requestedPermissions: fetched.manifest.permissions,
+      },
+      201,
+    );
+  });
+
+  app.post("/api/v1/admin/plugins/install/zip", async (c) => {
+    const auth = getAuthContext(c);
+    const formData = await c.req.formData().catch(() => null);
+    const fileEntry = formData?.get("file");
+
+    if (!(fileEntry instanceof File)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Missing 'file' field containing a plugin .zip archive",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    let bundle: ReturnType<typeof extractPluginBundleFromZip>;
+    try {
+      const bytes = new Uint8Array(await fileEntry.arrayBuffer());
+      bundle = extractPluginBundleFromZip(bytes);
+    } catch (err) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: err instanceof Error ? err.message : "Invalid plugin ZIP archive",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const { manifest, files } = bundle;
+    const pluginDir = resolve(pluginsRootDir, manifest.id);
+    await rm(pluginDir, { recursive: true, force: true });
+    await mkdir(pluginDir, { recursive: true });
+    for (const [relPath, fileBytes] of files.entries()) {
+      const dest = resolve(pluginDir, relPath);
+      if (!dest.startsWith(`${pluginDir}${sep}`)) continue;
+      await mkdir(dirname(dest), { recursive: true });
+      await writeFile(dest, fileBytes);
+    }
+
+    await installValidatedPlugin(manifest, auth.user.id, {
+      type: "zip",
+      filename: fileEntry.name,
+      bundledFiles: files.size,
     });
 
     return c.json(
@@ -222,6 +490,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         name: manifest.name,
         version: manifest.version,
         status: "installed",
+        source: { type: "zip", filename: fileEntry.name },
         requestedPermissions: manifest.permissions,
       },
       201,
@@ -340,6 +609,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         404,
       );
     }
+    await rm(resolve(pluginsRootDir, pluginId), { recursive: true, force: true }).catch(() => {});
     await deps.db.insert(pluginAuditLogs).values({
       pluginId,
       actorUserId: auth.user.id,
@@ -349,7 +619,57 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     return c.body(null, 204);
   });
 
-  // ── User-Isolated Idempotent Import Jobs & Dedicated Ryot Importer (PD-042) ─
+  // ── User-Isolated Import Jobs ──────────────────────────────────────────────
+  app.post("/api/v1/imports/jobs", async (c) => {
+    const auth = getAuthContext(c);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      source?: string;
+      pluginId?: string;
+      status?: string;
+      dryRun?: boolean;
+      totalItems?: number;
+      processedItems?: number;
+      importedItems?: number;
+      skippedItems?: number;
+      failedItems?: number;
+      summary?: Record<string, unknown>;
+    };
+
+    const source =
+      typeof body.source === "string" && body.source.trim()
+        ? body.source.trim().slice(0, 64)
+        : "plugin";
+    const status =
+      typeof body.status === "string" && body.status.trim()
+        ? body.status.trim().slice(0, 32)
+        : "completed";
+
+    const created = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [row] = await tx
+        .insert(importJobs)
+        .values({
+          userId: auth.user.id,
+          source,
+          pluginId: typeof body.pluginId === "string" ? body.pluginId.slice(0, 128) : null,
+          status,
+          dryRun: Boolean(body.dryRun),
+          totalItems: Math.max(0, Math.trunc(Number(body.totalItems) || 0)),
+          processedItems: Math.max(
+            0,
+            Math.trunc(Number(body.processedItems ?? body.totalItems) || 0),
+          ),
+          importedItems: Math.max(0, Math.trunc(Number(body.importedItems) || 0)),
+          skippedItems: Math.max(0, Math.trunc(Number(body.skippedItems) || 0)),
+          failedItems: Math.max(0, Math.trunc(Number(body.failedItems) || 0)),
+          summaryJson: body.summary ?? {},
+          completedAt: status === "completed" || status === "failed" ? new Date() : null,
+        })
+        .returning({ id: importJobs.id });
+      return row;
+    });
+
+    return c.json({ id: created?.id ?? null }, 201);
+  });
   app.get("/api/v1/imports/jobs", async (c) => {
     const auth = getAuthContext(c);
     const rows = await withUserContext(deps.db, auth.user.id, async (tx) =>
@@ -377,245 +697,6 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           createdAt: r.createdAt.toISOString(),
           completedAt: r.completedAt ? r.completedAt.toISOString() : null,
         })),
-      },
-      200,
-    );
-  });
-
-  const ryotImportRoute = createRoute({
-    method: "post",
-    path: "/api/v1/imports/ryot",
-    tags: ["Imports"],
-    summary: "Run idempotent Ryot JSON import via the dedicated Ryot Importer plugin (PD-042)",
-    request: {
-      body: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: z.object({
-              payload: z.unknown(),
-              dryRun: z.boolean().default(false),
-            }),
-          },
-        },
-      },
-    },
-    responses: {
-      200: {
-        description: "Import job summary",
-        content: {
-          "application/json": {
-            schema: z.object({
-              jobId: z.string().uuid(),
-              dryRun: z.boolean(),
-              totalItems: z.number().int(),
-              importedItems: z.number().int(),
-              skippedItems: z.number().int(),
-              failedItems: z.number().int(),
-              errors: z.array(
-                z.object({
-                  itemIndex: z.number(),
-                  itemTitle: z.string().nullable(),
-                  errorMessage: z.string(),
-                }),
-              ),
-            }),
-          },
-        },
-      },
-      400: {
-        description: "Invalid Ryot payload",
-        content: { "application/json": { schema: apiErrorSchema } },
-      },
-      403: {
-        description: "Ryot importer plugin is not active",
-        content: { "application/json": { schema: apiErrorSchema } },
-      },
-    },
-  });
-
-  app.openapi(ryotImportRoute, async (c) => {
-    const auth = getAuthContext(c);
-    const { payload, dryRun } = c.req.valid("json");
-
-    // Require dedicated Ryot importer plugin to be installed and active (PD-042)
-    const [plugin] = await deps.db
-      .select({ status: installedPlugins.status })
-      .from(installedPlugins)
-      .where(eq(installedPlugins.id, RYOT_IMPORTER_MANIFEST.id))
-      .limit(1);
-
-    if (plugin?.status !== "active") {
-      return c.json(
-        {
-          error: {
-            code: "FORBIDDEN" as const,
-            message:
-              "The dedicated Ryot Importer plugin (oryven-plugin-ryot-importer) must be installed and activated by an administrator first.",
-            requestId: c.get("requestId"),
-          },
-        },
-        403,
-      );
-    }
-
-    let parsed: ReturnType<typeof parseRyotExport>;
-    try {
-      parsed = parseRyotExport(payload);
-    } catch (err) {
-      return c.json(
-        {
-          error: {
-            code: "VALIDATION_ERROR" as const,
-            message: err instanceof Error ? err.message : "Invalid Ryot export JSON",
-            requestId: c.get("requestId"),
-          },
-        },
-        400,
-      );
-    }
-
-    const totalItems = parsed.records.length + parsed.unsupportedCount;
-    const jobId = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const [job] = await tx
-        .insert(importJobs)
-        .values({
-          userId: auth.user.id,
-          source: "ryot",
-          pluginId: RYOT_IMPORTER_MANIFEST.id,
-          status: "running",
-          dryRun,
-          totalItems,
-        })
-        .returning({ id: importJobs.id });
-      return job?.id ?? crypto.randomUUID();
-    });
-
-    let importedItems = 0;
-    const skippedItems = parsed.unsupportedCount;
-    let failedItems = 0;
-    const errors: Array<{ itemIndex: number; itemTitle: string | null; errorMessage: string }> = [];
-
-    if (!dryRun) {
-      for (const [idx, record] of parsed.records.entries()) {
-        try {
-          const mediaItemId =
-            record.mediaType === "movie"
-              ? (await moviesService.importTmdbMovie(record.tmdbId, auth.user.id)).item.id
-              : (await tvService.importTmdbTvShow(record.tmdbId, auth.user.id)).item.id;
-
-          await withUserContext(deps.db, auth.user.id, async (tx) => {
-            // Upsert library entry
-            await tx
-              .insert(userMedia)
-              .values({
-                userId: auth.user.id,
-                mediaItemId,
-                status: record.watches.length > 0 ? "completed" : "planned",
-                inWatchlist: record.inWatchlist,
-                rating: record.rating !== null ? record.rating.toFixed(1) : null,
-                notes: record.notes,
-              })
-              .onConflictDoUpdate({
-                target: [userMedia.userId, userMedia.mediaItemId],
-                set: {
-                  inWatchlist: record.inWatchlist,
-                  ...(record.rating !== null ? { rating: record.rating.toFixed(1) } : {}),
-                  ...(record.notes ? { notes: record.notes } : {}),
-                  updatedAt: new Date(),
-                },
-              });
-
-            // Idempotent append-only watches
-            for (const [wIdx, w] of record.watches.entries()) {
-              await tx
-                .insert(mediaActivity)
-                .values({
-                  userId: auth.user.id,
-                  mediaItemId,
-                  watchedAt: new Date(w.watchedAt),
-                  isRewatch: wIdx > 0,
-                  idempotencyKey: w.idempotencyKey,
-                })
-                .onConflictDoNothing();
-            }
-
-            // Custom collections
-            for (const collName of record.collections) {
-              const existingColl = await tx
-                .select({ id: collections.id })
-                .from(collections)
-                .where(and(eq(collections.userId, auth.user.id), eq(collections.name, collName)))
-                .limit(1);
-              let collId = existingColl[0]?.id;
-              if (!collId) {
-                const [newColl] = await tx
-                  .insert(collections)
-                  .values({ userId: auth.user.id, name: collName, visibility: "private" })
-                  .returning({ id: collections.id });
-                collId = newColl?.id;
-              }
-              if (collId) {
-                await tx
-                  .insert(collectionItems)
-                  .values({
-                    collectionId: collId,
-                    userId: auth.user.id,
-                    mediaItemId,
-                    position: 0,
-                  })
-                  .onConflictDoNothing();
-              }
-            }
-          });
-
-          importedItems += 1;
-        } catch (err) {
-          failedItems += 1;
-          const msg = err instanceof Error ? err.message : "Import item failed";
-          errors.push({ itemIndex: idx, itemTitle: record.title, errorMessage: msg });
-        }
-      }
-    } else {
-      importedItems = parsed.records.length;
-    }
-
-    await withUserContext(deps.db, auth.user.id, async (tx) => {
-      if (errors.length > 0) {
-        await tx.insert(importErrors).values(
-          errors.map((e) => ({
-            jobId,
-            userId: auth.user.id,
-            itemIndex: e.itemIndex,
-            itemTitle: e.itemTitle,
-            errorMessage: e.errorMessage,
-          })),
-        );
-      }
-
-      await tx
-        .update(importJobs)
-        .set({
-          status: "completed",
-          processedItems: totalItems,
-          importedItems,
-          skippedItems,
-          failedItems,
-          completedAt: new Date(),
-          summaryJson: { dryRun, unsupportedCount: parsed.unsupportedCount },
-        })
-        .where(eq(importJobs.id, jobId));
-    });
-
-    return c.json(
-      {
-        jobId,
-        dryRun,
-        totalItems,
-        importedItems,
-        skippedItems,
-        failedItems,
-        errors,
       },
       200,
     );

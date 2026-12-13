@@ -1,15 +1,14 @@
-import { type OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+﻿import { type OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import {
   type OryvenDatabase,
   collectionCollaborators,
+  collectionItems,
   collections,
   mediaActivity,
   mediaItems,
   moderationActions,
   moderationAppeals,
   moderationReports,
-  pollOptions,
-  pollVotes,
   polls,
   reviews,
   socialComments,
@@ -17,6 +16,7 @@ import {
   userBlocks,
   userFollows,
   userFriendships,
+  userMedia,
   userMutes,
   userPrivacySettings,
   users,
@@ -25,7 +25,6 @@ import {
 } from "@oryven/database";
 import {
   type CommunityFeedItem,
-  type PollDetail,
   type ReactionType,
   apiErrorSchema,
   communityFeedResponseSchema,
@@ -34,8 +33,6 @@ import {
   createCommentSchema,
   createModerationAppealSchema,
   createModerationReportSchema,
-  createPollSchema,
-  pollDetailSchema,
   privacySettingsSchema,
   resolveModerationReportSchema,
   reviewItemSchema,
@@ -43,7 +40,6 @@ import {
   toggleReactionSchema,
   updatePrivacySettingsSchema,
   upsertReviewSchema,
-  votePollSchema,
 } from "@oryven/shared";
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
@@ -66,13 +62,13 @@ export interface CommunityRoutesDeps {
 
 /**
  * Local instance community, social interactions, polls, feed, and complete moderation
- * (PD-017–PD-020, PD-026–PD-039). Zero anonymous access: every route requires authentication.
+ * (PD-017â€“PD-020, PD-026â€“PD-039). Zero anonymous access: every route requires authentication.
  */
 export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: CommunityRoutesDeps): void {
   app.use("/api/v1/community/*", deps.requireAuth);
   app.use("/api/v1/moderation/*", deps.requireAuth);
 
-  // ── Privacy Settings (PD-026, PD-027, PD-030, PD-036) ──────────────────────
+  // â”€â”€ Privacy Settings (PD-026, PD-027, PD-030, PD-036) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const getPrivacyRoute = createRoute({
     method: "get",
     path: "/api/v1/community/privacy",
@@ -137,7 +133,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     return c.json(next, 200);
   });
 
-  // ── Member Directory & Profiles (PD-027, PD-031) ───────────────────────────
+  // â”€â”€ Member Directory & Profiles (PD-027, PD-031) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const listMembersRoute = createRoute({
     method: "get",
     path: "/api/v1/community/members",
@@ -266,7 +262,22 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       );
     }
 
-    const [followersRows, followingRows, friendsRows, reviewRows] = await Promise.all([
+    const canSeeLibrary = canViewSection(privacy.libraryVisibility, relation);
+    const canSeeActivity = canViewSection(privacy.activityVisibility, relation);
+    const canSeeReviews = canViewSection(privacy.reviewsVisibility, relation);
+    const canSeeLists = canViewSection(privacy.listsVisibility, relation);
+
+    const [
+      followersRows,
+      followingRows,
+      friendsRows,
+      reviewRows,
+      featuredLibraryRows,
+      libraryCountRow,
+      recentActivityRows,
+      watchesCountRow,
+      publicCollectionsRows,
+    ] = await Promise.all([
       deps.db
         .select({ id: userFollows.id })
         .from(userFollows)
@@ -287,11 +298,104 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
             ),
           ),
         ),
-      deps.db
-        .select({ id: reviews.id })
-        .from(reviews)
-        .where(and(eq(reviews.userId, target.id), eq(reviews.isHidden, false))),
+      canSeeReviews
+        ? deps.db
+            .select({
+              review: reviews,
+              media: {
+                id: mediaItems.id,
+                mediaType: mediaItems.mediaType,
+                title: mediaItems.title,
+                posterUrl: mediaItems.posterUrl,
+              },
+            })
+            .from(reviews)
+            .innerJoin(mediaItems, eq(reviews.mediaItemId, mediaItems.id))
+            .where(and(eq(reviews.userId, target.id), eq(reviews.isHidden, false)))
+            .orderBy(desc(reviews.createdAt))
+            .limit(12)
+        : Promise.resolve([]),
+      canSeeLibrary
+        ? withSystemBypassRls(deps.db, async (tx) =>
+            tx
+              .select({
+                entry: userMedia,
+                media: {
+                  id: mediaItems.id,
+                  mediaType: mediaItems.mediaType,
+                  title: mediaItems.title,
+                  posterUrl: mediaItems.posterUrl,
+                },
+              })
+              .from(userMedia)
+              .innerJoin(mediaItems, eq(userMedia.mediaItemId, mediaItems.id))
+              .where(eq(userMedia.userId, target.id))
+              .orderBy(desc(userMedia.rating), desc(userMedia.updatedAt))
+              .limit(8),
+          )
+        : Promise.resolve([]),
+      canSeeLibrary
+        ? withSystemBypassRls(deps.db, async (tx) =>
+            tx
+              .select({ value: sql<number>`count(*)::int` })
+              .from(userMedia)
+              .where(eq(userMedia.userId, target.id)),
+          )
+        : Promise.resolve([{ value: 0 }]),
+      canSeeActivity
+        ? withSystemBypassRls(deps.db, async (tx) =>
+            tx
+              .select({
+                activity: mediaActivity,
+                media: {
+                  id: mediaItems.id,
+                  mediaType: mediaItems.mediaType,
+                  title: mediaItems.title,
+                  posterUrl: mediaItems.posterUrl,
+                },
+              })
+              .from(mediaActivity)
+              .innerJoin(mediaItems, eq(mediaActivity.mediaItemId, mediaItems.id))
+              .where(eq(mediaActivity.userId, target.id))
+              .orderBy(desc(mediaActivity.watchedAt), desc(mediaActivity.createdAt))
+              .limit(10),
+          )
+        : Promise.resolve([]),
+      canSeeActivity
+        ? withSystemBypassRls(deps.db, async (tx) =>
+            tx
+              .select({ value: sql<number>`count(*)::int` })
+              .from(mediaActivity)
+              .where(eq(mediaActivity.userId, target.id)),
+          )
+        : Promise.resolve([{ value: 0 }]),
+      canSeeLists
+        ? withSystemBypassRls(deps.db, async (tx) =>
+            tx
+              .select({
+                id: collections.id,
+                name: collections.name,
+                description: collections.description,
+                visibility: collections.visibility,
+                updatedAt: collections.updatedAt,
+                itemCount: sql<number>`(SELECT count(*)::int FROM collection_items WHERE collection_items.collection_id = ${collections.id})`,
+              })
+              .from(collections)
+              .where(
+                and(
+                  eq(collections.userId, target.id),
+                  relation.isSelf ? sql`true` : ne(collections.visibility, "private"),
+                ),
+              )
+              .orderBy(desc(collections.updatedAt))
+              .limit(8),
+          )
+        : Promise.resolve([]),
     ]);
+
+    const visibleReviews = reviewRows.filter((row) =>
+      canViewSection(normalizeVisibility(row.review.visibility), relation),
+    );
 
     return c.json(
       {
@@ -311,20 +415,61 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           followersCount: followersRows.length,
           followingCount: followingRows.length,
           friendsCount: friendsRows.length,
-          reviewsCount: canViewSection(privacy.reviewsVisibility, relation) ? reviewRows.length : 0,
+          reviewsCount: canSeeReviews ? visibleReviews.length : 0,
+          libraryCount: Number(libraryCountRow[0]?.value ?? 0),
+          watchesCount: Number(watchesCountRow[0]?.value ?? 0),
         },
         visibleSections: {
-          library: canViewSection(privacy.libraryVisibility, relation),
-          activity: canViewSection(privacy.activityVisibility, relation),
-          reviews: canViewSection(privacy.reviewsVisibility, relation),
-          lists: canViewSection(privacy.listsVisibility, relation),
+          library: canSeeLibrary,
+          activity: canSeeActivity,
+          reviews: canSeeReviews,
+          lists: canSeeLists,
         },
+        featuredLibrary: featuredLibraryRows.map((row) => ({
+          id: row.entry.id,
+          mediaItemId: row.media.id,
+          mediaType: row.media.mediaType,
+          title: row.media.title,
+          posterUrl: row.media.posterUrl,
+          status: row.entry.status,
+          rating: row.entry.rating !== null ? Number(row.entry.rating) : null,
+          updatedAt: row.entry.updatedAt.toISOString(),
+        })),
+        recentActivity: recentActivityRows.map((row) => ({
+          id: row.activity.id,
+          mediaItemId: row.media.id,
+          mediaType: row.media.mediaType,
+          title: row.media.title,
+          posterUrl: row.media.posterUrl,
+          watchedAt: row.activity.watchedAt ? row.activity.watchedAt.toISOString() : null,
+          isRewatch: row.activity.isRewatch,
+          notes: row.activity.notes,
+        })),
+        reviews: visibleReviews.map((row) => ({
+          id: row.review.id,
+          mediaItemId: row.media.id,
+          mediaType: row.media.mediaType,
+          title: row.media.title,
+          posterUrl: row.media.posterUrl,
+          rating: row.review.rating !== null ? Number(row.review.rating) : null,
+          body: row.review.body,
+          containsSpoilers: row.review.containsSpoilers,
+          createdAt: row.review.createdAt.toISOString(),
+        })),
+        collections: publicCollectionsRows.map((col) => ({
+          id: col.id,
+          name: col.name,
+          description: col.description,
+          visibility: col.visibility,
+          itemCount: Number(col.itemCount ?? 0),
+          updatedAt: col.updatedAt.toISOString(),
+        })),
       },
       200,
     );
   });
 
-  // ── Follow / Friend / Block / Mute (PD-018, PD-030, PD-031) ────────────────
+  // â”€â”€ Follow / Friend / Block / Mute (PD-018, PD-030, PD-031) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   app.post("/api/v1/community/users/:userId/follow", async (c) => {
     const auth = getAuthContext(c);
     const targetId = c.req.param("userId");
@@ -521,7 +666,115 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     return c.body(null, 204);
   });
 
-  // ── Reviews, Comments, Reactions (PD-033, PD-034) ──────────────────────────
+  app.get("/api/v1/community/requests", async (c) => {
+    const auth = getAuthContext(c);
+    const [followRows, friendRows] = await Promise.all([
+      deps.db
+        .select({
+          id: userFollows.id,
+          userId: users.id,
+          username: users.username,
+          displayName: users.displayName,
+          avatarUrl: users.avatarUrl,
+          createdAt: userFollows.createdAt,
+        })
+        .from(userFollows)
+        .innerJoin(users, eq(users.id, userFollows.followerId))
+        .where(and(eq(userFollows.followingId, auth.user.id), eq(userFollows.status, "pending")))
+        .orderBy(desc(userFollows.createdAt)),
+      deps.db
+        .select({
+          id: userFriendships.id,
+          userId: users.id,
+          username: users.username,
+          displayName: users.displayName,
+          avatarUrl: users.avatarUrl,
+          createdAt: userFriendships.createdAt,
+        })
+        .from(userFriendships)
+        .innerJoin(users, eq(users.id, userFriendships.requesterId))
+        .where(
+          and(eq(userFriendships.addresseeId, auth.user.id), eq(userFriendships.status, "pending")),
+        )
+        .orderBy(desc(userFriendships.createdAt)),
+    ]);
+
+    return c.json(
+      {
+        followRequests: followRows.map((r) => ({
+          id: r.id,
+          userId: r.userId,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarUrl,
+          createdAt: r.createdAt.toISOString(),
+        })),
+        friendRequests: friendRows.map((r) => ({
+          id: r.id,
+          userId: r.userId,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarUrl,
+          createdAt: r.createdAt.toISOString(),
+        })),
+      },
+      200,
+    );
+  });
+
+  app.get("/api/v1/community/safety", async (c) => {
+    const auth = getAuthContext(c);
+    const [mutedRows, blockedRows] = await Promise.all([
+      withUserContext(deps.db, auth.user.id, async (tx) =>
+        tx
+          .select({
+            id: users.id,
+            username: users.username,
+            displayName: users.displayName,
+            avatarUrl: users.avatarUrl,
+            createdAt: userMutes.createdAt,
+          })
+          .from(userMutes)
+          .innerJoin(users, eq(users.id, userMutes.mutedId))
+          .where(eq(userMutes.muterId, auth.user.id))
+          .orderBy(desc(userMutes.createdAt)),
+      ),
+      deps.db
+        .select({
+          id: users.id,
+          username: users.username,
+          displayName: users.displayName,
+          avatarUrl: users.avatarUrl,
+          createdAt: userBlocks.createdAt,
+        })
+        .from(userBlocks)
+        .innerJoin(users, eq(users.id, userBlocks.blockedId))
+        .where(eq(userBlocks.blockerId, auth.user.id))
+        .orderBy(desc(userBlocks.createdAt)),
+    ]);
+
+    return c.json(
+      {
+        mutedUsers: mutedRows.map((r) => ({
+          id: r.id,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarUrl,
+          createdAt: r.createdAt.toISOString(),
+        })),
+        blockedUsers: blockedRows.map((r) => ({
+          id: r.id,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarUrl,
+          createdAt: r.createdAt.toISOString(),
+        })),
+      },
+      200,
+    );
+  });
+
+  // â”€â”€ Reviews, Comments, Reactions (PD-033, PD-034) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const listReviewsRoute = createRoute({
     method: "get",
     path: "/api/v1/community/reviews",
@@ -876,7 +1129,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     method: "post",
     path: "/api/v1/community/reactions/toggle",
     tags: ["Community"],
-    summary: "Toggle a bounded reaction (like, love, laugh, wow, fire — PD-034)",
+    summary: "Toggle a bounded reaction (like, love, laugh, wow, fire â€” PD-034)",
     request: {
       body: {
         required: true,
@@ -921,266 +1174,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     return c.json({ active: true }, 200);
   });
 
-  // ── Advanced Polls (PD-037) ────────────────────────────────────────────────
-  async function loadPollsForUser(viewerId: string): Promise<PollDetail[]> {
-    const blocked = await getBlockedUserIds(deps.db, viewerId);
-    const pollRows = await deps.db
-      .select({
-        poll: polls,
-        creator: {
-          id: users.id,
-          username: users.username,
-          displayName: users.displayName,
-          avatarUrl: users.avatarUrl,
-        },
-      })
-      .from(polls)
-      .innerJoin(users, eq(polls.creatorId, users.id))
-      .where(eq(polls.isHidden, false))
-      .orderBy(desc(polls.createdAt))
-      .limit(30);
-
-    const visiblePolls = pollRows.filter((p) => !blocked.has(p.poll.creatorId));
-    if (visiblePolls.length === 0) return [];
-
-    const pollIds = visiblePolls.map((p) => p.poll.id);
-    const [optionRows, voteRows] = await Promise.all([
-      deps.db
-        .select()
-        .from(pollOptions)
-        .where(inArray(pollOptions.pollId, pollIds))
-        .orderBy(asc(pollOptions.position)),
-      deps.db.select().from(pollVotes).where(inArray(pollVotes.pollId, pollIds)),
-    ]);
-
-    const now = Date.now();
-    return visiblePolls.map(({ poll, creator }) => {
-      const opts = optionRows.filter((o) => o.pollId === poll.id);
-      const votes = voteRows.filter((v) => v.pollId === poll.id && !blocked.has(v.userId));
-      const myOptionIds = votes.filter((v) => v.userId === viewerId).map((v) => v.optionId);
-      const hasVoted = myOptionIds.length > 0;
-      const isClosed = poll.closesAt !== null && poll.closesAt.getTime() <= now;
-      const resultsVisibility =
-        poll.resultsVisibility === "after_vote" || poll.resultsVisibility === "after_close"
-          ? poll.resultsVisibility
-          : ("always" as const);
-      const resultsVisible =
-        resultsVisibility === "always" ||
-        (resultsVisibility === "after_vote" && (hasVoted || isClosed)) ||
-        (resultsVisibility === "after_close" && isClosed);
-
-      return {
-        id: poll.id,
-        creator,
-        question: poll.question,
-        description: poll.description,
-        isAnonymous: poll.isAnonymous,
-        allowMultiple: poll.allowMultiple,
-        allowVoteChange: poll.allowVoteChange,
-        resultsVisibility,
-        closesAt: poll.closesAt ? poll.closesAt.toISOString() : null,
-        isClosed,
-        hasVoted,
-        myOptionIds,
-        resultsVisible,
-        totalVotes: votes.length,
-        options: opts.map((o) => ({
-          id: o.id,
-          label: o.label,
-          position: o.position,
-          voteCount: resultsVisible ? votes.filter((v) => v.optionId === o.id).length : null,
-        })),
-        createdAt: poll.createdAt.toISOString(),
-      };
-    });
-  }
-
-  const listPollsRoute = createRoute({
-    method: "get",
-    path: "/api/v1/community/polls",
-    tags: ["Community"],
-    summary: "List active and closed community polls (PD-037)",
-    responses: {
-      200: {
-        description: "Polls list",
-        content: { "application/json": { schema: z.object({ items: z.array(pollDetailSchema) }) } },
-      },
-    },
-  });
-
-  app.openapi(listPollsRoute, async (c) => {
-    const auth = getAuthContext(c);
-    const items = await loadPollsForUser(auth.user.id);
-    return c.json({ items }, 200);
-  });
-
-  const createPollRoute = createRoute({
-    method: "post",
-    path: "/api/v1/community/polls",
-    tags: ["Community"],
-    summary: "Create a community poll with anonymity, multi-select, vote-edit, and expiry options",
-    request: {
-      body: {
-        required: true,
-        content: { "application/json": { schema: createPollSchema } },
-      },
-    },
-    responses: {
-      201: {
-        description: "Created poll",
-        content: { "application/json": { schema: pollDetailSchema } },
-      },
-    },
-  });
-
-  app.openapi(createPollRoute, async (c) => {
-    const auth = getAuthContext(c);
-    const body = c.req.valid("json");
-
-    const pollId = await deps.db.transaction(async (tx) => {
-      const [created] = await tx
-        .insert(polls)
-        .values({
-          creatorId: auth.user.id,
-          question: body.question,
-          description: body.description ?? null,
-          isAnonymous: body.isAnonymous,
-          allowMultiple: body.allowMultiple,
-          allowVoteChange: body.allowVoteChange,
-          resultsVisibility: body.resultsVisibility,
-          closesAt: body.closesAt ? new Date(body.closesAt) : null,
-        })
-        .returning({ id: polls.id });
-      if (!created) throw new Error("Failed to create poll");
-
-      await tx.insert(pollOptions).values(
-        body.options.map((label, idx) => ({
-          pollId: created.id,
-          label,
-          position: idx,
-        })),
-      );
-      return created.id;
-    });
-
-    const loaded = (await loadPollsForUser(auth.user.id)).find((p) => p.id === pollId);
-    if (!loaded) throw new Error("Failed to reload created poll");
-    return c.json(loaded, 201);
-  });
-
-  const votePollRoute = createRoute({
-    method: "post",
-    path: "/api/v1/community/polls/{pollId}/vote",
-    tags: ["Community"],
-    summary:
-      "Cast or update a vote on a community poll (enforces expiry, multi-select, and edit rules)",
-    request: {
-      params: z.object({ pollId: z.string().uuid() }),
-      body: {
-        required: true,
-        content: { "application/json": { schema: votePollSchema } },
-      },
-    },
-    responses: {
-      200: {
-        description: "Updated poll detail",
-        content: { "application/json": { schema: pollDetailSchema } },
-      },
-      400: {
-        description: "Invalid vote options or poll closed",
-        content: { "application/json": { schema: apiErrorSchema } },
-      },
-      403: {
-        description: "Vote change disabled or blocked",
-        content: { "application/json": { schema: apiErrorSchema } },
-      },
-      404: {
-        description: "Poll not found",
-        content: { "application/json": { schema: apiErrorSchema } },
-      },
-    },
-  });
-
-  app.openapi(votePollRoute, async (c) => {
-    const auth = getAuthContext(c);
-    const { pollId } = c.req.valid("param");
-    const { optionIds } = c.req.valid("json");
-
-    const [poll] = await deps.db.select().from(polls).where(eq(polls.id, pollId)).limit(1);
-    if (!poll || poll.isHidden || (await isBlockedBetween(deps.db, auth.user.id, poll.creatorId))) {
-      return c.json(
-        {
-          error: {
-            code: "NOT_FOUND" as const,
-            message: "Poll not found",
-            requestId: c.get("requestId"),
-          },
-        },
-        404,
-      );
-    }
-    if (poll.closesAt && poll.closesAt.getTime() <= Date.now()) {
-      return c.json(
-        {
-          error: {
-            code: "VALIDATION_ERROR" as const,
-            message: "Poll is closed",
-            requestId: c.get("requestId"),
-          },
-        },
-        400,
-      );
-    }
-    const uniqueOpts = Array.from(new Set(optionIds));
-    if (!poll.allowMultiple && uniqueOpts.length > 1) {
-      return c.json(
-        {
-          error: {
-            code: "VALIDATION_ERROR" as const,
-            message: "Multiple choices are not allowed on this poll",
-            requestId: c.get("requestId"),
-          },
-        },
-        400,
-      );
-    }
-
-    const existingVotes = await deps.db
-      .select({ id: pollVotes.id })
-      .from(pollVotes)
-      .where(and(eq(pollVotes.pollId, pollId), eq(pollVotes.userId, auth.user.id)));
-    if (existingVotes.length > 0 && !poll.allowVoteChange) {
-      return c.json(
-        {
-          error: {
-            code: "FORBIDDEN" as const,
-            message: "Changing votes is disabled for this poll",
-            requestId: c.get("requestId"),
-          },
-        },
-        403,
-      );
-    }
-
-    await deps.db.transaction(async (tx) => {
-      await tx
-        .delete(pollVotes)
-        .where(and(eq(pollVotes.pollId, pollId), eq(pollVotes.userId, auth.user.id)));
-      await tx.insert(pollVotes).values(
-        uniqueOpts.map((optionId) => ({
-          pollId,
-          optionId,
-          userId: auth.user.id,
-        })),
-      );
-    });
-
-    const updated = (await loadPollsForUser(auth.user.id)).find((p) => p.id === pollId);
-    if (!updated) throw new Error("Failed to reload poll");
-    return c.json(updated, 200);
-  });
-
-  // ── Community Feed (PD-019, PD-032) ────────────────────────────────────────
+  // â”€â”€ Community Feed (PD-019, PD-032) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const feedRoute = createRoute({
     method: "get",
     path: "/api/v1/community/feed",
@@ -1307,34 +1301,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       });
     }
 
-    // 2. Polls
-    const visiblePolls = await loadPollsForUser(auth.user.id);
-    for (const poll of visiblePolls.slice(0, 15)) {
-      if (!canIncludeAuthor(poll.creator.id)) continue;
-      const isFriend = friendSet.has(poll.creator.id);
-      const hoursOld = Math.max(1, (Date.now() - Date.parse(poll.createdAt)) / 3_600_000);
-      const score = (isFriend ? 25 : 8) + poll.totalVotes * 2 + 80 / hoursOld;
-      feedItems.push({
-        id: `poll:${poll.id}`,
-        kind: "poll",
-        createdAt: poll.createdAt,
-        rankReason:
-          mode === "ranked"
-            ? `Community poll · ${poll.totalVotes} vote${poll.totalVotes === 1 ? "" : "s"}`
-            : null,
-        author: poll.creator,
-        title: poll.question,
-        summary: poll.description,
-        mediaItem: null,
-        rating: null,
-        targetId: poll.id,
-        reactionCount: poll.totalVotes,
-        commentCount: 0,
-        _score: score,
-      });
-    }
-
-    // 3. Opted-in auto-published activities (PD-036 subordinated to activityVisibility !== 'private')
+    // 2. Opted-in auto-published activities (subordinated to activityVisibility !== 'private')
     const optedInSettings = await deps.db
       .select({
         userId: userPrivacySettings.userId,
@@ -1382,12 +1349,13 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         const setting = optedInSettings.find((s) => s.userId === row.activity.userId);
         const rel = await getRelationContext(deps.db, auth.user.id, row.activity.userId);
         if (!canViewSection(normalizeVisibility(setting?.activityVisibility), rel)) continue;
-        const hoursOld = Math.max(1, (Date.now() - row.activity.watchedAt.getTime()) / 3_600_000);
+        const activityTime = row.activity.watchedAt ?? row.activity.createdAt;
+        const hoursOld = Math.max(1, (Date.now() - activityTime.getTime()) / 3_600_000);
         const score = (friendSet.has(row.activity.userId) ? 20 : 10) + 70 / hoursOld;
         feedItems.push({
           id: `activity:${row.activity.id}`,
           kind: "activity",
-          createdAt: row.activity.watchedAt.toISOString(),
+          createdAt: activityTime.toISOString(),
           rankReason: mode === "ranked" ? "Recent watch activity" : null,
           author: row.author,
           title: `${row.activity.isRewatch ? "Rewatched" : "Watched"} ${row.media.title}`,
@@ -1418,7 +1386,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     );
   });
 
-  // ── Shared Collection Collaborators (PD-035) ───────────────────────────────
+  // â”€â”€ Shared Collection Collaborators (PD-035) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   app.post("/api/v1/collections/:collectionId/collaborators", async (c) => {
     const auth = getAuthContext(c);
     const collectionId = c.req.param("collectionId");
@@ -1466,7 +1434,78 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     return c.json({ userId: target.id, username: target.username, role }, 201);
   });
 
-  // ── Complete Moderation: Reports, Actions Audit, Appeals (PD-038) ──────────
+  app.get("/api/v1/collections/:collectionId/collaborators", async (c) => {
+    const auth = getAuthContext(c);
+    const collectionId = c.req.param("collectionId");
+    const owned = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [row] = await tx
+        .select({ id: collections.id })
+        .from(collections)
+        .where(and(eq(collections.id, collectionId), eq(collections.userId, auth.user.id)))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!owned) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Collection not found" } }, 404);
+    }
+
+    const rows = await deps.db
+      .select({
+        userId: users.id,
+        username: users.username,
+        displayName: users.displayName,
+        avatarUrl: users.avatarUrl,
+        role: collectionCollaborators.role,
+        createdAt: collectionCollaborators.createdAt,
+      })
+      .from(collectionCollaborators)
+      .innerJoin(users, eq(users.id, collectionCollaborators.userId))
+      .where(eq(collectionCollaborators.collectionId, collectionId))
+      .orderBy(desc(collectionCollaborators.createdAt));
+
+    return c.json(
+      {
+        items: rows.map((r) => ({
+          userId: r.userId,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarUrl,
+          role: r.role,
+          createdAt: r.createdAt.toISOString(),
+        })),
+      },
+      200,
+    );
+  });
+
+  app.delete("/api/v1/collections/:collectionId/collaborators/:userId", async (c) => {
+    const auth = getAuthContext(c);
+    const collectionId = c.req.param("collectionId");
+    const targetUserId = c.req.param("userId");
+    const owned = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [row] = await tx
+        .select({ id: collections.id })
+        .from(collections)
+        .where(and(eq(collections.id, collectionId), eq(collections.userId, auth.user.id)))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!owned) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Collection not found" } }, 404);
+    }
+
+    await deps.db
+      .delete(collectionCollaborators)
+      .where(
+        and(
+          eq(collectionCollaborators.collectionId, collectionId),
+          eq(collectionCollaborators.userId, targetUserId),
+        ),
+      );
+    return c.body(null, 204);
+  });
+
+  // â”€â”€ Complete Moderation: Reports, Actions Audit, Appeals (PD-038) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const createReportRoute = createRoute({
     method: "post",
     path: "/api/v1/moderation/reports",
@@ -1509,21 +1548,61 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
   });
 
   app.get("/api/v1/moderation/reports", requireRole("ADMIN"), async (c) => {
+    const statusFilter = c.req.query("status");
+    const targetTypeFilter = c.req.query("targetType");
+    const conditions = [];
+    if (statusFilter && ["open", "resolved", "dismissed"].includes(statusFilter)) {
+      conditions.push(eq(moderationReports.status, statusFilter));
+    }
+    if (
+      targetTypeFilter &&
+      ["user", "review", "comment", "collection"].includes(targetTypeFilter)
+    ) {
+      conditions.push(eq(moderationReports.targetType, targetTypeFilter));
+    }
+
     const rows = await deps.db
       .select()
       .from(moderationReports)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(desc(moderationReports.createdAt))
       .limit(100);
+
+    const userIds = Array.from(
+      new Set(
+        rows
+          .flatMap((r) => [r.reporterId, r.resolvedByUserId])
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    const userMap = new Map<string, { username: string; displayName: string | null }>();
+    if (userIds.length > 0) {
+      const userRows = await deps.db
+        .select({ id: users.id, username: users.username, displayName: users.displayName })
+        .from(users)
+        .where(inArray(users.id, userIds));
+      for (const u of userRows) {
+        userMap.set(u.id, { username: u.username, displayName: u.displayName });
+      }
+    }
+
     return c.json(
       {
         items: rows.map((r) => ({
           id: r.id,
           reporterId: r.reporterId,
+          reporterUsername: r.reporterId ? (userMap.get(r.reporterId)?.username ?? null) : null,
+          reporterDisplayName: r.reporterId
+            ? (userMap.get(r.reporterId)?.displayName ?? null)
+            : null,
           targetType: r.targetType,
           targetId: r.targetId,
           category: r.category,
           reason: r.reason,
           status: r.status,
+          resolvedByUsername: r.resolvedByUserId
+            ? (userMap.get(r.resolvedByUserId)?.username ?? null)
+            : null,
           resolutionNote: r.resolutionNote,
           createdAt: r.createdAt.toISOString(),
         })),
@@ -1549,6 +1628,10 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       200: {
         description: "Report resolved & action logged",
         content: { "application/json": { schema: z.object({ actionId: z.string().uuid() }) } },
+      },
+      403: {
+        description: "Cannot suspend the instance OWNER account",
+        content: { "application/json": { schema: apiErrorSchema } },
       },
       404: {
         description: "Report not found",
@@ -1579,6 +1662,26 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         },
         404,
       );
+    }
+
+    if (body.action === "suspend_user" && report.targetType === "user") {
+      const [targetUser] = await deps.db
+        .select({ role: users.role })
+        .from(users)
+        .where(eq(users.id, report.targetId))
+        .limit(1);
+      if (targetUser?.role === "OWNER") {
+        return c.json(
+          {
+            error: {
+              code: "FORBIDDEN" as const,
+              message: "Cannot suspend the instance OWNER account",
+              requestId: c.get("requestId"),
+            },
+          },
+          403,
+        );
+      }
     }
 
     const actionId = await deps.db.transaction(async (tx) => {
@@ -1697,5 +1800,82 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       .orderBy(desc(moderationAppeals.createdAt))
       .limit(100);
     return c.json({ items: rows }, 200);
+  });
+
+  app.post("/api/v1/moderation/appeals/:appealId/resolve", requireRole("ADMIN"), async (c) => {
+    const auth = getAuthContext(c);
+    const appealId = c.req.param("appealId");
+    const raw = (await c.req.json().catch(() => ({}))) as {
+      status?: string;
+      decisionNote?: string;
+    };
+    const nextStatus = raw.status === "upheld" || raw.status === "overturned" ? raw.status : null;
+    if (!nextStatus) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Status must be 'upheld' or 'overturned'",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const [appeal] = await deps.db
+      .select()
+      .from(moderationAppeals)
+      .where(eq(moderationAppeals.id, appealId))
+      .limit(1);
+    if (!appeal) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Moderation appeal not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    const [updated] = await deps.db
+      .update(moderationAppeals)
+      .set({
+        status: nextStatus,
+        reviewedByUserId: auth.user.id,
+        decisionNote: raw.decisionNote?.trim() || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(moderationAppeals.id, appealId))
+      .returning();
+
+    if (nextStatus === "overturned") {
+      const [origAction] = await deps.db
+        .select()
+        .from(moderationActions)
+        .where(eq(moderationActions.id, appeal.actionId))
+        .limit(1);
+      if (origAction?.action === "suspend_user" && origAction.targetType === "user") {
+        await deps.db
+          .update(users)
+          .set({ isActive: true, updatedAt: new Date() })
+          .where(eq(users.id, origAction.targetId));
+      } else if (origAction?.action === "hide_content" && origAction.targetType === "review") {
+        await deps.db
+          .update(reviews)
+          .set({ isHidden: false, updatedAt: new Date() })
+          .where(eq(reviews.id, origAction.targetId));
+      } else if (origAction?.action === "hide_content" && origAction.targetType === "comment") {
+        await deps.db
+          .update(socialComments)
+          .set({ isHidden: false, updatedAt: new Date() })
+          .where(eq(socialComments.id, origAction.targetId));
+      }
+    }
+
+    return c.json({ appeal: updated }, 200);
   });
 }
