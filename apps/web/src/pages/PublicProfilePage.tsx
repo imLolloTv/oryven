@@ -36,11 +36,13 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ReportDialog } from "../components/community/ReportDialog.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 export function PublicProfilePage() {
   const { username } = useParams<{ username: string }>();
   const { user, markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [profile, setProfile] = useState<CommunityProfileResponse | null>(null);
@@ -130,7 +132,7 @@ export function PublicProfilePage() {
         </div>
         <Link to="/community" className={buttonVariants({ variant: "secondary", size: "sm" })}>
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Community
+          {t("profile.backToCommunity")}
         </Link>
       </div>
     );
@@ -155,7 +157,7 @@ export function PublicProfilePage() {
           className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Community
+          {t("profile.backToCommunity")}
         </Link>
       </div>
 

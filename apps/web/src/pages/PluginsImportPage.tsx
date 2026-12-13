@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { usePluginUiExtensions } from "../hooks/usePluginUiExtensions.ts";
+import { useI18n } from "../i18n/I18nContext.tsx";
 
 interface ImportJobItem {
   id: string;
@@ -29,6 +30,7 @@ interface ImportJobItem {
 
 export function PluginsImportPage() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const { extensions, loading: loadingExtensions } = usePluginUiExtensions();
 
   const [jobs, setJobs] = useState<ImportJobItem[]>([]);
@@ -57,12 +59,9 @@ export function PluginsImportPage() {
     <div className="mx-auto max-w-4xl space-y-7">
       <header className="space-y-1 border-b border-ink/[0.09] pb-5">
         <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-          Plugins &amp; Importers
+          {t("plugins.title")}
         </h1>
-        <p className="text-sm text-ink-secondary">
-          Active plugin pages and your personal import job history. Importers are installed as
-          separate out-of-process plugins rather than bundled into Oryven core.
-        </p>
+        <p className="text-sm text-ink-secondary">{t("plugins.subtitle")}</p>
       </header>
 
       <Card>
@@ -83,8 +82,8 @@ export function PluginsImportPage() {
             <EmptyState
               compact
               icon={<Puzzle className="h-5 w-5" />}
-              title="No active plugin pages"
-              description="Install and activate external plugins (such as importers or integrations) from a GitHub repository or ZIP archive in Administration."
+              title={t("plugins.emptyTitle")}
+              description={t("plugins.emptyDesc")}
               action={
                 isAdmin ? (
                   <Link to="/admin?section=plugins">

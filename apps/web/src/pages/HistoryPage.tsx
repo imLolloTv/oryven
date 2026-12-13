@@ -17,6 +17,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react
 import { Link } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
   formatDisplayDate,
@@ -47,6 +48,7 @@ function groupByMonth(
 
 export function HistoryPage() {
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [page, setPage] = useState(1);
@@ -145,11 +147,9 @@ export function HistoryPage() {
       <header className="flex flex-col justify-between gap-4 border-b border-ink/[0.09] pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Watch History
+            {t("history.title")}
           </h1>
-          <p className="text-sm text-ink-secondary">
-            Your personal chronological timeline of every screening and rewatch.
-          </p>
+          <p className="text-sm text-ink-secondary">{t("history.subtitle")}</p>
         </div>
 
         <Link to="/discover" className={buttonVariants({ variant: "secondary" })}>
@@ -168,7 +168,7 @@ export function HistoryPage() {
             <span>{error}</span>
           </div>
           <Button variant="secondary" size="sm" onClick={() => void loadHistory()}>
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       )}

@@ -40,6 +40,7 @@ import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog
 import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
 import { MediaExtrasSection } from "../components/media/MediaExtrasSection.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
   LIBRARY_STATUS_BADGE,
@@ -56,6 +57,7 @@ export function MovieDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<MovieDetailResponse | null>(null);
@@ -488,7 +490,7 @@ export function MovieDetailPage() {
               }}
             >
               <Repeat className="h-4 w-4" />
-              {watchCount > 0 ? "Log rewatch" : "Log watch"}
+              {watchCount > 0 ? t("detail.logRewatch") : t("detail.markMovieWatched")}
             </Button>
             <Button
               variant={inWatchlist ? "subtle" : "secondary"}
@@ -496,11 +498,11 @@ export function MovieDetailPage() {
               onClick={() => void handleQuickWatchlist()}
             >
               <Bookmark className={inWatchlist ? "h-4 w-4 fill-current text-ink" : "h-4 w-4"} />
-              {inWatchlist ? "In Watchlist" : "Add to Watchlist"}
+              {inWatchlist ? t("common.watchlist") : t("detail.addToLibrary")}
             </Button>
             <Button variant="secondary" onClick={() => setCollectionDialogOpen(true)}>
               <FolderPlus className="h-4 w-4" />
-              Add to collection
+              {t("detail.addToCollection")}
             </Button>
           </>
         }
@@ -513,7 +515,7 @@ export function MovieDetailPage() {
           <CardHeader>
             <div className="flex items-center justify-between gap-3">
               <div>
-                <CardTitle>Personal Library</CardTitle>
+                <CardTitle>{t("detail.personalTracking")}</CardTitle>
                 <CardDescription className="mt-0.5">
                   Private status, rating, and personal notes.
                 </CardDescription>

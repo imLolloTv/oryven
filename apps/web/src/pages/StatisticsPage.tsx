@@ -40,6 +40,7 @@ import {
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 function formatWatchDuration(totalMinutes: number): string {
@@ -133,6 +134,7 @@ function exportStatsPng(data: StatisticsOverviewResponse, rangeLabel: string) {
 
 export function StatisticsPage() {
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
   const currentYear = new Date().getFullYear();
 
@@ -299,7 +301,7 @@ export function StatisticsPage() {
             )}
             <Button type="button" size="sm" onClick={() => setGoalOpen(true)}>
               <Plus className="h-3.5 w-3.5" />
-              New goal
+              {t("statistics.addGoal")}
             </Button>
           </div>
         </div>

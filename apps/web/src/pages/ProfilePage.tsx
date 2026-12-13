@@ -36,6 +36,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatDisplayDate, mediaDetailPath } from "../lib/media.ts";
 
@@ -49,6 +50,7 @@ function formatHours(minutes: number): string {
 
 export function ProfilePage() {
   const { user, markSessionExpired } = useAuth();
+  const { t } = useI18n();
 
   const [activeTab, setActiveTab] = useState<ProfileSectionTab>("library");
   const [loading, setLoading] = useState(true);
@@ -279,22 +281,22 @@ export function ProfilePage() {
         items={[
           {
             value: "library",
-            label: "Featured Library",
+            label: t("profile.libraryHighlights"),
             icon: <Library className="h-3.5 w-3.5" />,
           },
           {
             value: "activity",
-            label: "Recent Activity",
+            label: t("profile.recentActivity"),
             icon: <Clock className="h-3.5 w-3.5" />,
           },
           {
             value: "collections",
-            label: "Collections",
+            label: t("profile.collections"),
             icon: <FolderHeart className="h-3.5 w-3.5" />,
           },
           {
             value: "reviews",
-            label: "Reviews",
+            label: t("profile.reviews"),
             icon: <MessageSquare className="h-3.5 w-3.5" />,
           },
         ]}

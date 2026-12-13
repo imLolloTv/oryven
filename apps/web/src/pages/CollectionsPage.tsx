@@ -17,11 +17,13 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatDisplayDate } from "../lib/media.ts";
 
 export function CollectionsPage() {
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
 
@@ -85,16 +87,14 @@ export function CollectionsPage() {
       <header className="flex flex-col justify-between gap-4 border-b border-ink/[0.09] pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Collections
+            {t("collections.title")}
           </h1>
-          <p className="text-sm text-ink-secondary">
-            Private ordered lists and collaborative shelves curated by you.
-          </p>
+          <p className="text-sm text-ink-secondary">{t("collections.subtitle")}</p>
         </div>
 
         <Button onClick={() => setCreateOpen(true)}>
           <Plus className="h-4 w-4" />
-          New collection
+          {t("collections.newCollection")}
         </Button>
       </header>
 
@@ -108,7 +108,7 @@ export function CollectionsPage() {
             <span>{error}</span>
           </div>
           <Button variant="secondary" size="sm" onClick={() => void loadCollections()}>
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       )}
@@ -124,8 +124,8 @@ export function CollectionsPage() {
       {!loading && !error && items.length === 0 && (
         <EmptyState
           icon={<FolderHeart className="h-5 w-5" />}
-          title="No collections yet"
-          description="Group movies and TV shows into your own private lists—ranked marathons, seasonal watches, or director retrospectives."
+          title={t("collections.emptyTitle")}
+          description={t("collections.emptyDesc")}
           action={
             <div className="flex flex-wrap justify-center gap-2.5">
               <Button size="sm" onClick={() => setCreateOpen(true)}>

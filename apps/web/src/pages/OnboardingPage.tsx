@@ -16,10 +16,12 @@ import { type FormEvent, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { UsernameField } from "../components/profile/UsernameField.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 export function OnboardingPage() {
   const { loading, bootstrapStatus, user, setUserProfile, markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const { notify } = useToast();
 
@@ -85,11 +87,8 @@ export function OnboardingPage() {
 
         <Card elevated>
           <CardHeader className="space-y-2">
-            <CardTitle className="text-xl">Pick your username</CardTitle>
-            <CardDescription>
-              Choose the unique handle that identifies your Oryven account. You can change it later
-              anytime in Profile or Settings.
-            </CardDescription>
+            <CardTitle className="text-xl">{t("onboarding.title")}</CardTitle>
+            <CardDescription>{t("onboarding.subtitle")}</CardDescription>
           </CardHeader>
 
           <CardContent>

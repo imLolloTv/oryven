@@ -24,6 +24,7 @@ import { type FormEvent, useState } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { OidcProviderButton } from "../components/auth/OidcProviderButton.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 interface AuthStatusBanner {
@@ -95,6 +96,7 @@ function getAuthStatusBanner(status: string | null): AuthStatusBanner | null {
 export function LoginPage() {
   const { loading, bootstrapStatus, authProviders, user, authError, sessionExpired, refreshAuth } =
     useAuth();
+  const { t } = useI18n();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -342,7 +344,7 @@ export function LoginPage() {
                       : "text-ink-secondary hover:text-ink"
                   }`}
                 >
-                  Sign in
+                  {t("auth.signIn")}
                 </button>
                 <button
                   type="button"
@@ -358,7 +360,7 @@ export function LoginPage() {
                       : "text-ink-secondary hover:text-ink"
                   }`}
                 >
-                  Create account
+                  {t("auth.createAccount")}
                 </button>
               </div>
             )}

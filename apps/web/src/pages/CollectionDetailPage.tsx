@@ -36,6 +36,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatReleaseYear, mediaDetailPath, normalizeDisplayMediaType } from "../lib/media.ts";
 
@@ -43,6 +44,7 @@ export function CollectionDetailPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<CollectionDetailResponse | null>(null);
@@ -268,7 +270,7 @@ export function CollectionDetailPage() {
             <span>{error ?? "Collection not found."}</span>
           </div>
           <Link to="/collections" className={buttonVariants({ variant: "secondary", size: "sm" })}>
-            Back to Collections
+            {t("collections.backToCollections")}
           </Link>
         </CardContent>
       </Card>
@@ -283,7 +285,7 @@ export function CollectionDetailPage() {
         <Breadcrumb
           items={[
             {
-              label: "Collections",
+              label: t("collections.title"),
               renderLink: (label) => (
                 <Link to="/collections" className="text-ink-secondary hover:text-ink">
                   {label}
@@ -302,7 +304,7 @@ export function CollectionDetailPage() {
               </h1>
               <Badge variant="neutral">
                 <Lock className="h-3 w-3" />
-                Private
+                {t("common.private")}
               </Badge>
             </div>
             {collection.description && (

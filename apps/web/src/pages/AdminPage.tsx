@@ -50,6 +50,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { OidcSetupWizard } from "../components/admin/OidcSetupWizard.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 type AdminSection = "system" | "users" | "plugins" | "moderation";
@@ -106,6 +107,7 @@ function parseAdminSection(raw: string | undefined): AdminSection {
 
 export function AdminPage() {
   const { user, authProviders, markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
   const { section } = useParams<{ section?: string }>();
   const navigate = useNavigate();
@@ -550,17 +552,14 @@ export function AdminPage() {
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-              Administration
+              {t("admin.title")}
             </h1>
             <Badge variant={user?.role === "OWNER" ? "warning" : "accent"}>
               <ShieldAlert className="h-3 w-3" />
               {user?.role === "OWNER" ? "OWNER" : "ADMIN"}
             </Badge>
           </div>
-          <p className="text-sm text-ink-secondary">
-            Dedicated instance console for system diagnostics, registration policies, user
-            approvals, plugins, and community moderation.
-          </p>
+          <p className="text-sm text-ink-secondary">{t("admin.subtitle")}</p>
         </div>
       </header>
 
