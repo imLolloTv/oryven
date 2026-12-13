@@ -13,6 +13,7 @@ import { ArrowLeft, ExternalLink, Puzzle, ShieldCheck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { usePluginUiExtensions } from "../hooks/usePluginUiExtensions.ts";
+import { useI18n } from "../i18n/I18nContext.tsx";
 
 function isSafeHttpsUrl(raw?: string): boolean {
   if (!raw) return false;
@@ -30,6 +31,7 @@ function isSafeRelativeEntryPath(raw?: string): boolean {
 }
 
 export function PluginExtensionPage() {
+  const { t } = useI18n();
   const { pluginId, extensionId } = useParams<{ pluginId: string; extensionId?: string }>();
   const { extensions, loading } = usePluginUiExtensions();
   const matched = extensions.find(
@@ -51,13 +53,13 @@ export function PluginExtensionPage() {
       <div className="mx-auto max-w-2xl py-8">
         <EmptyState
           icon={<Puzzle className="h-5 w-5" />}
-          title="Plugin page not found"
-          description="This plugin extension is not installed, is currently inactive, or does not have ui.register permission."
+          title={t("plugins.notFoundTitle")}
+          description={t("plugins.notFoundDesc")}
           action={
             <Link to="/plugins">
               <Button size="sm" variant="secondary">
                 <ArrowLeft className="h-3.5 w-3.5" />
-                Back to Plugins
+                {t("plugins.backToPlugins")}
               </Button>
             </Link>
           }

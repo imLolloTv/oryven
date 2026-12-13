@@ -2,6 +2,7 @@ import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } fro
 import { AlertTriangle, ArrowLeft, Check, Copy, Home, LogIn, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useI18n } from "../i18n/I18nContext.tsx";
 
 interface ErrorCopy {
   title: string;
@@ -48,12 +49,21 @@ function getErrorCopy(code: string | null): ErrorCopy {
 }
 
 export function StatusErrorPage() {
+  const { t } = useI18n();
   const [searchParams] = useSearchParams();
   const [copied, setCopied] = useState(false);
 
   const code = searchParams.get("code") ?? "500";
   const requestId = searchParams.get("requestId");
   const copy = getErrorCopy(code);
+  const localizedTitle =
+    code === "404"
+      ? t("statusError.notFoundTitle")
+      : code === "403"
+        ? t("statusError.forbiddenTitle")
+        : code === "500"
+          ? t("statusError.title")
+          : copy.title;
 
   const handleCopyRequestId = async () => {
     if (!requestId) return;
@@ -88,7 +98,7 @@ export function StatusErrorPage() {
             <div className="text-xs font-semibold tracking-wider text-ink-muted uppercase tabular-nums">
               Error {code}
             </div>
-            <CardTitle className="text-xl">{copy.title}</CardTitle>
+            <CardTitle className="text-xl">{localizedTitle}</CardTitle>
             <CardDescription>{copy.description}</CardDescription>
           </CardHeader>
 

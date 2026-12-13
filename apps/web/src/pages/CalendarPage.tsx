@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { MediaRemindersPanel } from "../components/notifications/MediaRemindersPanel.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { mediaDetailPath } from "../lib/media.ts";
 
@@ -58,6 +59,7 @@ function formatDayHeading(iso: string): string {
 
 export function CalendarPage() {
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const now = useMemo(() => new Date(), []);
 
   const [view, setView] = useState<CalendarView>("agenda");
@@ -193,7 +195,7 @@ export function CalendarPage() {
             {items.length} {items.length === 1 ? "release" : "releases"}
           </Badge>
           <Button size="sm" variant="secondary" onClick={resetToday}>
-            Today
+            {t("calendar.today")}
           </Button>
         </div>
       </div>
@@ -216,12 +218,12 @@ export function CalendarPage() {
       ) : items.length === 0 && view === "agenda" ? (
         <EmptyState
           icon={<CalendarIcon className="h-5 w-5" />}
-          title={`No releases in ${monthLabel}`}
-          description="Track upcoming movies or sync TV show seasons in your library to populate the calendar."
+          title={t("calendar.emptyTitle")}
+          description={t("calendar.emptyDesc")}
           action={
             <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
               <Compass className="h-3.5 w-3.5" />
-              Discover titles
+              {t("home.exploreDiscover")}
             </Link>
           }
         />

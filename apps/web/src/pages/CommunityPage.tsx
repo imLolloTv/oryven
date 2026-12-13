@@ -49,6 +49,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ReportDialog } from "../components/community/ReportDialog.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatDisplayDate, mediaDetailPath } from "../lib/media.ts";
 
@@ -56,6 +57,7 @@ type CommunityTab = "feed" | "members";
 
 export function CommunityPage() {
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [activeTab, setActiveTab] = useState<CommunityTab>("feed");
@@ -177,10 +179,10 @@ export function CommunityPage() {
     <div className="space-y-7">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Community</h1>
-          <p className="text-sm text-ink-secondary">
-            Instance-local watch activity, member reviews, and connections.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+            {t("community.title")}
+          </h1>
+          <p className="text-sm text-ink-secondary">{t("community.subtitle")}</p>
         </div>
 
         <Link

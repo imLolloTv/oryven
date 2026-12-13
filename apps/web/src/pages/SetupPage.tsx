@@ -13,10 +13,12 @@ import { KeyRound, Lock, ShieldCheck, Terminal, User } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 export function SetupPage() {
   const { loading, bootstrapStatus, user, authError, refreshAuth } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const oidcConfigured = bootstrapStatus?.oidcConfigured ?? false;
 
@@ -175,7 +177,7 @@ export function SetupPage() {
                       : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                   }`}
                 >
-                  OIDC Sign-In
+                  {t("setup.oidcTab")}
                 </button>
                 <button
                   type="button"
@@ -191,7 +193,7 @@ export function SetupPage() {
                       : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                   }`}
                 >
-                  Local Account
+                  {t("setup.localTab")}
                 </button>
               </div>
             )}

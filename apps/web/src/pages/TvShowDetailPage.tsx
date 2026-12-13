@@ -46,6 +46,7 @@ import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDeta
 import { MediaExtrasSection } from "../components/media/MediaExtrasSection.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
+import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
   LIBRARY_STATUS_BADGE,
@@ -66,6 +67,7 @@ export function TvShowDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<TvShowDetailResponse | null>(null);
@@ -657,11 +659,11 @@ export function TvShowDetailPage() {
               onClick={() => void handleQuickWatchlist()}
             >
               <Bookmark className={inWatchlist ? "h-4 w-4 fill-current text-ink" : "h-4 w-4"} />
-              {inWatchlist ? "In Watchlist" : "Add to Watchlist"}
+              {inWatchlist ? t("common.watchlist") : t("detail.addToWatchlist")}
             </Button>
             <Button variant="secondary" onClick={() => setCollectionDialogOpen(true)}>
               <FolderPlus className="h-4 w-4" />
-              Add to collection
+              {t("detail.addToCollection")}
             </Button>
           </>
         }
@@ -673,7 +675,7 @@ export function TvShowDetailPage() {
           <CardHeader>
             <div className="flex items-center justify-between gap-3">
               <div>
-                <CardTitle>Personal Library</CardTitle>
+                <CardTitle>{t("detail.personalTracking")}</CardTitle>
                 <CardDescription className="mt-0.5">
                   Private series status, rating, and personal notes.
                 </CardDescription>
