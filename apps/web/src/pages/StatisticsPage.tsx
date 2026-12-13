@@ -314,10 +314,10 @@ export function StatisticsPage() {
                   setSelectedRange(preset);
                   if (preset !== "all") setSelectedYear("all");
                 }}
-                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   selectedRange === preset
-                    ? "bg-ink text-accent-ink"
-                    : "text-ink-secondary hover:text-ink"
+                    ? "bg-accent-active text-accent-ink shadow-sm"
+                    : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                 }`}
               >
                 {preset === "all" ? "All" : preset === "custom" ? "Custom" : preset}

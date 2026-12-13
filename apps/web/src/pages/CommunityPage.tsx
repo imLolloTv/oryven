@@ -846,7 +846,7 @@ export function CommunityPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Lock className="h-4 w-4 text-ink" />
-                Per-Section Privacy (PD-026 / PD-027)
+                Per-Section Privacy
               </CardTitle>
               <CardDescription>
                 Control who on this instance can see each section of your profile. Auto-publishing
@@ -913,7 +913,7 @@ export function CommunityPage() {
                       }
                       className="h-4 w-4 rounded accent-ink"
                     />
-                    Require manual approval for new followers (PD-030)
+                    Require manual approval for new followers
                   </label>
 
                   <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
@@ -925,8 +925,8 @@ export function CommunityPage() {
                       }
                       className="h-4 w-4 rounded accent-ink"
                     />
-                    Automatically publish watch activity to community feed (PD-036, only when
-                    Activity is shared)
+                    Automatically publish watch activity to community feed (only when Activity is
+                    shared)
                   </label>
                 </div>
 
@@ -1043,7 +1043,7 @@ export function CommunityPage() {
               </CardTitle>
               <CardDescription>
                 Appeal a moderation decision by providing the moderation action ID and your
-                explanation (PD-038).
+                explanation.
               </CardDescription>
             </CardHeader>
             <CardContent>

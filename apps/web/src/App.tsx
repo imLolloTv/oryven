@@ -13,6 +13,7 @@ import {
 } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
+import { RouteDocumentTitle } from "./hooks/useDocumentTitle.ts";
 import { I18nProvider, useI18n } from "./i18n/I18nContext.tsx";
 
 const AdminPage = lazy(() =>
@@ -386,6 +387,7 @@ export function App() {
     <I18nProvider>
       <BrowserRouter>
         <ScrollToTop />
+        <RouteDocumentTitle />
         <ToastProvider>
           <AuthProvider>
             <AppRoutes />
