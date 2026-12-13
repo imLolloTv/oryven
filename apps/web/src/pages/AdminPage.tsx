@@ -1,4 +1,4 @@
-import { OryvenApiError } from "@oryven/api-client";
+﻿import { OryvenApiError } from "@oryven/api-client";
 import type {
   ModerationActionType,
   ReadinessResponse,
@@ -48,6 +48,9 @@ import {
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { AdminEmailAndNotificationsCard } from "../components/admin/AdminEmailAndNotificationsCard.tsx";
+import { AdminModerationSection } from "../components/admin/AdminModerationSection.tsx";
+import { AdminUsersSection } from "../components/admin/AdminUsersSection.tsx";
 import { OidcSetupWizard } from "../components/admin/OidcSetupWizard.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiClient } from "../lib/api.ts";
@@ -158,7 +161,7 @@ export function AdminPage() {
     navigate(`/admin/${next}`);
   };
 
-  // ── System & Registration loaders ──────────────────────────────────────────
+  // â”€â”€ System & Registration loaders â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const loadSystemDiagnostics = useCallback(async () => {
     setSystemLoading(true);
     setSystemError(null);
@@ -221,7 +224,7 @@ export function AdminPage() {
     }
   };
 
-  // ── Users loader ───────────────────────────────────────────────────────────
+  // â”€â”€ Users loader â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const loadUsers = useCallback(async () => {
     setUsersLoading(true);
     setUsersError(null);
@@ -239,7 +242,7 @@ export function AdminPage() {
     }
   }, [markSessionExpired]);
 
-  // ── Plugins loader ─────────────────────────────────────────────────────────
+  // â”€â”€ Plugins loader â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const loadPlugins = useCallback(async () => {
     setPluginsLoading(true);
     setPluginsError(null);
@@ -262,7 +265,7 @@ export function AdminPage() {
     }
   }, [markSessionExpired]);
 
-  // ── Moderation loader ──────────────────────────────────────────────────────
+  // â”€â”€ Moderation loader â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const loadModeration = useCallback(async () => {
     setModerationLoading(true);
     setModerationError(null);
@@ -315,7 +318,7 @@ export function AdminPage() {
     loadModeration,
   ]);
 
-  // ── Registration & Invite handlers ─────────────────────────────────────────
+  // â”€â”€ Registration & Invite handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleSaveRegistrationMode = async (nextMode: RegistrationMode) => {
     setSavingRegMode(true);
     try {
@@ -359,7 +362,7 @@ export function AdminPage() {
     }
   };
 
-  // ── User management handlers ───────────────────────────────────────────────
+  // â”€â”€ User management handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleUpdateUser = async (
     target: UserProfile,
     patch: {
@@ -381,7 +384,7 @@ export function AdminPage() {
     }
   };
 
-  // ── Plugin admin handlers ──────────────────────────────────────────────────
+  // â”€â”€ Plugin admin handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleInstallPluginFromGitHub = async (event: FormEvent) => {
     event.preventDefault();
     if (!pluginGitHubUrl.trim()) return;
@@ -490,7 +493,7 @@ export function AdminPage() {
     }
   };
 
-  // ── Moderation handlers ────────────────────────────────────────────────────
+  // â”€â”€ Moderation handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleResolveReport = async (event: FormEvent, reportId: string) => {
     event.preventDefault();
     if (resolveReason.trim().length < 3) {
@@ -571,7 +574,7 @@ export function AdminPage() {
         onChange={handleSectionChange}
       />
 
-      {/* ── SYSTEM TAB ──────────────────────────────────────────────────────── */}
+      {/* â”€â”€ SYSTEM TAB â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {activeSection === "system" && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -588,7 +591,7 @@ export function AdminPage() {
               onClick={() => void loadSystemDiagnostics()}
             >
               <RefreshCw className={systemLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-              {systemLoading ? "Checking…" : "Refresh status"}
+              {systemLoading ? "Checkingâ€¦" : "Refresh status"}
             </Button>
           </div>
 
@@ -611,7 +614,11 @@ export function AdminPage() {
                   <Activity className="h-4 w-4 text-ink-secondary" />
                 </div>
                 <CardTitle className="text-lg">
-                  {systemLoading ? "Checking…" : systemInfo ? `v${systemInfo.version}` : "Offline"}
+                  {systemLoading
+                    ? "Checkingâ€¦"
+                    : systemInfo
+                      ? `v${systemInfo.version}`
+                      : "Offline"}
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -630,7 +637,7 @@ export function AdminPage() {
                   <Database className="h-4 w-4 text-ink-secondary" />
                 </div>
                 <CardTitle className="text-lg">
-                  {systemLoading ? "Checking…" : dbStatus === "up" ? "Connected" : "Unavailable"}
+                  {systemLoading ? "Checkingâ€¦" : dbStatus === "up" ? "Connected" : "Unavailable"}
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -660,104 +667,7 @@ export function AdminPage() {
             </Card>
           </div>
 
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Link2 className="h-4 w-4 text-ink-secondary" />
-                <CardTitle>Registration Policy &amp; Invites</CardTitle>
-              </div>
-              <CardDescription>
-                Control how new users can register on this Oryven instance.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-0.5">
-                  <div className="text-xs font-medium text-ink">Registration Mode</div>
-                  <p className="text-xs text-ink-secondary">
-                    Choose open sign-up, invite-only links, or administrator approval.
-                  </p>
-                </div>
-                <Select
-                  aria-label="Registration mode"
-                  value={registrationMode}
-                  disabled={savingRegMode}
-                  onChange={(e) =>
-                    void handleSaveRegistrationMode(e.target.value as RegistrationMode)
-                  }
-                  className="sm:w-56"
-                >
-                  <option value="open">Open registration</option>
-                  <option value="invite_only">Invite only</option>
-                  <option value="approval_required">Approval required</option>
-                </Select>
-              </div>
-
-              <form
-                onSubmit={(e) => void handleCreateInvite(e)}
-                className="flex flex-col gap-2 border-t border-ink/[0.08] pt-4 sm:flex-row"
-              >
-                <Input
-                  value={inviteLabel}
-                  onChange={(e) => setInviteLabel(e.target.value)}
-                  placeholder="Invite label (e.g. Friend's name)"
-                  aria-label="Invite label"
-                  maxLength={128}
-                />
-                <Button type="submit" disabled={creatingInvite} className="shrink-0">
-                  <Plus className="h-4 w-4" />
-                  {creatingInvite ? "Creating…" : "Create invite link"}
-                </Button>
-              </form>
-
-              {latestInviteUrl && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-ink/35 bg-ink/10 p-3 text-xs text-ink">
-                  <code className="truncate">{latestInviteUrl}</code>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(latestInviteUrl);
-                      notify("Invite URL copied to clipboard.", "success");
-                    }}
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy
-                  </Button>
-                </div>
-              )}
-
-              {invites.length > 0 && (
-                <ul className="space-y-2">
-                  {invites.map((inv) => (
-                    <li
-                      key={inv.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-medium text-ink">{inv.label ?? "Unnamed invite"}</div>
-                        <div className="text-ink-secondary">
-                          Uses: {inv.useCount}/{inv.maxUses}
-                          {inv.revokedAt ? " · Revoked" : ""}
-                        </div>
-                      </div>
-                      {!inv.revokedAt && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void handleRevokeInvite(inv.id)}
-                          className="text-state-crimson-soft hover:bg-state-crimson/15 hover:text-white"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Revoke
-                        </Button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
+          <AdminEmailAndNotificationsCard />
 
           {systemInfo && (
             <Card>
@@ -815,224 +725,10 @@ export function AdminPage() {
         </div>
       )}
 
-      {/* ── USERS & APPROVALS TAB ───────────────────────────────────────────── */}
-      {activeSection === "users" && (
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <CardTitle>Users &amp; Registration Approvals</CardTitle>
-                <CardDescription>
-                  Approve or reject pending accounts, manage roles, or suspend access.
-                  Administrators never have access to private user libraries or watch history.
-                </CardDescription>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant={userFilter === "all" ? "primary" : "secondary"}
-                  onClick={() => setUserFilter("all")}
-                >
-                  All ({usersList.length})
-                </Button>
-                <Button
-                  size="sm"
-                  variant={userFilter === "pending" ? "primary" : "secondary"}
-                  onClick={() => setUserFilter("pending")}
-                >
-                  Pending ({pendingUsersCount})
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={usersLoading}
-                  onClick={() => void loadUsers()}
-                  aria-label="Refresh users"
-                >
-                  <RefreshCw
-                    className={usersLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-                  />
-                </Button>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {usersError && (
-              <div
-                role="alert"
-                className="rounded-xl border border-state-crimson/30 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
-              >
-                {usersError}
-              </div>
-            )}
+      {/* â”€â”€ USERS & APPROVALS TAB â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {activeSection === "users" && <AdminUsersSection />}
 
-            {usersLoading ? (
-              <div className="space-y-2.5">
-                <Skeleton className="h-16 w-full rounded-xl" />
-                <Skeleton className="h-16 w-full rounded-xl" />
-              </div>
-            ) : visibleUsers.length === 0 ? (
-              <EmptyState
-                compact
-                icon={<Users className="h-5 w-5" />}
-                title={userFilter === "pending" ? "No pending approvals" : "No users found"}
-                description={
-                  userFilter === "pending"
-                    ? "All registered accounts have already been reviewed."
-                    : "No accounts returned by /api/v1/admin/users."
-                }
-              />
-            ) : (
-              <ul className="space-y-2.5">
-                {visibleUsers.map((member) => {
-                  const isSelf = member.id === user?.id;
-                  const busy = updatingUserId === member.id;
-                  return (
-                    <li
-                      key={member.id}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <Avatar
-                          src={member.avatarUrl}
-                          name={member.displayName ?? member.username}
-                          size="sm"
-                        />
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="truncate text-sm font-medium text-ink">
-                              {member.displayName ?? member.username}
-                            </span>
-                            <span className="text-xs text-ink-secondary">@{member.username}</span>
-                            <Badge
-                              variant={
-                                member.role === "OWNER"
-                                  ? "warning"
-                                  : member.role === "ADMIN"
-                                    ? "accent"
-                                    : "neutral"
-                              }
-                            >
-                              {member.role}
-                            </Badge>
-                            {member.approvalStatus === "pending" && (
-                              <Badge variant="warning">Pending approval</Badge>
-                            )}
-                            {member.approvalStatus === "rejected" && (
-                              <Badge variant="danger">Rejected</Badge>
-                            )}
-                            {!member.isActive && member.approvalStatus === "approved" && (
-                              <Badge variant="danger">Suspended</Badge>
-                            )}
-                          </div>
-                          <div className="text-xs text-ink-muted">
-                            {member.email ? `${member.email} · ` : ""}
-                            Joined {new Date(member.createdAt).toLocaleDateString()}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {member.approvalStatus === "pending" && (
-                          <>
-                            <Button
-                              size="sm"
-                              disabled={busy}
-                              onClick={() =>
-                                void handleUpdateUser(
-                                  member,
-                                  { approvalStatus: "approved", isActive: true },
-                                  `Approved @${member.username}.`,
-                                )
-                              }
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Approve
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={busy}
-                              className="text-state-crimson-soft hover:bg-state-crimson/15 hover:text-white"
-                              onClick={() =>
-                                void handleUpdateUser(
-                                  member,
-                                  { approvalStatus: "rejected", isActive: false },
-                                  `Rejected @${member.username}.`,
-                                )
-                              }
-                            >
-                              <XCircle className="h-3.5 w-3.5" />
-                              Reject
-                            </Button>
-                          </>
-                        )}
-
-                        {member.role === "OWNER" ? (
-                          <Badge variant="neutral">Protected owner</Badge>
-                        ) : (
-                          member.approvalStatus !== "pending" &&
-                          !isSelf && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                disabled={busy}
-                                onClick={() =>
-                                  void handleUpdateUser(
-                                    member,
-                                    { role: member.role === "ADMIN" ? "USER" : "ADMIN" },
-                                    `Updated @${member.username} role.`,
-                                  )
-                                }
-                              >
-                                {member.role === "ADMIN" ? "Demote to USER" : "Promote to ADMIN"}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={busy}
-                                className={
-                                  member.isActive
-                                    ? "text-state-crimson-soft hover:bg-state-crimson/15 hover:text-white"
-                                    : "text-state-emerald"
-                                }
-                                onClick={() =>
-                                  void handleUpdateUser(
-                                    member,
-                                    { isActive: !member.isActive },
-                                    member.isActive
-                                      ? `Suspended @${member.username}.`
-                                      : `Reactivated @${member.username}.`,
-                                  )
-                                }
-                              >
-                                {member.isActive ? (
-                                  <>
-                                    <UserX className="h-3.5 w-3.5" />
-                                    Suspend
-                                  </>
-                                ) : (
-                                  <>
-                                    <UserCheck className="h-3.5 w-3.5" />
-                                    Activate
-                                  </>
-                                )}
-                              </Button>
-                            </>
-                          )
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* ── PLUGINS TAB ─────────────────────────────────────────────────────── */}
+      {/* â”€â”€ PLUGINS TAB â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {activeSection === "plugins" && (
         <div className="space-y-6">
           <Card>
@@ -1071,7 +767,7 @@ export function AdminPage() {
                   size="sm"
                   disabled={installingPlugin || !pluginGitHubUrl.trim()}
                 >
-                  {installingPlugin ? "Installing…" : "Install from GitHub"}
+                  {installingPlugin ? "Installingâ€¦" : "Install from GitHub"}
                 </Button>
               </form>
 
@@ -1092,7 +788,7 @@ export function AdminPage() {
                   <code>plugin.json</code>.
                 </p>
                 <Button type="submit" size="sm" disabled={installingPlugin || !pluginZipFile}>
-                  {installingPlugin ? "Uploading…" : "Upload & Install ZIP"}
+                  {installingPlugin ? "Uploadingâ€¦" : "Upload & Install ZIP"}
                 </Button>
               </form>
             </CardContent>
@@ -1186,242 +882,8 @@ export function AdminPage() {
         </div>
       )}
 
-      {/* ── MODERATION TAB ──────────────────────────────────────────────────── */}
-      {activeSection === "moderation" && (
-        <div className="space-y-5">
-          {moderationError && (
-            <div
-              role="alert"
-              className="rounded-xl border border-state-crimson/30 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
-            >
-              {moderationError}
-            </div>
-          )}
-
-          <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <Flag className="h-4 w-4 text-ink" />
-                    Moderation Queue
-                  </CardTitle>
-                  <CardDescription>
-                    Review community reports and record auditable moderation decisions.
-                  </CardDescription>
-                </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={moderationLoading}
-                  onClick={() => void loadModeration()}
-                >
-                  <RefreshCw
-                    className={moderationLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-                  />
-                  Refresh queue
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {moderationLoading ? (
-                <Skeleton className="h-24 w-full rounded-xl" />
-              ) : reports.length === 0 ? (
-                <EmptyState
-                  compact
-                  icon={<Flag className="h-5 w-5" />}
-                  title="Moderation queue is clear"
-                  description="No community reports have been submitted yet."
-                />
-              ) : (
-                <ul className="space-y-3">
-                  {reports.map((report) => {
-                    const isOpen = report.status === "open";
-                    const isResolving = resolvingReportId === report.id;
-                    return (
-                      <li
-                        key={report.id}
-                        className="space-y-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Badge variant={isOpen ? "warning" : "neutral"}>
-                                {report.status}
-                              </Badge>
-                              <Badge variant="neutral">{report.targetType}</Badge>
-                              <Badge variant="info">{report.category}</Badge>
-                              <span className="text-[11px] text-ink-muted">
-                                {new Date(report.createdAt).toLocaleString()}
-                              </span>
-                            </div>
-                            <p className="text-sm text-ink">{report.reason}</p>
-                            <div className="text-[11px] text-ink-muted">
-                              Target ID: <code>{report.targetId}</code>
-                            </div>
-                            {report.resolutionNote && (
-                              <div className="text-xs text-ink-secondary">
-                                Resolution note: {report.resolutionNote}
-                              </div>
-                            )}
-                          </div>
-
-                          {isOpen && !isResolving && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => {
-                                setResolvingReportId(report.id);
-                                setResolveAction("dismiss");
-                                setResolveReason("");
-                              }}
-                            >
-                              Review &amp; Resolve
-                            </Button>
-                          )}
-                        </div>
-
-                        {isResolving && (
-                          <form
-                            onSubmit={(e) => void handleResolveReport(e, report.id)}
-                            className="space-y-3 border-t border-ink/[0.08] pt-3"
-                          >
-                            <div className="grid gap-3 sm:grid-cols-2">
-                              <div className="space-y-1">
-                                <label
-                                  htmlFor={`mod-action-${report.id}`}
-                                  className="block text-xs font-medium text-ink-subtle"
-                                >
-                                  Action
-                                </label>
-                                <Select
-                                  id={`mod-action-${report.id}`}
-                                  value={resolveAction}
-                                  onChange={(e) =>
-                                    setResolveAction(e.target.value as ModerationActionType)
-                                  }
-                                >
-                                  <option value="dismiss">Dismiss report</option>
-                                  <option value="warn_user">Warn user</option>
-                                  <option value="hide_content">Hide content</option>
-                                  <option value="restore_content">Restore content</option>
-                                  <option value="suspend_user">Suspend user</option>
-                                  <option value="unsuspend_user">Unsuspend user</option>
-                                </Select>
-                              </div>
-                            </div>
-                            <div className="space-y-1">
-                              <label
-                                htmlFor={`mod-reason-${report.id}`}
-                                className="block text-xs font-medium text-ink-subtle"
-                              >
-                                Resolution reason (recorded in audit log)
-                              </label>
-                              <Textarea
-                                id={`mod-reason-${report.id}`}
-                                rows={2}
-                                required
-                                value={resolveReason}
-                                onChange={(e) => setResolveReason(e.target.value)}
-                                placeholder="Explain the decision for auditability…"
-                              />
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <Button type="submit" size="sm" disabled={submittingResolve}>
-                                {submittingResolve ? "Saving…" : "Confirm decision"}
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setResolvingReportId(null)}
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          </form>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Appeals */}
-          <Card>
-            <CardHeader>
-              <CardTitle>User Appeals</CardTitle>
-              <CardDescription>
-                Appeals submitted by members against moderation actions.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {appeals.length === 0 ? (
-                <p className="text-xs text-ink-secondary">No moderation appeals recorded.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {appeals.map((appeal) => (
-                    <li
-                      key={appeal.id}
-                      className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant={appeal.status === "open" ? "warning" : "neutral"}>
-                          {appeal.status}
-                        </Badge>
-                        <span className="text-ink-muted">
-                          Action <code>{appeal.actionId}</code>
-                        </span>
-                        <span className="text-ink-muted">
-                          {new Date(appeal.createdAt).toLocaleString()}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-ink">{appeal.reason}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Audit Log */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Moderation Audit Log</CardTitle>
-              <CardDescription>
-                Immutable record of moderation actions executed on this instance.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {actions.length === 0 ? (
-                <p className="text-xs text-ink-secondary">No moderation actions logged yet.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {actions.map((act) => (
-                    <li
-                      key={act.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="neutral">{act.action}</Badge>
-                          <span className="text-ink-secondary">{act.targetType}</span>
-                          <span className="text-ink">{act.reason}</span>
-                        </div>
-                      </div>
-                      <span className="text-ink-muted">
-                        {new Date(act.createdAt).toLocaleString()}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      {/* Moderation Tab */}
+      {activeSection === "moderation" && <AdminModerationSection />}
     </div>
   );
 }

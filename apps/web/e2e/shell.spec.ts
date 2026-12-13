@@ -1622,6 +1622,28 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/moderation/appeals") {
         return route.fulfill({ json: { items: [] } });
       }
+      if (url.pathname === "/api/v1/admin/email/settings") {
+        return route.fulfill({
+          json: {
+            enabled: false,
+            provider: "disabled",
+            fromAddress: null,
+            fromName: "Oryven",
+            smtpHost: null,
+            smtpPort: 587,
+            smtpSecure: false,
+            smtpUser: null,
+            hasSmtpPassword: false,
+            relayUrl: null,
+            hasRelayApiKey: false,
+            lastTestStatus: null,
+            lastTestedAt: null,
+          },
+        });
+      }
+      if (url.pathname === "/api/v1/admin/notifications/channels") {
+        return route.fulfill({ json: { items: [] } });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -1634,10 +1656,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await page.getByRole("tab", { name: /Moderation/i }).click();
     await expect(page).toHaveURL(/\/admin\/moderation$/);
     await expect(page.getByText("Off-topic spam review")).toBeVisible();
-    await page.getByRole("button", { name: /Review & Resolve/i }).click();
-    await page.getByLabel(/Resolution reason/i).fill("Removed spam content");
-    await page.getByRole("button", { name: /Confirm decision/i }).click();
-    await expect(page.getByText("Removed spam content")).toBeVisible();
+    await page.getByRole("button", { name: /^Review$/i }).click();
+    await page.getByLabel(/Internal note/i).fill("Removed spam content");
+    await page.getByRole("button", { name: /Apply decision/i }).click();
+    await expect(page.getByText(/Moderation decision recorded/i)).toBeVisible();
 
     // Non-admin user is blocked from /admin
     currentRole = "USER";

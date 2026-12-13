@@ -57,6 +57,57 @@ export const registrationInvites = pgTable(
   (table) => [index("registration_invites_created_idx").on(table.createdAt)],
 );
 
+/**
+ * Singleton instance-level email provider configuration (id = 1).
+ * Configured exclusively by instance administrators (#78).
+ */
+export const instanceEmailSettings = pgTable(
+  "instance_email_settings",
+  {
+    id: integer("id").default(1).primaryKey(),
+    enabled: boolean("enabled").default(false).notNull(),
+    provider: varchar("provider", { length: 32 }).default("disabled").notNull(),
+    fromAddress: varchar("from_address", { length: 320 }),
+    fromName: varchar("from_name", { length: 128 }).default("Oryven").notNull(),
+    smtpHost: varchar("smtp_host", { length: 255 }),
+    smtpPort: integer("smtp_port").default(587).notNull(),
+    smtpSecure: boolean("smtp_secure").default(false).notNull(),
+    smtpUser: varchar("smtp_user", { length: 320 }),
+    smtpPassword: varchar("smtp_password", { length: 1024 }),
+    relayUrl: varchar("relay_url", { length: 2048 }),
+    relayApiKey: varchar("relay_api_key", { length: 1024 }),
+    lastTestStatus: varchar("last_test_status", { length: 64 }),
+    lastTestedAt: timestamp("last_tested_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [check("instance_email_settings_singleton_chk", sql`${table.id} = 1`)],
+);
+
+/**
+ * Single-use, time-limited, SHA-256 hashed tokens for password reset & email verification (#78).
+ */
+export const authActionTokens = pgTable(
+  "auth_action_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    purpose: varchar("purpose", { length: 32 }).notNull(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("auth_action_tokens_user_purpose_idx").on(table.userId, table.purpose),
+    index("auth_action_tokens_expires_idx").on(table.expiresAt),
+  ],
+);
+
+export type InstanceEmailSettingsRow = typeof instanceEmailSettings.$inferSelect;
+export type AuthActionTokenRow = typeof authActionTokens.$inferSelect;
+
 export type InstanceStateRow = typeof instanceState.$inferSelect;
 export type NewInstanceStateRow = typeof instanceState.$inferInsert;
 export type RegistrationInviteRow = typeof registrationInvites.$inferSelect;

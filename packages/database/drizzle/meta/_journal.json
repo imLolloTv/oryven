@@ -183,6 +183,13 @@
       "when": 1797159600000,
       "tag": "0025_user_locale_and_media_localizations",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797163200000,
+      "tag": "0026_admin_email_and_push_notifications",
+      "breakpoints": true
     }
   ]
 }

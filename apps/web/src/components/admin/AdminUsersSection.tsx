@@ -1,0 +1,639 @@
+import { OryvenApiError } from "@oryven/api-client";
+import type { RegistrationMode, UserProfile } from "@oryven/shared";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Dialog,
+  Input,
+  Pagination,
+  Select,
+  Skeleton,
+  useToast,
+} from "@oryven/ui";
+import {
+  CheckCircle2,
+  Copy,
+  Link2,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  Trash2,
+  UserCheck,
+  UserX,
+  Users,
+} from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useAuth } from "../../contexts/AuthContext.tsx";
+import { apiClient } from "../../lib/api.ts";
+
+export function AdminUsersSection() {
+  const { user, markSessionExpired } = useAuth();
+  const { notify } = useToast();
+
+  // Users table state
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<string>("newest");
+  const [loadingUsers, setLoadingUsers] = useState(true);
+  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Registration & Invites state (consolidated from System tab per #79)
+  const [regMode, setRegMode] = useState<RegistrationMode>("open");
+  const [savingRegMode, setSavingRegMode] = useState(false);
+  const [invites, setInvites] = useState<
+    Awaited<ReturnType<typeof apiClient.listRegistrationInvites>>["items"]
+  >([]);
+  const [inviteLabel, setInviteLabel] = useState("");
+  const [inviteMaxUses, setInviteMaxUses] = useState("1");
+  const [creatingInvite, setCreatingInvite] = useState(false);
+  const [latestInviteUrl, setLatestInviteUrl] = useState<string | null>(null);
+
+  const loadUsers = useCallback(async () => {
+    setLoadingUsers(true);
+    try {
+      const res = await apiClient.listAdminUsers(page, 20, {
+        q: searchQuery.trim() || undefined,
+        role: roleFilter || undefined,
+        status: statusFilter,
+        sort: sortBy,
+      });
+      setUsers(res.items);
+      setTotalPages(Math.max(1, res.pagination.totalPages));
+      setTotalItems(res.pagination.totalItems);
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      notify(err instanceof Error ? err.message : "Failed to load users.", "error");
+    } finally {
+      setLoadingUsers(false);
+    }
+  }, [page, searchQuery, roleFilter, statusFilter, sortBy, markSessionExpired, notify]);
+
+  const loadRegistration = useCallback(async () => {
+    try {
+      const [regRes, invitesRes] = await Promise.all([
+        apiClient.getAdminRegistrationSettings(),
+        apiClient.listRegistrationInvites(),
+      ]);
+      setRegMode(regRes.registrationMode);
+      setInvites(invitesRes.items);
+    } catch {
+      // Best-effort load
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadUsers();
+  }, [loadUsers]);
+
+  useEffect(() => {
+    void loadRegistration();
+  }, [loadRegistration]);
+
+  const handleUpdateUser = async (
+    target: UserProfile,
+    patch: {
+      role?: "USER" | "ADMIN";
+      isActive?: boolean;
+      approvalStatus?: "approved" | "rejected";
+    },
+    successMsg: string,
+  ) => {
+    setUpdatingUserId(target.id);
+    try {
+      await apiClient.updateAdminUser(target.id, patch);
+      notify(successMsg, "success");
+      await loadUsers();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to update user.", "error");
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await apiClient.deleteAdminUser(deleteTarget.id);
+      notify(`Deleted account @${deleteTarget.username}.`, "info");
+      setDeleteTarget(null);
+      await loadUsers();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to delete user.", "error");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleSaveRegMode = async (mode: RegistrationMode) => {
+    setSavingRegMode(true);
+    try {
+      const updated = await apiClient.updateAdminRegistrationSettings({ registrationMode: mode });
+      setRegMode(updated.registrationMode);
+      notify(`Registration policy updated to ${updated.registrationMode}.`, "success");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to update policy.", "error");
+    } finally {
+      setSavingRegMode(false);
+    }
+  };
+
+  const handleCreateInvite = async (e: FormEvent) => {
+    e.preventDefault();
+    setCreatingInvite(true);
+    try {
+      const created = await apiClient.createRegistrationInvite({
+        label: inviteLabel.trim() || undefined,
+        maxUses: Math.max(1, Number(inviteMaxUses) || 1),
+      });
+      const url = `${window.location.origin}/login?invite=${encodeURIComponent(created.token)}`;
+      setLatestInviteUrl(url);
+      setInviteLabel("");
+      notify("Invite link created.", "success");
+      await loadRegistration();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to create invite.", "error");
+    } finally {
+      setCreatingInvite(false);
+    }
+  };
+
+  const handleRevokeInvite = async (inviteId: string) => {
+    try {
+      await apiClient.revokeRegistrationInvite(inviteId);
+      notify("Invite revoked.", "info");
+      await loadRegistration();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to revoke invite.", "error");
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Users Management Table (#54, #79) */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-accent" />
+                Users &amp; Approvals ({totalItems})
+              </CardTitle>
+              <CardDescription>
+                Manage accounts, approvals, roles, and suspensions. Role changes are restricted to
+                approved, active accounts.
+              </CardDescription>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={loadingUsers}
+              onClick={() => void loadUsers()}
+            >
+              <RefreshCw className={loadingUsers ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
+              Refresh
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Filters Toolbar */}
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+              <Input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search username, name, email…"
+                aria-label="Search users"
+                className="pl-9"
+              />
+            </div>
+            <Select
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="all">All statuses</option>
+              <option value="pending">Pending approval</option>
+              <option value="approved">Active</option>
+              <option value="inactive">Suspended</option>
+              <option value="rejected">Rejected</option>
+            </Select>
+            <Select
+              aria-label="Filter by role"
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All roles</option>
+              <option value="OWNER">OWNER</option>
+              <option value="ADMIN">ADMIN</option>
+              <option value="USER">USER</option>
+            </Select>
+            <Select
+              aria-label="Sort users"
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="username_asc">Username (A–Z)</option>
+            </Select>
+          </div>
+
+          {loadingUsers ? (
+            <div className="space-y-2">
+              <Skeleton className="h-12 w-full rounded-xl" />
+              <Skeleton className="h-12 w-full rounded-xl" />
+              <Skeleton className="h-12 w-full rounded-xl" />
+            </div>
+          ) : users.length === 0 ? (
+            <p className="py-6 text-center text-sm text-ink-secondary">
+              No users match your current filters.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-ink/[0.08]">
+              <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-ink/[0.08] bg-canvas-subtle text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    <th className="px-4 py-3">User</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Joined</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink/[0.06]">
+                  {users.map((member) => {
+                    const isSelf = member.id === user?.id;
+                    const isOwner = member.role === "OWNER";
+                    const isBusy = updatingUserId === member.id;
+                    const isPending = member.approvalStatus === "pending";
+                    const isRejected = member.approvalStatus === "rejected";
+                    const isApprovedActive =
+                      member.approvalStatus === "approved" && member.isActive;
+                    const isSuspended = member.approvalStatus === "approved" && !member.isActive;
+
+                    return (
+                      <tr key={member.id} className="transition-colors hover:bg-ink/[0.03]">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <Avatar
+                              src={member.avatarUrl}
+                              name={member.displayName ?? member.username}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <div className="truncate font-medium text-ink">
+                                {member.displayName ?? member.username}{" "}
+                                {isSelf && (
+                                  <span className="text-[11px] text-ink-muted">(you)</span>
+                                )}
+                              </div>
+                              <div className="truncate text-[11px] text-ink-secondary">
+                                @{member.username}
+                                {member.email ? ` · ${member.email}` : ""}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge
+                            variant={
+                              isOwner ? "warning" : member.role === "ADMIN" ? "accent" : "neutral"
+                            }
+                          >
+                            {member.role}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          {isPending ? (
+                            <Badge variant="warning">Pending</Badge>
+                          ) : isRejected ? (
+                            <Badge variant="danger">Rejected</Badge>
+                          ) : isApprovedActive ? (
+                            <Badge variant="success">Active</Badge>
+                          ) : (
+                            <Badge variant="danger">Suspended</Badge>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-ink-secondary tabular-nums">
+                          {new Date(member.createdAt).toLocaleDateString()}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {isOwner ? (
+                            <span className="text-[11px] text-ink-muted">Protected Owner</span>
+                          ) : isSelf ? (
+                            <span className="text-[11px] text-ink-muted">Current session</span>
+                          ) : (
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {/* Pending: Approve or Reject */}
+                              {isPending && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      void handleUpdateUser(
+                                        member,
+                                        { approvalStatus: "approved", isActive: true },
+                                        `Approved @${member.username}.`,
+                                      )
+                                    }
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      void handleUpdateUser(
+                                        member,
+                                        { approvalStatus: "rejected", isActive: false },
+                                        `Rejected @${member.username}.`,
+                                      )
+                                    }
+                                  >
+                                    <UserX className="h-3.5 w-3.5" />
+                                    Reject
+                                  </Button>
+                                </>
+                              )}
+
+                              {/* Rejected: Approve (restore) or Delete — NEVER Promote (#54) */}
+                              {isRejected && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      void handleUpdateUser(
+                                        member,
+                                        { approvalStatus: "approved", isActive: true },
+                                        `Restored and approved @${member.username}.`,
+                                      )
+                                    }
+                                  >
+                                    <UserCheck className="h-3.5 w-3.5" />
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    disabled={isBusy}
+                                    onClick={() => setDeleteTarget(member)}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    Delete
+                                  </Button>
+                                </>
+                              )}
+
+                              {/* Approved & Active: Promote/Demote & Suspend */}
+                              {isApprovedActive && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      void handleUpdateUser(
+                                        member,
+                                        { role: member.role === "ADMIN" ? "USER" : "ADMIN" },
+                                        member.role === "ADMIN"
+                                          ? `Demoted @${member.username} to USER.`
+                                          : `Promoted @${member.username} to ADMIN.`,
+                                      )
+                                    }
+                                  >
+                                    <Shield className="h-3.5 w-3.5" />
+                                    {member.role === "ADMIN" ? "Demote" : "Promote"}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      void handleUpdateUser(
+                                        member,
+                                        { isActive: false },
+                                        `Suspended @${member.username}.`,
+                                      )
+                                    }
+                                  >
+                                    Suspend
+                                  </Button>
+                                </>
+                              )}
+
+                              {/* Suspended: Reactivate or Delete — NEVER Promote (#54) */}
+                              {isSuspended && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      void handleUpdateUser(
+                                        member,
+                                        { isActive: true },
+                                        `Reactivated @${member.username}.`,
+                                      )
+                                    }
+                                  >
+                                    <UserCheck className="h-3.5 w-3.5" />
+                                    Reactivate
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    disabled={isBusy}
+                                    onClick={() => setDeleteTarget(member)}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    Delete
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {totalPages > 1 && (
+            <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Consolidated Registration Policy & Invites (#79) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Link2 className="h-4 w-4 text-accent" />
+            Registration Policy &amp; Invites
+          </CardTitle>
+          <CardDescription>
+            Control how new members join this instance and manage invitation links.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold text-ink">Registration Mode</div>
+              <p className="text-xs text-ink-secondary">
+                Choose open sign-up, invite-only links, or administrator approval.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Select
+                aria-label="Registration mode"
+                value={regMode}
+                disabled={savingRegMode}
+                onChange={(e) => void handleSaveRegMode(e.target.value as RegistrationMode)}
+                className="w-52"
+              >
+                <option value="open">Open registration</option>
+                <option value="invite_only">Invite only</option>
+                <option value="approval_required">Admin approval required</option>
+              </Select>
+            </div>
+          </div>
+
+          <form
+            onSubmit={(e) => void handleCreateInvite(e)}
+            className="grid gap-2 border-t border-ink/[0.08] pt-4 sm:grid-cols-4"
+          >
+            <Input
+              value={inviteLabel}
+              onChange={(e) => setInviteLabel(e.target.value)}
+              placeholder="Invite label (e.g. Friends)"
+              aria-label="Invite label"
+              className="sm:col-span-2"
+            />
+            <Input
+              type="number"
+              min={1}
+              max={100}
+              value={inviteMaxUses}
+              onChange={(e) => setInviteMaxUses(e.target.value)}
+              placeholder="Max uses"
+              aria-label="Max uses"
+            />
+            <Button type="submit" size="sm" disabled={creatingInvite}>
+              <Plus className="h-3.5 w-3.5" />
+              {creatingInvite ? "Creating…" : "Create invite"}
+            </Button>
+          </form>
+
+          {latestInviteUrl && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-state-emerald/30 bg-state-emerald/10 px-3.5 py-2.5 text-xs">
+              <code className="truncate text-state-emerald-pale">{latestInviteUrl}</code>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  void navigator.clipboard.writeText(latestInviteUrl);
+                  notify("Invite link copied.", "success");
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy link
+              </Button>
+            </div>
+          )}
+
+          {invites.length > 0 && (
+            <div className="space-y-2">
+              {invites.map((inv) => (
+                <div
+                  key={inv.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
+                >
+                  <div className="space-y-0.5">
+                    <div className="font-medium text-ink">{inv.label || "Untitled invite"}</div>
+                    <div className="text-[11px] text-ink-secondary tabular-nums">
+                      Uses: {inv.useCount} / {inv.maxUses} · Created{" "}
+                      {new Date(inv.createdAt).toLocaleDateString()}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={inv.revokedAt ? "danger" : "success"}>
+                      {inv.revokedAt ? "Revoked" : "Active"}
+                    </Badge>
+                    {!inv.revokedAt && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void handleRevokeInvite(inv.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-state-crimson-soft" />
+                        Revoke
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title={`Delete @${deleteTarget?.username ?? ""}?`}
+        description="This permanently removes the user account and all associated personal data. This action cannot be undone."
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="ghost" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" disabled={deleting} onClick={() => void handleConfirmDelete()}>
+            {deleting ? "Deleting…" : "Confirm delete"}
+          </Button>
+        </div>
+      </Dialog>
+    </div>
+  );
+}
