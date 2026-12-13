@@ -24,8 +24,8 @@ When OIDC authentication is enabled (Milestone 1+):
 
 ## 4. Optional Anonymous Usage Telemetry
 
-- Oryven supports **opt-out anonymous telemetry** (`TELEMETRY_ENABLED=true` by default). Once the dedicated Oryven telemetry collector is deployed, its default endpoint will be configured with strict **fail-silent, non-blocking** behavior (currently empty in Milestone 0, so zero network calls are sent).
-- Telemetry contains **only** coarse, non-personal technical metrics (anonymous random instance UUID, Oryven version, enabled media categories) as documented in [Anonymous Telemetry Specification](../architecture/telemetry.md).
+- Oryven supports **opt-out anonymous telemetry** (`TELEMETRY_ENABLED=true` by default, also controllable via Admin → System). Anonymous heartbeats are sent with strict **fail-silent, non-blocking** behavior to the dedicated Oryven Telemetry Collector (`https://oryven.dpdns.org/v1/heartbeat`, with automatic fallback to `https://collector-oryven.nloreee.it/v1/heartbeat`, overridable via `TELEMETRY_ENDPOINT`).
+- Telemetry contains **only** coarse, non-personal technical metrics (anonymous random instance UUID, Oryven version, enabled media categories) as documented in [Anonymous Telemetry Specification](../architecture/telemetry.md). The collector never logs or stores IP addresses, usernames, emails, or media titles.
 - Oryven **never** transmits usernames, emails, IP addresses, watch histories, titles, ratings, or credentials.
 - **How to opt out:** Set `TELEMETRY_ENABLED=false` in your `.env` or Docker Compose environment at any time.
 
