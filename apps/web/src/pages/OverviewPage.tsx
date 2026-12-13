@@ -119,28 +119,21 @@ export function OverviewPage() {
     setLoading(true);
     setHomeError(null);
     try {
-      const [
-        allLib,
-        inProgressRes,
-        nextUpRes,
-        completedRes,
-        watchlistRes,
-        activityRes,
-        statsRes,
-      ] = await Promise.all([
-        apiClient.listLibrary({ page: 1, pageSize: 1 }),
-        apiClient.listLibrary({
-          page: 1,
-          pageSize: 6,
-          status: "in_progress",
-          sort: "updated_desc",
-        }),
-        apiClient.getNextUp(),
-        apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
-        apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
-        apiClient.listActivities({ page: 1, pageSize: 100 }),
-        apiClient.getStatistics({ range: "365d" }).catch(() => null),
-      ]);
+      const [allLib, inProgressRes, nextUpRes, completedRes, watchlistRes, activityRes, statsRes] =
+        await Promise.all([
+          apiClient.listLibrary({ page: 1, pageSize: 1 }),
+          apiClient.listLibrary({
+            page: 1,
+            pageSize: 6,
+            status: "in_progress",
+            sort: "updated_desc",
+          }),
+          apiClient.getNextUp(),
+          apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
+          apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
+          apiClient.listActivities({ page: 1, pageSize: 100 }),
+          apiClient.getStatistics({ range: "365d" }).catch(() => null),
+        ]);
 
       setInProgressItems(inProgressRes.items);
       setNextUpItems(nextUpRes.items);

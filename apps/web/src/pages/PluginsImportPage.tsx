@@ -166,7 +166,10 @@ export function PluginsImportPage() {
               className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
             >
               <div className="flex items-center gap-2">
-                <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0 text-state-crimson-soft" />
+                <AlertCircle
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-state-crimson-soft"
+                />
                 <span>{jobsError}</span>
               </div>
               <Button size="sm" variant="secondary" onClick={() => void loadJobs()}>

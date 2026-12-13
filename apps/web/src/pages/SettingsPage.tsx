@@ -863,9 +863,7 @@ export function SettingsPage() {
           setPendingRevokeKey(null);
           await handleRevokeApiKey(id);
         }}
-        title={
-          pendingRevokeKey ? `Revoke API key "${pendingRevokeKey.name}"?` : "Revoke API key?"
-        }
+        title={pendingRevokeKey ? `Revoke API key "${pendingRevokeKey.name}"?` : "Revoke API key?"}
         description="Any script, plugin, or MCP client using this key will immediately lose access."
         confirmLabel="Revoke key"
       />

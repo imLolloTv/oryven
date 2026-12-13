@@ -78,8 +78,18 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
 
   app.openapi(listLibraryRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { page, pageSize, mediaType, status, inWatchlist, q, minRating, unrated, releaseYear, sort } =
-      c.req.valid("query");
+    const {
+      page,
+      pageSize,
+      mediaType,
+      status,
+      inWatchlist,
+      q,
+      minRating,
+      unrated,
+      releaseYear,
+      sort,
+    } = c.req.valid("query");
     const offset = (page - 1) * pageSize;
 
     const result = await withUserContext(deps.db, auth.user.id, async (tx) => {

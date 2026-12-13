@@ -607,11 +607,7 @@ export function AdminPage() {
                   <Activity className="h-4 w-4 text-ink-secondary" />
                 </div>
                 <CardTitle className="text-lg">
-                  {systemLoading
-                    ? "Checking…"
-                    : systemInfo
-                      ? `v${systemInfo.version}`
-                      : "Offline"}
+                  {systemLoading ? "Checking…" : systemInfo ? `v${systemInfo.version}` : "Offline"}
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -920,7 +916,9 @@ export function AdminPage() {
           await handleUninstallPlugin(id);
         }}
         title={
-          pendingUninstallPlugin ? `Uninstall "${pendingUninstallPlugin.name}"?` : "Uninstall plugin?"
+          pendingUninstallPlugin
+            ? `Uninstall "${pendingUninstallPlugin.name}"?`
+            : "Uninstall plugin?"
         }
         description="This revokes the plugin's scoped token and removes its installation. All user media and watch history will remain intact."
         confirmLabel="Uninstall"

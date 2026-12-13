@@ -1034,7 +1034,9 @@ export function TvShowDetailPage() {
                         <Button
                           size="sm"
                           variant="secondary"
-                          onClick={() => void loadSeason(detail.item.id, selectedSeasonNumber, true)}
+                          onClick={() =>
+                            void loadSeason(detail.item.id, selectedSeasonNumber, true)
+                          }
                         >
                           {t("common.retry")}
                         </Button>

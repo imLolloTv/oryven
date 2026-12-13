@@ -114,8 +114,7 @@ export function HistoryPage() {
     setError(null);
     try {
       await apiClient.updateActivity(editingEntry.id, {
-        watchedAt:
-          editUnknownDate || !editDate.trim() ? null : localDateInputToIso(editDate),
+        watchedAt: editUnknownDate || !editDate.trim() ? null : localDateInputToIso(editDate),
         isRewatch: editIsRewatch,
         notes: editNotes.trim() ? editNotes.trim() : null,
       });

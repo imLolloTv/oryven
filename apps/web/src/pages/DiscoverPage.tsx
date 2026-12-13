@@ -285,35 +285,29 @@ export function DiscoverPage() {
             onChange={(nextType) => updateParams({ type: nextType, page: 1 })}
           />
 
-          {!loading &&
-            activeType !== "anime" &&
-            results &&
-            results.items.length > 0 && (
-              <p className="text-xs text-ink-secondary tabular-nums">
-                {isTrendingView ? (
-                  <span>Trending this week</span>
-                ) : (
-                  <span>
-                    {results.pagination.totalItems.toLocaleString()} results for “{activeQuery}”
-                  </span>
-                )}
-              </p>
-            )}
+          {!loading && activeType !== "anime" && results && results.items.length > 0 && (
+            <p className="text-xs text-ink-secondary tabular-nums">
+              {isTrendingView ? (
+                <span>Trending this week</span>
+              ) : (
+                <span>
+                  {results.pagination.totalItems.toLocaleString()} results for “{activeQuery}”
+                </span>
+              )}
+            </p>
+          )}
 
-          {!loading &&
-            activeType === "anime" &&
-            animeResults &&
-            animeResults.items.length > 0 && (
-              <p className="text-xs text-ink-secondary tabular-nums">
-                {activeQuery ? (
-                  <span>
-                    {animeResults.pagination.totalItems.toLocaleString()} anime for “{activeQuery}”
-                  </span>
-                ) : (
-                  <span>Trending anime</span>
-                )}
-              </p>
-            )}
+          {!loading && activeType === "anime" && animeResults && animeResults.items.length > 0 && (
+            <p className="text-xs text-ink-secondary tabular-nums">
+              {activeQuery ? (
+                <span>
+                  {animeResults.pagination.totalItems.toLocaleString()} anime for “{activeQuery}”
+                </span>
+              ) : (
+                <span>Trending anime</span>
+              )}
+            </p>
+          )}
         </div>
       </div>
 
