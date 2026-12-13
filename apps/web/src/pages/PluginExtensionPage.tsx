@@ -10,7 +10,7 @@ import {
   Skeleton,
 } from "@oryven/ui";
 import { ArrowLeft, ExternalLink, Puzzle, ShieldCheck } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { usePluginUiExtensions } from "../hooks/usePluginUiExtensions.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -32,6 +32,7 @@ function isSafeRelativeEntryPath(raw?: string): boolean {
 
 export function PluginExtensionPage() {
   const { t } = useI18n();
+  const location = useLocation();
   const { pluginId, extensionId } = useParams<{ pluginId: string; extensionId?: string }>();
   const { extensions, loading } = usePluginUiExtensions();
   const matched = extensions.find(
@@ -71,7 +72,7 @@ export function PluginExtensionPage() {
   const hasBundledEntry = isSafeRelativeEntryPath(matched.entryPath);
   const bundledSrc =
     hasBundledEntry && matched.entryPath
-      ? `/api/v1/plugins/${encodeURIComponent(matched.pluginId)}/assets/${matched.entryPath}`
+      ? `/api/v1/plugins/${encodeURIComponent(matched.pluginId)}/assets/${matched.entryPath}${location.search}`
       : null;
   const hasSandboxedEntry = isSafeHttpsUrl(matched.entryUrl);
   const iframeSrc = bundledSrc ?? (hasSandboxedEntry ? (matched.entryUrl ?? null) : null);
@@ -128,7 +129,7 @@ export function PluginExtensionPage() {
             src={iframeSrc}
             sandbox={
               bundledSrc
-                ? "allow-scripts allow-forms allow-same-origin"
+                ? "allow-scripts allow-forms allow-same-origin allow-top-navigation-by-user-activation"
                 : "allow-scripts allow-forms"
             }
             referrerPolicy="no-referrer"
