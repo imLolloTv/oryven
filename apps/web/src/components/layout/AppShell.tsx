@@ -26,6 +26,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { usePluginUiExtensions } from "../../hooks/usePluginUiExtensions.ts";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 import type { TranslationKey } from "../../i18n/I18nContext.tsx";
+import { QuickAddModal } from "../media/QuickAddModal.tsx";
+import { CommandPalette } from "./CommandPalette.tsx";
 
 const SIDEBAR_STORAGE_KEY = "oryven.sidebar.collapsed";
 
@@ -199,6 +201,9 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
   const { extensions: pluginExtensions } = usePluginUiExtensions(Boolean(user));
   const pluginNavItems = pluginExtensions.filter((ext) => ext.point === "navigation.item");
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddInitialQuery, setQuickAddInitialQuery] = useState("");
   const moreSheetRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -227,12 +232,12 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        navigate("/discover");
+        setCommandOpen((prev) => !prev);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navigate]);
+  }, []);
 
   useEffect(() => {
     if (!moreSheetOpen) return;
@@ -569,7 +574,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           <div className="px-3 pt-3">
             <button
               type="button"
-              onClick={() => navigate("/discover")}
+              onClick={() => setCommandOpen(true)}
               className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-ink/[0.09] bg-canvas px-3 py-2 text-xs text-ink-muted transition-colors hover:border-ink/[0.16] hover:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
             >
               <span className="flex items-center gap-2 truncate">
@@ -947,6 +952,22 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           </div>
         </dialog>
       )}
+
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        user={user}
+        onOpenQuickAdd={(q) => {
+          setQuickAddInitialQuery(q ?? "");
+          setQuickAddOpen(true);
+        }}
+      />
+
+      <QuickAddModal
+        open={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        initialQuery={quickAddInitialQuery}
+      />
     </div>
   );
 }
