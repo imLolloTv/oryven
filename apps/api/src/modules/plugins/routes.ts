@@ -1342,7 +1342,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
 
     const manifest = validatePluginManifest(plugin.manifestJson);
     const existingRaw =
-      plugin.configJson && typeof plugin.configJson === "object" && !Array.isArray(plugin.configJson)
+      plugin.configJson &&
+      typeof plugin.configJson === "object" &&
+      !Array.isArray(plugin.configJson)
         ? (plugin.configJson as Record<string, unknown>)
         : {};
 

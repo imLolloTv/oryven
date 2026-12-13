@@ -37,10 +37,7 @@ const safeRelativePathSchema = z
   .string()
   .max(256)
   .regex(/^[A-Za-z0-9._/-]+$/)
-  .refine(
-    (p) => !p.includes("..") && !p.startsWith("/"),
-    "Path must be a safe relative path",
-  );
+  .refine((p) => !p.includes("..") && !p.startsWith("/"), "Path must be a safe relative path");
 
 export const pluginUiExtensionSchema = z.object({
   id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
