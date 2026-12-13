@@ -86,7 +86,13 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       origin: options.corsOrigin.split(",").map((origin) => origin.trim()),
       credentials: true,
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowHeaders: ["Content-Type", "Authorization", "X-Request-Id", "Idempotency-Key"],
+      allowHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-Request-Id",
+        "Idempotency-Key",
+        "X-Oryven-Locale",
+      ],
       exposeHeaders: [
         "X-Request-Id",
         "X-RateLimit-Limit",

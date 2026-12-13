@@ -528,7 +528,7 @@ export class TvService {
     };
   }
 
-  private async ensureSeasonSynced(mediaItemId: string, seasonNumber: number) {
+  private async ensureSeasonSynced(mediaItemId: string, seasonNumber: number, locale?: string) {
     const seasonRows = await this.db
       .select()
       .from(tvSeasons)
@@ -546,10 +546,6 @@ export class TvService {
       .where(eq(tvEpisodes.seasonId, season.id))
       .orderBy(asc(tvEpisodes.episodeNumber));
 
-    if (season.syncedAt && (existingEpisodes.length > 0 || season.episodeCount === 0)) {
-      return { season, episodes: existingEpisodes };
-    }
-
     const extRows = await this.db
       .select({ externalId: mediaExternalIds.externalId })
       .from(mediaExternalIds)
@@ -563,11 +559,43 @@ export class TvService {
       .limit(1);
 
     const tmdbId = extRows[0]?.externalId;
+    const normalizedLocale = normalizeLocaleCode(locale);
+
+    if (season.syncedAt && (existingEpisodes.length > 0 || season.episodeCount === 0)) {
+      if (normalizedLocale !== "en" && tmdbId && this.tmdb.getTvSeasonDetails) {
+        const localized = await this.tmdb
+          .getTvSeasonDetails(tmdbId, seasonNumber, normalizedLocale)
+          .catch(() => null);
+        if (localized) {
+          const epByNumber = new Map(localized.episodes.map((ep) => [ep.episodeNumber, ep]));
+          return {
+            season: {
+              ...season,
+              name: localized.name || season.name,
+              overview: localized.overview ?? season.overview,
+              posterUrl: localized.posterUrl ?? season.posterUrl,
+            },
+            episodes: existingEpisodes.map((ep) => {
+              const loc = epByNumber.get(ep.episodeNumber);
+              return loc
+                ? {
+                    ...ep,
+                    name: loc.name || ep.name,
+                    overview: loc.overview ?? ep.overview,
+                  }
+                : ep;
+            }),
+          };
+        }
+      }
+      return { season, episodes: existingEpisodes };
+    }
+
     if (!tmdbId || !this.tmdb.getTvSeasonDetails) {
       return { season, episodes: existingEpisodes };
     }
 
-    const seasonData = await this.tmdb.getTvSeasonDetails(tmdbId, seasonNumber);
+    const seasonData = await this.tmdb.getTvSeasonDetails(tmdbId, seasonNumber, normalizedLocale);
     if (!seasonData) {
       return { season, episodes: existingEpisodes };
     }
@@ -646,8 +674,9 @@ export class TvService {
     mediaItemId: string,
     seasonNumber: number,
     userId: string,
+    locale?: string,
   ): Promise<TvSeasonDetailResponse | null> {
-    const synced = await this.ensureSeasonSynced(mediaItemId, seasonNumber);
+    const synced = await this.ensureSeasonSynced(mediaItemId, seasonNumber, locale);
     if (!synced) {
       return null;
     }

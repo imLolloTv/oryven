@@ -39,6 +39,10 @@ export function resolveTmdbLanguage(locale?: string | null): {
 }
 
 export function resolveRequestLocale(c: Context<AppEnv>): string {
+  const headerLocale = c.req.header("x-oryven-locale")?.trim();
+  if (headerLocale) {
+    return normalizeLocaleCode(headerLocale);
+  }
   const userLocale = c.get("auth")?.user.locale;
   if (userLocale) {
     return normalizeLocaleCode(userLocale);
