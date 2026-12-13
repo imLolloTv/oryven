@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  ORYVEN_PLUGIN_SDK_VERSION,
   auditPluginManifestSecurity,
   isSdkVersionCompatible,
+  ORYVEN_PLUGIN_SDK_VERSION,
 } from "../compatibility.ts";
 
 describe("Plugin SDK Compatibility & Security Audit (#3)", () => {

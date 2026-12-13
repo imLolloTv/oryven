@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  DEFAULT_TELEMETRY_ENDPOINT,
-  FALLBACK_TELEMETRY_ENDPOINT,
   buildAnonymousTelemetryPayload,
+  DEFAULT_TELEMETRY_ENDPOINT,
   dispatchTelemetryIfEnabled,
+  FALLBACK_TELEMETRY_ENDPOINT,
   resolveTelemetryEndpoint,
   resolveTelemetryEndpoints,
 } from "./service.ts";

@@ -14,6 +14,6 @@
     "@oryven/config": "workspace:*",
     "@oryven/database": "workspace:*",
     "@oryven/shared": "workspace:*",
-    "drizzle-orm": "^0.41.0"
+    "drizzle-orm": "^0.45.4"
   }
 }

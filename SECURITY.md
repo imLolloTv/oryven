@@ -7,6 +7,7 @@ If you discover a security vulnerability in Oryven (such as authentication bypas
 Please report it privately to the repository maintainers via GitHub Security Advisories (Private Vulnerability Reporting) once the repository is hosted on GitHub.
 
 Include:
+
 - Affected component or endpoint
 - Steps to reproduce
 - Impact assessment

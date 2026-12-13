@@ -2,11 +2,11 @@ import {
   type ChangeEvent,
   Children,
   Fragment,
+  isValidElement,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   type SelectHTMLAttributes,
-  isValidElement,
   useCallback,
   useEffect,
   useId,
@@ -352,7 +352,7 @@ export function Select({
               if (opt.group) lastGroup = opt.group;
 
               return (
-                <Fragment key={`${opt.group ?? ""}-${opt.value}-${idx}`}>
+                <Fragment key={`${opt.group ?? ""}-${opt.value}`}>
                   {showGroupHeader && (
                     <div className="px-3 pt-2 pb-1 text-[11px] font-medium text-ink-muted">
                       {opt.group}

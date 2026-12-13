@@ -116,6 +116,7 @@ export function ContextMenu({
   };
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Context menu wrapper captures right-click and long-press gestures
     <div
       className={cn("select-none [-webkit-touch-callout:none]", className)}
       onContextMenu={handleContextMenu}

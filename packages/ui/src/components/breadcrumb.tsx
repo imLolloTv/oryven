@@ -19,7 +19,7 @@ export function Breadcrumb({ items, className }: BreadcrumbProps) {
         {items.map((item, idx) => {
           const isLast = idx === items.length - 1;
           return (
-            <li key={`${item.label}-${idx}`} className="flex items-center gap-1.5">
+            <li key={item.label} className="flex items-center gap-1.5">
               {idx > 0 && (
                 <span aria-hidden="true" className="text-ink-muted">
                   /

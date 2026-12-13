@@ -33,6 +33,19 @@ function buildAppRoleUrl(ownerUrl: string, appUser: string, appPassword: string)
   return parsed.toString();
 }
 
+async function expectPgError(promise: Promise<unknown>, pattern: RegExp): Promise<void> {
+  let caught: unknown;
+  try {
+    await promise;
+  } catch (err) {
+    caught = err;
+  }
+  expect(caught).toBeDefined();
+  const errObj = caught as { message?: string; cause?: { message?: string } };
+  const combined = `${errObj.message ?? ""} ${errObj.cause?.message ?? ""}`;
+  expect(combined).toMatch(pattern);
+}
+
 describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)", () => {
   const ownerConn = createDatabase(OWNER_DATABASE_URL, { maxConnections: 2 });
   const appConn = createDatabase(
@@ -296,16 +309,17 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
     expect(rowsAfterRollback).toHaveLength(0);
 
     // 5. Query/insert without user context is rejected by PostgreSQL RLS
-    await expect(
+    await expectPgError(
       appConn.db.insert(userMedia).values({
         userId: userAId,
         mediaItemId: mediaId,
         status: "dropped",
       }),
-    ).rejects.toThrow(/row-level security policy/i);
+      /row-level security policy/i,
+    );
 
     // 6. Cross-user INSERT inside User A context is rejected by PostgreSQL RLS WITH CHECK
-    await expect(
+    await expectPgError(
       withUserContext(appConn.db, userAId, async (tx) => {
         await tx.insert(userMedia).values({
           userId: userBId,
@@ -313,7 +327,8 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           status: "dropped",
         });
       }),
-    ).rejects.toThrow(/row-level security policy/i);
+      /row-level security policy/i,
+    );
   });
 
   it("enforces PostgreSQL RLS identically on media_activity including episodic logs (read isolation, context clear, and cross-user INSERT reject)", async () => {
@@ -348,16 +363,17 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
     expect(rowsB.some((row) => row.notes === "User B viewing")).toBe(true);
     expect(rowsB.some((row) => row.notes === "User B episode watch")).toBe(true);
 
-    await expect(
+    await expectPgError(
       appConn.db.insert(mediaActivity).values({
         userId: userAId,
         mediaItemId: mediaId,
         watchedAt: new Date(),
         isRewatch: false,
       }),
-    ).rejects.toThrow(/row-level security policy/i);
+      /row-level security policy/i,
+    );
 
-    await expect(
+    await expectPgError(
       withUserContext(appConn.db, userAId, async (tx) => {
         await tx.insert(mediaActivity).values({
           userId: userBId,
@@ -366,7 +382,8 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           isRewatch: false,
         });
       }),
-    ).rejects.toThrow(/row-level security policy/i);
+      /row-level security policy/i,
+    );
   });
 
   it("enforces PostgreSQL RLS on collections and collection_items across users and without context", async () => {
@@ -396,7 +413,7 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
     expect(colB).toHaveLength(1);
     expect(colB[0]?.id).toBe(collectionBId);
 
-    await expect(
+    await expectPgError(
       withUserContext(appConn.db, userAId, async (tx) => {
         await tx.insert(collections).values({
           userId: userBId,
@@ -404,9 +421,10 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           visibility: "private",
         });
       }),
-    ).rejects.toThrow(/row-level security policy/i);
+      /row-level security policy/i,
+    );
 
-    await expect(
+    await expectPgError(
       withUserContext(appConn.db, userAId, async (tx) => {
         await tx.insert(collectionItems).values({
           collectionId: collectionBId,
@@ -415,7 +433,8 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           position: 1,
         });
       }),
-    ).rejects.toThrow(/row-level security policy/i);
+      /row-level security policy/i,
+    );
   });
 
   it("enforces PostgreSQL RLS on user_goals across users and without context", async () => {
@@ -428,7 +447,7 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
 
     expect(await appConn.db.select({ id: userGoals.id }).from(userGoals)).toHaveLength(0);
 
-    await expect(
+    await expectPgError(
       withUserContext(appConn.db, userAId, async (tx) => {
         await tx.insert(userGoals).values({
           userId: userBId,
@@ -439,7 +458,8 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           periodYear: 2026,
         });
       }),
-    ).rejects.toThrow(/row-level security policy/i);
+      /row-level security policy/i,
+    );
   });
 
   it("enforces PostgreSQL RLS on user_mutes, import_jobs, and import_errors across users and without context", async () => {
@@ -467,7 +487,7 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
     expect(errorsA[0]?.jobId).toBe(importJobAId);
     expect(await appConn.db.select({ id: importErrors.id }).from(importErrors)).toHaveLength(0);
 
-    await expect(
+    await expectPgError(
       withUserContext(appConn.db, userAId, async (tx) => {
         await tx.insert(importJobs).values({
           userId: userBId,
@@ -475,9 +495,10 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           status: "completed",
         });
       }),
-    ).rejects.toThrow(/row-level security policy/i);
+      /row-level security policy/i,
+    );
 
-    await expect(
+    await expectPgError(
       withUserContext(appConn.db, userAId, async (tx) => {
         await tx.insert(importErrors).values({
           jobId: importJobBId,
@@ -486,6 +507,7 @@ describe("PostgreSQL Row Level Security enforcement (non-superuser runtime role)
           errorMessage: "Forged error",
         });
       }),
-    ).rejects.toThrow(/row-level security policy/i);
+      /row-level security policy/i,
+    );
   });
 });

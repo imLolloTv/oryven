@@ -1,4 +1,4 @@
-import { type OpenAPIHono, createRoute } from "@hono/zod-openapi";
+import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
 import { PLUGIN_SDK_VERSION } from "@oryven/plugin-sdk";
 import {
   ACTIVE_MEDIA_TYPES,

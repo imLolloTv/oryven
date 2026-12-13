@@ -5,6 +5,7 @@ All notable changes to Oryven will be documented in this file.
 ## [1.0.0-rc.1] — Release Candidate (Milestones 4–7)
 
 ### Added
+
 - **Personal Statistics, Goals & Portable Export (M4 — `0010`/`0011`):** Added `user_goals` (with forced PostgreSQL RLS), `GET /api/v1/statistics` (watch totals, estimated watch minutes, UTC streaks, monthly timeline, rating distribution, top genres), `/api/v1/statistics/goals`, portable v1.0 JSON export (`GET /api/v1/export`), and `/statistics` UI page.
 - **Configurable Registration Modes (`PD-029`):** Added `registration_mode` (`open`, `invite_only`, `approval_required`, `disabled`), single-use SHA-256 `registration_invites`, `users.approval_status`, and admin controls in `/settings`.
 - **Local Community, Section Privacy, Polls & Moderation (M5 — `0012`/`0013`):** Added global `X-Robots-Tag: noindex, nofollow, noarchive` header on API & Nginx (`PD-028`), per-section privacy with conservative private defaults (`user_privacy_settings`), follows/friendships/mutes (RLS on `user_mutes`), strict reciprocal block (`PD-031`), chronological & explainable ranked feed, reviews with spoilers, comments, bounded reactions, collaborative collection permissions, polls (public/anonymous), moderation reports/actions/appeals, and `/community` UI page.
@@ -16,6 +17,7 @@ All notable changes to Oryven will be documented in this file.
 ## [0.1.0-m3] — Milestone 3 (TV Shows & Private Personal Collections)
 
 ### Added
+
 - **TV Shows Catalog & On-Demand Episodes (`0008_common_gamora.sql`):** Normalized `tv_show_details`, `tv_seasons`, and `tv_episodes` catalog tables, concurrency-safe idempotent `POST /api/v1/tv/tmdb/:tmdbId/import`, on-demand season episode sync (`GET /api/v1/tv/:mediaItemId/seasons/:seasonNumber`), and TMDB discovery `localMediaItemId` annotation for series.
 - **Episodic Watch History, Season Completion & Next Up:** Extended `media_activity` with nullable `tv_episode_id` (`ON DELETE RESTRICT`), per-episode rewatch detection, bulk `POST /api/v1/tv/:mediaItemId/seasons/:seasonNumber/watch`, `GET /api/v1/activity/next-up`, and unified `/api/v1/library` `mediaType` filtering + TV progress (`watchedEpisodes`, `totalEpisodes`, `completionPercentage`). Season `0` (`Specials`) remains visible and manually watchable while excluded from automatic show completion percentages.
 - **Private Personal Collections (`0009_collections_rls.sql`):** Added `collections` (`visibility = 'private'`) and manually ordered `collection_items` (`ON DELETE RESTRICT`) with forced PostgreSQL Row Level Security under `oryven_app` and CRUD/reorder routes under `/api/v1/collections/*`.
@@ -25,6 +27,7 @@ All notable changes to Oryven will be documented in this file.
 ## [0.1.0-m2] — Milestone 2 (Movies, TMDB Catalog & Watch History)
 
 ### Added
+
 - Frontend auth onboarding & route protection: `/setup` bootstrap flow, `/login` OIDC sign-in with expiry/error handling, and `/settings` profile & active session revocation UI.
 - `TmdbProviderAdapter` (`apps/api/src/modules/movies/tmdb.ts`) supporting TMDB v3/v4 credentials, request timeouts, `404`/`429`/`503` handling, and required TMDB attribution.
 - Normalized global catalog extensions (`media_genres`, `media_item_genres`, `media_people`, `media_credits`) and concurrency-safe idempotent TMDB import (`/api/v1/movies/*`).
@@ -35,6 +38,7 @@ All notable changes to Oryven will be documented in this file.
 ## [0.1.0-m1] — Milestone 1 (Authentication & Core)
 
 ### Added
+
 - OIDC Authorization Code + PKCE (`S256`) + `nonce` authentication via `openid-client` (`GET /api/v1/auth/providers`, `/login`, `/callback`).
 - Strict `(issuer, subject)` identity binding (`user_identities`), first-user `ADMIN` bootstrap, and `PUBLIC_REGISTRATION_ENABLED` registration gating.
 - Hashed server-side sessions (`user_sessions`, SHA-256 token digests, HTTP-only cookies, expiration, session listing, single-session revocation, `/logout`, `/logout-all`).
@@ -47,6 +51,7 @@ All notable changes to Oryven will be documented in this file.
 ## [0.1.0-m0] — Milestone 0 (Foundation)
 
 ### Added
+
 - Bun workspace monorepo (`apps/api`, `apps/worker`, `apps/web`, `packages/*`).
 - `@oryven/config`: Zod-validated environment parsing and structured JSON logger with sensitive-key redaction.
 - `@oryven/shared`: Versioned API contracts (`/api/v1`), error schemas, media type definitions, and architectural interfaces for provider adapters and importers.

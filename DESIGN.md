@@ -4,7 +4,7 @@
 
 ## Visual World
 
-**Cobalt Blue & Carbon** *(dark-only, Operate mode, built on the Repertory Cinematheque Programme architecture)*.
+**Cobalt Blue & Carbon** _(dark-only, Operate mode, built on the Repertory Cinematheque Programme architecture)_.
 
 Oryven pairs matte obsidian-charcoal grounds (`#0E0E10` / `#141417` / `#18181B`) and bone-white ink (`#F4F4F5`) with a crisp **Cobalt / Electric Blue** (`#3B82F6` / `#60A5FA`) accent for primary CTAs, active navigation, focus rings, and interactive states, while keeping movie, TV, and anime posters untinted and reserving semantic hues for state signals (emerald watched/success, amber star ratings/warnings, crimson danger).
 
@@ -12,26 +12,26 @@ Oryven pairs matte obsidian-charcoal grounds (`#0E0E10` / `#141417` / `#18181B`)
 
 Source of truth: [apps/web/src/index.css](file:///c:/Users/Administrator/Documents/GitHub/oryven/apps/web/src/index.css)
 
-| Role | Token | Value | Usage |
-|---|---|---|---|
-| Canvas | `--oryven-bg` | `#0E0E10` | Primary application ground (dark-only) |
-| Sidebar / Inset | `--oryven-bg-secondary` | `#141417` | Desktop rail, inputs, inset rows, nested panels |
-| Surface | `--oryven-surface` | `#18181B` | Cards, Next Up items, timeline entries |
-| Elevated Surface | `--oryven-surface-elevated` | `#222226` | Hover states, dialogs, dropdowns |
-| Hover Surface | `--oryven-surface-hover` | `#2A2A2F` | Interactive surface hover |
-| Primary Ink | `--oryven-text` | `#F4F4F5` | Headings, primary copy (~17:1 on canvas) |
-| Secondary Ink | `--oryven-text-secondary` | `#A1A1AA` | Supporting labels, metadata (~7.4:1 on canvas) |
-| Muted Ink | `--oryven-text-muted` | `#8E8E98` | Captions, placeholders, timestamps (≥5.5:1 on canvas) |
-| Hairline Border | `--oryven-border` | `rgba(244, 244, 245, 0.09)` | Section dividers, card borders |
-| Strong Border | `--oryven-border-strong` | `rgba(244, 244, 245, 0.16)` | Hover borders, interactive outlines |
-| Primary Accent | `--oryven-accent` | `#3B82F6` | Primary CTAs, active nav pills, progress bars, focus rings |
-| Accent Hover | `--oryven-accent-hover` | `#60A5FA` | Hover state, active labels, selected dropdown indicators |
-| Accent Active | `--oryven-accent-active` | `#2563EB` | Pressed state for primary buttons |
-| Ink on Accent | `--oryven-accent-ink` | `#FFFFFF` | Crisp white ink on Cobalt `#3B82F6` primary CTAs |
-| Success | `--oryven-success` | `#34D399` | Completed states, saved confirmations, catalog badges |
-| Warning / Rating | `--oryven-warning` | `#F59E0B` | Star ratings and warning badges |
-| Danger | `--oryven-danger` | `#EF4444` | Destructive actions, errors, alerts |
-| Info | `--oryven-info` | `#60A5FA` | Episode codes, TV indicators, secondary tags |
+| Role             | Token                       | Value                       | Usage                                                      |
+| ---------------- | --------------------------- | --------------------------- | ---------------------------------------------------------- |
+| Canvas           | `--oryven-bg`               | `#0E0E10`                   | Primary application ground (dark-only)                     |
+| Sidebar / Inset  | `--oryven-bg-secondary`     | `#141417`                   | Desktop rail, inputs, inset rows, nested panels            |
+| Surface          | `--oryven-surface`          | `#18181B`                   | Cards, Next Up items, timeline entries                     |
+| Elevated Surface | `--oryven-surface-elevated` | `#222226`                   | Hover states, dialogs, dropdowns                           |
+| Hover Surface    | `--oryven-surface-hover`    | `#2A2A2F`                   | Interactive surface hover                                  |
+| Primary Ink      | `--oryven-text`             | `#F4F4F5`                   | Headings, primary copy (~17:1 on canvas)                   |
+| Secondary Ink    | `--oryven-text-secondary`   | `#A1A1AA`                   | Supporting labels, metadata (~7.4:1 on canvas)             |
+| Muted Ink        | `--oryven-text-muted`       | `#8E8E98`                   | Captions, placeholders, timestamps (≥5.5:1 on canvas)      |
+| Hairline Border  | `--oryven-border`           | `rgba(244, 244, 245, 0.09)` | Section dividers, card borders                             |
+| Strong Border    | `--oryven-border-strong`    | `rgba(244, 244, 245, 0.16)` | Hover borders, interactive outlines                        |
+| Primary Accent   | `--oryven-accent`           | `#3B82F6`                   | Primary CTAs, active nav pills, progress bars, focus rings |
+| Accent Hover     | `--oryven-accent-hover`     | `#60A5FA`                   | Hover state, active labels, selected dropdown indicators   |
+| Accent Active    | `--oryven-accent-active`    | `#2563EB`                   | Pressed state for primary buttons                          |
+| Ink on Accent    | `--oryven-accent-ink`       | `#FFFFFF`                   | Crisp white ink on Cobalt `#3B82F6` primary CTAs           |
+| Success          | `--oryven-success`          | `#34D399`                   | Completed states, saved confirmations, catalog badges      |
+| Warning / Rating | `--oryven-warning`          | `#F59E0B`                   | Star ratings and warning badges                            |
+| Danger           | `--oryven-danger`           | `#EF4444`                   | Destructive actions, errors, alerts                        |
+| Info             | `--oryven-info`             | `#60A5FA`                   | Episode codes, TV indicators, secondary tags               |
 
 ## Typography
 

@@ -1,6 +1,6 @@
 # Privacy Policy (Self-Hosted Software & Optional Telemetry)
 
-*Last updated: 2026-12-06*
+_Last updated: 2026-12-06_
 
 > **Notice:** Oryven is self-hosted open-source software. If you operate a public or multi-user Oryven instance, you (the instance operator) act as the data controller for your users and are responsible for adapting this policy to your deployment and applicable law.
 
@@ -9,12 +9,14 @@
 ## 1. Local Instance Data
 
 When you deploy Oryven on your own infrastructure:
+
 - All user accounts, OIDC identity bindings (`issuer` and `subject`), media libraries, watch histories, ratings, notes, reviews, and collections are stored **exclusively in your own PostgreSQL database and volumes**.
 - Oryven maintainers have **zero access** to your instance database, user lists, or personal media activity.
 
 ## 2. OIDC Authentication Data
 
 When OIDC authentication is enabled (Milestone 1+):
+
 - Oryven stores your identity provider's `issuer` URL, `subject` identifier, and optional profile metadata (`username`, `displayName`, `email`, `avatarUrl`) solely to authenticate your session and isolate your personal data.
 - Credentials and passwords are handled by your external OIDC identity provider, not stored by Oryven.
 

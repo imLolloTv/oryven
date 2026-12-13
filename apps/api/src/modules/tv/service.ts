@@ -1,8 +1,8 @@
 import {
-  type OryvenDatabase,
   mediaActivity,
   mediaExternalIds,
   mediaItems,
+  type OryvenDatabase,
   tvEpisodes,
   tvSeasons,
   tvShowDetails,
@@ -10,6 +10,7 @@ import {
   withUserContext,
 } from "@oryven/database";
 import {
+  isDateInFuture,
   type MarkSeasonWatchedInput,
   type MovieGenre,
   type MoviePersonCredit,
@@ -18,7 +19,6 @@ import {
   type TvSeasonDetailResponse,
   type TvShowCreator,
   type TvShowDetailResponse,
-  isDateInFuture,
 } from "@oryven/shared";
 import { and, asc, eq, gte, isNotNull, max, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
