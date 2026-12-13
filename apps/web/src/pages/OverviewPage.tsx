@@ -50,11 +50,14 @@ import {
   normalizeDisplayMediaType,
 } from "../lib/media.ts";
 
-function getGreeting(): string {
+function getGreetingKey():
+  | "home.greetingMorning"
+  | "home.greetingAfternoon"
+  | "home.greetingEvening" {
   const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
+  if (hour < 12) return "home.greetingMorning";
+  if (hour < 18) return "home.greetingAfternoon";
+  return "home.greetingEvening";
 }
 
 function ProgrammeSectionHeader({
@@ -195,10 +198,11 @@ export function OverviewPage() {
         tvEpisodeId: item.nextEpisode.id,
       });
       notify(
-        `Marked watched: ${item.title} ${formatEpisodeCode(
-          item.nextEpisode.seasonNumber,
-          item.nextEpisode.episodeNumber,
-        )}`,
+        t("home.loggedToast", {
+          title: item.title,
+          season: String(item.nextEpisode.seasonNumber).padStart(2, "0"),
+          episode: String(item.nextEpisode.episodeNumber).padStart(2, "0"),
+        }),
         "success",
       );
       await loadHome();
@@ -223,7 +227,7 @@ export function OverviewPage() {
       <header className="flex flex-col gap-5 border-b border-ink/[0.09] pb-6 md:flex-row md:items-end md:justify-between">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            {getGreeting()}, {displayName}
+            {t(getGreetingKey())}, {displayName}
           </h1>
           <p className="text-sm text-ink-secondary">
             {t("app.tagline")} {t("home.subtitle")}
@@ -271,8 +275,8 @@ export function OverviewPage() {
       {isLibraryCompletelyEmpty && (
         <EmptyState
           icon={<Film className="h-5 w-5" />}
-          title="Start building your personal cinema archive"
-          description="Search for films and series to track, organize your watchlist, and log every screening and rewatch."
+          title={t("home.onboardingTitle")}
+          description={t("home.onboardingDesc")}
           action={
             <Link to="/discover" className={buttonVariants()}>
               <Compass className="h-4 w-4" />
@@ -287,9 +291,9 @@ export function OverviewPage() {
         <section aria-label={t("home.nextUp")} className="space-y-4">
           <ProgrammeSectionHeader
             title={t("home.nextUp")}
-            subtitle="Ready-to-watch episodes from your active series"
+            subtitle={t("home.nextUpSubtitle")}
             actionTo="/library?type=tv_show&status=in_progress"
-            actionLabel="All TV in progress"
+            actionLabel={t("home.allTvInProgress")}
           />
 
           {loading ? (
@@ -385,12 +389,12 @@ export function OverviewPage() {
         return (
           <>
             {(loading || continuableInProgress.length > 0) && (
-              <section aria-label="Continue Watching" className="space-y-4">
+              <section aria-label={t("home.continueWatching")} className="space-y-4">
                 <ProgrammeSectionHeader
-                  title="Continue Watching"
-                  subtitle="Titles currently in progress in your library"
+                  title={t("home.continueWatching")}
+                  subtitle={t("home.continueWatchingSubtitle")}
                   actionTo="/library?status=in_progress"
-                  actionLabel="All in progress"
+                  actionLabel={t("home.allInProgress")}
                 />
 
                 {loading ? (
@@ -406,15 +410,18 @@ export function OverviewPage() {
                       const year = formatReleaseYear(media?.releaseDate);
                       const subtitle =
                         media?.mediaType === "tv_show" && entry.progress
-                          ? `${entry.progress.watchedEpisodes}/${entry.progress.totalEpisodes} eps`
+                          ? t("home.epsShort", {
+                              watched: entry.progress.watchedEpisodes,
+                              total: entry.progress.totalEpisodes,
+                            })
                           : [year, formatRuntime(media?.runtimeMinutes)]
                               .filter(Boolean)
-                              .join(" · ") || "In Progress";
+                              .join(" · ") || t("common.inProgress");
                       return (
                         <MediaCard
                           key={entry.id}
                           to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
-                          title={media?.title ?? "Untitled"}
+                          title={media?.title ?? t("home.untitled")}
                           subtitle={subtitle}
                           posterUrl={media?.posterUrl}
                           mediaType={normalizeDisplayMediaType(media?.mediaType)}
@@ -431,12 +438,12 @@ export function OverviewPage() {
 
             {/* Upcoming Releases & Future Episodes (#70) */}
             {!loading && (upcomingNextUp.length > 0 || upcomingTrackedMedia.length > 0) && (
-              <section aria-label="Upcoming" className="space-y-4">
+              <section aria-label={t("home.upcomingTitle")} className="space-y-4">
                 <ProgrammeSectionHeader
-                  title="Upcoming"
-                  subtitle="Future episodes and unreleased titles you are tracking"
+                  title={t("home.upcomingTitle")}
+                  subtitle={t("home.upcomingSubtitle")}
                   actionTo="/calendar"
-                  actionLabel="Release calendar"
+                  actionLabel={t("home.releaseCalendarLink")}
                 />
 
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
@@ -460,11 +467,13 @@ export function OverviewPage() {
                       <MediaCard
                         key={`upcoming-media-${entry.id}`}
                         to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
-                        title={media?.title ?? "Untitled"}
+                        title={media?.title ?? t("home.untitled")}
                         subtitle={
                           media?.releaseDate
-                            ? `Releases ${formatDisplayDate(media.releaseDate)}`
-                            : "Upcoming"
+                            ? t("home.releasesOn", {
+                                date: formatDisplayDate(media.releaseDate),
+                              })
+                            : t("home.upcomingTitle")
                         }
                         posterUrl={media?.posterUrl}
                         mediaType={normalizeDisplayMediaType(media?.mediaType)}
@@ -482,12 +491,12 @@ export function OverviewPage() {
 
       {/* Recently Watched */}
       {!isLibraryCompletelyEmpty && (
-        <section aria-label="Recently Watched" className="space-y-4">
+        <section aria-label={t("home.recentlyWatched")} className="space-y-4">
           <ProgrammeSectionHeader
-            title="Recently Watched"
-            subtitle="Your latest logged viewings and rewatches"
+            title={t("home.recentlyWatched")}
+            subtitle={t("home.recentlyWatchedSubtitle")}
             actionTo="/history"
-            actionLabel="Full history"
+            actionLabel={t("home.fullHistory")}
           />
 
           {loading ? (
@@ -500,14 +509,14 @@ export function OverviewPage() {
             <EmptyState
               compact
               icon={<Clock className="h-5 w-5" />}
-              title="No watches logged yet"
-              description="Open any movie or series from your library or Discover to record your first screening."
+              title={t("home.noWatchesTitle")}
+              description={t("home.noWatchesDesc")}
               action={
                 <Link
                   to="/library"
                   className={buttonVariants({ variant: "secondary", size: "sm" })}
                 >
-                  Open Library
+                  {t("home.openLibrary")}
                 </Link>
               }
             />
@@ -522,7 +531,7 @@ export function OverviewPage() {
                   <div className="w-12 shrink-0">
                     <MediaPoster
                       src={entry.mediaItem?.posterUrl}
-                      alt={entry.mediaItem?.title ?? "Media poster"}
+                      alt={entry.mediaItem?.title ?? t("home.untitled")}
                       mediaType={normalizeDisplayMediaType(entry.mediaItem?.mediaType)}
                       size="compact"
                     />
@@ -530,7 +539,7 @@ export function OverviewPage() {
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2">
                       <h3 className="truncate text-sm font-medium text-ink group-hover:text-accent-hover">
-                        {entry.mediaItem?.title ?? "Title"}
+                        {entry.mediaItem?.title ?? t("home.untitled")}
                       </h3>
                       {entry.episode && (
                         <Badge variant="info">
@@ -563,12 +572,12 @@ export function OverviewPage() {
 
       {/* From Your Watchlist */}
       {!isLibraryCompletelyEmpty && (
-        <section aria-label="From Your Watchlist" className="space-y-4">
+        <section aria-label={t("home.fromWatchlist")} className="space-y-4">
           <ProgrammeSectionHeader
-            title="From Your Watchlist"
-            subtitle="Planned titles waiting for screening"
+            title={t("home.fromWatchlist")}
+            subtitle={t("home.fromWatchlistSubtitle")}
             actionTo="/library?watchlist=true"
-            actionLabel="All watchlist"
+            actionLabel={t("home.allWatchlist")}
           />
 
           {loading ? (
@@ -581,14 +590,14 @@ export function OverviewPage() {
             <EmptyState
               compact
               icon={<Bookmark className="h-5 w-5" />}
-              title="Your watchlist is empty"
-              description="Bookmark films and series from Discover to keep a curated queue of what to watch next."
+              title={t("home.watchlistEmptyTitle")}
+              description={t("home.watchlistEmptyDesc")}
               action={
                 <Link
                   to="/discover"
                   className={buttonVariants({ variant: "secondary", size: "sm" })}
                 >
-                  Browse Discover
+                  {t("home.browseDiscover")}
                 </Link>
               }
             />
@@ -602,8 +611,8 @@ export function OverviewPage() {
                   <MediaCard
                     key={entry.id}
                     to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
-                    title={media?.title ?? "Untitled"}
-                    subtitle={[year, runtime].filter(Boolean).join(" · ") || "Watchlist"}
+                    title={media?.title ?? t("home.untitled")}
+                    subtitle={[year, runtime].filter(Boolean).join(" · ") || t("common.watchlist")}
                     posterUrl={media?.posterUrl}
                     mediaType={normalizeDisplayMediaType(media?.mediaType)}
                     rating={entry.rating}
@@ -617,37 +626,37 @@ export function OverviewPage() {
       )}
 
       {/* Archive Summary Strip */}
-      <section aria-label="Archive Summary" className="space-y-4">
+      <section aria-label={t("home.yourArchive")} className="space-y-4">
         <ProgrammeSectionHeader
-          title="Your Archive"
+          title={t("home.yourArchive")}
           actionTo="/library"
-          actionLabel="Open library"
+          actionLabel={t("home.openLibrary")}
         />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
             {
-              label: "In Library",
+              label: t("home.inLibraryStat"),
               value: counts.total,
               to: "/library",
               icon: Library,
               tone: "text-ink",
             },
             {
-              label: "Completed",
+              label: t("common.completed"),
               value: counts.completed,
               to: "/library?status=completed",
               icon: CheckCircle2,
               tone: "text-state-emerald",
             },
             {
-              label: "In Progress",
+              label: t("common.inProgress"),
               value: counts.inProgress,
               to: "/library?status=in_progress",
               icon: PlayCircle,
               tone: "text-state-sky",
             },
             {
-              label: "Watchlist",
+              label: t("common.watchlist"),
               value: counts.watchlist,
               to: "/library?watchlist=true",
               icon: Bookmark,
@@ -696,12 +705,12 @@ export function OverviewPage() {
       )}
 
       {/* Discover — Trending from TMDB */}
-      <section aria-label="Discover" className="space-y-4">
+      <section aria-label={t("discover.title")} className="space-y-4">
         <ProgrammeSectionHeader
-          title="Trending on TMDB"
-          subtitle="Notable films and series this week"
+          title={t("home.trendingOnTmdb")}
+          subtitle={t("home.trendingOnTmdbSubtitle")}
           actionTo="/discover"
-          actionLabel="Explore all"
+          actionLabel={t("home.exploreAll")}
         />
 
         {trendingLoading ? (
@@ -733,7 +742,10 @@ export function OverviewPage() {
                   <MediaCard
                     to={href}
                     title={item.title}
-                    subtitle={year ?? (item.mediaType === "tv_show" ? "TV Show" : "Movie")}
+                    subtitle={
+                      year ??
+                      (item.mediaType === "tv_show" ? t("common.tvShow") : t("common.movie"))
+                    }
                     posterUrl={item.posterUrl}
                     mediaType={item.mediaType}
                     rating={item.voteAverage}
@@ -748,8 +760,8 @@ export function OverviewPage() {
           <EmptyState
             compact
             icon={<Sparkles className="h-5 w-5" />}
-            title="Search the TMDB catalog"
-            description="Find movies and TV shows by title or release year in Discover."
+            title={t("home.searchCatalogTitle")}
+            description={t("home.searchCatalogDesc")}
             action={
               <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                 <Compass className="h-4 w-4" />

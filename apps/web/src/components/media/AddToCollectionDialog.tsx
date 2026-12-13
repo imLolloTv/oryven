@@ -4,6 +4,7 @@ import { Badge, Button, Dialog, Input, Skeleton, useToast } from "@oryven/ui";
 import { Check, FolderMinus, FolderPlus, Lock, Plus } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 import { apiClient } from "../../lib/api.ts";
 
 export interface AddToCollectionDialogProps {
@@ -24,6 +25,7 @@ export function AddToCollectionDialog({
   onUnauthorized,
 }: AddToCollectionDialogProps) {
   const { notify } = useToast();
+  const { t } = useI18n();
   const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -153,12 +155,7 @@ export function AddToCollectionDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Add to collection"
-      description={`Choose a private personal collection for "${title}".`}
-    >
+    <Dialog open={open} onClose={onClose} title={t("detail.addToCollection")} description={title}>
       <div className="space-y-4">
         {error && (
           <div
@@ -173,8 +170,8 @@ export function AddToCollectionDialog({
           <Input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="New private collection name…"
-            aria-label="New collection name"
+            placeholder={t("detail.newCollectionPlaceholder")}
+            aria-label={t("detail.newCollectionPlaceholder")}
             maxLength={128}
           />
           <Button type="submit" disabled={creating || !newName.trim()} className="shrink-0">

@@ -2,6 +2,7 @@ import { normalizeUsername, validateUsername } from "@oryven/shared";
 import { cn, Input } from "@oryven/ui";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 import { apiClient } from "../../lib/api.ts";
 
 export interface UsernameFieldProps {
@@ -21,8 +22,10 @@ export function UsernameField({
   onChange,
   onValidityChange,
   disabled = false,
-  label = "Username",
+  label,
 }: UsernameFieldProps) {
+  const { t } = useI18n();
+  const resolvedLabel = label ?? t("detail.usernameLabel");
   const [status, setStatus] = useState<
     "idle" | "unchanged" | "invalid" | "checking" | "available" | "taken" | "error"
   >("idle");
@@ -69,7 +72,7 @@ export function UsernameField({
           onValidityChange?.(true);
         } else {
           setStatus("taken");
-          setMessage(res.reason ?? "This username is already taken.");
+          setMessage(res.reason ?? t("detail.usernameTaken"));
           onValidityChange?.(false);
         }
       } catch {
@@ -84,14 +87,14 @@ export function UsernameField({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [value, currentUsername, onValidityChange]);
+  }, [value, currentUsername, onValidityChange, t]);
 
   const hasError = status === "invalid" || status === "taken";
 
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="block text-xs font-medium text-ink-subtle">
-        {label}
+        {resolvedLabel}
       </label>
       <div className="relative">
         <span

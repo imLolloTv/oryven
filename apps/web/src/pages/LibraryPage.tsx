@@ -417,7 +417,7 @@ export function LibraryPage() {
       },
       {
         id: "dropped",
-        label: "Mark as dropped",
+        label: t("library.markDropped"),
         icon: <X className="h-3.5 w-3.5" />,
         disabled: entry.status === "dropped",
         onSelect: () =>
@@ -429,7 +429,7 @@ export function LibraryPage() {
       },
       {
         id: "watchlist",
-        label: entry.inWatchlist ? "Remove from watchlist" : "Add to watchlist",
+        label: entry.inWatchlist ? t("library.removeFromWatchlist") : t("library.addToWatchlist"),
         icon: <Bookmark className="h-3.5 w-3.5" />,
         onSelect: () =>
           void handleQuickUpdate(
@@ -440,7 +440,7 @@ export function LibraryPage() {
       },
       {
         id: "copy",
-        label: "Copy link",
+        label: t("discover.copyLink"),
         icon: <Copy className="h-3.5 w-3.5" />,
         separatorBefore: true,
         onSelect: () => {
@@ -450,7 +450,7 @@ export function LibraryPage() {
       },
       {
         id: "remove",
-        label: "Remove from library",
+        label: t("library.removeFromLibrary"),
         icon: <Trash2 className="h-3.5 w-3.5" />,
         danger: true,
         separatorBefore: true,
@@ -482,7 +482,10 @@ export function LibraryPage() {
           </h1>
           <p className="text-sm text-ink-secondary tabular-nums">
             {data && !loading
-              ? `${filteredItems.length.toLocaleString()} shown (${data.pagination.totalItems.toLocaleString()} total)`
+              ? t("library.shownOfTotal", {
+                  shown: filteredItems.length.toLocaleString(),
+                  total: data.pagination.totalItems.toLocaleString(),
+                })
               : t("library.subtitle")}
           </p>
         </div>
@@ -493,14 +496,14 @@ export function LibraryPage() {
             {t("quickAdd.button")}
           </Button>
           <fieldset
-            aria-label="Library layout"
+            aria-label={t("library.title")}
             className="inline-flex rounded-xl border border-ink/[0.09] bg-canvas-subtle p-0.5"
           >
             {(
               [
-                { mode: "grid", label: "Grid view", icon: LayoutGrid },
-                { mode: "list", label: "List view", icon: List },
-                { mode: "table", label: "Table view", icon: Table2 },
+                { mode: "grid", label: t("library.gridView"), icon: LayoutGrid },
+                { mode: "list", label: t("library.listView"), icon: List },
+                { mode: "table", label: t("library.tableView"), icon: Table2 },
               ] as const
             ).map(({ mode, label, icon: Icon }) => (
               <button
@@ -532,7 +535,7 @@ export function LibraryPage() {
             }}
           >
             <CheckSquare className="h-4 w-4" />
-            {selectMode ? "Done selecting" : "Select"}
+            {selectMode ? t("library.doneSelecting") : t("library.selectBtn")}
           </Button>
 
           <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
@@ -545,13 +548,13 @@ export function LibraryPage() {
       {selectMode && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/35 bg-ink/10 px-4 py-3">
           <div className="flex items-center gap-3 text-xs font-medium text-ink tabular-nums">
-            <span>{selectedIds.size} selected</span>
+            <span>{t("library.selectedCount", { count: selectedIds.size })}</span>
             <button
               type="button"
               onClick={selectAllVisible}
               className="cursor-pointer text-ink hover:underline"
             >
-              Select all ({filteredItems.length})
+              {t("library.selectAllVisible", { count: filteredItems.length })}
             </button>
             {selectedIds.size > 0 && (
               <button
@@ -566,7 +569,7 @@ export function LibraryPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             <Select
-              aria-label="Batch change status"
+              aria-label={t("library.setStatusPlaceholder")}
               disabled={batchBusy || selectedIds.size === 0}
               value=""
               onChange={(e) => {
@@ -574,7 +577,7 @@ export function LibraryPage() {
               }}
               className="min-h-9 w-40 text-xs sm:min-h-8"
             >
-              <option value="">Set status…</option>
+              <option value="">{t("library.setStatusPlaceholder")}</option>
               {LIBRARY_STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -586,7 +589,7 @@ export function LibraryPage() {
               <div className="flex items-center gap-1.5">
                 <FolderPlus className="h-3.5 w-3.5 text-ink" />
                 <Select
-                  aria-label="Batch add to collection"
+                  aria-label={t("library.addToCollectionPlaceholder")}
                   disabled={batchBusy || selectedIds.size === 0}
                   value={batchCollectionId}
                   onChange={(e) => {
@@ -595,7 +598,7 @@ export function LibraryPage() {
                   }}
                   className="min-h-9 w-44 text-xs sm:min-h-8"
                 >
-                  <option value="">Add to collection…</option>
+                  <option value="">{t("library.addToCollectionPlaceholder")}</option>
                   {collections.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -612,7 +615,7 @@ export function LibraryPage() {
               onClick={() => setConfirmBatchRemoveOpen(true)}
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Remove
+              {t("library.removeBtn")}
             </Button>
           </div>
         </div>

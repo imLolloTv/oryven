@@ -55,14 +55,14 @@ export function PluginsImportPage() {
         const data = (await jobsRes.json()) as { items: ImportJobItem[] };
         setJobs(data.items);
       } else {
-        setJobsError("Failed to load import history.");
+        setJobsError(t("plugins.importHistoryLoadError"));
       }
     } catch {
-      setJobsError("Could not reach the server to load import history.");
+      setJobsError(t("errors.SERVICE_UNAVAILABLE"));
     } finally {
       setLoadingJobs(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void loadJobs();
@@ -83,12 +83,9 @@ export function PluginsImportPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Puzzle aria-hidden="true" className="h-4 w-4 text-accent" />
-            Active Plugin Pages
+            {t("plugins.activePagesTitle")}
           </CardTitle>
-          <CardDescription>
-            Plugins with approved <code>ui.register</code> permissions appear here with their own
-            dedicated workspace.
-          </CardDescription>
+          <CardDescription>{t("plugins.activePagesDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           {loadingExtensions ? (
@@ -106,7 +103,7 @@ export function PluginsImportPage() {
                     className={buttonVariants({ size: "sm", variant: "secondary" })}
                   >
                     <Shield aria-hidden="true" className="h-3.5 w-3.5" />
-                    Manage Plugins in Admin
+                    {t("plugins.manageInAdmin")}
                   </Link>
                 ) : undefined
               }
@@ -136,7 +133,7 @@ export function PluginsImportPage() {
                         {ext.pluginVersion ? ` v${ext.pluginVersion}` : ""}
                       </span>
                       <span className="inline-flex items-center gap-1 font-medium text-accent transition-transform group-hover:translate-x-0.5">
-                        Open
+                        {t("plugins.openAction")}
                         <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
                       </span>
                     </div>
@@ -153,11 +150,9 @@ export function PluginsImportPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <History aria-hidden="true" className="h-4 w-4 text-ink-secondary" />
-            Import History
+            {t("plugins.importHistoryTitle")}
           </CardTitle>
-          <CardDescription>
-            Idempotent import runs executed by installed importer plugins for your account.
-          </CardDescription>
+          <CardDescription>{t("plugins.importHistoryDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           {jobsError ? (
@@ -179,7 +174,7 @@ export function PluginsImportPage() {
           ) : loadingJobs ? (
             <Skeleton className="h-24 w-full rounded-xl" />
           ) : jobs.length === 0 ? (
-            <p className="text-xs text-ink-muted">No import jobs recorded yet.</p>
+            <p className="text-xs text-ink-muted">{t("plugins.importHistoryEmpty")}</p>
           ) : (
             <div className="space-y-2">
               {jobs.map((job) => (
@@ -190,16 +185,17 @@ export function PluginsImportPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="neutral">{job.source}</Badge>
                     <Badge variant={statusBadgeVariant(job.status)}>{job.status}</Badge>
-                    {job.dryRun && <Badge variant="warning">Dry run</Badge>}
+                    {job.dryRun && <Badge variant="warning">{t("plugins.dryRun")}</Badge>}
                     <span className="text-ink-subtle tabular-nums">
-                      {job.importedItems} imported · {job.skippedItems} skipped
+                      {t("plugins.importedCount", { count: job.importedItems })} ·{" "}
+                      {t("plugins.skippedCount", { count: job.skippedItems })}
                       {job.failedItems > 0 ? (
                         <span className="font-medium text-state-crimson-soft">
                           {" "}
-                          · {job.failedItems} failed
+                          · {t("plugins.failedCount", { count: job.failedItems })}
                         </span>
                       ) : (
-                        <span> · 0 failed</span>
+                        <span> · {t("plugins.failedCount", { count: 0 })}</span>
                       )}
                     </span>
                   </div>

@@ -199,8 +199,16 @@ export function CommunityPage() {
         value={activeTab}
         onChange={setActiveTab}
         items={[
-          { value: "feed", label: "Feed", icon: <Sparkles className="h-3.5 w-3.5" /> },
-          { value: "members", label: "Members", icon: <Users className="h-3.5 w-3.5" /> },
+          {
+            value: "feed",
+            label: t("community.feedTab"),
+            icon: <Sparkles className="h-3.5 w-3.5" />,
+          },
+          {
+            value: "members",
+            label: t("community.membersTab"),
+            icon: <Users className="h-3.5 w-3.5" />,
+          },
         ]}
       />
 
@@ -224,17 +232,17 @@ export function CommunityPage() {
               onChange={(e) => setFeedMode(e.target.value as "chronological" | "ranked")}
               className="w-48"
             >
-              <option value="chronological">Chronological</option>
-              <option value="ranked">Explainable Ranked</option>
+              <option value="chronological">{t("community.chronological")}</option>
+              <option value="ranked">{t("community.ranked")}</option>
             </Select>
             <Select
-              aria-label="Feed scope"
+              aria-label={t("community.feedTab")}
               value={feedScope}
               onChange={(e) => setFeedScope(e.target.value as "following" | "discover")}
               className="w-48"
             >
-              <option value="discover">All Instance</option>
-              <option value="following">Friends &amp; Following</option>
+              <option value="discover">{t("community.allInstance")}</option>
+              <option value="following">{t("community.friendsAndFollowing")}</option>
             </Select>
           </div>
 
@@ -246,8 +254,8 @@ export function CommunityPage() {
           ) : feedItems.length === 0 ? (
             <EmptyState
               icon={<MessageSquare className="h-5 w-5" />}
-              title="No community updates yet"
-              description="Publish a review, share your watch activity, or follow members on your instance to see updates here."
+              title={t("community.noUpdatesTitle")}
+              description={t("community.noUpdatesDesc")}
             />
           ) : (
             <div className="space-y-3">
@@ -295,12 +303,12 @@ export function CommunityPage() {
                             {isAutoActivity ? (
                               <>
                                 <Activity className="h-3 w-3" />
-                                Activity
+                                {t("community.activityBadge")}
                               </>
                             ) : (
                               <>
                                 <MessageSquare className="h-3 w-3" />
-                                Review
+                                {t("community.reviewBadge")}
                               </>
                             )}
                           </Badge>

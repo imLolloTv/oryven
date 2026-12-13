@@ -1,6 +1,7 @@
 import type { OidcProviderBranding, OidcProviderId } from "@oryven/shared";
 import { Button } from "@oryven/ui";
 import { KeyRound, LogIn } from "lucide-react";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 
 function ProviderIcon({ id }: { id: OidcProviderId }) {
   switch (id) {
@@ -145,6 +146,7 @@ export function OidcProviderButton({
   loading = false,
   onClick,
 }: OidcProviderButtonProps) {
+  const { t } = useI18n();
   const providerId: OidcProviderId = provider?.id ?? "generic";
   const displayName = provider?.displayName?.trim() || "OIDC";
   const accentClass = PROVIDER_ACCENTS[providerId];
@@ -159,7 +161,9 @@ export function OidcProviderButton({
       onClick={onClick}
     >
       {providerId === "generic" ? <LogIn className="h-4 w-4" /> : <ProviderIcon id={providerId} />}
-      {loading ? "Checking instance…" : `Continue with ${displayName}`}
+      {loading
+        ? t("detail.checkingInstance")
+        : t("detail.continueWithProvider", { provider: displayName })}
     </Button>
   );
 }

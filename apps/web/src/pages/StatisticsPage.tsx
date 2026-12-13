@@ -273,12 +273,9 @@ export function StatisticsPage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="space-y-1">
             <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-              Statistics
+              {t("statistics.title")}
             </h1>
-            <p className="text-sm text-ink-secondary">
-              Private consumption insights, watch time, streaks, genres, rankings, and personal
-              goals.
-            </p>
+            <p className="text-sm text-ink-secondary">{t("statistics.subtitle")}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -291,7 +288,7 @@ export function StatisticsPage() {
                   onClick={() => setRecordsOpen(true)}
                 >
                   <ListChecks className="h-3.5 w-3.5" />
-                  Contributing records
+                  {t("statistics.contributingRecords")}
                 </Button>
                 <Button
                   type="button"
@@ -300,7 +297,7 @@ export function StatisticsPage() {
                   onClick={() => exportStatsPng(data, activeRangeLabel)}
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Export PNG
+                  {t("statistics.exportPng")}
                 </Button>
               </>
             )}
@@ -327,7 +324,11 @@ export function StatisticsPage() {
                     : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                 }`}
               >
-                {preset === "all" ? "All" : preset === "custom" ? "Custom" : preset}
+                {preset === "all"
+                  ? t("common.all")
+                  : preset === "custom"
+                    ? t("statistics.customRange")
+                    : preset}
               </button>
             ))}
           </div>
@@ -339,7 +340,7 @@ export function StatisticsPage() {
               onChange={(e) => setSelectedYear(e.target.value)}
               className="w-32"
             >
-              <option value="all">All Time</option>
+              <option value="all">{t("statistics.allTime")}</option>
               {Array.from({ length: 10 }, (_, i) => currentYear - i).map((y) => (
                 <option key={y} value={String(y)}>
                   {y}
@@ -383,7 +384,7 @@ export function StatisticsPage() {
               onClick={() => setCompareEnabled((prev) => !prev)}
             >
               <TrendingUp className="h-3.5 w-3.5" />
-              Compare
+              {t("statistics.compare")}
             </Button>
           )}
         </div>

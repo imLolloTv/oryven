@@ -74,6 +74,9 @@ export const apiEnvSchema = baseEnvSchema.extend({
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(300),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
+  GITHUB_OAUTH_CLIENT_ID: optionalNonEmptyStringSchema,
+  GITHUB_OAUTH_CLIENT_SECRET: optionalNonEmptyStringSchema,
+  PLUGIN_UPDATE_CHECK_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(10_080).default(360),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

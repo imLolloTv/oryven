@@ -49,23 +49,118 @@ export function parseGitHubRepoUrl(rawUrl: string): ParsedGitHubRepo {
   };
 }
 
+export interface GitHubFetchOptions {
+  token?: string | null;
+  fetchImpl?: typeof fetch;
+}
+
+export interface GitHubPluginBundleResult {
+  manifest: PluginManifest;
+  files: Map<string, Uint8Array>;
+  repo: ParsedGitHubRepo;
+  resolvedRef: string;
+  commitSha: string | null;
+  isPrivate: boolean;
+}
+
+export interface GitHubPluginUpdateCheckResult {
+  updateAvailable: boolean;
+  latestVersion: string | null;
+  latestCommitSha: string | null;
+  checkedAt: string;
+  error: string | null;
+}
+
+export interface GitHubRepoSummary {
+  id: number;
+  fullName: string;
+  name: string;
+  owner: string;
+  htmlUrl: string;
+  private: boolean;
+  defaultBranch: string;
+  description: string | null;
+  updatedAt: string;
+}
+
+export interface GitHubUserProfile {
+  login: string;
+  avatarUrl: string | null;
+}
+
+function buildGitHubHeaders(
+  token?: string | null,
+  accept = "application/vnd.github+json",
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: accept,
+    "User-Agent": "Oryven-Plugin-Host",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+  if (token?.trim()) {
+    headers.Authorization = `Bearer ${token.trim()}`;
+  }
+  return headers;
+}
+
+function validateGitRef(ref: string): string {
+  const cleaned = ref.trim();
+  if (!cleaned || !/^[A-Za-z0-9._/-]+$/.test(cleaned) || cleaned.includes("..")) {
+    throw new Error("Invalid Git ref specified.");
+  }
+  return cleaned;
+}
+
 /**
  * Fetches and validates `oryven-plugin.json` (or `plugin.json`) from a GitHub repository.
+ * Supports optional Bearer token for private repositories.
  */
 export async function fetchGitHubPluginManifest(
   repositoryUrl: string,
   ref?: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<{ manifest: PluginManifest; repo: ParsedGitHubRepo; resolvedRef: string }> {
+  fetchImplOrOptions: typeof fetch | GitHubFetchOptions = fetch,
+): Promise<{
+  manifest: PluginManifest;
+  repo: ParsedGitHubRepo;
+  resolvedRef: string;
+  commitSha?: string | null;
+  isPrivate?: boolean;
+}> {
+  const fetchImpl =
+    typeof fetchImplOrOptions === "function"
+      ? fetchImplOrOptions
+      : (fetchImplOrOptions.fetchImpl ?? fetch);
+  const token = typeof fetchImplOrOptions === "function" ? undefined : fetchImplOrOptions.token;
+
   const repo = parseGitHubRepoUrl(repositoryUrl);
-  const candidateRefs = ref?.trim() ? [ref.trim()] : ["main", "master"];
+  const candidateRefs = ref?.trim() ? [validateGitRef(ref)] : ["main", "master"];
   const candidateFiles = ["oryven-plugin.json", "plugin.json"];
 
   for (const candidateRef of candidateRefs) {
-    if (!/^[A-Za-z0-9._/-]+$/.test(candidateRef) || candidateRef.includes("..")) {
-      throw new Error("Invalid Git ref specified.");
-    }
+    validateGitRef(candidateRef);
     for (const fileName of candidateFiles) {
+      if (token?.trim()) {
+        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/contents/${encodeURIComponent(fileName)}?ref=${encodeURIComponent(candidateRef)}`;
+        const res = await fetchImpl(apiUrl, {
+          headers: buildGitHubHeaders(token, "application/vnd.github.raw+json"),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (res.status === 404) {
+          continue;
+        }
+        if (res.status === 401 || res.status === 403) {
+          throw new Error(
+            `GitHub authentication failed (HTTP ${res.status}). Check your connected GitHub account or token permissions.`,
+          );
+        }
+        if (!res.ok) {
+          throw new Error(`Failed to fetch manifest from GitHub (HTTP ${res.status}).`);
+        }
+        const rawJson: unknown = await res.json();
+        const manifest = validatePluginManifest(rawJson);
+        return { manifest, repo, resolvedRef: candidateRef };
+      }
+
       const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/${candidateRef}/${fileName}`;
       const res = await fetchImpl(rawUrl, {
         headers: { Accept: "application/json" },
@@ -84,8 +179,309 @@ export async function fetchGitHubPluginManifest(
   }
 
   throw new Error(
-    `Could not find oryven-plugin.json or plugin.json in ${repo.normalizedUrl} (checked refs: ${candidateRefs.join(", ")}).`,
+    `Could not find oryven-plugin.json or plugin.json in ${repo.normalizedUrl} (checked refs: ${candidateRefs.join(", ")}).${token ? "" : " If this repository is private, connect GitHub in Admin -> Plugins first."}`,
   );
+}
+
+/**
+ * Downloads the full plugin archive (zipball) from a public or private GitHub repository
+ * via the GitHub REST API, extracting both the validated manifest and bundled UI assets.
+ */
+export async function fetchGitHubPluginBundle(
+  repositoryUrl: string,
+  ref?: string,
+  options: GitHubFetchOptions = {},
+): Promise<GitHubPluginBundleResult> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const token = options.token ?? undefined;
+  const repo = parseGitHubRepoUrl(repositoryUrl);
+  const headers = buildGitHubHeaders(token);
+
+  // 1. Inspect repo metadata (resolves default branch and private flag)
+  let resolvedRef = ref?.trim() ? validateGitRef(ref) : "";
+  let isPrivate = false;
+  const repoMetaRes = await fetchImpl(
+    `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`,
+    { headers, signal: AbortSignal.timeout(10_000) },
+  );
+
+  if (repoMetaRes.status === 404) {
+    throw new Error(
+      token
+        ? `Repository ${repo.owner}/${repo.repo} was not found or the connected GitHub account does not have access.`
+        : `Repository ${repo.owner}/${repo.repo} was not found. If it is a private repository, connect GitHub first.`,
+    );
+  }
+  if (repoMetaRes.status === 401 || repoMetaRes.status === 403) {
+    throw new Error(
+      `GitHub API access denied (HTTP ${repoMetaRes.status}). Reconnect your GitHub account or check rate limits.`,
+    );
+  }
+  if (repoMetaRes.ok) {
+    const repoMeta = (await repoMetaRes.json()) as {
+      default_branch?: string;
+      private?: boolean;
+    };
+    isPrivate = Boolean(repoMeta.private);
+    if (!resolvedRef) {
+      resolvedRef = repoMeta.default_branch?.trim() || "main";
+    }
+  } else if (!resolvedRef) {
+    resolvedRef = "main";
+  }
+
+  // 2. Resolve exact commit SHA for the target ref (used for accurate update detection)
+  let commitSha: string | null = null;
+  try {
+    const commitRes = await fetchImpl(
+      `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/commits/${encodeURIComponent(resolvedRef)}`,
+      { headers, signal: AbortSignal.timeout(10_000) },
+    );
+    if (commitRes.ok) {
+      const commitData = (await commitRes.json()) as { sha?: string };
+      if (typeof commitData.sha === "string" && commitData.sha.length >= 7) {
+        commitSha = commitData.sha;
+      }
+    }
+  } catch {
+    // Non-fatal: continue with zipball download
+  }
+
+  // 3. Download zipball archive so bundled UI assets (ui/index.html, etc.) are installed too
+  const zipRes = await fetchImpl(
+    `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/zipball/${encodeURIComponent(resolvedRef)}`,
+    {
+      headers,
+      redirect: "follow",
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+
+  if (!zipRes.ok) {
+    throw new Error(
+      `Failed to download GitHub archive for ${repo.owner}/${repo.repo}@${resolvedRef} (HTTP ${zipRes.status}).`,
+    );
+  }
+
+  const bytes = new Uint8Array(await zipRes.arrayBuffer());
+  const { manifest, files } = extractPluginBundleFromZip(bytes);
+  return {
+    manifest,
+    files,
+    repo,
+    resolvedRef,
+    commitSha,
+    isPrivate,
+  };
+}
+
+/**
+ * Checks whether a GitHub-hosted plugin (public or private) has a newer version or commit
+ * available on its tracked ref.
+ */
+export async function checkGitHubPluginUpdate(params: {
+  repositoryUrl: string;
+  ref?: string;
+  currentVersion: string;
+  currentCommitSha?: string | null;
+  token?: string | null;
+  fetchImpl?: typeof fetch;
+}): Promise<GitHubPluginUpdateCheckResult> {
+  const checkedAt = new Date().toISOString();
+  const fetchImpl = params.fetchImpl ?? fetch;
+  const token = params.token ?? undefined;
+
+  try {
+    const repo = parseGitHubRepoUrl(params.repositoryUrl);
+    const trackedRef = params.ref?.trim() ? validateGitRef(params.ref) : "main";
+    const headers = buildGitHubHeaders(token);
+
+    let latestCommitSha: string | null = null;
+    const commitRes = await fetchImpl(
+      `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/commits/${encodeURIComponent(trackedRef)}`,
+      { headers, signal: AbortSignal.timeout(10_000) },
+    );
+
+    if (commitRes.status === 401 || commitRes.status === 403) {
+      return {
+        updateAvailable: false,
+        latestVersion: null,
+        latestCommitSha: null,
+        checkedAt,
+        error: `GitHub API access denied (HTTP ${commitRes.status}).`,
+      };
+    }
+    if (commitRes.status === 404) {
+      return {
+        updateAvailable: false,
+        latestVersion: null,
+        latestCommitSha: null,
+        checkedAt,
+        error: "Repository or branch not found (if private, verify GitHub connection).",
+      };
+    }
+    if (!commitRes.ok) {
+      return {
+        updateAvailable: false,
+        latestVersion: null,
+        latestCommitSha: null,
+        checkedAt,
+        error: `GitHub API returned HTTP ${commitRes.status}.`,
+      };
+    }
+
+    const commitJson = (await commitRes.json()) as { sha?: string };
+    latestCommitSha = typeof commitJson.sha === "string" ? commitJson.sha : null;
+
+    // Fetch remote manifest to read latest version
+    let latestVersion: string | null = null;
+    try {
+      const fetched = await fetchGitHubPluginManifest(params.repositoryUrl, trackedRef, {
+        token,
+        fetchImpl,
+      });
+      latestVersion = fetched.manifest.version;
+    } catch {
+      // Keep latestVersion null if manifest couldn't be parsed; commitSha still detects changes
+    }
+
+    const versionChanged = Boolean(latestVersion && latestVersion !== params.currentVersion);
+    const commitChanged = Boolean(
+      latestCommitSha && params.currentCommitSha && latestCommitSha !== params.currentCommitSha,
+    );
+
+    return {
+      updateAvailable: versionChanged || commitChanged,
+      latestVersion: latestVersion ?? params.currentVersion,
+      latestCommitSha,
+      checkedAt,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      updateAvailable: false,
+      latestVersion: null,
+      latestCommitSha: null,
+      checkedAt,
+      error: err instanceof Error ? err.message : "Failed to check for updates.",
+    };
+  }
+}
+
+/**
+ * Fetches the authenticated GitHub user's profile (used to verify OAuth tokens and PATs).
+ */
+export async function fetchGitHubUserProfile(
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GitHubUserProfile> {
+  const res = await fetchImpl("https://api.github.com/user", {
+    headers: buildGitHubHeaders(token),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) {
+    throw new Error(`Invalid GitHub token (HTTP ${res.status}).`);
+  }
+  const data = (await res.json()) as { login?: string; avatar_url?: string };
+  if (!data.login) {
+    throw new Error("Could not read GitHub account login.");
+  }
+  return {
+    login: data.login,
+    avatarUrl: typeof data.avatar_url === "string" ? data.avatar_url : null,
+  };
+}
+
+/**
+ * Exchanges a GitHub OAuth authorization code for an access token.
+ */
+export async function exchangeGitHubOAuthCode(params: {
+  clientId: string;
+  clientSecret: string;
+  code: string;
+  redirectUri: string;
+  fetchImpl?: typeof fetch;
+}): Promise<string> {
+  const fetchImpl = params.fetchImpl ?? fetch;
+  const res = await fetchImpl("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "User-Agent": "Oryven-Plugin-Host",
+    },
+    body: JSON.stringify({
+      client_id: params.clientId,
+      client_secret: params.clientSecret,
+      code: params.code,
+      redirect_uri: params.redirectUri,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) {
+    throw new Error(`GitHub OAuth token exchange failed (HTTP ${res.status}).`);
+  }
+  const data = (await res.json()) as {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+  };
+  if (data.error || !data.access_token) {
+    throw new Error(data.error_description ?? data.error ?? "GitHub OAuth did not return a token.");
+  }
+  return data.access_token;
+}
+
+/**
+ * Lists GitHub repositories accessible to the connected account (including private repos).
+ */
+export async function listGitHubRepositories(
+  token: string,
+  options: { query?: string; perPage?: number; fetchImpl?: typeof fetch } = {},
+): Promise<GitHubRepoSummary[]> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const perPage = Math.min(100, Math.max(10, options.perPage ?? 50));
+  const res = await fetchImpl(
+    `https://api.github.com/user/repos?sort=updated&direction=desc&per_page=${perPage}&affiliation=owner,collaborator,organization_member`,
+    {
+      headers: buildGitHubHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to list GitHub repositories (HTTP ${res.status}).`);
+  }
+  const raw = (await res.json()) as Array<{
+    id: number;
+    full_name: string;
+    name: string;
+    owner?: { login?: string };
+    html_url: string;
+    private: boolean;
+    default_branch?: string;
+    description?: string | null;
+    updated_at?: string;
+  }>;
+
+  const q = options.query?.trim().toLowerCase() ?? "";
+  return raw
+    .filter((r) => {
+      if (!q) return true;
+      return (
+        r.full_name.toLowerCase().includes(q) || (r.description?.toLowerCase().includes(q) ?? false)
+      );
+    })
+    .map((r) => ({
+      id: r.id,
+      fullName: r.full_name,
+      name: r.name,
+      owner: r.owner?.login ?? r.full_name.split("/")[0] ?? "",
+      htmlUrl: r.html_url,
+      private: Boolean(r.private),
+      defaultBranch: r.default_branch ?? "main",
+      description: r.description ?? null,
+      updatedAt: r.updated_at ?? new Date().toISOString(),
+    }));
 }
 
 function normalizeZipPath(rawPath: string): string {

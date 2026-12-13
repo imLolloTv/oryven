@@ -359,21 +359,29 @@ export function SettingsPage() {
   };
 
   const tabs = [
-    { value: "account" as const, label: "Account", icon: <User className="h-3.5 w-3.5" /> },
-    { value: "privacy" as const, label: "Privacy", icon: <Lock className="h-3.5 w-3.5" /> },
+    {
+      value: "account" as const,
+      label: t("settings.tabAccount"),
+      icon: <User className="h-3.5 w-3.5" />,
+    },
+    {
+      value: "privacy" as const,
+      label: t("settings.tabPrivacy"),
+      icon: <Lock className="h-3.5 w-3.5" />,
+    },
     {
       value: "sessions" as const,
-      label: "Security & Sessions",
+      label: t("settings.tabSessions"),
       icon: <Shield className="h-3.5 w-3.5" />,
     },
     {
       value: "api-keys" as const,
-      label: "API Keys & Apps",
+      label: t("settings.tabApiKeys"),
       icon: <KeyRound className="h-3.5 w-3.5" />,
     },
     {
       value: "notifications" as const,
-      label: "Notifications",
+      label: t("settings.tabNotifications"),
       icon: <Bell className="h-3.5 w-3.5" />,
     },
   ];
@@ -381,22 +389,25 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-7">
       <header className="space-y-1 border-b border-ink/[0.09] pb-5">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Settings</h1>
-        <p className="text-sm text-ink-secondary">
-          Manage your account identity, active sessions, and personal data exports.
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+          {t("settings.title")}
+        </h1>
+        <p className="text-sm text-ink-secondary">{t("settings.subtitle")}</p>
       </header>
 
-      <Tabs ariaLabel="Settings sections" items={tabs} value={activeTab} onChange={setActiveTab} />
+      <Tabs
+        ariaLabel={t("settings.title")}
+        items={tabs}
+        value={activeTab}
+        onChange={setActiveTab}
+      />
 
       {/* Account Tab */}
       {activeTab === "account" && (
         <Card>
           <CardHeader>
-            <CardTitle>Profile &amp; Username</CardTitle>
-            <CardDescription>
-              Update your unique Oryven username, display name, or avatar URL.
-            </CardDescription>
+            <CardTitle>{t("settings.profileCardTitle")}</CardTitle>
+            <CardDescription>{t("settings.profileCardDesc")}</CardDescription>
           </CardHeader>
 
           <CardContent>
@@ -419,7 +430,7 @@ export function SettingsPage() {
                     htmlFor="profile-display-name"
                     className="block text-xs font-medium text-ink-subtle"
                   >
-                    Display name
+                    {t("settings.displayNameLabel")}
                   </label>
                   <Input
                     id="profile-display-name"
@@ -430,7 +441,7 @@ export function SettingsPage() {
                       setDisplayName(e.target.value);
                       setProfileSaved(false);
                     }}
-                    placeholder="How your name appears in Oryven"
+                    placeholder={t("onboarding.displayNamePlaceholder")}
                   />
                 </div>
 
@@ -439,7 +450,7 @@ export function SettingsPage() {
                     htmlFor="profile-avatar-url"
                     className="block text-xs font-medium text-ink-subtle"
                   >
-                    Avatar URL
+                    {t("settings.avatarUrlLabel")}
                   </label>
                   <Input
                     id="profile-avatar-url"
@@ -467,12 +478,12 @@ export function SettingsPage() {
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" disabled={savingProfile || !usernameValid}>
-                  {savingProfile ? "Saving…" : "Save profile"}
+                  {savingProfile ? t("common.saving") : t("settings.saveProfile")}
                 </Button>
                 {profileSaved && (
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
                     <Check className="h-3.5 w-3.5" />
-                    Saved
+                    {t("settings.saved")}
                   </span>
                 )}
               </div>
@@ -524,12 +535,8 @@ export function SettingsPage() {
       {activeTab === "account" && (
         <Card>
           <CardHeader>
-            <CardTitle>Portable Data Export &amp; Restore</CardTitle>
-            <CardDescription>
-              Download your personal library, watch history, collections, and goals as a portable
-              JSON file (separated from shared catalog metadata), or restore an Oryven backup
-              idempotently.
-            </CardDescription>
+            <CardTitle>{t("settings.exportTitle")}</CardTitle>
+            <CardDescription>{t("settings.exportDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-center gap-3">
@@ -539,7 +546,7 @@ export function SettingsPage() {
                 onClick={() => void handleExportPersonalData()}
               >
                 <Download className="h-4 w-4" />
-                {exportingData ? "Preparing export…" : "Export personal data (JSON)"}
+                {exportingData ? t("settings.exporting") : t("settings.exportBtn")}
               </Button>
               <label className="inline-flex min-h-11 sm:min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-ink/[0.12] bg-surface-elevated px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-within:ring-2 focus-within:ring-accent focus-within:ring-offset-2 focus-within:ring-offset-canvas">
                 <input
@@ -553,22 +560,22 @@ export function SettingsPage() {
                     e.target.value = "";
                   }}
                 />
-                <span>{restoringData ? "Inspecting backup…" : "Restore from JSON backup…"}</span>
+                <span>
+                  {restoringData ? t("settings.inspectingBackup") : t("settings.restoreBtn")}
+                </span>
               </label>
             </div>
 
             {restorePreview && (
               <div className="space-y-2.5 rounded-xl border border-accent/35 bg-accent/10 p-3.5 text-xs">
                 <div className="font-medium text-ink">
-                  Ready to restore: <span className="font-mono">{restorePreview.filename}</span>
+                  {t("settings.readyToRestore")}{" "}
+                  <span className="font-mono">{restorePreview.filename}</span>
                 </div>
                 <div className="text-ink-secondary">
-                  {restorePreview.libraryRestored} matched library items ·{" "}
-                  {restorePreview.collectionsRestored} collections · {restorePreview.goalsRestored}{" "}
-                  goals
-                  {restorePreview.libraryUnmatched > 0
-                    ? ` (${restorePreview.libraryUnmatched} unmatched external IDs skipped)`
-                    : ""}
+                  {restorePreview.libraryRestored} {t("nav.library")} ·{" "}
+                  {restorePreview.collectionsRestored} {t("nav.collections")} ·{" "}
+                  {restorePreview.goalsRestored} {t("statistics.goalsTitle")}
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -576,10 +583,10 @@ export function SettingsPage() {
                     disabled={restoringData}
                     onClick={() => void handleConfirmRestore()}
                   >
-                    {restoringData ? "Restoring…" : "Confirm restore"}
+                    {restoringData ? t("settings.restoring") : t("settings.confirmRestore")}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => setRestorePreview(null)}>
-                    Cancel
+                    {t("common.cancel")}
                   </Button>
                 </div>
               </div>
@@ -594,11 +601,8 @@ export function SettingsPage() {
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <CardTitle>Active sessions</CardTitle>
-                <CardDescription className="mt-1">
-                  Every device signed into your Oryven account. Revoking the current session signs
-                  you out immediately.
-                </CardDescription>
+                <CardTitle>{t("settings.sessionsTitle")}</CardTitle>
+                <CardDescription className="mt-1">{t("settings.sessionsDesc")}</CardDescription>
               </div>
               <Button
                 variant="danger"
@@ -607,7 +611,7 @@ export function SettingsPage() {
                 onClick={() => setConfirmLogoutAllOpen(true)}
               >
                 <LogOut className="h-3.5 w-3.5" />
-                {loggingOutAll ? "Signing out…" : "Revoke all sessions"}
+                {loggingOutAll ? t("settings.signingOut") : t("settings.revokeAllSessions")}
               </Button>
             </div>
           </CardHeader>
@@ -628,7 +632,7 @@ export function SettingsPage() {
                 <Skeleton className="h-16 w-full rounded-xl" />
               </div>
             ) : sessions.length === 0 ? (
-              <p className="text-sm text-ink-secondary">No active sessions found.</p>
+              <p className="text-sm text-ink-secondary">{t("settings.noSessions")}</p>
             ) : (
               <ul className="space-y-2.5">
                 {sessions.map((item) => {
@@ -658,7 +662,9 @@ export function SettingsPage() {
                           >
                             {device.label}
                           </span>
-                          {item.isCurrent && <Badge variant="success">Current session</Badge>}
+                          {item.isCurrent && (
+                            <Badge variant="success">{t("settings.currentSession")}</Badge>
+                          )}
                         </div>
                         <div className="text-xs text-ink-secondary tabular-nums">
                           {item.ipAddress ? `IP ${item.ipAddress} · ` : ""}
@@ -678,7 +684,7 @@ export function SettingsPage() {
                         onClick={() => void handleRevokeSession(item.id)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                        {revokingId === item.id ? "Revoking…" : "Revoke"}
+                        {revokingId === item.id ? t("settings.revoking") : t("settings.revoke")}
                       </Button>
                     </li>
                   );
@@ -694,12 +700,8 @@ export function SettingsPage() {
         <div className="space-y-5">
           <Card>
             <CardHeader>
-              <CardTitle>Personal API Keys</CardTitle>
-              <CardDescription>
-                Create scoped, revocable Bearer tokens (<code>ory_pat_…</code>) for plugins,
-                scripts, webhooks, and MCP clients. Tokens are stored hashed with SHA-256 and shown
-                only once.
-              </CardDescription>
+              <CardTitle>{t("settings.apiKeysTitle")}</CardTitle>
+              <CardDescription>{t("settings.apiKeysDesc")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
               <form onSubmit={(e) => void handleCreateApiKey(e)} className="space-y-4">
@@ -707,14 +709,14 @@ export function SettingsPage() {
                   <Input
                     value={newKeyName}
                     onChange={(e) => setNewKeyName(e.target.value)}
-                    placeholder="Key label (e.g. MCP Client, Jellyfin Sync)"
-                    aria-label="API key name"
+                    placeholder={t("settings.apiKeyPlaceholder")}
+                    aria-label={t("settings.apiKeysTitle")}
                     maxLength={128}
                     required
                   />
                   <Button type="submit" disabled={creatingKey || !newKeyName.trim()}>
                     <Plus className="h-4 w-4" />
-                    {creatingKey ? "Creating…" : "Create API key"}
+                    {creatingKey ? t("settings.creatingKey") : t("settings.createApiKey")}
                   </Button>
                 </div>
 
