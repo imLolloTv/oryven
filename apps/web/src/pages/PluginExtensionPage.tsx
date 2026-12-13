@@ -87,7 +87,7 @@ export function PluginExtensionPage() {
               className="inline-flex items-center gap-1 text-xs text-ink-muted hover:text-ink"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Plugins
+              {t("nav.plugins")}
             </Link>
             <span className="text-xs text-ink-muted">/</span>
             <Badge variant="neutral">{matched.pluginName}</Badge>
@@ -115,7 +115,7 @@ export function PluginExtensionPage() {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
             >
-              Open standalone
+              {t("plugins.openStandalone")}
               <ExternalLink className="h-3 w-3" />
             </a>
           )}

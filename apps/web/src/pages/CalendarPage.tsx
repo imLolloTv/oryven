@@ -176,20 +176,26 @@ export function CalendarPage() {
       <header className="flex flex-col justify-between gap-4 border-b border-ink/[0.09] pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Release Calendar
+            {t("calendar.releasesTab")}
           </h1>
-          <p className="text-sm text-ink-secondary">
-            Upcoming episodes and movie releases for titles in your personal library.
-          </p>
+          <p className="text-sm text-ink-secondary">{t("calendar.subtitle")}</p>
         </div>
 
         <Tabs
-          ariaLabel="Calendar view mode"
+          ariaLabel={t("calendar.title")}
           value={view}
           onChange={setView}
           items={[
-            { value: "agenda", label: "Agenda", icon: <List className="h-3.5 w-3.5" /> },
-            { value: "month", label: "Month", icon: <CalendarIcon className="h-3.5 w-3.5" /> },
+            {
+              value: "agenda",
+              label: t("calendar.agendaView"),
+              icon: <List className="h-3.5 w-3.5" />,
+            },
+            {
+              value: "month",
+              label: t("calendar.monthView"),
+              icon: <CalendarIcon className="h-3.5 w-3.5" />,
+            },
           ]}
         />
       </header>
@@ -200,7 +206,7 @@ export function CalendarPage() {
           <Button
             size="sm"
             variant="ghost"
-            aria-label="Previous month"
+            aria-label={t("calendar.prevMonth")}
             onClick={() => shiftMonth(-1)}
           >
             <ChevronLeft className="h-4 w-4" />
@@ -208,7 +214,12 @@ export function CalendarPage() {
           <span className="min-w-[160px] text-center text-sm font-semibold capitalize text-ink">
             {monthLabel}
           </span>
-          <Button size="sm" variant="ghost" aria-label="Next month" onClick={() => shiftMonth(1)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={t("calendar.nextMonth")}
+            onClick={() => shiftMonth(1)}
+          >
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>

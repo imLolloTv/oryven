@@ -50,6 +50,8 @@ export interface CreateAppOptions {
   sessionCookieName?: string;
   sessionCookieSecure?: boolean;
   sessionTtlSeconds?: number;
+  githubOAuthClientId?: string;
+  githubOAuthClientSecret?: string;
 }
 
 /**
@@ -245,6 +247,10 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       tmdb,
       requireAuth,
       dataDir: options.dataDir,
+      appUrl: options.appUrl,
+      githubOAuthClientId: options.githubOAuthClientId,
+      githubOAuthClientSecret: options.githubOAuthClientSecret,
+      sessionCookieSecure: options.sessionCookieSecure,
     });
   }
 

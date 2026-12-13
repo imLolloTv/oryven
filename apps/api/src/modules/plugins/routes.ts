@@ -4,6 +4,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import {
   importJobs,
   installedPlugins,
+  instanceGithubSettings,
   type OryvenDatabase,
   pluginAuditLogs,
   withUserContext,
@@ -11,20 +12,40 @@ import {
 import { validatePluginManifest } from "@oryven/plugin-sdk";
 import { and, desc, eq } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv } from "../../types.ts";
-import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
+import { constantTimeEqual, generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
 import { ORYVEN_PLUGIN_SDK_VERSION } from "./compatibility.ts";
-import { extractPluginBundleFromZip, fetchGitHubPluginManifest } from "./installer.ts";
+import {
+  exchangeGitHubOAuthCode,
+  extractPluginBundleFromZip,
+  fetchGitHubPluginBundle,
+  fetchGitHubPluginManifest,
+  fetchGitHubUserProfile,
+  listGitHubRepositories,
+} from "./installer.ts";
 import { ORYVEN_PLUGIN_THEME_CSS } from "./theme.ts";
+import {
+  checkAllGitHubPluginUpdates,
+  getStoredGitHubSettings,
+  readPluginSourceMeta,
+  readPluginUpdateMeta,
+} from "./updater.ts";
 
 export interface PluginsRoutesDeps {
   db: OryvenDatabase;
   tmdb: TmdbAdapterClient;
   requireAuth: MiddlewareHandler<AppEnv>;
   dataDir?: string;
+  appUrl?: string;
+  githubOAuthClientId?: string;
+  githubOAuthClientSecret?: string;
+  sessionCookieSecure?: boolean;
 }
+
+const GITHUB_OAUTH_STATE_COOKIE = "oryven_gh_oauth_state";
 
 const ASSET_MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -255,6 +276,366 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
   });
 
   // ── Admin Plugin Management Lifecycle ──────────────────────────────────────
+  async function writePluginBundleFiles(pluginId: string, files: Map<string, Uint8Array>) {
+    const pluginDir = resolve(pluginsRootDir, pluginId);
+    await rm(pluginDir, { recursive: true, force: true });
+    await mkdir(pluginDir, { recursive: true });
+    for (const [relPath, fileBytes] of files.entries()) {
+      const dest = resolve(pluginDir, relPath);
+      if (!dest.startsWith(`${pluginDir}${sep}`)) continue;
+      await mkdir(dirname(dest), { recursive: true });
+      await writeFile(dest, fileBytes);
+    }
+  }
+
+  async function resolveGitHubOAuthCredentials() {
+    const stored = await getStoredGitHubSettings(deps.db);
+    const envClientId = deps.githubOAuthClientId?.trim() || null;
+    const envClientSecret = deps.githubOAuthClientSecret?.trim() || null;
+    const dbClientId = stored?.oauthClientId?.trim() || null;
+    const dbClientSecret = stored?.oauthClientSecret?.trim() || null;
+
+    if (envClientId && envClientSecret) {
+      return {
+        clientId: envClientId,
+        clientSecret: envClientSecret,
+        source: "env" as const,
+        stored,
+      };
+    }
+    if (dbClientId && dbClientSecret) {
+      return {
+        clientId: dbClientId,
+        clientSecret: dbClientSecret,
+        source: "db" as const,
+        stored,
+      };
+    }
+    return {
+      clientId: envClientId ?? dbClientId,
+      clientSecret: null,
+      source: "none" as const,
+      stored,
+    };
+  }
+
+  function buildGitHubCallbackUrl(reqUrl: string): string {
+    if (deps.appUrl?.trim()) {
+      return `${deps.appUrl.replace(/\/+$/, "")}/api/v1/admin/plugins/github/oauth/callback`;
+    }
+    const parsed = new URL(reqUrl);
+    return `${parsed.origin}/api/v1/admin/plugins/github/oauth/callback`;
+  }
+
+  // ── GitHub OAuth & PAT Connection Management (for public & private repos) ──
+  app.get("/api/v1/admin/plugins/github/status", async (c) => {
+    const { clientId, clientSecret, source, stored } = await resolveGitHubOAuthCredentials();
+    return c.json(
+      {
+        connected: Boolean(stored?.accessToken),
+        authType: stored?.accessToken ? (stored.authType ?? "pat") : "none",
+        accountLogin: stored?.accountLogin ?? null,
+        accountAvatarUrl: stored?.accountAvatarUrl ?? null,
+        connectedAt: stored?.connectedAt ? stored.connectedAt.toISOString() : null,
+        oauthConfigured: Boolean(clientId && clientSecret),
+        oauthClientIdSource: source,
+        oauthClientId: clientId,
+        callbackUrl: buildGitHubCallbackUrl(c.req.url),
+        updateCheckIntervalHours: stored?.updateCheckIntervalHours ?? 6,
+        lastUpdateCheckAt: stored?.lastUpdateCheckAt
+          ? stored.lastUpdateCheckAt.toISOString()
+          : null,
+      },
+      200,
+    );
+  });
+
+  app.put("/api/v1/admin/plugins/github/oauth-config", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      oauthClientId?: string | null;
+      oauthClientSecret?: string | null;
+      updateCheckIntervalHours?: number;
+    };
+
+    const existing = await getStoredGitHubSettings(deps.db);
+    const nextClientId =
+      body.oauthClientId !== undefined
+        ? body.oauthClientId?.trim() || null
+        : (existing?.oauthClientId ?? null);
+    const nextClientSecret =
+      body.oauthClientSecret && body.oauthClientSecret.trim().length > 0
+        ? body.oauthClientSecret.trim()
+        : (existing?.oauthClientSecret ?? null);
+    const rawInterval = body.updateCheckIntervalHours;
+    const nextInterval =
+      typeof rawInterval === "number" && Number.isFinite(rawInterval)
+        ? Math.min(168, Math.max(0, Math.trunc(rawInterval)))
+        : (existing?.updateCheckIntervalHours ?? 6);
+
+    await deps.db
+      .insert(instanceGithubSettings)
+      .values({
+        id: 1,
+        oauthClientId: nextClientId,
+        oauthClientSecret: nextClientSecret,
+        updateCheckIntervalHours: nextInterval,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: instanceGithubSettings.id,
+        set: {
+          oauthClientId: nextClientId,
+          oauthClientSecret: nextClientSecret,
+          updateCheckIntervalHours: nextInterval,
+          updatedAt: new Date(),
+        },
+      });
+
+    return c.json(
+      {
+        oauthConfigured: Boolean(
+          (deps.githubOAuthClientId && deps.githubOAuthClientSecret) ||
+            (nextClientId && nextClientSecret),
+        ),
+        oauthClientId: nextClientId,
+        updateCheckIntervalHours: nextInterval,
+      },
+      200,
+    );
+  });
+
+  app.get("/api/v1/admin/plugins/github/oauth/start", async (c) => {
+    const { clientId, clientSecret } = await resolveGitHubOAuthCredentials();
+    if (!clientId || !clientSecret) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message:
+              "GitHub OAuth is not configured. Set GITHUB_OAUTH_CLIENT_ID / GITHUB_OAUTH_CLIENT_SECRET or save them in Admin -> Plugins.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const state = generateRandomToken(24);
+    setCookie(c, GITHUB_OAUTH_STATE_COOKIE, state, {
+      httpOnly: true,
+      sameSite: "Lax",
+      secure: deps.sessionCookieSecure ?? false,
+      path: "/api/v1/admin/plugins/github/oauth",
+      maxAge: 600,
+    });
+
+    const redirectUri = buildGitHubCallbackUrl(c.req.url);
+    const authorizeUrl = new URL("https://github.com/login/oauth/authorize");
+    authorizeUrl.searchParams.set("client_id", clientId);
+    authorizeUrl.searchParams.set("redirect_uri", redirectUri);
+    authorizeUrl.searchParams.set("scope", "repo read:user");
+    authorizeUrl.searchParams.set("state", state);
+
+    return c.redirect(authorizeUrl.toString(), 302);
+  });
+
+  app.get("/api/v1/admin/plugins/github/oauth/callback", async (c) => {
+    const appBase = (deps.appUrl ?? "").replace(/\/+$/, "");
+    const redirectBack = (status: string, reason?: string) => {
+      const target = `${appBase}/admin/plugins?github=${encodeURIComponent(status)}${reason ? `&reason=${encodeURIComponent(reason)}` : ""}`;
+      return c.redirect(target, 302);
+    };
+
+    const code = c.req.query("code")?.trim();
+    const state = c.req.query("state")?.trim();
+    const ghError = c.req.query("error")?.trim();
+    const expectedState = getCookie(c, GITHUB_OAUTH_STATE_COOKIE);
+    deleteCookie(c, GITHUB_OAUTH_STATE_COOKIE, {
+      path: "/api/v1/admin/plugins/github/oauth",
+    });
+
+    if (ghError) {
+      return redirectBack("error", ghError);
+    }
+    if (!code || !state || !expectedState || !constantTimeEqual(state, expectedState)) {
+      return redirectBack("error", "invalid_state");
+    }
+
+    const { clientId, clientSecret } = await resolveGitHubOAuthCredentials();
+    if (!clientId || !clientSecret) {
+      return redirectBack("error", "oauth_not_configured");
+    }
+
+    try {
+      const accessToken = await exchangeGitHubOAuthCode({
+        clientId,
+        clientSecret,
+        code,
+        redirectUri: buildGitHubCallbackUrl(c.req.url),
+      });
+      const profile = await fetchGitHubUserProfile(accessToken);
+      const now = new Date();
+
+      await deps.db
+        .insert(instanceGithubSettings)
+        .values({
+          id: 1,
+          authType: "oauth",
+          accessToken,
+          accountLogin: profile.login,
+          accountAvatarUrl: profile.avatarUrl,
+          connectedAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: instanceGithubSettings.id,
+          set: {
+            authType: "oauth",
+            accessToken,
+            accountLogin: profile.login,
+            accountAvatarUrl: profile.avatarUrl,
+            connectedAt: now,
+            updatedAt: now,
+          },
+        });
+
+      return redirectBack("connected");
+    } catch (err) {
+      return redirectBack(
+        "error",
+        err instanceof Error ? err.message.slice(0, 120) : "oauth_exchange_failed",
+      );
+    }
+  });
+
+  app.post("/api/v1/admin/plugins/github/pat", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { token?: string };
+    const token = body.token?.trim();
+    if (!token || token.length < 10) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "A valid GitHub Personal Access Token is required.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    let profile: Awaited<ReturnType<typeof fetchGitHubUserProfile>>;
+    try {
+      profile = await fetchGitHubUserProfile(token);
+    } catch (err) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: err instanceof Error ? err.message : "Failed to verify GitHub token.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const now = new Date();
+    await deps.db
+      .insert(instanceGithubSettings)
+      .values({
+        id: 1,
+        authType: "pat",
+        accessToken: token,
+        accountLogin: profile.login,
+        accountAvatarUrl: profile.avatarUrl,
+        connectedAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: instanceGithubSettings.id,
+        set: {
+          authType: "pat",
+          accessToken: token,
+          accountLogin: profile.login,
+          accountAvatarUrl: profile.avatarUrl,
+          connectedAt: now,
+          updatedAt: now,
+        },
+      });
+
+    return c.json(
+      {
+        connected: true,
+        authType: "pat",
+        accountLogin: profile.login,
+        accountAvatarUrl: profile.avatarUrl,
+        connectedAt: now.toISOString(),
+      },
+      200,
+    );
+  });
+
+  app.delete("/api/v1/admin/plugins/github/connection", async (c) => {
+    await deps.db
+      .insert(instanceGithubSettings)
+      .values({
+        id: 1,
+        authType: "none",
+        accessToken: null,
+        accountLogin: null,
+        accountAvatarUrl: null,
+        connectedAt: null,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: instanceGithubSettings.id,
+        set: {
+          authType: "none",
+          accessToken: null,
+          accountLogin: null,
+          accountAvatarUrl: null,
+          connectedAt: null,
+          updatedAt: new Date(),
+        },
+      });
+
+    return c.json({ connected: false }, 200);
+  });
+
+  app.get("/api/v1/admin/plugins/github/repos", async (c) => {
+    const stored = await getStoredGitHubSettings(deps.db);
+    if (!stored?.accessToken) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "GitHub is not connected. Connect GitHub via OAuth or PAT first.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const query = c.req.query("q") ?? "";
+    try {
+      const repos = await listGitHubRepositories(stored.accessToken, { query, perPage: 60 });
+      return c.json({ items: repos }, 200);
+    } catch (err) {
+      return c.json(
+        {
+          error: {
+            code: "UPSTREAM_ERROR",
+            message: err instanceof Error ? err.message : "Failed to list GitHub repositories.",
+            requestId: c.get("requestId"),
+          },
+        },
+        502,
+      );
+    }
+  });
+
   app.get("/api/v1/admin/plugins", async (c) => {
     const [plugins, logs] = await Promise.all([
       deps.db.select().from(installedPlugins).orderBy(desc(installedPlugins.updatedAt)),
@@ -273,6 +654,8 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           status: p.status,
           approvedPermissions: p.approvedPermissions,
           config: p.configJson,
+          source: readPluginSourceMeta(p.configJson),
+          update: readPluginUpdateMeta(p.configJson),
           manifest: p.manifestJson,
           createdAt: p.createdAt.toISOString(),
           updatedAt: p.updatedAt.toISOString(),
@@ -393,15 +776,108 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
-    let fetched: Awaited<ReturnType<typeof fetchGitHubPluginManifest>>;
+    const storedGithub = await getStoredGitHubSettings(deps.db);
+    const token = storedGithub?.accessToken ?? null;
+
+    let manifest: ReturnType<typeof validatePluginManifest>;
+    let repoInfo: { owner: string; repo: string; normalizedUrl: string };
+    let resolvedRef: string;
+    let commitSha: string | null = null;
+    let isPrivate = false;
+    let bundledFiles = 0;
+
     try {
-      fetched = await fetchGitHubPluginManifest(body.repositoryUrl, body.ref);
-    } catch (err) {
+      const bundle = await fetchGitHubPluginBundle(body.repositoryUrl, body.ref, { token });
+      manifest = bundle.manifest;
+      repoInfo = bundle.repo;
+      resolvedRef = bundle.resolvedRef;
+      commitSha = bundle.commitSha;
+      isPrivate = bundle.isPrivate;
+      bundledFiles = bundle.files.size;
+      await writePluginBundleFiles(manifest.id, bundle.files);
+    } catch (bundleErr) {
+      // Fallback to manifest-only fetch if archive download fails for a public manifest-only repo
+      try {
+        const fetched = await fetchGitHubPluginManifest(body.repositoryUrl, body.ref, { token });
+        manifest = fetched.manifest;
+        repoInfo = fetched.repo;
+        resolvedRef = fetched.resolvedRef;
+        commitSha = fetched.commitSha ?? null;
+        isPrivate = fetched.isPrivate ?? false;
+      } catch {
+        return c.json(
+          {
+            error: {
+              code: "VALIDATION_ERROR",
+              message:
+                bundleErr instanceof Error
+                  ? bundleErr.message
+                  : "Failed to fetch plugin from GitHub",
+              requestId: c.get("requestId"),
+            },
+          },
+          400,
+        );
+      }
+    }
+
+    const sourceMeta = {
+      type: "github" as const,
+      repositoryUrl: repoInfo.normalizedUrl,
+      owner: repoInfo.owner,
+      repo: repoInfo.repo,
+      ref: resolvedRef,
+      commitSha,
+      isPrivate,
+      bundledFiles,
+    };
+
+    await installValidatedPlugin(manifest, auth.user.id, sourceMeta);
+
+    return c.json(
+      {
+        id: manifest.id,
+        name: manifest.name,
+        version: manifest.version,
+        status: "installed",
+        source: sourceMeta,
+        requestedPermissions: manifest.permissions,
+      },
+      201,
+    );
+  });
+
+  app.post("/api/v1/admin/plugins/check-updates", async (c) => {
+    const result = await checkAllGitHubPluginUpdates(deps.db, { onlyIfDue: false });
+    return c.json(result, 200);
+  });
+
+  app.post("/api/v1/admin/plugins/:pluginId/update", async (c) => {
+    const auth = getAuthContext(c);
+    const pluginId = c.req.param("pluginId");
+
+    const [plugin] = await deps.db
+      .select()
+      .from(installedPlugins)
+      .where(eq(installedPlugins.id, pluginId))
+      .limit(1);
+
+    if (!plugin) {
+      return c.json(
+        {
+          error: { code: "NOT_FOUND", message: "Plugin not found", requestId: c.get("requestId") },
+        },
+        404,
+      );
+    }
+
+    const source = readPluginSourceMeta(plugin.configJson);
+    if (!source || source.type !== "github" || !source.repositoryUrl) {
       return c.json(
         {
           error: {
             code: "VALIDATION_ERROR",
-            message: err instanceof Error ? err.message : "Failed to fetch plugin from GitHub",
+            message: "Only plugins installed from GitHub can be updated automatically.",
             requestId: c.get("requestId"),
           },
         },
@@ -409,26 +885,114 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
-    await installValidatedPlugin(fetched.manifest, auth.user.id, {
-      type: "github",
-      repositoryUrl: fetched.repo.normalizedUrl,
-      ref: fetched.resolvedRef,
+    const storedGithub = await getStoredGitHubSettings(deps.db);
+    const token = storedGithub?.accessToken ?? null;
+
+    let bundle: Awaited<ReturnType<typeof fetchGitHubPluginBundle>>;
+    try {
+      bundle = await fetchGitHubPluginBundle(source.repositoryUrl, source.ref, { token });
+    } catch (err) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message:
+              err instanceof Error ? err.message : "Failed to download plugin update from GitHub.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    if (bundle.manifest.id !== pluginId) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: `Remote manifest ID "${bundle.manifest.id}" does not match installed plugin "${pluginId}".`,
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    await writePluginBundleFiles(pluginId, bundle.files);
+
+    // Preserve active status if no new permissions were requested; otherwise require re-approval
+    const approvedSet = new Set(plugin.approvedPermissions);
+    const requiresReapproval = bundle.manifest.permissions.some((perm) => !approvedSet.has(perm));
+    const nextStatus = requiresReapproval ? "installed" : plugin.status;
+    const nextTokenHash = requiresReapproval ? null : plugin.tokenHash;
+
+    const now = new Date();
+    const existingConfig =
+      plugin.configJson && typeof plugin.configJson === "object"
+        ? (plugin.configJson as Record<string, unknown>)
+        : {};
+    const nextSource = {
+      type: "github" as const,
+      repositoryUrl: bundle.repo.normalizedUrl,
+      owner: bundle.repo.owner,
+      repo: bundle.repo.repo,
+      ref: bundle.resolvedRef,
+      commitSha: bundle.commitSha,
+      isPrivate: bundle.isPrivate,
+      bundledFiles: bundle.files.size,
+    };
+    const nextConfig: Record<string, unknown> = {
+      ...existingConfig,
+      _source: nextSource,
+      _update: {
+        available: false,
+        latestVersion: bundle.manifest.version,
+        latestCommitSha: bundle.commitSha,
+        checkedAt: now.toISOString(),
+        error: null,
+      },
+    };
+
+    await deps.db.transaction(async (tx) => {
+      await tx
+        .update(installedPlugins)
+        .set({
+          name: bundle.manifest.name,
+          version: bundle.manifest.version,
+          description: bundle.manifest.description,
+          author: bundle.manifest.author.name,
+          manifestJson: bundle.manifest,
+          configJson: nextConfig,
+          status: nextStatus,
+          tokenHash: nextTokenHash,
+          updatedAt: now,
+        })
+        .where(eq(installedPlugins.id, pluginId));
+
+      await tx.insert(pluginAuditLogs).values({
+        pluginId,
+        actorUserId: auth.user.id,
+        action: "update",
+        details: {
+          previousVersion: plugin.version,
+          newVersion: bundle.manifest.version,
+          commitSha: bundle.commitSha,
+          requiresReapproval,
+        },
+      });
     });
 
     return c.json(
       {
-        id: fetched.manifest.id,
-        name: fetched.manifest.name,
-        version: fetched.manifest.version,
-        status: "installed",
-        source: {
-          type: "github",
-          repositoryUrl: fetched.repo.normalizedUrl,
-          ref: fetched.resolvedRef,
-        },
-        requestedPermissions: fetched.manifest.permissions,
+        id: pluginId,
+        name: bundle.manifest.name,
+        previousVersion: plugin.version,
+        version: bundle.manifest.version,
+        status: nextStatus,
+        requiresReapproval,
+        source: nextSource,
       },
-      201,
+      200,
     );
   });
 
@@ -468,15 +1032,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     }
 
     const { manifest, files } = bundle;
-    const pluginDir = resolve(pluginsRootDir, manifest.id);
-    await rm(pluginDir, { recursive: true, force: true });
-    await mkdir(pluginDir, { recursive: true });
-    for (const [relPath, fileBytes] of files.entries()) {
-      const dest = resolve(pluginDir, relPath);
-      if (!dest.startsWith(`${pluginDir}${sep}`)) continue;
-      await mkdir(dirname(dest), { recursive: true });
-      await writeFile(dest, fileBytes);
-    }
+    await writePluginBundleFiles(manifest.id, files);
 
     await installValidatedPlugin(manifest, auth.user.id, {
       type: "zip",

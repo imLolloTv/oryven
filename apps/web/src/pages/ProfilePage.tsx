@@ -170,20 +170,20 @@ export function ProfilePage() {
                   <strong className="text-ink">
                     {communityProfile?.stats.followersCount ?? 0}
                   </strong>{" "}
-                  Followers
+                  {t("profile.followers")}
                 </span>
                 <span>
                   <strong className="text-ink">
                     {communityProfile?.stats.followingCount ?? 0}
                   </strong>{" "}
-                  Following
+                  {t("profile.following")}
                 </span>
                 <span>
                   <strong className="text-ink">{communityProfile?.stats.friendsCount ?? 0}</strong>{" "}
-                  Friends
+                  {t("profile.friends")}
                 </span>
                 <span>
-                  <strong className="text-ink">{myReviews.length}</strong> Reviews
+                  <strong className="text-ink">{myReviews.length}</strong> {t("profile.reviews")}
                 </span>
               </div>
             </div>
@@ -195,11 +195,11 @@ export function ProfilePage() {
               className={buttonVariants({ variant: "secondary", size: "sm" })}
             >
               <ExternalLink className="h-3.5 w-3.5" />
-              Public view
+              {t("profile.publicView")}
             </Link>
             <Link to="/settings" className={buttonVariants({ variant: "secondary", size: "sm" })}>
               <Settings className="h-3.5 w-3.5" />
-              Edit identity &amp; settings
+              {t("profile.editIdentitySettings")}
             </Link>
           </div>
         </CardContent>
@@ -210,7 +210,7 @@ export function ProfilePage() {
         <Card>
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between text-xs text-ink-secondary">
-              <span>Total Watches</span>
+              <span>{t("statistics.totalWatches")}</span>
               <Film className="h-4 w-4 text-ink" />
             </div>
           </CardHeader>
@@ -219,8 +219,8 @@ export function ProfilePage() {
               {loading ? "—" : (stats?.counts.totalWatches ?? 0)}
             </div>
             <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
-              {stats?.counts.movieWatches ?? 0} movies · {stats?.counts.episodeWatches ?? 0}{" "}
-              episodes
+              {stats?.counts.movieWatches ?? 0} {t("common.movies").toLowerCase()} ·{" "}
+              {stats?.counts.episodeWatches ?? 0} {t("common.episodes").toLowerCase()}
             </p>
           </CardContent>
         </Card>
@@ -228,7 +228,7 @@ export function ProfilePage() {
         <Card>
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between text-xs text-ink-secondary">
-              <span>Watch Time</span>
+              <span>{t("profile.watchTime")}</span>
               <Clock className="h-4 w-4 text-state-emerald" />
             </div>
           </CardHeader>
@@ -236,14 +236,14 @@ export function ProfilePage() {
             <div className="text-2xl font-semibold text-ink tabular-nums">
               {loading ? "—" : formatHours(stats?.watchTime.totalMinutes ?? 0)}
             </div>
-            <p className="mt-0.5 text-xs text-ink-muted">Estimated across tracked titles</p>
+            <p className="mt-0.5 text-xs text-ink-muted">{t("profile.estimatedTracked")}</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between text-xs text-ink-secondary">
-              <span>Library Size</span>
+              <span>{t("profile.librarySize")}</span>
               <Tv className="h-4 w-4 text-state-sky" />
             </div>
           </CardHeader>
@@ -254,7 +254,8 @@ export function ProfilePage() {
                 : (stats?.counts.libraryMovies ?? 0) + (stats?.counts.libraryTvShows ?? 0)}
             </div>
             <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
-              {stats?.counts.libraryMovies ?? 0} movies · {stats?.counts.libraryTvShows ?? 0} shows
+              {stats?.counts.libraryMovies ?? 0} {t("common.movies").toLowerCase()} ·{" "}
+              {stats?.counts.libraryTvShows ?? 0} {t("common.series").toLowerCase()}
             </p>
           </CardContent>
         </Card>
@@ -262,7 +263,7 @@ export function ProfilePage() {
         <Card>
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between text-xs text-ink-secondary">
-              <span>Current Streak</span>
+              <span>{t("profile.currentStreak")}</span>
               <Flame className="h-4 w-4 text-ink" />
             </div>
           </CardHeader>
@@ -271,7 +272,7 @@ export function ProfilePage() {
               {loading ? "—" : `${stats?.streaks.currentStreakDays ?? 0}d`}
             </div>
             <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
-              Longest: {stats?.streaks.longestStreakDays ?? 0} days
+              {t("profile.longestStreakLabel", { days: stats?.streaks.longestStreakDays ?? 0 })}
             </p>
           </CardContent>
         </Card>

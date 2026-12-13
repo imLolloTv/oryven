@@ -53,13 +53,6 @@ interface AnimeDiscoverResponse {
   attribution: string;
 }
 
-const MEDIA_TYPE_TABS = [
-  { value: "all" as const, label: "All", icon: <Sparkles className="h-3.5 w-3.5" /> },
-  { value: "movie" as const, label: "Movies", icon: <Film className="h-3.5 w-3.5" /> },
-  { value: "tv_show" as const, label: "TV Shows", icon: <Tv className="h-3.5 w-3.5" /> },
-  { value: "anime" as const, label: "Anime", icon: <Sparkles className="h-3.5 w-3.5" /> },
-];
-
 function parseMediaType(raw: string | null): DiscoverTabFilter {
   if (raw === "movie" || raw === "tv_show" || raw === "anime") return raw;
   return "all";
@@ -229,7 +222,7 @@ export function DiscoverPage() {
               htmlFor="discover-query"
               className="block text-xs font-medium text-ink-secondary"
             >
-              Search movies and TV shows
+              {t("discover.searchLabel")}
             </label>
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -257,7 +250,7 @@ export function DiscoverPage() {
 
           <div className="w-full space-y-1.5 sm:w-28">
             <label htmlFor="discover-year" className="block text-xs font-medium text-ink-secondary">
-              Year
+              {t("discover.yearLabel")}
             </label>
             <Input
               id="discover-year"
@@ -267,20 +260,41 @@ export function DiscoverPage() {
               max={2100}
               value={yearInput}
               onChange={(e) => setYearInput(e.target.value)}
-              placeholder="Any"
+              placeholder={t("discover.yearPlaceholder")}
             />
           </div>
 
           <Button type="submit" size="lg" disabled={loading}>
             <Search className="h-4 w-4" />
-            {loading ? "Searching…" : t("common.search")}
+            {loading ? t("discover.searching") : t("common.search")}
           </Button>
         </form>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Tabs
-            ariaLabel="Filter by media type"
-            items={MEDIA_TYPE_TABS}
+            ariaLabel={t("discover.title")}
+            items={[
+              {
+                value: "all" as const,
+                label: t("common.all"),
+                icon: <Sparkles className="h-3.5 w-3.5" />,
+              },
+              {
+                value: "movie" as const,
+                label: t("common.movies"),
+                icon: <Film className="h-3.5 w-3.5" />,
+              },
+              {
+                value: "tv_show" as const,
+                label: t("common.tvShows"),
+                icon: <Tv className="h-3.5 w-3.5" />,
+              },
+              {
+                value: "anime" as const,
+                label: t("common.anime"),
+                icon: <Sparkles className="h-3.5 w-3.5" />,
+              },
+            ]}
             value={activeType}
             onChange={(nextType) => updateParams({ type: nextType, page: 1 })}
           />
@@ -288,10 +302,13 @@ export function DiscoverPage() {
           {!loading && activeType !== "anime" && results && results.items.length > 0 && (
             <p className="text-xs text-ink-secondary tabular-nums">
               {isTrendingView ? (
-                <span>Trending this week</span>
+                <span>{t("discover.trendingThisWeek")}</span>
               ) : (
                 <span>
-                  {results.pagination.totalItems.toLocaleString()} results for “{activeQuery}”
+                  {t("discover.resultsFor", {
+                    count: results.pagination.totalItems.toLocaleString(),
+                    query: activeQuery,
+                  })}
                 </span>
               )}
             </p>
@@ -301,10 +318,13 @@ export function DiscoverPage() {
             <p className="text-xs text-ink-secondary tabular-nums">
               {activeQuery ? (
                 <span>
-                  {animeResults.pagination.totalItems.toLocaleString()} anime for “{activeQuery}”
+                  {t("discover.resultsFor", {
+                    count: animeResults.pagination.totalItems.toLocaleString(),
+                    query: activeQuery,
+                  })}
                 </span>
               ) : (
-                <span>Trending anime</span>
+                <span>{t("discover.trendingAnime")}</span>
               )}
             </p>
           )}
@@ -345,18 +365,12 @@ export function DiscoverPage() {
       {!loading && !error && results && results.items.length === 0 && (
         <EmptyState
           icon={<Compass className="h-5 w-5" />}
-          title={
-            activeQuery ? `No results found for “${activeQuery}”` : t("discover.noResultsTitle")
-          }
-          description={
-            activeQuery
-              ? "Try a different title, switch media type, or clear the release year filter."
-              : "Enter a movie or TV show title above to explore the TMDB catalog."
-          }
+          title={t("discover.noResultsTitle")}
+          description={t("discover.noResultsDesc")}
           action={
             activeQuery ? (
               <Button variant="secondary" size="sm" onClick={clearSearch}>
-                Clear filters
+                {t("discover.clearFilters")}
               </Button>
             ) : undefined
           }

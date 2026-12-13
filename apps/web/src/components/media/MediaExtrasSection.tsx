@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle, Dialog, Skeleton } from "@ory
 import { Image as ImageIcon, Sparkles, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 import { apiClient } from "../../lib/api.ts";
 import { formatReleaseYear } from "../../lib/media.ts";
 import { MediaPoster } from "./MediaPoster.tsx";
@@ -13,6 +14,7 @@ export interface MediaExtrasSectionProps {
 }
 
 export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProps) {
+  const { t } = useI18n();
   const [extras, setExtras] = useState<MediaExtrasResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -58,7 +60,7 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Sparkles className="h-4 w-4 text-ink" />
-              More like this
+              {t("detail.moreLikeThis")}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -107,13 +109,15 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <ImageIcon className="h-4 w-4 text-state-emerald" />
-              Image Gallery
+              {t("detail.imageGallery")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {extras.backdrops.length > 0 && (
               <div className="space-y-2">
-                <div className="text-xs font-medium text-ink-secondary">Backdrops</div>
+                <div className="text-xs font-medium text-ink-secondary">
+                  {t("detail.backdrops")}
+                </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {extras.backdrops.slice(0, 6).map((img, idx) => (
                     <button
@@ -139,7 +143,7 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
 
             {extras.posters.length > 0 && (
               <div className="space-y-2">
-                <div className="text-xs font-medium text-ink-secondary">Posters</div>
+                <div className="text-xs font-medium text-ink-secondary">{t("detail.posters")}</div>
                 <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
                   {extras.posters.slice(0, 6).map((img, idx) => (
                     <button

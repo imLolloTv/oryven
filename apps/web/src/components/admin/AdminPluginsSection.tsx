@@ -1,0 +1,1002 @@
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ConfirmDialog,
+  EmptyState,
+  Input,
+  Select,
+  Skeleton,
+  useToast,
+} from "@oryven/ui";
+import {
+  ArrowUpCircle,
+  Check,
+  Copy,
+  FolderGit2,
+  GitBranch,
+  KeyRound,
+  Lock,
+  Power,
+  PowerOff,
+  Puzzle,
+  RefreshCw,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Trash2,
+  Unlink,
+} from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useI18n } from "../../i18n/I18nContext.tsx";
+
+interface PluginSourceMeta {
+  type: "github" | "zip" | "manifest";
+  repositoryUrl?: string;
+  owner?: string;
+  repo?: string;
+  ref?: string;
+  commitSha?: string | null;
+  isPrivate?: boolean;
+}
+
+interface PluginUpdateMeta {
+  available: boolean;
+  latestVersion: string | null;
+  latestCommitSha: string | null;
+  checkedAt: string | null;
+  error: string | null;
+}
+
+interface InstalledPluginItem {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  status: string;
+  approvedPermissions: string[];
+  source: PluginSourceMeta | null;
+  update: PluginUpdateMeta | null;
+  manifest: { permissions: string[] };
+}
+
+interface GitHubStatusResponse {
+  connected: boolean;
+  authType: "none" | "oauth" | "pat";
+  accountLogin: string | null;
+  accountAvatarUrl: string | null;
+  connectedAt: string | null;
+  oauthConfigured: boolean;
+  oauthClientIdSource: "env" | "db" | "none";
+  oauthClientId: string | null;
+  callbackUrl: string;
+  updateCheckIntervalHours: number;
+  lastUpdateCheckAt: string | null;
+}
+
+interface GitHubRepoItem {
+  id: number;
+  fullName: string;
+  name: string;
+  owner: string;
+  htmlUrl: string;
+  private: boolean;
+  defaultBranch: string;
+  description: string | null;
+  updatedAt: string;
+}
+
+export function AdminPluginsSection() {
+  const { t, formatDate } = useI18n();
+  const { notify } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [plugins, setPlugins] = useState<InstalledPluginItem[]>([]);
+  const [pluginsLoading, setPluginsLoading] = useState(true);
+  const [pluginsError, setPluginsError] = useState<string | null>(null);
+
+  const [ghStatus, setGhStatus] = useState<GitHubStatusResponse | null>(null);
+  const [ghLoading, setGhLoading] = useState(true);
+  const [showOAuthSetup, setShowOAuthSetup] = useState(false);
+  const [showPatForm, setShowPatForm] = useState(false);
+  const [oauthClientId, setOauthClientId] = useState("");
+  const [oauthClientSecret, setOauthClientSecret] = useState("");
+  const [updateIntervalHours, setUpdateIntervalHours] = useState("6");
+  const [savingGhConfig, setSavingGhConfig] = useState(false);
+  const [copiedCallback, setCopiedCallback] = useState(false);
+
+  const [patInput, setPatInput] = useState("");
+  const [connectingPat, setConnectingPat] = useState(false);
+
+  const [showRepos, setShowRepos] = useState(false);
+  const [repos, setRepos] = useState<GitHubRepoItem[]>([]);
+  const [reposLoading, setReposLoading] = useState(false);
+  const [repoQuery, setRepoQuery] = useState("");
+
+  const [pluginGitHubUrl, setPluginGitHubUrl] = useState("");
+  const [pluginGitHubRef, setPluginGitHubRef] = useState("");
+  const [pluginZipFile, setPluginZipFile] = useState<File | null>(null);
+  const [installingPlugin, setInstallingPlugin] = useState(false);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [updatingPluginId, setUpdatingPluginId] = useState<string | null>(null);
+  const [pendingUninstallPlugin, setPendingUninstallPlugin] = useState<InstalledPluginItem | null>(
+    null,
+  );
+
+  const loadPlugins = useCallback(async () => {
+    setPluginsLoading(true);
+    setPluginsError(null);
+    try {
+      const res = await fetch("/api/v1/admin/plugins", { credentials: "include" });
+      if (res.ok) {
+        const data = (await res.json()) as { items: InstalledPluginItem[] };
+        setPlugins(data.items);
+      } else {
+        setPluginsError(t("errors.INTERNAL_ERROR"));
+      }
+    } catch {
+      setPluginsError(t("errors.SERVICE_UNAVAILABLE"));
+    } finally {
+      setPluginsLoading(false);
+    }
+  }, [t]);
+
+  const loadGitHubStatus = useCallback(async () => {
+    setGhLoading(true);
+    try {
+      const res = await fetch("/api/v1/admin/plugins/github/status", { credentials: "include" });
+      if (res.ok) {
+        const data = (await res.json()) as GitHubStatusResponse;
+        setGhStatus(data);
+        setOauthClientId(data.oauthClientId ?? "");
+        setUpdateIntervalHours(String(data.updateCheckIntervalHours ?? 6));
+      }
+    } finally {
+      setGhLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void Promise.all([loadPlugins(), loadGitHubStatus()]);
+  }, [loadPlugins, loadGitHubStatus]);
+
+  // Handle OAuth callback query params
+  useEffect(() => {
+    const ghResult = searchParams.get("github");
+    if (!ghResult) return;
+    if (ghResult === "connected") {
+      notify(t("admin.githubConnectedToast"), "success");
+      void loadGitHubStatus();
+    } else if (ghResult === "error") {
+      const reason = searchParams.get("reason") ?? "unknown";
+      notify(t("admin.githubOAuthFailedToast", { reason }), "error");
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("github");
+    next.delete("reason");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, notify, t, loadGitHubStatus]);
+
+  const handleSaveGitHubConfig = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingGhConfig(true);
+    try {
+      const res = await fetch("/api/v1/admin/plugins/github/oauth-config", {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          oauthClientId:
+            ghStatus?.oauthClientIdSource === "env" ? undefined : oauthClientId.trim() || null,
+          oauthClientSecret:
+            ghStatus?.oauthClientIdSource === "env"
+              ? undefined
+              : oauthClientSecret.trim() || undefined,
+          updateCheckIntervalHours: Number(updateIntervalHours),
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        throw new Error(body.error?.message ?? t("errors.INTERNAL_ERROR"));
+      }
+      setOauthClientSecret("");
+      notify(t("admin.githubConfigSavedToast"), "success");
+      await loadGitHubStatus();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("errors.INTERNAL_ERROR"), "error");
+    } finally {
+      setSavingGhConfig(false);
+    }
+  };
+
+  const handleConnectPat = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!patInput.trim()) return;
+    setConnectingPat(true);
+    try {
+      const res = await fetch("/api/v1/admin/plugins/github/pat", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: patInput.trim() }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        accountLogin?: string;
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        throw new Error(body.error?.message ?? t("errors.VALIDATION_ERROR"));
+      }
+      setPatInput("");
+      setShowPatForm(false);
+      notify(
+        t("admin.githubPatConnectedToast", { login: body.accountLogin ?? "GitHub" }),
+        "success",
+      );
+      await loadGitHubStatus();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("errors.INTERNAL_ERROR"), "error");
+    } finally {
+      setConnectingPat(false);
+    }
+  };
+
+  const handleDisconnectGitHub = async () => {
+    const res = await fetch("/api/v1/admin/plugins/github/connection", {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (res.ok) {
+      setShowRepos(false);
+      setRepos([]);
+      notify(t("admin.githubDisconnectedToast"), "info");
+      await loadGitHubStatus();
+    }
+  };
+
+  const handleToggleRepos = async () => {
+    if (showRepos) {
+      setShowRepos(false);
+      return;
+    }
+    setShowRepos(true);
+    setReposLoading(true);
+    try {
+      const res = await fetch("/api/v1/admin/plugins/github/repos", { credentials: "include" });
+      if (res.ok) {
+        const data = (await res.json()) as { items: GitHubRepoItem[] };
+        setRepos(data.items);
+      }
+    } finally {
+      setReposLoading(false);
+    }
+  };
+
+  const filteredRepos = useMemo(() => {
+    const q = repoQuery.trim().toLowerCase();
+    if (!q) return repos;
+    return repos.filter(
+      (r) =>
+        r.fullName.toLowerCase().includes(q) || (r.description?.toLowerCase().includes(q) ?? false),
+    );
+  }, [repos, repoQuery]);
+
+  const handleInstallPluginFromGitHub = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!pluginGitHubUrl.trim()) return;
+    setInstallingPlugin(true);
+    try {
+      const res = await fetch("/api/v1/admin/plugins/install/github", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          repositoryUrl: pluginGitHubUrl.trim(),
+          ref: pluginGitHubRef.trim() || undefined,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        name?: string;
+        version?: string;
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        throw new Error(body.error?.message ?? t("errors.VALIDATION_ERROR"));
+      }
+      setPluginGitHubUrl("");
+      setPluginGitHubRef("");
+      setShowRepos(false);
+      notify(`${body.name ?? "Plugin"} v${body.version ?? ""}`, "success");
+      await loadPlugins();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("errors.INTERNAL_ERROR"), "error");
+    } finally {
+      setInstallingPlugin(false);
+    }
+  };
+
+  const handleInstallPluginFromZip = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!pluginZipFile) return;
+    setInstallingPlugin(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", pluginZipFile);
+      const res = await fetch("/api/v1/admin/plugins/install/zip", {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        name?: string;
+        version?: string;
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        throw new Error(body.error?.message ?? t("errors.VALIDATION_ERROR"));
+      }
+      setPluginZipFile(null);
+      notify(`${body.name ?? "Plugin"} v${body.version ?? ""}`, "success");
+      await loadPlugins();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("errors.INTERNAL_ERROR"), "error");
+    } finally {
+      setInstallingPlugin(false);
+    }
+  };
+
+  const handleCheckUpdates = async () => {
+    setCheckingUpdates(true);
+    try {
+      const res = await fetch("/api/v1/admin/plugins/check-updates", {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error(t("errors.INTERNAL_ERROR"));
+      const data = (await res.json()) as { updatesAvailable: number };
+      notify(
+        data.updatesAvailable > 0
+          ? t("admin.pluginsUpdatesFoundToast", { count: data.updatesAvailable })
+          : t("admin.pluginsAllUpToDateToast"),
+        data.updatesAvailable > 0 ? "info" : "success",
+      );
+      await Promise.all([loadPlugins(), loadGitHubStatus()]);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("errors.INTERNAL_ERROR"), "error");
+    } finally {
+      setCheckingUpdates(false);
+    }
+  };
+
+  const handleUpdatePlugin = async (plugin: InstalledPluginItem) => {
+    setUpdatingPluginId(plugin.id);
+    try {
+      const res = await fetch(`/api/v1/admin/plugins/${encodeURIComponent(plugin.id)}/update`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        version?: string;
+        requiresReapproval?: boolean;
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        throw new Error(body.error?.message ?? t("errors.INTERNAL_ERROR"));
+      }
+      notify(
+        body.requiresReapproval
+          ? t("admin.pluginsUpdatedReapprovalToast", {
+              name: plugin.name,
+              version: body.version ?? plugin.version,
+            })
+          : t("admin.pluginsUpdatedToast", {
+              name: plugin.name,
+              version: body.version ?? plugin.version,
+            }),
+        body.requiresReapproval ? "info" : "success",
+      );
+      await loadPlugins();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("errors.INTERNAL_ERROR"), "error");
+    } finally {
+      setUpdatingPluginId(null);
+    }
+  };
+
+  const handleActivatePlugin = async (plugin: InstalledPluginItem) => {
+    const res = await fetch(`/api/v1/admin/plugins/${encodeURIComponent(plugin.id)}/activate`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ approvedPermissions: plugin.manifest.permissions }),
+    });
+    if (res.ok) {
+      notify(`${plugin.name} · ${t("admin.pluginsApproveActivate")}`, "success");
+      await loadPlugins();
+    }
+  };
+
+  const handleDeactivatePlugin = async (pluginId: string) => {
+    const res = await fetch(`/api/v1/admin/plugins/${encodeURIComponent(pluginId)}/deactivate`, {
+      method: "POST",
+      credentials: "include",
+    });
+    if (res.ok) {
+      notify(t("admin.pluginsDeactivate"), "info");
+      await loadPlugins();
+    }
+  };
+
+  const handleUninstallPlugin = async (pluginId: string) => {
+    const res = await fetch(`/api/v1/admin/plugins/${encodeURIComponent(pluginId)}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (res.ok) {
+      notify(t("admin.pluginsUninstallBtn"), "info");
+      await loadPlugins();
+    }
+  };
+
+  const copyCallbackUrl = async () => {
+    if (!ghStatus?.callbackUrl) return;
+    await navigator.clipboard.writeText(ghStatus.callbackUrl).catch(() => {});
+    setCopiedCallback(true);
+    setTimeout(() => setCopiedCallback(false), 1800);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* GitHub Connection & Auto-Update Settings */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <FolderGit2 className="h-4 w-4 text-accent" />
+                {t("admin.githubTitle")}
+              </CardTitle>
+              <CardDescription className="mt-1">{t("admin.githubDesc")}</CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={checkingUpdates}
+                onClick={() => void handleCheckUpdates()}
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={`h-3.5 w-3.5 ${checkingUpdates ? "animate-spin" : ""}`}
+                />
+                {checkingUpdates
+                  ? t("admin.pluginsCheckingUpdates")
+                  : t("admin.pluginsCheckUpdates")}
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {ghLoading ? (
+            <Skeleton className="h-16 w-full rounded-xl" />
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3.5">
+                <div className="flex items-center gap-3">
+                  {ghStatus?.connected && ghStatus.accountLogin ? (
+                    <>
+                      <Avatar
+                        src={ghStatus.accountAvatarUrl ?? undefined}
+                        name={ghStatus.accountLogin}
+                        size="sm"
+                      />
+                      <div>
+                        <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                          {t("admin.githubConnectedAs", { login: ghStatus.accountLogin })}
+                          <Badge variant="success">
+                            {ghStatus.authType === "oauth" ? "OAuth" : "PAT"}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-ink-muted">
+                          {ghStatus.lastUpdateCheckAt
+                            ? t("admin.pluginsLastChecked", {
+                                date: formatDate(ghStatus.lastUpdateCheckAt, {
+                                  month: "short",
+                                  day: "numeric",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                }),
+                              })
+                            : t("admin.pluginsNeverChecked")}
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        {t("admin.githubNotConnected")}
+                      </div>
+                      <p className="text-[11px] text-ink-muted">
+                        {ghStatus?.lastUpdateCheckAt
+                          ? t("admin.pluginsLastChecked", {
+                              date: formatDate(ghStatus.lastUpdateCheckAt, {
+                                month: "short",
+                                day: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              }),
+                            })
+                          : t("admin.pluginsNeverChecked")}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {ghStatus?.oauthConfigured && (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        window.location.href = "/api/v1/admin/plugins/github/oauth/start";
+                      }}
+                    >
+                      {t("admin.githubConnectOAuth")}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setShowOAuthSetup((prev) => !prev)}
+                  >
+                    <Settings2 aria-hidden="true" className="h-3.5 w-3.5" />
+                    {t("admin.githubConfigureOAuth")}
+                  </Button>
+                  {ghStatus?.connected && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-state-crimson-soft"
+                      onClick={() => void handleDisconnectGitHub()}
+                    >
+                      <Unlink aria-hidden="true" className="h-3.5 w-3.5" />
+                      {t("admin.githubDisconnect")}
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {showOAuthSetup && ghStatus && (
+                <form
+                  onSubmit={(e) => void handleSaveGitHubConfig(e)}
+                  className="space-y-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-ink">
+                      {t("admin.githubConfigureOAuth")}
+                    </span>
+                    {ghStatus.oauthClientIdSource === "env" && (
+                      <Badge variant="accent">{t("admin.githubOAuthEnvManaged")}</Badge>
+                    )}
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="block text-[11px] font-medium text-ink-secondary">
+                      {t("admin.githubCallbackUrl")}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 truncate rounded-lg border border-ink/[0.1] bg-surface px-2.5 py-1.5 text-[11px] text-ink-subtle">
+                        {ghStatus.callbackUrl}
+                      </code>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void copyCallbackUrl()}
+                      >
+                        {copiedCallback ? (
+                          <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                        ) : (
+                          <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                        )}
+                        {copiedCallback ? t("admin.githubCopied") : t("admin.githubCopyUrl")}
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label
+                        className="text-[11px] font-medium text-ink-secondary"
+                        htmlFor="gh-client-id"
+                      >
+                        {t("admin.githubClientId")}
+                      </label>
+                      <Input
+                        id="gh-client-id"
+                        value={oauthClientId}
+                        onChange={(e) => setOauthClientId(e.target.value)}
+                        disabled={ghStatus.oauthClientIdSource === "env"}
+                        placeholder="Ov23li..."
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        className="text-[11px] font-medium text-ink-secondary"
+                        htmlFor="gh-client-secret"
+                      >
+                        {t("admin.githubClientSecret")}
+                      </label>
+                      <Input
+                        id="gh-client-secret"
+                        type="password"
+                        value={oauthClientSecret}
+                        onChange={(e) => setOauthClientSecret(e.target.value)}
+                        disabled={ghStatus.oauthClientIdSource === "env"}
+                        placeholder={t("admin.githubClientSecretPlaceholder")}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label
+                        className="text-[11px] font-medium text-ink-secondary"
+                        htmlFor="gh-update-interval"
+                      >
+                        {t("admin.githubUpdateInterval")}
+                      </label>
+                      <Select
+                        id="gh-update-interval"
+                        value={updateIntervalHours}
+                        onChange={(e) => setUpdateIntervalHours(e.target.value)}
+                      >
+                        <option value="0">{t("admin.githubIntervalDisabled")}</option>
+                        <option value="1">{t("admin.githubIntervalHours", { hours: 1 })}</option>
+                        <option value="6">{t("admin.githubIntervalHours", { hours: 6 })}</option>
+                        <option value="12">{t("admin.githubIntervalHours", { hours: 12 })}</option>
+                        <option value="24">{t("admin.githubIntervalDaily")}</option>
+                        <option value="168">{t("admin.githubIntervalWeekly")}</option>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <Button type="submit" size="sm" disabled={savingGhConfig}>
+                      {savingGhConfig ? t("common.saving") : t("admin.githubSaveConfig")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setShowPatForm((prev) => !prev)}
+                    >
+                      <KeyRound aria-hidden="true" className="h-3.5 w-3.5" />
+                      {t("admin.githubPatToggle")}
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              {!showOAuthSetup && !ghStatus?.connected && (
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setShowPatForm((prev) => !prev)}
+                  >
+                    <KeyRound aria-hidden="true" className="h-3.5 w-3.5" />
+                    {t("admin.githubPatToggle")}
+                  </Button>
+                </div>
+              )}
+
+              {showPatForm && (
+                <form
+                  onSubmit={(e) => void handleConnectPat(e)}
+                  className="space-y-2.5 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
+                >
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      type="password"
+                      value={patInput}
+                      onChange={(e) => setPatInput(e.target.value)}
+                      placeholder={t("admin.githubPatPlaceholder")}
+                      aria-label="GitHub Personal Access Token"
+                      required
+                    />
+                    <Button type="submit" size="sm" disabled={connectingPat || !patInput.trim()}>
+                      {connectingPat ? t("common.saving") : t("admin.githubPatConnect")}
+                    </Button>
+                  </div>
+                  <p className="text-[11px] text-ink-muted">{t("admin.githubPatHint")}</p>
+                </form>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Install External Plugin */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Puzzle className="h-4 w-4 text-accent" />
+            {t("admin.pluginsInstallTitle")}
+          </CardTitle>
+          <CardDescription>{t("admin.pluginsInstallDesc")}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-5 md:grid-cols-2">
+          <form
+            onSubmit={(e) => void handleInstallPluginFromGitHub(e)}
+            className="space-y-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-ink">{t("admin.pluginsFromGithub")}</div>
+              {ghStatus?.connected && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void handleToggleRepos()}
+                >
+                  <Search aria-hidden="true" className="h-3.5 w-3.5" />
+                  {showRepos ? t("admin.githubHideRepos") : t("admin.githubBrowseRepos")}
+                </Button>
+              )}
+            </div>
+
+            {showRepos && (
+              <div className="space-y-2 rounded-lg border border-ink/[0.1] bg-surface p-2.5">
+                <Input
+                  value={repoQuery}
+                  onChange={(e) => setRepoQuery(e.target.value)}
+                  placeholder={t("admin.githubSearchReposPlaceholder")}
+                  aria-label={t("admin.githubSearchReposPlaceholder")}
+                />
+                {reposLoading ? (
+                  <Skeleton className="h-20 w-full rounded-lg" />
+                ) : filteredRepos.length === 0 ? (
+                  <p className="py-2 text-center text-[11px] text-ink-muted">
+                    {t("admin.githubNoReposFound")}
+                  </p>
+                ) : (
+                  <div className="max-h-48 space-y-1 overflow-y-auto pr-1">
+                    {filteredRepos.map((repo) => (
+                      <button
+                        key={repo.id}
+                        type="button"
+                        onClick={() => {
+                          setPluginGitHubUrl(repo.htmlUrl);
+                          setPluginGitHubRef(repo.defaultBranch);
+                          setShowRepos(false);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 font-medium text-ink">
+                            <span className="truncate">{repo.fullName}</span>
+                            {repo.private && (
+                              <Badge variant="warning">
+                                <Lock aria-hidden="true" className="h-2.5 w-2.5" />
+                                {t("admin.pluginsPrivateBadge")}
+                              </Badge>
+                            )}
+                          </div>
+                          {repo.description && (
+                            <p className="truncate text-[11px] text-ink-muted">
+                              {repo.description}
+                            </p>
+                          )}
+                        </div>
+                        <span className="shrink-0 text-[11px] font-medium text-accent">
+                          {t("admin.githubSelectRepo")}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <Input
+              value={pluginGitHubUrl}
+              onChange={(e) => setPluginGitHubUrl(e.target.value)}
+              placeholder={t("admin.pluginsGithubUrlPlaceholder")}
+              aria-label={t("admin.pluginsFromGithub")}
+              required
+            />
+            <Input
+              value={pluginGitHubRef}
+              onChange={(e) => setPluginGitHubRef(e.target.value)}
+              placeholder={t("admin.pluginsGithubRefPlaceholder")}
+              aria-label={t("admin.pluginsGithubRefPlaceholder")}
+            />
+            <Button type="submit" size="sm" disabled={installingPlugin || !pluginGitHubUrl.trim()}>
+              {installingPlugin ? t("admin.pluginsInstalling") : t("admin.pluginsInstallGithubBtn")}
+            </Button>
+          </form>
+
+          <form
+            onSubmit={(e) => void handleInstallPluginFromZip(e)}
+            className="space-y-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
+          >
+            <div className="text-xs font-semibold text-ink">{t("admin.pluginsFromZip")}</div>
+            <input
+              type="file"
+              accept=".zip,application/zip"
+              aria-label={t("admin.pluginsFromZip")}
+              onChange={(e) => setPluginZipFile(e.target.files?.[0] ?? null)}
+              className="block w-full cursor-pointer rounded-xl border border-ink/[0.12] bg-surface px-3 py-2 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-ink/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink hover:file:bg-ink/20"
+            />
+            <p className="text-[11px] text-ink-muted">{t("admin.pluginsZipHint")}</p>
+            <Button type="submit" size="sm" disabled={installingPlugin || !pluginZipFile}>
+              {installingPlugin ? t("admin.pluginsUploading") : t("admin.pluginsUploadZipBtn")}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Installed Plugins */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Puzzle className="h-4 w-4 text-ink" />
+            {t("admin.pluginsTitle")}
+          </CardTitle>
+          <CardDescription>{t("admin.pluginsDesc")}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {pluginsError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-state-crimson/30 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
+            >
+              {pluginsError}
+            </div>
+          )}
+
+          {pluginsLoading ? (
+            <Skeleton className="h-24 w-full rounded-xl" />
+          ) : plugins.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Puzzle className="h-5 w-5" />}
+              title={t("admin.pluginsEmptyTitle")}
+              description={t("admin.pluginsEmptyDesc")}
+            />
+          ) : (
+            plugins.map((plugin) => {
+              const isGitHub = plugin.source?.type === "github";
+              const hasUpdate = Boolean(plugin.update?.available);
+              const isUpdating = updatingPluginId === plugin.id;
+
+              return (
+                <div
+                  key={plugin.id}
+                  className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-ink">{plugin.name}</span>
+                      <Badge
+                        variant={
+                          plugin.status === "active"
+                            ? "success"
+                            : plugin.status === "error"
+                              ? "danger"
+                              : "neutral"
+                        }
+                      >
+                        {plugin.status}
+                      </Badge>
+                      <span className="text-xs text-ink-muted">v{plugin.version}</span>
+                      {isGitHub && (
+                        <Badge variant="neutral">
+                          <GitBranch aria-hidden="true" className="h-2.5 w-2.5" />
+                          {plugin.source?.ref ?? "main"}
+                          {plugin.source?.commitSha
+                            ? ` · ${plugin.source.commitSha.slice(0, 7)}`
+                            : ""}
+                        </Badge>
+                      )}
+                      {plugin.source?.isPrivate && (
+                        <Badge variant="warning">
+                          <Lock aria-hidden="true" className="h-2.5 w-2.5" />
+                          {t("admin.pluginsPrivateBadge")}
+                        </Badge>
+                      )}
+                      {hasUpdate && (
+                        <Badge variant="accent">
+                          <ArrowUpCircle aria-hidden="true" className="h-2.5 w-2.5" />
+                          {t("admin.pluginsUpdateAvailable")}
+                          {plugin.update?.latestVersion &&
+                          plugin.update.latestVersion !== plugin.version
+                            ? ` (v${plugin.update.latestVersion})`
+                            : ""}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-ink-secondary">{plugin.description}</p>
+                    {plugin.update?.error && (
+                      <p className="text-[11px] text-state-amber-soft">{plugin.update.error}</p>
+                    )}
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {plugin.manifest.permissions.map((perm) => (
+                        <Badge key={perm} variant="neutral">
+                          <ShieldCheck aria-hidden="true" className="h-2.5 w-2.5" />
+                          {perm}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {isGitHub && hasUpdate && (
+                      <Button
+                        size="sm"
+                        disabled={isUpdating}
+                        onClick={() => void handleUpdatePlugin(plugin)}
+                      >
+                        <ArrowUpCircle aria-hidden="true" className="h-3.5 w-3.5" />
+                        {isUpdating ? t("admin.pluginsUpdating") : t("admin.pluginsUpdateNow")}
+                      </Button>
+                    )}
+                    {plugin.status !== "active" ? (
+                      <Button size="sm" onClick={() => void handleActivatePlugin(plugin)}>
+                        <Power aria-hidden="true" className="h-3.5 w-3.5" />
+                        {t("admin.pluginsApproveActivate")}
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void handleDeactivatePlugin(plugin.id)}
+                      >
+                        <PowerOff aria-hidden="true" className="h-3.5 w-3.5" />
+                        {t("admin.pluginsDeactivate")}
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setPendingUninstallPlugin(plugin)}
+                      className="text-state-crimson-soft"
+                      aria-label={`${t("admin.pluginsUninstallBtn")} ${plugin.name}`}
+                    >
+                      <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </CardContent>
+      </Card>
+
+      <ConfirmDialog
+        open={Boolean(pendingUninstallPlugin)}
+        onClose={() => setPendingUninstallPlugin(null)}
+        onConfirm={async () => {
+          if (!pendingUninstallPlugin) return;
+          const id = pendingUninstallPlugin.id;
+          setPendingUninstallPlugin(null);
+          await handleUninstallPlugin(id);
+        }}
+        title={
+          pendingUninstallPlugin
+            ? t("admin.pluginsUninstallTitle", { name: pendingUninstallPlugin.name })
+            : t("admin.pluginsUninstallBtn")
+        }
+        description={t("admin.pluginsUninstallDesc")}
+        confirmLabel={t("admin.pluginsUninstallBtn")}
+      />
+    </div>
+  );
+}

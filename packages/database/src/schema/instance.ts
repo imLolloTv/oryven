@@ -84,6 +84,28 @@ export const instanceEmailSettings = pgTable(
 );
 
 /**
+ * Singleton instance-level GitHub integration for installing and updating
+ * public and private plugin repositories via OAuth or Personal Access Token.
+ */
+export const instanceGithubSettings = pgTable(
+  "instance_github_settings",
+  {
+    id: integer("id").default(1).primaryKey(),
+    oauthClientId: varchar("oauth_client_id", { length: 256 }),
+    oauthClientSecret: varchar("oauth_client_secret", { length: 1024 }),
+    authType: varchar("auth_type", { length: 16 }).default("none").notNull(), // "none" | "oauth" | "pat"
+    accessToken: varchar("access_token", { length: 1024 }),
+    accountLogin: varchar("account_login", { length: 128 }),
+    accountAvatarUrl: varchar("account_avatar_url", { length: 512 }),
+    connectedAt: timestamp("connected_at", { withTimezone: true }),
+    updateCheckIntervalHours: integer("update_check_interval_hours").default(6).notNull(),
+    lastUpdateCheckAt: timestamp("last_update_check_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [check("instance_github_settings_singleton_chk", sql`${table.id} = 1`)],
+);
+
+/**
  * Single-use, time-limited, SHA-256 hashed tokens for password reset & email verification (#78).
  */
 export const authActionTokens = pgTable(
@@ -106,6 +128,7 @@ export const authActionTokens = pgTable(
 );
 
 export type InstanceEmailSettingsRow = typeof instanceEmailSettings.$inferSelect;
+export type InstanceGithubSettingsRow = typeof instanceGithubSettings.$inferSelect;
 export type AuthActionTokenRow = typeof authActionTokens.$inferSelect;
 
 export type InstanceStateRow = typeof instanceState.$inferSelect;

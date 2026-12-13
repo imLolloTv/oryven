@@ -8,6 +8,7 @@ import { createApp } from "./app.ts";
 import { ensureInstanceBootstrapState } from "./modules/auth/bootstrap.ts";
 import { OpenIdClientProvider } from "./modules/auth/oidc.ts";
 import { TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
+import { checkAllGitHubPluginUpdates } from "./modules/plugins/updater.ts";
 import {
   buildAnonymousTelemetryPayload,
   dispatchTelemetryIfEnabled,
@@ -63,6 +64,8 @@ const app = createApp({
   sessionCookieName: env.SESSION_COOKIE_NAME,
   sessionCookieSecure: env.SESSION_COOKIE_SECURE ?? env.NODE_ENV === "production",
   sessionTtlSeconds: env.SESSION_TTL_SECONDS,
+  githubOAuthClientId: env.GITHUB_OAUTH_CLIENT_ID,
+  githubOAuthClientSecret: env.GITHUB_OAUTH_CLIENT_SECRET,
 });
 
 const server = Bun.serve({
@@ -128,6 +131,35 @@ const telemetryTimer = setInterval(
 telemetryTimer.unref?.();
 void emitTelemetryHeartbeat();
 
+const fallbackUpdateHours =
+  env.PLUGIN_UPDATE_CHECK_INTERVAL_MINUTES > 0
+    ? Math.max(1, Math.round(env.PLUGIN_UPDATE_CHECK_INTERVAL_MINUTES / 60))
+    : 0;
+
+async function runPeriodicPluginUpdateCheck(): Promise<void> {
+  try {
+    await checkAllGitHubPluginUpdates(database.db, {
+      logger,
+      onlyIfDue: true,
+      fallbackIntervalHours: fallbackUpdateHours,
+    });
+  } catch {
+    // Strictly fail-silent so network/GitHub outages never affect API availability
+  }
+}
+
+const pluginUpdatePollTimer = setInterval(
+  () => {
+    void runPeriodicPluginUpdateCheck();
+  },
+  30 * 60 * 1000,
+);
+pluginUpdatePollTimer.unref?.();
+const pluginUpdateStartupTimer = setTimeout(() => {
+  void runPeriodicPluginUpdateCheck();
+}, 60 * 1000);
+pluginUpdateStartupTimer.unref?.();
+
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) {
@@ -135,6 +167,8 @@ async function shutdown(signal: string): Promise<void> {
   }
   shuttingDown = true;
   clearInterval(telemetryTimer);
+  clearInterval(pluginUpdatePollTimer);
+  clearTimeout(pluginUpdateStartupTimer);
   logger.info("api.shutting_down", { signal });
   server.stop(true);
   await database.close();

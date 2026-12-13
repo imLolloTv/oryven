@@ -55,18 +55,14 @@ export function OnboardingPage() {
         displayName: displayName.trim() ? displayName.trim() : null,
       });
       setUserProfile(updated);
-      notify(`Welcome to Oryven, @${updated.username}!`, "success");
+      notify(t("onboarding.welcomeToast"), "success");
       navigate("/", { replace: true });
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      setError(
-        err instanceof OryvenApiError
-          ? err.message
-          : "Unable to save your username. Please try again.",
-      );
+      setError(err instanceof OryvenApiError ? err.message : t("errors.INTERNAL_ERROR"));
     } finally {
       setSubmitting(false);
     }
@@ -81,7 +77,7 @@ export function OnboardingPage() {
           </div>
           <div>
             <div className="text-lg font-semibold tracking-tight text-ink">Oryven</div>
-            <div className="text-xs text-ink-secondary">Choose your identity</div>
+            <div className="text-xs text-ink-secondary">{t("onboarding.title")}</div>
           </div>
         </div>
 
@@ -116,7 +112,7 @@ export function OnboardingPage() {
                 onChange={setUsername}
                 onValidityChange={setUsernameValid}
                 disabled={submitting}
-                label="Choose your username"
+                label={t("onboarding.title")}
               />
 
               <div className="space-y-1.5">
@@ -124,7 +120,7 @@ export function OnboardingPage() {
                   htmlFor="onboarding-display-name"
                   className="block text-xs font-medium text-ink-subtle"
                 >
-                  Display name (optional)
+                  {t("onboarding.displayNameLabel")}
                 </label>
                 <Input
                   id="onboarding-display-name"
@@ -132,7 +128,7 @@ export function OnboardingPage() {
                   maxLength={128}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="How your name appears in Oryven"
+                  placeholder={t("onboarding.displayNamePlaceholder")}
                 />
               </div>
 
@@ -152,7 +148,7 @@ export function OnboardingPage() {
                 className="w-full"
                 disabled={submitting || !usernameValid}
               >
-                {submitting ? "Saving…" : "Continue to Oryven"}
+                {submitting ? t("onboarding.saving") : t("onboarding.continueBtn")}
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </form>
