@@ -100,6 +100,15 @@ export function SettingsPage() {
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [exportingData, setExportingData] = useState(false);
+  const [restoringData, setRestoringData] = useState(false);
+  const [restorePreview, setRestorePreview] = useState<{
+    filename: string;
+    rawBackup: unknown;
+    libraryRestored: number;
+    libraryUnmatched: number;
+    collectionsRestored: number;
+    goalsRestored: number;
+  } | null>(null);
 
   // Personal API Keys state (#14)
   const [apiKeys, setApiKeys] = useState<PersonalApiKeyItem[]>([]);
@@ -284,6 +293,66 @@ export function SettingsPage() {
     }
   };
 
+  const handleSelectBackupFile = async (file: File | null) => {
+    if (!file) return;
+    setRestoringData(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const res = await fetch("/api/v1/export/restore", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dryRun: true, backup: parsed }),
+      });
+      if (!res.ok) throw new Error("Invalid Oryven portable backup JSON file.");
+      const summary = (await res.json()) as {
+        libraryRestored: number;
+        libraryUnmatched: number;
+        collectionsRestored: number;
+        goalsRestored: number;
+      };
+      setRestorePreview({
+        filename: file.name,
+        rawBackup: parsed,
+        ...summary,
+      });
+    } catch (err) {
+      setRestorePreview(null);
+      notify(err instanceof Error ? err.message : "Failed to inspect backup file.", "error");
+    } finally {
+      setRestoringData(false);
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!restorePreview) return;
+    setRestoringData(true);
+    try {
+      const res = await fetch("/api/v1/export/restore", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dryRun: false, backup: restorePreview.rawBackup }),
+      });
+      if (!res.ok) throw new Error("Failed to restore backup.");
+      const summary = (await res.json()) as {
+        libraryRestored: number;
+        collectionsRestored: number;
+        goalsRestored: number;
+      };
+      notify(
+        `Backup restored: ${summary.libraryRestored} library items, ${summary.collectionsRestored} collections, ${summary.goalsRestored} goals.`,
+        "success",
+      );
+      setRestorePreview(null);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to restore backup.", "error");
+    } finally {
+      setRestoringData(false);
+    }
+  };
+
   const tabs = [
     { value: "account" as const, label: "Account", icon: <User className="h-3.5 w-3.5" /> },
     { value: "privacy" as const, label: "Privacy", icon: <Lock className="h-3.5 w-3.5" /> },
@@ -450,21 +519,66 @@ export function SettingsPage() {
       {activeTab === "account" && (
         <Card>
           <CardHeader>
-            <CardTitle>Portable Data Export</CardTitle>
+            <CardTitle>Portable Data Export &amp; Restore</CardTitle>
             <CardDescription>
               Download your personal library, watch history, collections, and goals as a portable
-              JSON file (separated from shared catalog metadata).
+              JSON file (separated from shared catalog metadata), or restore an Oryven backup
+              idempotently.
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <Button
-              variant="secondary"
-              disabled={exportingData}
-              onClick={() => void handleExportPersonalData()}
-            >
-              <Download className="h-4 w-4" />
-              {exportingData ? "Preparing export…" : "Export personal data (JSON)"}
-            </Button>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="secondary"
+                disabled={exportingData}
+                onClick={() => void handleExportPersonalData()}
+              >
+                <Download className="h-4 w-4" />
+                {exportingData ? "Preparing export…" : "Export personal data (JSON)"}
+              </Button>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-ink/[0.12] bg-surface-elevated px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover">
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  disabled={restoringData}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    void handleSelectBackupFile(file);
+                    e.target.value = "";
+                  }}
+                />
+                <span>{restoringData ? "Inspecting backup…" : "Restore from JSON backup…"}</span>
+              </label>
+            </div>
+
+            {restorePreview && (
+              <div className="space-y-2.5 rounded-xl border border-accent/35 bg-accent/10 p-3.5 text-xs">
+                <div className="font-medium text-ink">
+                  Ready to restore: <span className="font-mono">{restorePreview.filename}</span>
+                </div>
+                <div className="text-ink-secondary">
+                  {restorePreview.libraryRestored} matched library items ·{" "}
+                  {restorePreview.collectionsRestored} collections · {restorePreview.goalsRestored}{" "}
+                  goals
+                  {restorePreview.libraryUnmatched > 0
+                    ? ` (${restorePreview.libraryUnmatched} unmatched external IDs skipped)`
+                    : ""}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    disabled={restoringData}
+                    onClick={() => void handleConfirmRestore()}
+                  >
+                    {restoringData ? "Restoring…" : "Confirm restore"}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setRestorePreview(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
@@ -691,6 +805,30 @@ export function SettingsPage() {
                   ))}
                 </ul>
               )}
+            </CardContent>
+          </Card>
+
+          {/* Connected Apps, OAuth & MCP Integration (#14) */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Connected Apps, OAuth &amp; MCP Clients</CardTitle>
+              <CardDescription>
+                Connect external scripts, importer plugins, or MCP assistants to your Oryven account
+                using a scoped Personal API Key above.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs text-ink-secondary">
+              <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 font-mono text-[11px] text-ink">
+                <div>
+                  Base URL:{" "}
+                  {typeof window !== "undefined" ? `${window.location.origin}/api/v1` : "/api/v1"}
+                </div>
+                <div>Header: Authorization: Bearer ory_pat_&lt;your-personal-key&gt;</div>
+              </div>
+              <p className="text-ink-muted">
+                Every Personal API Key is strictly isolated to your account via PostgreSQL RLS and
+                can be revoked immediately at any time.
+              </p>
             </CardContent>
           </Card>
         </div>
