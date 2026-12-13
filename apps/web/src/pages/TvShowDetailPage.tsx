@@ -90,6 +90,7 @@ export function TvShowDetailPage() {
   const [seasonError, setSeasonError] = useState<string | null>(null);
   const [loggingEpisodeId, setLoggingEpisodeId] = useState<string | null>(null);
   const [markingSeason, setMarkingSeason] = useState(false);
+  const [markingSeries, setMarkingSeries] = useState(false);
 
   const syncFormFromDetail = useCallback((loaded: TvShowDetailResponse) => {
     if (loaded.libraryEntry) {
@@ -387,20 +388,26 @@ export function TvShowDetailPage() {
     }
   };
 
-  const handleMarkSeasonWatched = async (seasonNumber: number) => {
+  const handleMarkSeasonWatched = async (seasonNumber: number, forceRewatch = false) => {
     if (!detail) return;
     setMarkingSeason(true);
     setSeasonError(null);
     try {
-      const updatedSeason = await apiClient.markTvSeasonWatched(detail.item.id, seasonNumber);
+      const updatedSeason = await apiClient.markTvSeasonWatched(detail.item.id, seasonNumber, {
+        forceRewatch,
+      });
       const refreshedShow = await apiClient.getTvShowDetails(detail.item.id);
       setDetail(refreshedShow);
       syncFormFromDetail(refreshedShow);
       setSeasonCache((prev) => ({ ...prev, [seasonNumber]: updatedSeason }));
       notify(
-        seasonNumber === 0
-          ? "Marked all episodes in Specials watched."
-          : `Marked Season ${seasonNumber} watched.`,
+        forceRewatch
+          ? seasonNumber === 0
+            ? "Logged rewatch for Specials."
+            : `Logged rewatch for Season ${seasonNumber}.`
+          : seasonNumber === 0
+            ? "Marked all episodes in Specials watched."
+            : `Marked Season ${seasonNumber} watched.`,
         "success",
       );
     } catch (err) {
@@ -413,6 +420,35 @@ export function TvShowDetailPage() {
       notify(message, "error");
     } finally {
       setMarkingSeason(false);
+    }
+  };
+
+  const handleMarkSeriesWatched = async (forceRewatch = false) => {
+    if (!detail) return;
+    setMarkingSeries(true);
+    setError(null);
+    try {
+      const refreshedShow = await apiClient.markTvSeriesWatched(detail.item.id, { forceRewatch });
+      setDetail(refreshedShow);
+      syncFormFromDetail(refreshedShow);
+      setSeasonCache({});
+      if (selectedSeasonNumber !== null) {
+        await loadSeason(detail.item.id, selectedSeasonNumber, true);
+      }
+      notify(
+        forceRewatch ? "Logged full series rewatch." : "Marked all regular seasons watched.",
+        "success",
+      );
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Failed to mark series watched.";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setMarkingSeries(false);
     }
   };
 
@@ -590,6 +626,27 @@ export function TvShowDetailPage() {
                   detail.progress.nextEpisode.seasonNumber,
                   detail.progress.nextEpisode.episodeNumber,
                 )}
+              </Button>
+            )}
+            {detail && (
+              <Button
+                variant="secondary"
+                disabled={markingSeries}
+                onClick={() =>
+                  void handleMarkSeriesWatched(
+                    detail.progress.totalRegularEpisodes > 0 &&
+                      detail.progress.watchedRegularEpisodes >=
+                        detail.progress.totalRegularEpisodes,
+                  )
+                }
+              >
+                <CheckCheck className="h-4 w-4" />
+                {markingSeries
+                  ? "Logging…"
+                  : detail.progress.totalRegularEpisodes > 0 &&
+                      detail.progress.watchedRegularEpisodes >= detail.progress.totalRegularEpisodes
+                    ? "Rewatch series"
+                    : "Mark series watched"}
               </Button>
             )}
             <Button
@@ -886,19 +943,31 @@ export function TvShowDetailPage() {
                         </CardDescription>
                       </div>
 
-                      {activeSeason.episodes.length > 0 && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={markingSeason}
-                          onClick={() =>
-                            void handleMarkSeasonWatched(activeSeason.season.seasonNumber)
-                          }
-                        >
-                          <CheckCheck className="h-4 w-4" />
-                          {markingSeason ? "Marking…" : "Mark season watched"}
-                        </Button>
-                      )}
+                      {activeSeason.episodes.length > 0 &&
+                        (() => {
+                          const allSeasonWatched =
+                            activeSeason.season.watchedEpisodes >= activeSeason.episodes.length;
+                          return (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={markingSeason}
+                              onClick={() =>
+                                void handleMarkSeasonWatched(
+                                  activeSeason.season.seasonNumber,
+                                  allSeasonWatched,
+                                )
+                              }
+                            >
+                              <CheckCheck className="h-4 w-4" />
+                              {markingSeason
+                                ? "Logging…"
+                                : allSeasonWatched
+                                  ? "Rewatch season"
+                                  : "Mark season watched"}
+                            </Button>
+                          );
+                        })()}
                     </div>
                   </CardHeader>
 

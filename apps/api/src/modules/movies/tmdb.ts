@@ -12,6 +12,7 @@ import {
   type TvShowCreator,
 } from "@oryven/shared";
 import { HTTPException } from "hono/http-exception";
+import { resolveTmdbLanguage } from "./localization.ts";
 
 export interface TmdbSearchPage {
   items: Array<{
@@ -121,14 +122,40 @@ export interface TmdbTvShowData {
 export interface TmdbAdapterClient extends ExternalProviderAdapter {
   readonly isConfigured: boolean;
   readonly attribution: string;
-  searchMovies(query: { query: string; page?: number; year?: number }): Promise<TmdbSearchPage>;
-  getMovieDetails(tmdbId: string): Promise<TmdbMovieData | null>;
-  searchTvShows?(query: { query: string; page?: number; year?: number }): Promise<TmdbDiscoverPage>;
-  searchMulti?(query: { query: string; page?: number }): Promise<TmdbDiscoverPage>;
-  getTrending?(query: { type: DiscoverMediaTypeFilter; page?: number }): Promise<TmdbDiscoverPage>;
-  getTvShowDetails?(tmdbId: string): Promise<TmdbTvShowData | null>;
-  getTvSeasonDetails?(tmdbId: string, seasonNumber: number): Promise<TmdbTvSeasonData | null>;
-  getMediaExtras?(mediaType: "movie" | "tv_show", tmdbId: string): Promise<MediaExtrasResponse>;
+  searchMovies(query: {
+    query: string;
+    page?: number;
+    year?: number;
+    language?: string;
+  }): Promise<TmdbSearchPage>;
+  getMovieDetails(tmdbId: string, language?: string): Promise<TmdbMovieData | null>;
+  searchTvShows?(query: {
+    query: string;
+    page?: number;
+    year?: number;
+    language?: string;
+  }): Promise<TmdbDiscoverPage>;
+  searchMulti?(query: {
+    query: string;
+    page?: number;
+    language?: string;
+  }): Promise<TmdbDiscoverPage>;
+  getTrending?(query: {
+    type: DiscoverMediaTypeFilter;
+    page?: number;
+    language?: string;
+  }): Promise<TmdbDiscoverPage>;
+  getTvShowDetails?(tmdbId: string, language?: string): Promise<TmdbTvShowData | null>;
+  getTvSeasonDetails?(
+    tmdbId: string,
+    seasonNumber: number,
+    language?: string,
+  ): Promise<TmdbTvSeasonData | null>;
+  getMediaExtras?(
+    mediaType: "movie" | "tv_show",
+    tmdbId: string,
+    language?: string,
+  ): Promise<MediaExtrasResponse>;
 }
 
 export interface TmdbProviderOptions {
@@ -371,11 +398,14 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
     query: string;
     page?: number;
     year?: number;
+    language?: string;
   }): Promise<TmdbSearchPage> {
+    const lang = query.language ? resolveTmdbLanguage(query.language).language : undefined;
     const raw = await this.requestJson<RawTmdbSearchResponse>("/search/movie", {
       query: query.query,
       page: String(query.page ?? 1),
       year: query.year ? String(query.year) : undefined,
+      language: lang,
       include_adult: "false",
     });
 
@@ -403,13 +433,16 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
     };
   }
 
-  async getMovieDetails(tmdbId: string): Promise<TmdbMovieData | null> {
+  async getMovieDetails(tmdbId: string, language?: string): Promise<TmdbMovieData | null> {
     if (!/^\d+$/.test(tmdbId)) {
       throw new HTTPException(400, { message: "Invalid TMDB movie ID" });
     }
 
+    const langOpts = language ? resolveTmdbLanguage(language) : null;
     const raw = await this.requestJson<RawTmdbMovieResponse>(`/movie/${tmdbId}`, {
       append_to_response: "credits",
+      language: langOpts?.language,
+      include_image_language: langOpts?.imageLanguage,
     });
 
     if (!raw) {
@@ -478,11 +511,14 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
     query: string;
     page?: number;
     year?: number;
+    language?: string;
   }): Promise<TmdbDiscoverPage> {
+    const lang = query.language ? resolveTmdbLanguage(query.language).language : undefined;
     const raw = await this.requestJson<RawTmdbSearchResponse>("/search/tv", {
       query: query.query,
       page: String(query.page ?? 1),
       first_air_date_year: query.year ? String(query.year) : undefined,
+      language: lang,
       include_adult: "false",
     });
 
@@ -511,10 +547,16 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
     };
   }
 
-  async searchMulti(query: { query: string; page?: number }): Promise<TmdbDiscoverPage> {
+  async searchMulti(query: {
+    query: string;
+    page?: number;
+    language?: string;
+  }): Promise<TmdbDiscoverPage> {
+    const lang = query.language ? resolveTmdbLanguage(query.language).language : undefined;
     const raw = await this.requestJson<RawTmdbSearchResponse>("/search/multi", {
       query: query.query,
       page: String(query.page ?? 1),
+      language: lang,
       include_adult: "false",
     });
 
@@ -564,13 +606,16 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
   async getTrending(query: {
     type: DiscoverMediaTypeFilter;
     page?: number;
+    language?: string;
   }): Promise<TmdbDiscoverPage> {
+    const lang = query.language ? resolveTmdbLanguage(query.language).language : undefined;
     const tmdbMediaSegment =
       query.type === "movie" ? "movie" : query.type === "tv_show" ? "tv" : "all";
     const raw = await this.requestJson<RawTmdbSearchResponse>(
       `/trending/${tmdbMediaSegment}/week`,
       {
         page: String(query.page ?? 1),
+        language: lang,
       },
     );
 
@@ -630,13 +675,16 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
     };
   }
 
-  async getTvShowDetails(tmdbId: string): Promise<TmdbTvShowData | null> {
+  async getTvShowDetails(tmdbId: string, language?: string): Promise<TmdbTvShowData | null> {
     if (!/^\d+$/.test(tmdbId)) {
       throw new HTTPException(400, { message: "Invalid TMDB TV show ID" });
     }
 
+    const langOpts = language ? resolveTmdbLanguage(language) : null;
     const raw = await this.requestJson<RawTmdbTvResponse>(`/tv/${tmdbId}`, {
       append_to_response: "credits",
+      language: langOpts?.language,
+      include_image_language: langOpts?.imageLanguage,
     });
 
     if (!raw) {
@@ -714,13 +762,21 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
     };
   }
 
-  async getTvSeasonDetails(tmdbId: string, seasonNumber: number): Promise<TmdbTvSeasonData | null> {
+  async getTvSeasonDetails(
+    tmdbId: string,
+    seasonNumber: number,
+    language?: string,
+  ): Promise<TmdbTvSeasonData | null> {
     if (!/^\d+$/.test(tmdbId) || !Number.isInteger(seasonNumber) || seasonNumber < 0) {
       throw new HTTPException(400, { message: "Invalid TMDB TV show or season identifier" });
     }
 
+    const langOpts = language ? resolveTmdbLanguage(language) : null;
     const raw = await this.requestJson<RawTmdbTvSeasonResponse>(
       `/tv/${tmdbId}/season/${seasonNumber}`,
+      langOpts
+        ? { language: langOpts.language, include_image_language: langOpts.imageLanguage }
+        : undefined,
     );
     if (!raw) {
       return null;
@@ -801,6 +857,7 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
   async getMediaExtras(
     mediaType: "movie" | "tv_show",
     tmdbId: string,
+    language?: string,
   ): Promise<MediaExtrasResponse> {
     if (!this.apiKey) {
       return {
@@ -811,10 +868,12 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
       };
     }
 
+    const langOpts = language ? resolveTmdbLanguage(language) : null;
     const prefix = mediaType === "tv_show" ? "tv" : "movie";
     const [recRaw, imgRaw] = await Promise.all([
       this.requestJson<{ results?: RawTmdbSearchItem[] }>(`/${prefix}/${tmdbId}/recommendations`, {
         page: "1",
+        language: langOpts?.language,
       }).catch(() => null),
       this.requestJson<{
         posters?: Array<{
@@ -829,7 +888,10 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
           height?: number;
           aspect_ratio?: number;
         }>;
-      }>(`/${prefix}/${tmdbId}/images`).catch(() => null),
+      }>(
+        `/${prefix}/${tmdbId}/images`,
+        langOpts ? { include_image_language: langOpts.imageLanguage } : undefined,
+      ).catch(() => null),
     ]);
 
     const recommendations = (recRaw?.results ?? []).slice(0, 12).map((item) => ({

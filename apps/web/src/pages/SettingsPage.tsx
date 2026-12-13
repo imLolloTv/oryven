@@ -408,8 +408,13 @@ export function SettingsPage() {
                     variant={selected ? "primary" : "secondary"}
                     size="sm"
                     onClick={() => {
-                      setLocale(entry.code as SupportedLocale);
+                      const nextLocale = entry.code as SupportedLocale;
+                      setLocale(nextLocale);
                       notify(t("settings.languageUpdated", { language: entry.label }), "success");
+                      void apiClient
+                        .updateMyProfile({ locale: nextLocale })
+                        .then((updated) => setUserProfile(updated))
+                        .catch(() => undefined);
                     }}
                   >
                     {entry.label} ({entry.code.toUpperCase()})

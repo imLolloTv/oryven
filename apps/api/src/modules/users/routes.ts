@@ -215,6 +215,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
           ...(shouldConfirmUsername ? { usernameConfirmed: true } : {}),
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
+          ...(input.locale !== undefined ? { locale: input.locale.toLowerCase() } : {}),
           updatedAt: new Date(),
         })
         .where(eq(users.id, auth.user.id))

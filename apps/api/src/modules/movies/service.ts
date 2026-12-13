@@ -28,6 +28,11 @@ import {
   upsertCatalogCredits,
   upsertCatalogGenres,
 } from "./catalog-upsert.ts";
+import {
+  loadMediaLocalizationMap,
+  normalizeLocaleCode,
+  upsertMediaLocalization,
+} from "./localization.ts";
 import type { TmdbAdapterClient, TmdbMovieData } from "./tmdb.ts";
 
 export class MoviesService {
@@ -40,11 +45,13 @@ export class MoviesService {
     q: string;
     page: number;
     year?: number;
+    language?: string;
   }): Promise<TmdbSearchResponse> {
     const tmdbPage = await this.tmdb.searchMovies({
       query: query.q,
       page: query.page,
       year: query.year,
+      language: query.language,
     });
 
     const localMap = await findLocalExternalMap(
@@ -73,12 +80,14 @@ export class MoviesService {
     type: DiscoverMediaTypeFilter;
     page: number;
     year?: number;
+    language?: string;
   }): Promise<DiscoverSearchResponse> {
     if (query.type === "movie") {
       const movies = await this.searchTmdbMovies({
         q: query.q,
         page: query.page,
         year: query.year,
+        language: query.language,
       });
       return {
         items: movies.items.map((item) => ({
@@ -100,6 +109,7 @@ export class MoviesService {
         query: query.q,
         page: query.page,
         year: query.year,
+        language: query.language,
       });
       const localTvMap = await findLocalExternalMap(
         this.db,
@@ -124,8 +134,18 @@ export class MoviesService {
     // Unified search ("all")
     if (query.year && this.tmdb.searchTvShows) {
       const [moviePage, tvPage] = await Promise.all([
-        this.tmdb.searchMovies({ query: query.q, page: query.page, year: query.year }),
-        this.tmdb.searchTvShows({ query: query.q, page: query.page, year: query.year }),
+        this.tmdb.searchMovies({
+          query: query.q,
+          page: query.page,
+          year: query.year,
+          language: query.language,
+        }),
+        this.tmdb.searchTvShows({
+          query: query.q,
+          page: query.page,
+          year: query.year,
+          language: query.language,
+        }),
       ]);
       const [localMovieMap, localTvMap] = await Promise.all([
         findLocalExternalMap(
@@ -167,6 +187,7 @@ export class MoviesService {
       const multiPage = await this.tmdb.searchMulti({
         query: query.q,
         page: query.page,
+        language: query.language,
       });
       const [localMovieMap, localTvMap] = await Promise.all([
         findLocalExternalMap(
@@ -215,6 +236,7 @@ export class MoviesService {
   async getTrendingDiscover(query: {
     type: DiscoverMediaTypeFilter;
     page: number;
+    language?: string;
   }): Promise<DiscoverSearchResponse> {
     if (!this.tmdb.getTrending) {
       return {
@@ -227,6 +249,7 @@ export class MoviesService {
     const trendingPage = await this.tmdb.getTrending({
       type: query.type,
       page: query.page,
+      language: query.language,
     });
     const [localMovieMap, localTvMap] = await Promise.all([
       findLocalExternalMap(
@@ -259,13 +282,13 @@ export class MoviesService {
     };
   }
 
-  async getTvShowPreview(tmdbId: string): Promise<TmdbTvShowPreview> {
+  async getTvShowPreview(tmdbId: string, language?: string): Promise<TmdbTvShowPreview> {
     if (!this.tmdb.getTvShowDetails) {
       throw new HTTPException(503, {
         message: "TV show preview is not supported by the active metadata adapter",
       });
     }
-    const details = await this.tmdb.getTvShowDetails(tmdbId);
+    const details = await this.tmdb.getTvShowDetails(tmdbId, language);
     if (!details) {
       throw new HTTPException(404, { message: `TV show with TMDB ID ${tmdbId} was not found` });
     }
@@ -277,8 +300,8 @@ export class MoviesService {
     };
   }
 
-  async getTmdbPreview(tmdbId: string): Promise<TmdbMoviePreview> {
-    const details = await this.tmdb.getMovieDetails(tmdbId);
+  async getTmdbPreview(tmdbId: string, language?: string): Promise<TmdbMoviePreview> {
+    const details = await this.tmdb.getMovieDetails(tmdbId, language);
     if (!details) {
       throw new HTTPException(404, { message: `Movie with TMDB ID ${tmdbId} was not found` });
     }
@@ -302,14 +325,31 @@ export class MoviesService {
     };
   }
 
-  async importTmdbMovie(tmdbId: string, userId: string): Promise<MovieDetailResponse> {
-    const data = await this.tmdb.getMovieDetails(tmdbId);
+  async importTmdbMovie(
+    tmdbId: string,
+    userId: string,
+    locale?: string,
+  ): Promise<MovieDetailResponse> {
+    const data = await this.tmdb.getMovieDetails(tmdbId, "en");
     if (!data) {
       throw new HTTPException(404, { message: `Movie with TMDB ID ${tmdbId} was not found` });
     }
 
     const mediaItemId = await this.upsertTmdbMovie(data);
-    const detail = await this.getLocalMovieDetails(mediaItemId, userId);
+    const normalizedLocale = normalizeLocaleCode(locale);
+    if (normalizedLocale !== "en") {
+      const localized = await this.tmdb.getMovieDetails(tmdbId, normalizedLocale).catch(() => null);
+      if (localized) {
+        await upsertMediaLocalization(this.db, mediaItemId, normalizedLocale, {
+          title: localized.title,
+          overview: localized.overview,
+          tagline: localized.tagline,
+          posterUrl: localized.posterUrl,
+          backdropUrl: localized.backdropUrl,
+        });
+      }
+    }
+    const detail = await this.getLocalMovieDetails(mediaItemId, userId, normalizedLocale);
     if (!detail) {
       throw new Error("Imported movie could not be loaded");
     }
@@ -420,6 +460,7 @@ export class MoviesService {
   async getLocalMovieDetails(
     mediaItemId: string,
     userId: string,
+    locale?: string,
   ): Promise<MovieDetailResponse | null> {
     const itemRows = await this.db
       .select()
@@ -436,6 +477,45 @@ export class MoviesService {
       loadCatalogRelations(this.db, item.id),
       this.db.select().from(movieDetails).where(eq(movieDetails.mediaItemId, item.id)).limit(1),
     ]);
+
+    const normalizedLocale = normalizeLocaleCode(locale);
+    let localized = (await loadMediaLocalizationMap(this.db, [item.id], normalizedLocale)).get(
+      item.id,
+    );
+    if (!localized && normalizedLocale !== "en" && this.tmdb.isConfigured) {
+      const tmdbExt = extRows.find((e) => e.provider === "tmdb" && e.namespace === "movie");
+      if (tmdbExt) {
+        const fetched = await this.tmdb
+          .getMovieDetails(tmdbExt.externalId, normalizedLocale)
+          .catch(() => null);
+        if (fetched) {
+          localized = {
+            title: fetched.title,
+            overview: fetched.overview,
+            tagline: fetched.tagline,
+            posterUrl: fetched.posterUrl,
+            backdropUrl: fetched.backdropUrl,
+          };
+          await upsertMediaLocalization(this.db, item.id, normalizedLocale, localized).catch(
+            () => undefined,
+          );
+        }
+      }
+    }
+
+    const effectiveItem = localized
+      ? {
+          ...item,
+          title: localized.title,
+          overview: localized.overview ?? item.overview,
+          posterUrl: localized.posterUrl ?? item.posterUrl,
+          backdropUrl: localized.backdropUrl ?? item.backdropUrl,
+        }
+      : item;
+    const effectiveMovieDetails =
+      movieRows[0] && localized?.tagline
+        ? { ...movieRows[0], tagline: localized.tagline }
+        : (movieRows[0] ?? null);
 
     const userScoped = await withUserContext(this.db, userId, async (tx) => {
       const [libraryRows, watchCountRows, activityRows] = await Promise.all([
@@ -490,7 +570,7 @@ export class MoviesService {
     const lib = userScoped.libraryRow;
 
     return {
-      item: toCatalogItemDto(item, extRows, movieRows[0] ?? null),
+      item: toCatalogItemDto(effectiveItem, extRows, effectiveMovieDetails),
       genres,
       directors,
       cast,
