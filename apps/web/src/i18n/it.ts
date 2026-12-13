@@ -390,6 +390,7 @@ export const it: TranslationDictionary = {
   onboarding: {
     title: "Benvenuto su Oryven",
     subtitle: "Scegli il tuo nome utente univoco per completare il tuo spazio personale.",
+    chooseUsername: "Scegli il tuo nome utente",
     continueBtn: "Continua su Oryven",
     saving: "Salvataggio…",
     displayNameLabel: "Nome visualizzato (opzionale)",

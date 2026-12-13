@@ -383,6 +383,7 @@ export const en = {
   onboarding: {
     title: "Pick your username",
     subtitle: "Choose your unique username to finish setting up your personal space.",
+    chooseUsername: "Choose your username",
     continueBtn: "Continue to Oryven",
     saving: "Saving…",
     displayNameLabel: "Display name (optional)",

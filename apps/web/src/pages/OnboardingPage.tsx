@@ -112,7 +112,7 @@ export function OnboardingPage() {
                 onChange={setUsername}
                 onValidityChange={setUsernameValid}
                 disabled={submitting}
-                label={t("onboarding.title")}
+                label={t("onboarding.chooseUsername")}
               />
 
               <div className="space-y-1.5">
