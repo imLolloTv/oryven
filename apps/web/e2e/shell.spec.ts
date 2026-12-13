@@ -929,7 +929,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/auth/me") {
         return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
       }
-      if (url.pathname === "/api/v1/plugins/ui-extensions") {
+      if (
+        url.pathname === "/api/v1/plugins/ui-extensions" ||
+        url.pathname === "/api/v1/plugins/client-scripts"
+      ) {
         return route.fulfill({ json: { items: [] } });
       }
       if (
@@ -1495,7 +1498,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/imports/jobs") {
         return route.fulfill({ json: { items: [] } });
       }
-      if (url.pathname === "/api/v1/plugins/ui-extensions") {
+      if (
+        url.pathname === "/api/v1/plugins/ui-extensions" ||
+        url.pathname === "/api/v1/plugins/client-scripts"
+      ) {
         return route.fulfill({ json: { items: [] } });
       }
       return route.fulfill({ status: 404, json: {} });
