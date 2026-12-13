@@ -335,6 +335,18 @@ export function LibraryPage() {
           void handleQuickUpdate(entry, { status: "in_progress" }, "Marked as in progress."),
       },
       {
+        id: "dropped",
+        label: "Mark as dropped",
+        icon: <X className="h-3.5 w-3.5" />,
+        disabled: entry.status === "dropped",
+        onSelect: () =>
+          void handleQuickUpdate(
+            entry,
+            { status: "dropped", inWatchlist: false },
+            "Marked as dropped. Watch history preserved.",
+          ),
+      },
+      {
         id: "watchlist",
         label: entry.inWatchlist ? "Remove from watchlist" : "Add to watchlist",
         icon: <Bookmark className="h-3.5 w-3.5" />,
@@ -372,7 +384,13 @@ export function LibraryPage() {
       ? t("common.inProgress")
       : statusFilter === "completed"
         ? t("common.completed")
-        : t("library.title");
+        : statusFilter === "dropped"
+          ? t("common.dropped")
+          : statusFilter === "paused"
+            ? t("common.onHold")
+            : statusFilter === "planned"
+              ? t("common.planned")
+              : t("library.title");
 
   return (
     <div className="space-y-6">
@@ -816,7 +834,7 @@ export function LibraryPage() {
                       className={cn(
                         "absolute top-2 left-2 z-10 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg border transition-colors sm:h-8 sm:w-8",
                         selected
-                          ? "border-ink bg-ink text-accent-ink"
+                          ? "border-accent-active bg-accent-active text-accent-ink"
                           : "border-ink/25 bg-canvas/80 text-ink/85 hover:border-ink",
                       )}
                     >
@@ -861,7 +879,7 @@ export function LibraryPage() {
                           className={cn(
                             "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border",
                             selected
-                              ? "border-ink bg-ink text-accent-ink"
+                              ? "border-accent-active bg-accent-active text-accent-ink"
                               : "border-ink/20 text-ink-secondary",
                           )}
                         >

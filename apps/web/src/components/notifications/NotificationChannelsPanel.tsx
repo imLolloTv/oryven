@@ -1,4 +1,3 @@
-import type { NotificationChannelDto, NotificationProvider } from "@oryven/shared";
 import {
   Badge,
   Button,
@@ -7,335 +6,392 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
-  Select,
   Skeleton,
   useToast,
 } from "@oryven/ui";
-import { Bell, Plus, Send, Trash2 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { Bell, CheckCircle2, Globe, Smartphone, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 
-interface FieldSpec {
-  key: string;
-  label: string;
-  placeholder: string;
-  type?: "text" | "password" | "url";
+interface AvailableChannel {
+  id: string;
+  name: string;
+  provider: string;
+  enabled: boolean;
 }
 
-const PROVIDER_FIELDS: Record<NotificationProvider, readonly FieldSpec[]> = {
-  discord: [
-    {
-      key: "webhookUrl",
-      label: "Discord Webhook URL",
-      placeholder: "https://discord.com/api/webhooks/...",
-      type: "url",
-    },
-  ],
-  telegram: [
-    { key: "botToken", label: "Bot Token", placeholder: "123456:ABC-DEF...", type: "password" },
-    { key: "chatId", label: "Chat ID", placeholder: "123456789" },
-  ],
-  email_smtp: [
-    { key: "host", label: "SMTP Host", placeholder: "smtp.example.com" },
-    { key: "from", label: "From Address", placeholder: "oryven@example.com" },
-    { key: "to", label: "Recipient Email", placeholder: "you@example.com" },
-  ],
-  gotify: [
-    {
-      key: "serverUrl",
-      label: "Gotify Server URL",
-      placeholder: "https://gotify.example.com",
-      type: "url",
-    },
-    { key: "appToken", label: "App Token", placeholder: "A1b2C3...", type: "password" },
-  ],
-  ntfy: [
-    { key: "serverUrl", label: "ntfy Server URL", placeholder: "https://ntfy.sh", type: "url" },
-    { key: "topic", label: "Topic", placeholder: "oryven-alerts" },
-    { key: "token", label: "Access Token (optional)", placeholder: "tk_...", type: "password" },
-  ],
-  apprise: [
-    {
-      key: "apiUrl",
-      label: "Apprise API URL",
-      placeholder: "https://apprise.example.com/notify",
-      type: "url",
-    },
-    { key: "urls", label: "Target URLs", placeholder: "tgram://..., discord://..." },
-  ],
-  webhook: [
-    {
-      key: "url",
-      label: "Webhook URL",
-      placeholder: "https://hooks.example.com/oryven",
-      type: "url",
-    },
-    {
-      key: "authHeader",
-      label: "Authorization Header (optional)",
-      placeholder: "Bearer ...",
-      type: "password",
-    },
-  ],
-};
+interface PushSubscriptionItem {
+  id: string;
+  endpoint: string;
+  userAgent: string | null;
+  isActive: boolean;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+}
 
-const PROVIDER_LABELS: Record<NotificationProvider, string> = {
-  discord: "Discord",
-  telegram: "Telegram",
-  email_smtp: "Email (SMTP)",
-  gotify: "Gotify",
-  ntfy: "ntfy",
-  apprise: "Apprise",
-  webhook: "Custom Webhook",
-};
+interface NotificationPrefs {
+  webPushEnabled: boolean;
+  enabledChannelIds: string[];
+  notifyNewEpisodes: boolean;
+  notifyReminders: boolean;
+  notifyCommunity: boolean;
+  notifySystem: boolean;
+}
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
 
 export function NotificationChannelsPanel() {
   const { notify } = useToast();
-  const [channels, setChannels] = useState<NotificationChannelDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [name, setName] = useState("");
-  const [provider, setProvider] = useState<NotificationProvider>("discord");
-  const [configValues, setConfigValues] = useState<Record<string, string>>({});
-  const [creating, setCreating] = useState(false);
 
-  const loadChannels = useCallback(async () => {
+  const [loading, setLoading] = useState(true);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [subscribingPush, setSubscribingPush] = useState(false);
+  const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null);
+  const [subscriptions, setSubscriptions] = useState<PushSubscriptionItem[]>([]);
+  const [availableChannels, setAvailableChannels] = useState<AvailableChannel[]>([]);
+  const [prefs, setPrefs] = useState<NotificationPrefs>({
+    webPushEnabled: true,
+    enabledChannelIds: [],
+    notifyNewEpisodes: true,
+    notifyReminders: true,
+    notifyCommunity: true,
+    notifySystem: true,
+  });
+
+  const browserPushSupported =
+    typeof window !== "undefined" &&
+    "Notification" in window &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window;
+  const [permissionState, setPermissionState] = useState<NotificationPermission>(
+    browserPushSupported ? Notification.permission : "denied",
+  );
+
+  const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/v1/notifications/channels", { credentials: "include" });
-      if (res.ok) {
-        const data = (await res.json()) as { items?: NotificationChannelDto[] };
-        setChannels(data.items ?? []);
+      const [availRes, prefsRes, subsRes, vapidRes] = await Promise.all([
+        fetch("/api/v1/notifications/available-channels", { credentials: "include" }).then((r) =>
+          r.ok ? r.json() : { items: [] },
+        ),
+        fetch("/api/v1/notifications/preferences", { credentials: "include" }).then((r) =>
+          r.ok ? r.json() : null,
+        ),
+        fetch("/api/v1/notifications/push/subscriptions", { credentials: "include" }).then((r) =>
+          r.ok ? r.json() : { items: [] },
+        ),
+        fetch("/api/v1/notifications/push/vapid-key", { credentials: "include" }).then((r) =>
+          r.ok ? r.json() : { publicKey: null },
+        ),
+      ]);
+
+      setAvailableChannels((availRes as { items?: AvailableChannel[] }).items ?? []);
+      if (prefsRes) {
+        setPrefs(prefsRes as NotificationPrefs);
       }
+      setSubscriptions((subsRes as { items?: PushSubscriptionItem[] }).items ?? []);
+      setVapidPublicKey((vapidRes as { publicKey?: string | null }).publicKey ?? null);
+    } catch {
+      notify("Failed to load notification preferences.", "error");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [notify]);
 
   useEffect(() => {
-    void loadChannels();
-  }, [loadChannels]);
+    void loadAll();
+  }, [loadAll]);
 
-  const handleCreate = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!name.trim()) return;
-    setCreating(true);
+  const persistPrefs = async (next: NotificationPrefs) => {
+    setPrefs(next);
+    setSavingPrefs(true);
     try {
-      const res = await fetch("/api/v1/notifications/channels", {
+      const res = await fetch("/api/v1/notifications/preferences", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      if (!res.ok) throw new Error("Failed to save preferences");
+      notify("Notification preferences saved.", "success");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to save preferences.", "error");
+    } finally {
+      setSavingPrefs(false);
+    }
+  };
+
+  const handleEnableBrowserPush = async () => {
+    if (!browserPushSupported) {
+      notify("This browser does not support Web Push notifications.", "error");
+      return;
+    }
+    setSubscribingPush(true);
+    try {
+      const perm = await Notification.requestPermission();
+      setPermissionState(perm);
+      if (perm !== "granted") {
+        notify("Browser notification permission was not granted.", "error");
+        return;
+      }
+
+      const reg = await navigator.serviceWorker.ready;
+      const subscribeOpts: PushSubscriptionOptionsInit = {
+        userVisibleOnly: true,
+        ...(vapidPublicKey
+          ? { applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) as BufferSource }
+          : {}),
+      };
+      const sub = await reg.pushManager.subscribe(subscribeOpts);
+      const json = sub.toJSON();
+      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+        throw new Error("Incomplete push subscription returned by browser.");
+      }
+
+      const res = await fetch("/api/v1/notifications/push/subscriptions", {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          name: name.trim(),
-          provider,
-          config: configValues,
-          enabled: true,
+          endpoint: json.endpoint,
+          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
         }),
       });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-        notify(err.error?.message ?? "Failed to create notification channel.", "error");
-        return;
-      }
-      setName("");
-      setConfigValues({});
-      notify("Notification channel saved.", "success");
-      await loadChannels();
+      if (!res.ok) throw new Error("Failed to register push subscription.");
+
+      notify("PWA Push notifications enabled for this device.", "success");
+      await loadAll();
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : "Could not enable push notifications on this device.",
+        "error",
+      );
     } finally {
-      setCreating(false);
+      setSubscribingPush(false);
     }
   };
 
-  const handleToggle = async (channel: NotificationChannelDto) => {
-    const res = await fetch(`/api/v1/notifications/channels/${encodeURIComponent(channel.id)}`, {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ enabled: !channel.enabled }),
-    });
-    if (res.ok) {
-      notify(channel.enabled ? "Channel paused." : "Channel enabled.", "info");
-      await loadChannels();
-    }
-  };
-
-  const handleTest = async (channel: NotificationChannelDto) => {
-    const res = await fetch(
-      `/api/v1/notifications/channels/${encodeURIComponent(channel.id)}/test`,
-      {
-        method: "POST",
+  const handleRevokeSubscription = async (id: string) => {
+    try {
+      await fetch(`/api/v1/notifications/push/subscriptions/${encodeURIComponent(id)}`, {
+        method: "DELETE",
         credentials: "include",
-      },
+      });
+      setSubscriptions((prev) => prev.filter((s) => s.id !== id));
+      notify("Device push subscription removed.", "info");
+    } catch {
+      notify("Failed to remove device subscription.", "error");
+    }
+  };
+
+  const toggleChannel = (channelId: string) => {
+    const exists = prefs.enabledChannelIds.includes(channelId);
+    const nextIds = exists
+      ? prefs.enabledChannelIds.filter((id) => id !== channelId)
+      : [...prefs.enabledChannelIds, channelId];
+    void persistPrefs({ ...prefs, enabledChannelIds: nextIds });
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-44 w-full rounded-xl" />
+        <Skeleton className="h-44 w-full rounded-xl" />
+      </div>
     );
-    if (res.ok) {
-      notify(`Queued test notification for "${channel.name}" via worker.`, "success");
-      await loadChannels();
-    } else {
-      notify("Failed to queue test notification.", "error");
-    }
-  };
-
-  const handleDelete = async (channelId: string) => {
-    const res = await fetch(`/api/v1/notifications/channels/${encodeURIComponent(channelId)}`, {
-      method: "DELETE",
-      credentials: "include",
-    });
-    if (res.ok) {
-      notify("Notification channel removed.", "info");
-      await loadChannels();
-    }
-  };
-
-  const activeFields = PROVIDER_FIELDS[provider];
+  }
 
   return (
     <div className="space-y-6">
+      {/* Primary Channel: PWA Web Push (#77) */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-accent" />
-            Add Notification Channel
-          </CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2">
+              <Smartphone className="h-4 w-4 text-accent" />
+              PWA Push Notifications
+              <Badge variant="info">Primary</Badge>
+            </CardTitle>
+            <Button
+              size="sm"
+              disabled={!browserPushSupported || subscribingPush}
+              onClick={() => void handleEnableBrowserPush()}
+            >
+              <Bell className="h-3.5 w-3.5" />
+              {subscribingPush ? "Enabling…" : "Enable on this device"}
+            </Button>
+          </div>
           <CardDescription>
-            Configure external channels (Discord, Telegram, Email SMTP, Gotify, ntfy, Apprise, or
-            Webhook). Deliveries are queued and sent asynchronously by the Oryven worker.
+            Receive instant notifications directly on your installed Oryven PWA or browser without
+            configuring third-party webhooks.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <form onSubmit={(e) => void handleCreate(e)} className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label htmlFor="notif-name" className="block text-xs font-medium text-ink-subtle">
-                  Channel name
-                </label>
-                <Input
-                  id="notif-name"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="My Discord Alerts"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="notif-provider"
-                  className="block text-xs font-medium text-ink-subtle"
-                >
-                  Provider
-                </label>
-                <Select
-                  id="notif-provider"
-                  value={provider}
-                  onChange={(e) => {
-                    setProvider(e.target.value as NotificationProvider);
-                    setConfigValues({});
-                  }}
-                >
-                  {Object.entries(PROVIDER_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-xs">
+            <div className="space-y-0.5">
+              <div className="font-medium text-ink">Browser support &amp; permission</div>
+              <div className="text-ink-secondary">
+                {!browserPushSupported
+                  ? "This browser does not support Service Worker Web Push."
+                  : permissionState === "granted"
+                    ? "Permission granted. Manage registered devices below."
+                    : permissionState === "denied"
+                      ? "Notifications are blocked in your browser settings."
+                      : "Click 'Enable on this device' to subscribe."}
               </div>
             </div>
+            <Badge
+              variant={
+                !browserPushSupported
+                  ? "neutral"
+                  : permissionState === "granted"
+                    ? "success"
+                    : permissionState === "denied"
+                      ? "danger"
+                      : "warning"
+              }
+            >
+              {!browserPushSupported ? "Unsupported" : permissionState}
+            </Badge>
+          </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              {activeFields.map((field) => (
-                <div key={field.key} className="space-y-1.5">
-                  <label
-                    htmlFor={`notif-field-${field.key}`}
-                    className="block text-xs font-medium text-ink-subtle"
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
+            <input
+              type="checkbox"
+              checked={prefs.webPushEnabled}
+              disabled={savingPrefs}
+              onChange={(e) => void persistPrefs({ ...prefs, webPushEnabled: e.target.checked })}
+              className="h-4 w-4 rounded accent-accent"
+            />
+            Receive notifications via PWA Push
+          </label>
+
+          {subscriptions.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-ink">
+                Registered devices ({subscriptions.length})
+              </div>
+              <ul className="space-y-2">
+                {subscriptions.map((sub) => (
+                  <li
+                    key={sub.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
                   >
-                    {field.label}
-                  </label>
-                  <Input
-                    id={`notif-field-${field.key}`}
-                    type={field.type ?? "text"}
-                    value={configValues[field.key] ?? ""}
-                    onChange={(e) =>
-                      setConfigValues((prev) => ({ ...prev, [field.key]: e.target.value }))
-                    }
-                    placeholder={field.placeholder}
-                  />
-                </div>
-              ))}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5 font-medium text-ink">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-state-emerald" />
+                        <span className="truncate">
+                          {sub.userAgent ? sub.userAgent.slice(0, 72) : "Registered browser device"}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-ink-muted">
+                        Added {new Date(sub.createdAt).toLocaleDateString()}
+                        {sub.lastError ? ` · Last error: ${sub.lastError}` : ""}
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void handleRevokeSubscription(sub.id)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-state-crimson-soft" />
+                      Revoke
+                    </Button>
+                  </li>
+                ))}
+              </ul>
             </div>
-
-            <Button type="submit" size="sm" disabled={creating || !name.trim()}>
-              <Plus className="h-3.5 w-3.5" />
-              {creating ? "Saving…" : "Add channel"}
-            </Button>
-          </form>
+          )}
         </CardContent>
       </Card>
 
+      {/* Admin-Configured Optional Instance Channels (#77) */}
       <Card>
         <CardHeader>
-          <CardTitle>Configured Channels</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Globe className="h-4 w-4 text-ink-secondary" />
+            Instance Notification Channels
+          </CardTitle>
           <CardDescription>
-            Secrets and tokens are masked on display. Use Test to verify worker delivery.
+            Optional delivery channels configured by your instance administrator. Enable the ones
+            you want to receive alerts on.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {loading ? (
-            <Skeleton className="h-20 w-full rounded-xl" />
-          ) : channels.length === 0 ? (
-            <p className="text-xs text-ink-muted">No notification channels configured yet.</p>
+          {availableChannels.length === 0 ? (
+            <p className="text-xs text-ink-muted">
+              No additional external channels have been enabled by the instance administrator. PWA
+              Push is active as your primary channel.
+            </p>
           ) : (
-            <div className="space-y-2.5">
-              {channels.map((ch) => (
-                <div
-                  key={ch.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle px-4 py-3"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-ink">{ch.name}</span>
-                      <Badge variant="accent">{PROVIDER_LABELS[ch.provider]}</Badge>
-                      <Badge variant={ch.enabled ? "success" : "neutral"}>
-                        {ch.enabled ? "Enabled" : "Paused"}
-                      </Badge>
+            <div className="space-y-2">
+              {availableChannels.map((ch) => {
+                const active = prefs.enabledChannelIds.includes(ch.id);
+                return (
+                  <label
+                    key={ch.id}
+                    className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-sm"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={active}
+                        disabled={savingPrefs}
+                        onChange={() => toggleChannel(ch.id)}
+                        className="h-4 w-4 rounded accent-accent"
+                      />
+                      <span className="font-medium text-ink">{ch.name}</span>
+                      <Badge variant="neutral">{ch.provider}</Badge>
                     </div>
-                    <div className="text-xs text-ink-muted">
-                      {Object.entries(ch.configPreview)
-                        .map(([k, v]) => `${k}: ${v}`)
-                        .join(" · ") || "Configured"}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => void handleTest(ch)}
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      Test
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void handleToggle(ch)}
-                    >
-                      {ch.enabled ? "Pause" : "Enable"}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="text-state-crimson-soft"
-                      aria-label={`Delete ${ch.name}`}
-                      onClick={() => void handleDelete(ch.id)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
+                    <Badge variant={active ? "success" : "neutral"}>
+                      {active ? "Enabled" : "Off"}
+                    </Badge>
+                  </label>
+                );
+              })}
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Event Categories */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Notification Events</CardTitle>
+          <CardDescription>Choose which events trigger notifications.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2.5">
+          {(
+            [
+              ["notifyNewEpisodes", "New episode & movie releases"],
+              ["notifyReminders", "Personal media reminders"],
+              ["notifyCommunity", "Community activity, follows & replies"],
+              ["notifySystem", "Account & security alerts"],
+            ] as const
+          ).map(([field, label]) => (
+            <label
+              key={field}
+              className="flex cursor-pointer items-center gap-2.5 text-sm text-ink-subtle"
+            >
+              <input
+                type="checkbox"
+                checked={prefs[field]}
+                disabled={savingPrefs}
+                onChange={(e) => void persistPrefs({ ...prefs, [field]: e.target.checked })}
+                className="h-4 w-4 rounded accent-accent"
+              />
+              {label}
+            </label>
+          ))}
         </CardContent>
       </Card>
     </div>

@@ -22,6 +22,7 @@ import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
+import { loadMediaLocalizationMap, resolveRequestLocale } from "../movies/localization.ts";
 import { computeUserTvProgress, syncTvLibraryStatusAfterWatch } from "../tv/service.ts";
 
 function toActivityDto(
@@ -169,8 +170,9 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
 
     app.openapi(nextUpRoute, async (c) => {
       const auth = getAuthContext(c);
+      const locale = resolveRequestLocale(c);
 
-      const items = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const { items, upcoming } = await withUserContext(deps.db, auth.user.id, async (tx) => {
         const showRows = await tx
           .select({
             mediaItemId: mediaItems.id,
@@ -189,17 +191,28 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
             ),
           )
           .orderBy(desc(userMedia.updatedAt))
-          .limit(12);
+          .limit(20);
 
-        const results = [];
+        const locMap = await loadMediaLocalizationMap(
+          deps.db,
+          showRows.map((s) => s.mediaItemId),
+          locale,
+        );
+
+        const readyResults = [];
+        const upcomingResults = [];
         for (const show of showRows) {
+          const loc = locMap.get(show.mediaItemId);
+          const localizedTitle = loc?.title ?? show.title;
+          const localizedPoster = loc?.posterUrl ?? show.posterUrl;
+          const localizedBackdrop = loc?.backdropUrl ?? show.backdropUrl;
           const { progress } = await computeUserTvProgress(tx, auth.user.id, show.mediaItemId);
           if (progress.nextEpisode?.id) {
-            results.push({
+            readyResults.push({
               mediaItemId: show.mediaItemId,
-              title: show.title,
-              posterUrl: show.posterUrl,
-              backdropUrl: show.backdropUrl,
+              title: localizedTitle,
+              posterUrl: localizedPoster,
+              backdropUrl: localizedBackdrop,
               watchedRegularEpisodes: progress.watchedRegularEpisodes,
               totalRegularEpisodes: progress.totalRegularEpisodes,
               completionPercentage: progress.completionPercentage,
@@ -212,12 +225,30 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
                 stillUrl: progress.nextEpisode.stillUrl,
               },
             });
+          } else if (progress.upcomingEpisode?.id) {
+            upcomingResults.push({
+              mediaItemId: show.mediaItemId,
+              title: localizedTitle,
+              posterUrl: localizedPoster,
+              backdropUrl: localizedBackdrop,
+              watchedRegularEpisodes: progress.watchedRegularEpisodes,
+              totalRegularEpisodes: progress.totalRegularEpisodes,
+              completionPercentage: progress.completionPercentage,
+              nextEpisode: {
+                id: progress.upcomingEpisode.id,
+                seasonNumber: progress.upcomingEpisode.seasonNumber,
+                episodeNumber: progress.upcomingEpisode.episodeNumber,
+                name: progress.upcomingEpisode.name,
+                airDate: progress.upcomingEpisode.airDate,
+                stillUrl: progress.upcomingEpisode.stillUrl,
+              },
+            });
           }
         }
-        return results;
+        return { items: readyResults, upcoming: upcomingResults };
       });
 
-      return c.json({ items }, 200);
+      return c.json({ items, upcoming }, 200);
     });
 
     const logActivityRoute = createRoute({
@@ -619,6 +650,27 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
           const resolvedWatchedAt =
             item.dateUnknown === true || item.watchedAt === null ? null : new Date(item.watchedAt);
 
+          let resolvedIsRewatch = item.isRewatch;
+          if (resolvedIsRewatch === undefined) {
+            const priorRows = await tx
+              .select({ value: count() })
+              .from(mediaActivity)
+              .where(
+                item.tvEpisodeId
+                  ? and(
+                      eq(mediaActivity.userId, auth.user.id),
+                      eq(mediaActivity.mediaItemId, item.mediaItemId),
+                      eq(mediaActivity.tvEpisodeId, item.tvEpisodeId),
+                    )
+                  : and(
+                      eq(mediaActivity.userId, auth.user.id),
+                      eq(mediaActivity.mediaItemId, item.mediaItemId),
+                      isNull(mediaActivity.tvEpisodeId),
+                    ),
+              );
+            resolvedIsRewatch = Number(priorRows[0]?.value ?? 0) > 0;
+          }
+
           const inserted = await tx
             .insert(mediaActivity)
             .values({
@@ -626,7 +678,7 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
               mediaItemId: item.mediaItemId,
               tvEpisodeId: item.tvEpisodeId ?? null,
               watchedAt: resolvedWatchedAt,
-              isRewatch: item.isRewatch ?? false,
+              isRewatch: resolvedIsRewatch,
               notes: item.notes ?? null,
               idempotencyKey: item.idempotencyKey ?? null,
             })

@@ -103,18 +103,6 @@ const DESKTOP_SECTIONS: readonly NavSection[] = [
     titleKey: "nav.accountSection",
     items: [
       {
-        to: "/profile",
-        labelKey: "nav.profile",
-        icon: User,
-        match: (p) => p.startsWith("/profile"),
-      },
-      {
-        to: "/settings",
-        labelKey: "nav.settings",
-        icon: Settings,
-        match: (p) => p.startsWith("/settings"),
-      },
-      {
         to: "/plugins",
         labelKey: "nav.plugins",
         icon: Puzzle,
@@ -531,7 +519,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
     <div className="min-h-dvh bg-canvas text-ink">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-ink"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-accent-active focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-ink"
       >
         {t("nav.skipToContent")}
       </a>
@@ -612,13 +600,73 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
               <Search className="h-5 w-5" />
             </Link>
             {user && (
-              <Link
-                to="/profile"
-                aria-label={t("nav.profile")}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+              <DropdownMenu
+                side="bottom"
+                align="right"
+                trigger={({ open, toggle }) => (
+                  <button
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={open}
+                    aria-label="Account menu"
+                    onClick={toggle}
+                    className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <Avatar
+                      src={user.avatarUrl}
+                      name={user.displayName ?? user.username}
+                      size="sm"
+                    />
+                  </button>
+                )}
               >
-                <Avatar src={user.avatarUrl} name={user.displayName ?? user.username} size="sm" />
-              </Link>
+                {(close) => (
+                  <>
+                    <div className="px-3 py-2">
+                      <div className="truncate text-xs font-semibold text-ink">
+                        {user.displayName ?? user.username}
+                      </div>
+                      <div className="truncate text-[11px] text-ink-secondary">
+                        @{user.username}
+                      </div>
+                    </div>
+                    <DropdownSeparator />
+                    <DropdownItem
+                      icon={<User className="h-3.5 w-3.5" />}
+                      onClick={() => {
+                        close();
+                        navigate("/profile");
+                      }}
+                    >
+                      {t("nav.profile")}
+                    </DropdownItem>
+                    <DropdownItem
+                      icon={<Settings className="h-3.5 w-3.5" />}
+                      onClick={() => {
+                        close();
+                        navigate("/settings");
+                      }}
+                    >
+                      {t("nav.settings")}
+                    </DropdownItem>
+                    {onLogout && (
+                      <>
+                        <DropdownSeparator />
+                        <DropdownItem
+                          danger
+                          icon={<LogOut className="h-3.5 w-3.5" />}
+                          onClick={() => {
+                            close();
+                            onLogout();
+                          }}
+                        >
+                          {t("nav.signOut")}
+                        </DropdownItem>
+                      </>
+                    )}
+                  </>
+                )}
+              </DropdownMenu>
             )}
           </div>
         </div>

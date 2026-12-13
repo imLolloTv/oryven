@@ -215,6 +215,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
           ...(shouldConfirmUsername ? { usernameConfirmed: true } : {}),
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
+          ...(input.locale !== undefined ? { locale: input.locale.toLowerCase() } : {}),
           updatedAt: new Date(),
         })
         .where(eq(users.id, auth.user.id))
@@ -260,11 +261,15 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     method: "get",
     path: "/api/v1/admin/users",
     tags: ["Admin"],
-    summary: "List all users (ADMIN only)",
+    summary: "List all users with search, filters, and sorting (ADMIN only)",
     request: {
       query: z.object({
         page: z.coerce.number().int().min(1).default(1),
         pageSize: z.coerce.number().int().min(1).max(100).default(20),
+        q: z.string().trim().max(120).optional(),
+        role: z.enum(["OWNER", "ADMIN", "USER"]).optional(),
+        status: z.enum(["all", "pending", "approved", "rejected", "inactive"]).optional(),
+        sort: z.enum(["newest", "oldest", "username_asc"]).optional(),
       }),
     },
     responses: {
@@ -287,12 +292,46 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   });
 
   app.openapi(adminListUsersRoute, async (c) => {
-    const { page, pageSize } = c.req.valid("query");
+    const { page, pageSize, q, role, status, sort } = c.req.valid("query");
     const offset = (page - 1) * pageSize;
 
+    const conditions = [];
+    if (q && q.length > 0) {
+      const pattern = `%${q.toLowerCase()}%`;
+      conditions.push(
+        sql`(LOWER(${users.username}) LIKE ${pattern} OR LOWER(COALESCE(${users.displayName}, '')) LIKE ${pattern} OR LOWER(COALESCE(${users.email}, '')) LIKE ${pattern})`,
+      );
+    }
+    if (role) {
+      conditions.push(eq(users.role, role));
+    }
+    if (status === "pending") {
+      conditions.push(eq(users.approvalStatus, "pending"));
+    } else if (status === "rejected") {
+      conditions.push(eq(users.approvalStatus, "rejected"));
+    } else if (status === "approved") {
+      conditions.push(and(eq(users.approvalStatus, "approved"), eq(users.isActive, true)));
+    } else if (status === "inactive") {
+      conditions.push(and(eq(users.approvalStatus, "approved"), eq(users.isActive, false)));
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const orderExpr =
+      sort === "oldest"
+        ? users.createdAt
+        : sort === "username_asc"
+          ? users.username
+          : desc(users.createdAt);
+
     const [totalRow, rows] = await Promise.all([
-      deps.db.select({ value: count() }).from(users),
-      deps.db.select().from(users).orderBy(desc(users.createdAt)).limit(pageSize).offset(offset),
+      deps.db.select({ value: count() }).from(users).where(whereClause),
+      deps.db
+        .select()
+        .from(users)
+        .where(whereClause)
+        .orderBy(orderExpr)
+        .limit(pageSize)
+        .offset(offset),
     ]);
 
     const totalItems = Number(totalRow[0]?.value ?? 0);
@@ -364,10 +403,25 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         }
       }
 
+      const nextApprovalStatus = input.approvalStatus ?? target.approvalStatus;
+      const nextIsActive =
+        input.approvalStatus === "rejected"
+          ? false
+          : input.isActive !== undefined
+            ? input.isActive
+            : input.approvalStatus === "approved"
+              ? true
+              : target.isActive;
+
+      // Guard #54: cannot promote/change role on rejected, pending, or suspended/inactive accounts
+      if (input.role !== undefined && (nextApprovalStatus !== "approved" || !nextIsActive)) {
+        return { kind: "invalid_role_state" as const };
+      }
+
       const willRemoveAdminPrivilege =
         target.role === "ADMIN" &&
         target.isActive &&
-        (input.role === "USER" || input.isActive === false);
+        (input.role === "USER" || nextIsActive === false || nextApprovalStatus === "rejected");
 
       if (willRemoveAdminPrivilege) {
         const activeAdminsResult = await tx
@@ -380,21 +434,19 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         }
       }
 
-      const nextIsActive =
-        input.isActive !== undefined
-          ? input.isActive
-          : input.approvalStatus === "approved"
-            ? true
-            : input.approvalStatus === "rejected"
-              ? false
-              : undefined;
+      const resolvedRole =
+        input.approvalStatus === "rejected"
+          ? ("USER" as const)
+          : input.role !== undefined
+            ? input.role
+            : undefined;
 
       const updatedRows = await tx
         .update(users)
         .set({
-          ...(input.role !== undefined ? { role: input.role } : {}),
-          ...(nextIsActive !== undefined ? { isActive: nextIsActive } : {}),
-          ...(input.approvalStatus !== undefined ? { approvalStatus: input.approvalStatus } : {}),
+          ...(resolvedRole !== undefined ? { role: resolvedRole } : {}),
+          isActive: nextIsActive,
+          approvalStatus: nextApprovalStatus,
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           updatedAt: new Date(),
         })
@@ -430,6 +482,20 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       );
     }
 
+    if (outcome.kind === "invalid_role_state") {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT" as const,
+            message:
+              "Cannot change roles for pending, rejected, or suspended accounts. Approve and activate the account first.",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
+      );
+    }
+
     if (outcome.kind === "last_admin") {
       return c.json(
         {
@@ -457,6 +523,90 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     }
 
     return c.json(toUserProfileDto(outcome.user), 200);
+  });
+
+  app.delete("/api/v1/admin/users/:userId", async (c) => {
+    const auth = getAuthContext(c);
+    const userId = c.req.param("userId");
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Invalid user ID",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+    if (userId === auth.user.id) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message: "You cannot delete your own account from the admin panel",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+
+    const outcome = await withSystemBypassRls(deps.db, async (tx) => {
+      const [target] = await tx.select().from(users).where(eq(users.id, userId)).limit(1);
+      if (!target) return { kind: "not_found" as const };
+      if (target.role === "OWNER") return { kind: "owner_protected" as const };
+      if (target.role === "ADMIN" && target.isActive) {
+        const activeAdminsResult = await tx
+          .select({ value: count() })
+          .from(users)
+          .where(and(inArray(users.role, ["OWNER", "ADMIN"]), eq(users.isActive, true)));
+        if (Number(activeAdminsResult[0]?.value ?? 0) <= 1) {
+          return { kind: "last_admin" as const };
+        }
+      }
+      await tx.delete(users).where(eq(users.id, userId));
+      return { kind: "deleted" as const };
+    });
+
+    if (outcome.kind === "not_found") {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "User not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+    if (outcome.kind === "owner_protected") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message: "The instance OWNER account cannot be deleted",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+    if (outcome.kind === "last_admin") {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT" as const,
+            message: "Cannot delete the last active ADMIN user",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
+      );
+    }
+    return c.body(null, 204);
   });
 
   const getRegistrationSettingsRoute = createRoute({

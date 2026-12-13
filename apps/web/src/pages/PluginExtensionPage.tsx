@@ -11,6 +11,7 @@ import {
 } from "@oryven/ui";
 import { ArrowLeft, ExternalLink, Puzzle, ShieldCheck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
+import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { usePluginUiExtensions } from "../hooks/usePluginUiExtensions.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
 
@@ -33,6 +34,10 @@ export function PluginExtensionPage() {
   const { t } = useI18n();
   const { pluginId, extensionId } = useParams<{ pluginId: string; extensionId?: string }>();
   const { extensions, loading } = usePluginUiExtensions();
+  const matched = extensions.find(
+    (ext) => ext.pluginId === pluginId && (!extensionId || ext.id === extensionId),
+  );
+  useDocumentTitle(matched?.title);
 
   if (loading) {
     return (
@@ -42,10 +47,6 @@ export function PluginExtensionPage() {
       </div>
     );
   }
-
-  const matched = extensions.find(
-    (ext) => ext.pluginId === pluginId && (!extensionId || ext.id === extensionId),
-  );
 
   if (!matched) {
     return (

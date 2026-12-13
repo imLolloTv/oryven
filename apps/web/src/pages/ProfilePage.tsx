@@ -157,7 +157,11 @@ export function ProfilePage() {
                 <p className="max-w-xl text-sm leading-relaxed text-ink-subtle">{bio}</p>
               ) : (
                 <p className="text-xs text-ink-muted">
-                  No bio yet. Add one in Community Privacy settings.
+                  No bio yet.{" "}
+                  <Link to="/settings?tab=privacy" className="text-accent-hover hover:underline">
+                    Add one in Settings → Privacy
+                  </Link>
+                  .
                 </p>
               )}
 
@@ -379,34 +383,62 @@ export function ProfilePage() {
                 description="Log watches on movies or episodes to populate your activity timeline."
               />
             ) : (
-              <Card>
-                <CardContent className="space-y-2.5 pt-5">
-                  {recentActivity.map((act) => (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {recentActivity.map((act) => {
+                  const media = act.mediaItem;
+                  const href = media ? mediaDetailPath(media.id, media.mediaType) : null;
+                  return (
                     <div
                       key={act.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-sm"
+                      className="flex items-start gap-3.5 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 transition-colors hover:border-ink/[0.16]"
                     >
-                      <div className="min-w-0 space-y-0.5">
-                        {act.mediaItem ? (
+                      <div className="h-18 w-12 shrink-0 overflow-hidden rounded-lg bg-surface-elevated">
+                        {media?.posterUrl ? (
+                          <img
+                            src={media.posterUrl}
+                            alt={media.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full items-center justify-center text-[10px] text-ink-muted">
+                            —
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant={act.isRewatch ? "info" : "neutral"}>
+                            {act.isRewatch ? "Rewatched" : "Watched"}
+                          </Badge>
+                          {media && (
+                            <Badge variant="neutral">
+                              {media.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                            </Badge>
+                          )}
+                          <span className="ml-auto text-[11px] text-ink-muted tabular-nums">
+                            {act.watchedAt ? formatDisplayDate(act.watchedAt) : "Date unknown"}
+                          </span>
+                        </div>
+                        {href && media ? (
                           <Link
-                            to={mediaDetailPath(act.mediaItem.id, act.mediaItem.mediaType)}
-                            className="font-medium text-ink hover:text-accent-hover"
+                            to={href}
+                            className="block truncate text-sm font-medium text-ink hover:text-accent-hover"
                           >
-                            {act.mediaItem.title}
+                            {media.title}
                           </Link>
                         ) : (
-                          <span className="font-medium text-ink">Watched title</span>
+                          <div className="truncate text-sm font-medium text-ink">Watched title</div>
                         )}
-                        {act.notes && <p className="text-xs text-ink-secondary">{act.notes}</p>}
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-ink-muted tabular-nums">
-                        {act.isRewatch && <Badge variant="info">Rewatch</Badge>}
-                        <span>{formatDisplayDate(act.watchedAt)}</span>
+                        {act.notes && (
+                          <p className="line-clamp-2 text-xs text-ink-secondary">{act.notes}</p>
+                        )}
                       </div>
                     </div>
-                  ))}
-                </CardContent>
-              </Card>
+                  );
+                })}
+              </div>
             ))}
 
           {activeTab === "collections" &&

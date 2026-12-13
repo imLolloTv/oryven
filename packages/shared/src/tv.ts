@@ -59,6 +59,8 @@ export const tvProgressSummarySchema = z.object({
   totalRegularEpisodes: z.number().int().nonnegative(),
   completionPercentage: z.number().int().min(0).max(100),
   nextEpisode: tvProgressNextEpisodeSchema.nullable(),
+  upcomingEpisode: tvProgressNextEpisodeSchema.nullable().optional(),
+  totalWatchCount: z.number().int().nonnegative().optional(),
 });
 export type TvProgressSummary = z.infer<typeof tvProgressSummarySchema>;
 

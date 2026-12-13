@@ -3,7 +3,7 @@ import { cn } from "../utils.ts";
 export { Select, type SelectProps } from "./select.tsx";
 
 const fieldBase =
-  "w-full min-h-11 sm:min-h-10 rounded-lg border border-ink/[0.11] bg-canvas-subtle px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted transition-all duration-150 hover:border-ink/[0.22] focus:border-accent/80 focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50";
+  "w-full min-h-11 sm:min-h-10 rounded-lg border border-ink/[0.11] bg-canvas-subtle px-3.5 py-2 text-base sm:text-sm text-ink placeholder:text-ink-muted transition-all duration-150 hover:border-ink/[0.22] focus:border-accent/80 focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   hasError?: boolean;

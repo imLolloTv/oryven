@@ -18,6 +18,7 @@ import { registerCalendarRoutes } from "./modules/calendar/routes.ts";
 import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
 import { registerCollectionsRoutes } from "./modules/collections/routes.ts";
 import { registerCommunityRoutes } from "./modules/community/routes.ts";
+import { registerEmailRoutes } from "./modules/email/routes.ts";
 import { registerExportRoutes } from "./modules/export/routes.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerLibraryRoutes } from "./modules/library/routes.ts";
@@ -86,7 +87,13 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       credentials: true,
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowHeaders: ["Content-Type", "Authorization", "X-Request-Id", "Idempotency-Key"],
-      exposeHeaders: ["X-Request-Id", "X-RateLimit-Limit", "X-RateLimit-Remaining"],
+      exposeHeaders: [
+        "X-Request-Id",
+        "X-RateLimit-Limit",
+        "X-RateLimit-Remaining",
+        "X-RateLimit-Reset",
+        "Retry-After",
+      ],
     }),
   );
   app.use("*", createRequestLoggerMiddleware(options.logger));
@@ -200,6 +207,13 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
 
     registerNotificationsRoutes(app, {
       db: options.db,
+      requireAuth,
+    });
+
+    registerEmailRoutes(app, {
+      db: options.db,
+      logger: options.logger,
+      appUrl: options.appUrl,
       requireAuth,
     });
 

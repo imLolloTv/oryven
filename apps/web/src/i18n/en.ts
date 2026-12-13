@@ -88,7 +88,7 @@ export const en = {
   discover: {
     title: "Discover",
     subtitle: "Search TMDB and add movies or series directly to your private library.",
-    searchPlaceholder: "Search titles, directors, or series…",
+    searchPlaceholder: "Search titles, actors, directors, or series…",
     trendingMovies: "Trending Movies",
     trendingTv: "Trending TV Shows",
     popularMovies: "Popular Movies",
@@ -257,7 +257,7 @@ export const en = {
     findMembersPlaceholder: "Find members on this instance…",
   },
   admin: {
-    title: "Instance Administration",
+    title: "Administration",
     subtitle: "System health, user approvals, plugins, and moderation.",
     systemTab: "System",
     usersTab: "Users",
@@ -271,6 +271,13 @@ export const en = {
       "Choose the interface language and locale used for dates, numbers, and durations.",
     languageLabel: "Interface language",
     languageUpdated: "Language updated to {{language}}.",
+  },
+  pages: {
+    signIn: "Sign in",
+    setup: "Setup",
+    onboarding: "Welcome",
+    error: "Error",
+    notFound: "Page not found",
   },
   errors: {
     UNAUTHORIZED: "Your session has expired. Please sign in again.",

@@ -1,4 +1,4 @@
-import { OryvenApiError } from "@oryven/api-client";
+﻿import { OryvenApiError } from "@oryven/api-client";
 import type { CommunityProfileResponse } from "@oryven/shared";
 import {
   Avatar,
@@ -14,18 +14,24 @@ import {
   DropdownSeparator,
   EmptyState,
   Skeleton,
+  Tabs,
   buttonVariants,
   useToast,
 } from "@oryven/ui";
 import {
   ArrowLeft,
   Ban,
+  Clock,
   Eye,
   EyeOff,
   Flag,
+  FolderHeart,
+  Library,
   Lock,
+  MessageSquare,
   MoreHorizontal,
   Settings,
+  Star,
   UserCheck,
   UserPlus,
   Users,
@@ -36,8 +42,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ReportDialog } from "../components/community/ReportDialog.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
+import { formatDisplayDate, mediaDetailPath } from "../lib/media.ts";
+
+type PublicProfileTab = "library" | "activity" | "reviews" | "collections";
 
 export function PublicProfilePage() {
   const { username } = useParams<{ username: string }>();
@@ -46,11 +56,20 @@ export function PublicProfilePage() {
   const { notify } = useToast();
 
   const [profile, setProfile] = useState<CommunityProfileResponse | null>(null);
+  useDocumentTitle(
+    profile?.member.displayName
+      ? `${profile.member.displayName} (@${profile.member.username})`
+      : username
+        ? `@${username}`
+        : undefined,
+  );
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<PublicProfileTab>("library");
+  const [revealedSpoilers, setRevealedSpoilers] = useState<Record<string, boolean>>({});
 
   const loadProfile = useCallback(async () => {
     if (!username) return;
@@ -189,9 +208,21 @@ export function PublicProfilePage() {
                 <span>
                   <strong className="text-ink">{stats.friendsCount}</strong> Friends
                 </span>
-                <span>
-                  <strong className="text-ink">{stats.reviewsCount}</strong> Reviews
-                </span>
+                {visibleSections.library && (
+                  <span>
+                    <strong className="text-ink">{stats.libraryCount}</strong> In Library
+                  </span>
+                )}
+                {visibleSections.activity && (
+                  <span>
+                    <strong className="text-ink">{stats.watchesCount}</strong> Watches
+                  </span>
+                )}
+                {visibleSections.reviews && (
+                  <span>
+                    <strong className="text-ink">{stats.reviewsCount}</strong> Reviews
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -278,7 +309,7 @@ export function PublicProfilePage() {
                     <>
                       <div className="px-3 py-1.5 text-[11px] text-ink-secondary">
                         {member.isMuted
-                          ? "Muted — their posts are hidden from your feed."
+                          ? "Muted â€” their posts are hidden from your feed."
                           : "Mute hides posts from your feed without blocking."}
                       </div>
                       <DropdownItem
@@ -312,7 +343,7 @@ export function PublicProfilePage() {
                           close();
                           void runRelationAction(
                             () => apiClient.blockUser(member.id),
-                            `Blocked @${member.username}. You can unblock them anytime in Community → Privacy.`,
+                            `Blocked @${member.username}. You can unblock them anytime in Settings â†’ Privacy.`,
                           );
                         }}
                       >
@@ -336,38 +367,303 @@ export function PublicProfilePage() {
         </CardContent>
       </Card>
 
-      {/* Privacy-Honoring Section Visibility Overview */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Shared Profile Sections</CardTitle>
-          <CardDescription>
-            Visibility follows @{member.username}&apos;s per-section privacy preferences (PD-026,
-            PD-027).
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {sectionItems.map((sec) => (
-              <div
-                key={sec.key}
-                className="flex items-center justify-between rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3"
-              >
-                <div className="flex items-center gap-2.5 text-sm text-ink">
-                  {sec.visible ? (
-                    <Eye className="h-4 w-4 text-state-emerald" />
-                  ) : (
-                    <EyeOff className="h-4 w-4 text-ink-muted" />
-                  )}
-                  <span>{sec.label}</span>
+      {/* Profile Content Showcase (Privacy-Honoring) */}
+      <div className="space-y-4">
+        <Tabs
+          ariaLabel="Public profile sections"
+          value={activeTab}
+          onChange={setActiveTab}
+          items={[
+            {
+              value: "library" as const,
+              label: `Library Highlights${visibleSections.library ? ` (${profile.featuredLibrary.length})` : ""}`,
+              icon: <Library className="h-3.5 w-3.5" />,
+            },
+            {
+              value: "activity" as const,
+              label: `Recent Activity${visibleSections.activity ? ` (${profile.recentActivity.length})` : ""}`,
+              icon: <Clock className="h-3.5 w-3.5" />,
+            },
+            {
+              value: "reviews" as const,
+              label: `Reviews${visibleSections.reviews ? ` (${profile.reviews.length})` : ""}`,
+              icon: <MessageSquare className="h-3.5 w-3.5" />,
+            },
+            {
+              value: "collections" as const,
+              label: `Collections${visibleSections.lists ? ` (${profile.collections.length})` : ""}`,
+              icon: <FolderHeart className="h-3.5 w-3.5" />,
+            },
+          ]}
+        />
+
+        {activeTab === "library" &&
+          (!visibleSections.library ? (
+            <EmptyState
+              compact
+              icon={<EyeOff className="h-5 w-5" />}
+              title="Library is private"
+              description={`@${member.username} has restricted visibility for their library.`}
+            />
+          ) : profile.featuredLibrary.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Library className="h-5 w-5" />}
+              title="No library highlights yet"
+              description={`@${member.username} hasn't added titles to their library yet.`}
+            />
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {profile.featuredLibrary.map((entry) => (
+                <Link
+                  key={entry.id}
+                  to={mediaDetailPath(entry.mediaItemId, entry.mediaType)}
+                  className="group block overflow-hidden rounded-xl border border-ink/[0.08] bg-canvas-subtle transition-colors hover:border-ink/45"
+                >
+                  <div className="aspect-[2/3] w-full bg-surface-elevated">
+                    {entry.posterUrl ? (
+                      <img
+                        src={entry.posterUrl}
+                        alt={entry.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-xs text-ink-muted">
+                        No poster
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-1 p-3">
+                    <div className="truncate text-sm font-medium text-ink">{entry.title}</div>
+                    <div className="flex items-center justify-between text-xs text-ink-secondary tabular-nums">
+                      <span className="capitalize">{entry.status.replace("_", " ")}</span>
+                      {entry.rating !== null && (
+                        <span className="inline-flex items-center gap-1 text-ink">
+                          <Star className="h-3 w-3 fill-current" />
+                          {entry.rating}/10
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ))}
+
+        {activeTab === "activity" &&
+          (!visibleSections.activity ? (
+            <EmptyState
+              compact
+              icon={<EyeOff className="h-5 w-5" />}
+              title="Activity is private"
+              description={`@${member.username} has restricted visibility for their watch activity.`}
+            />
+          ) : profile.recentActivity.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Clock className="h-5 w-5" />}
+              title="No recent activity"
+              description={`@${member.username} hasn't logged any recent watches yet.`}
+            />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {profile.recentActivity.map((act) => (
+                <div
+                  key={act.id}
+                  className="flex items-start gap-3.5 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 transition-colors hover:border-ink/[0.16]"
+                >
+                  <div className="h-18 w-12 shrink-0 overflow-hidden rounded-lg bg-surface-elevated">
+                    {act.posterUrl ? (
+                      <img
+                        src={act.posterUrl}
+                        alt={act.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-[10px] text-ink-muted">
+                        â€”
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant={act.isRewatch ? "info" : "neutral"}>
+                        {act.isRewatch ? "Rewatched" : "Watched"}
+                      </Badge>
+                      <Badge variant="neutral">
+                        {act.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                      </Badge>
+                      <span className="ml-auto text-[11px] text-ink-muted tabular-nums">
+                        {act.watchedAt ? formatDisplayDate(act.watchedAt) : "Date unknown"}
+                      </span>
+                    </div>
+                    <Link
+                      to={mediaDetailPath(act.mediaItemId, act.mediaType)}
+                      className="block truncate text-sm font-medium text-ink hover:text-accent-hover"
+                    >
+                      {act.title}
+                    </Link>
+                    {act.notes && (
+                      <p className="line-clamp-2 text-xs text-ink-secondary">{act.notes}</p>
+                    )}
+                  </div>
                 </div>
-                <Badge variant={sec.visible ? "success" : "neutral"}>
-                  {sec.visible ? "Visible to you" : "Private"}
-                </Badge>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+              ))}
+            </div>
+          ))}
+
+        {activeTab === "reviews" &&
+          (!visibleSections.reviews ? (
+            <EmptyState
+              compact
+              icon={<EyeOff className="h-5 w-5" />}
+              title="Reviews are private"
+              description={`@${member.username} has restricted visibility for their reviews.`}
+            />
+          ) : profile.reviews.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<MessageSquare className="h-5 w-5" />}
+              title="No reviews yet"
+              description={`@${member.username} hasn't published any visible reviews yet.`}
+            />
+          ) : (
+            <div className="space-y-3">
+              {profile.reviews.map((rev) => {
+                const spoilerHidden = rev.containsSpoilers && !revealedSpoilers[rev.id];
+                return (
+                  <Card key={rev.id}>
+                    <CardContent className="flex items-start gap-4 pt-5">
+                      <div className="h-20 w-14 shrink-0 overflow-hidden rounded-lg bg-surface-elevated">
+                        {rev.posterUrl ? (
+                          <img
+                            src={rev.posterUrl}
+                            alt={rev.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full items-center justify-center text-[10px] text-ink-muted">
+                            â€”
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <Link
+                            to={mediaDetailPath(rev.mediaItemId, rev.mediaType)}
+                            className="truncate text-sm font-semibold text-ink hover:text-accent-hover"
+                          >
+                            {rev.title}
+                          </Link>
+                          <div className="flex items-center gap-2 text-xs text-ink-muted tabular-nums">
+                            {rev.rating !== null && (
+                              <Badge variant="neutral">â˜… {rev.rating}/10</Badge>
+                            )}
+                            <span>{formatDisplayDate(rev.createdAt)}</span>
+                          </div>
+                        </div>
+                        {rev.body &&
+                          (spoilerHidden ? (
+                            <div className="flex items-center justify-between rounded-lg border border-state-amber/30 bg-state-amber/10 px-3 py-2 text-xs text-state-amber-soft">
+                              <span>This review contains spoilers.</span>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  setRevealedSpoilers((prev) => ({ ...prev, [rev.id]: true }))
+                                }
+                              >
+                                Reveal
+                              </Button>
+                            </div>
+                          ) : (
+                            <p className="text-sm leading-relaxed text-ink-subtle">{rev.body}</p>
+                          ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          ))}
+
+        {activeTab === "collections" &&
+          (!visibleSections.lists ? (
+            <EmptyState
+              compact
+              icon={<EyeOff className="h-5 w-5" />}
+              title="Collections are private"
+              description={`@${member.username} has restricted visibility for their collections.`}
+            />
+          ) : profile.collections.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<FolderHeart className="h-5 w-5" />}
+              title="No shared collections yet"
+              description={`@${member.username} hasn't shared any collections yet.`}
+            />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {profile.collections.map((col) => (
+                <Link
+                  key={col.id}
+                  to={`/collections/${col.id}`}
+                  className="block rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4 transition-colors hover:border-ink/40"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-ink">{col.name}</div>
+                      {col.description && (
+                        <p className="mt-1 line-clamp-2 text-xs text-ink-secondary">
+                          {col.description}
+                        </p>
+                      )}
+                    </div>
+                    <Badge variant="neutral">{col.itemCount} items</Badge>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ))}
+
+        {/* Compact Section Visibility Overview */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Section Visibility</CardTitle>
+            <CardDescription>
+              Visibility follows @{member.username}&apos;s privacy preferences.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {sectionItems.map((sec) => (
+                <div
+                  key={sec.key}
+                  className="flex items-center justify-between rounded-lg border border-ink/[0.08] bg-canvas-subtle px-3 py-2 text-xs"
+                >
+                  <span className="flex items-center gap-2 text-ink">
+                    {sec.visible ? (
+                      <Eye className="h-3.5 w-3.5 text-state-emerald" />
+                    ) : (
+                      <EyeOff className="h-3.5 w-3.5 text-ink-muted" />
+                    )}
+                    {sec.label}
+                  </span>
+                  <Badge variant={sec.visible ? "success" : "neutral"}>
+                    {sec.visible ? "Shared" : "Private"}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
       <ReportDialog
         open={reportOpen}
         onClose={() => setReportOpen(false)}

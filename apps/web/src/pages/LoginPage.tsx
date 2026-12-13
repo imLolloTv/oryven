@@ -338,10 +338,10 @@ export function LoginPage() {
                     setMode("signin");
                     setFormError(null);
                   }}
-                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     effectiveMode === "signin"
-                      ? "bg-ink text-accent-ink"
-                      : "text-ink-secondary hover:text-ink"
+                      ? "bg-accent-active text-accent-ink shadow-sm"
+                      : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                   }`}
                 >
                   {t("auth.signIn")}
@@ -354,10 +354,10 @@ export function LoginPage() {
                     setMode("register");
                     setFormError(null);
                   }}
-                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                  className={`min-h-10 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     effectiveMode === "register"
-                      ? "bg-ink text-accent-ink"
-                      : "text-ink-secondary hover:text-ink"
+                      ? "bg-accent-active text-accent-ink shadow-sm"
+                      : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                   }`}
                 >
                   {t("auth.createAccount")}

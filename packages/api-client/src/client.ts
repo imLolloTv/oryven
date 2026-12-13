@@ -419,6 +419,20 @@ export class OryvenApiClient {
     );
   }
 
+  async markTvSeriesWatched(
+    mediaItemId: string,
+    input?: Partial<MarkSeasonWatchedInput>,
+  ): Promise<TvShowDetailResponse> {
+    return this.request(
+      `/api/v1/tv/${encodeURIComponent(mediaItemId)}/watch`,
+      tvShowDetailResponseSchema,
+      {
+        method: "POST",
+        body: JSON.stringify(input ?? {}),
+      },
+    );
+  }
+
   async searchMovies(query: Partial<TmdbSearchQuery> & { q: string }): Promise<TmdbSearchResponse> {
     const params = new URLSearchParams();
     params.set("q", query.q);
@@ -694,11 +708,19 @@ export class OryvenApiClient {
     });
   }
 
-  async listAdminUsers(page = 1, pageSize = 50): Promise<AdminUserListResponse> {
+  async listAdminUsers(
+    page = 1,
+    pageSize = 50,
+    filters?: { q?: string; role?: string; status?: string; sort?: string },
+  ): Promise<AdminUserListResponse> {
     const params = new URLSearchParams({
       page: String(page),
       pageSize: String(pageSize),
     });
+    if (filters?.q) params.set("q", filters.q);
+    if (filters?.role) params.set("role", filters.role);
+    if (filters?.status && filters.status !== "all") params.set("status", filters.status);
+    if (filters?.sort) params.set("sort", filters.sort);
     return this.request(`/api/v1/admin/users?${params.toString()}`, adminUserListResponseSchema);
   }
 
@@ -706,6 +728,12 @@ export class OryvenApiClient {
     return this.request(`/api/v1/admin/users/${encodeURIComponent(userId)}`, userProfileSchema, {
       method: "PATCH",
       body: JSON.stringify(input),
+    });
+  }
+
+  async deleteAdminUser(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/admin/users/${encodeURIComponent(userId)}`, null, {
+      method: "DELETE",
     });
   }
 

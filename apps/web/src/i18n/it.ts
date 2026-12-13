@@ -92,7 +92,7 @@ export const it: TranslationDictionary = {
   discover: {
     title: "Esplora",
     subtitle: "Cerca su TMDB e aggiungi film o serie direttamente alla tua libreria privata.",
-    searchPlaceholder: "Cerca titoli, registi o serie…",
+    searchPlaceholder: "Cerca titoli, attori, registi o serie…",
     trendingMovies: "Film di tendenza",
     trendingTv: "Serie TV di tendenza",
     popularMovies: "Film popolari",
@@ -278,6 +278,13 @@ export const it: TranslationDictionary = {
       "Scegli la lingua dell'interfaccia e il formato locale per date, numeri e durate.",
     languageLabel: "Lingua interfaccia",
     languageUpdated: "Lingua aggiornata in {{language}}.",
+  },
+  pages: {
+    signIn: "Accedi",
+    setup: "Configurazione",
+    onboarding: "Benvenuto",
+    error: "Errore",
+    notFound: "Pagina non trovata",
   },
   errors: {
     UNAUTHORIZED: "La tua sessione è scaduta. Effettua nuovamente l'accesso.",
