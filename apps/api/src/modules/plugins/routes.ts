@@ -15,6 +15,7 @@ import type { AppEnv } from "../../types.ts";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
+import { ORYVEN_PLUGIN_SDK_VERSION } from "./compatibility.ts";
 import { extractPluginBundleFromZip, fetchGitHubPluginManifest } from "./installer.ts";
 import { ORYVEN_PLUGIN_THEME_CSS } from "./theme.ts";
 
@@ -55,8 +56,20 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
   app.use("/api/v1/admin/plugins", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/plugins/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/plugins/ui-extensions", deps.requireAuth);
+  app.use("/api/v1/plugins/registry", deps.requireAuth);
   app.use("/api/v1/plugins/:pluginId/assets/*", deps.requireAuth);
   app.use("/api/v1/imports/*", deps.requireAuth);
+
+  // ── Optional Plugin Registry Metadata & Host SDK Version (#3) ──────────────
+  app.get("/api/v1/plugins/registry", (c) => {
+    return c.json(
+      {
+        sdkVersion: ORYVEN_PLUGIN_SDK_VERSION,
+        items: [],
+      },
+      200,
+    );
+  });
 
   // ── Shared Oryven Plugin Theme Stylesheet ──────────────────────────────────
   app.get("/api/v1/plugins/theme.css", (c) => {
