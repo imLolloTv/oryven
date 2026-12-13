@@ -92,6 +92,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
         "X-Request-Id",
         "Idempotency-Key",
         "X-Oryven-Locale",
+        "X-Oryven-Import",
       ],
       exposeHeaders: [
         "X-Request-Id",
@@ -108,6 +109,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     createRateLimitMiddleware({
       maxRequests: options.rateLimitMax,
       windowMs: options.rateLimitWindowMs,
+      importMaxRequests: Math.max(options.rateLimitMax * 5, 1500),
     }),
   );
 

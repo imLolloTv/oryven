@@ -8,22 +8,27 @@
 ## Setup
 
 1. Clone the repository and copy environment configuration:
+
    ```sh
    cp .env.example .env
    ```
 2. Install workspace dependencies:
+
    ```sh
    bun install
    ```
 3. Start PostgreSQL for development:
+
    ```sh
    docker compose -f docker-compose.dev.yml up -d
    ```
 4. Apply Drizzle migrations:
+
    ```sh
    bun run db:migrate
    ```
 5. Start the services (in separate terminals):
+
    ```sh
    bun run dev:api
    bun run dev:worker

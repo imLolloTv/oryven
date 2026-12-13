@@ -1,5 +1,5 @@
 import type { LibraryStatus } from "@oryven/shared";
-import { ProgressBar, cn } from "@oryven/ui";
+import { cn, ProgressBar } from "@oryven/ui";
 import { Bookmark, Database, Star, Tv } from "lucide-react";
 import { Link } from "react-router-dom";
 import { LIBRARY_STATUS_LABELS } from "../../lib/media.ts";
@@ -83,6 +83,7 @@ export function MediaCard({
           )}
           {inWatchlist && (
             <span
+              role="img"
               title="In your watchlist"
               aria-label="In your watchlist"
               className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/90 text-accent-hover"

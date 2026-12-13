@@ -8,6 +8,7 @@ import type {
 import {
   Badge,
   Button,
+  buttonVariants,
   Card,
   CardContent,
   CardDescription,
@@ -20,7 +21,6 @@ import {
   ProgressBar,
   Select,
   Skeleton,
-  buttonVariants,
   useToast,
 } from "@oryven/ui";
 import {

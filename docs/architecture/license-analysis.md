@@ -12,30 +12,30 @@ Choosing a license for an open-source, self-hosted platform shapes community ado
 
 ## Comparison
 
-| Criterion | MIT | Apache-2.0 | AGPL-3.0 |
-| --- | --- | --- | --- |
-| **Permissiveness** | Maximum | High | Strong copyleft (network trigger) |
-| **Patent grant** | Implicit only | Explicit patent license & retaliation clause | Explicit patent license |
-| **Closed-source SaaS forks** | Allowed without contributing back | Allowed without contributing back | Must release modified source when offered over a network |
-| **Enterprise / library adoption** | Frictionless | Very high (widely accepted in enterprise) | Often restricted in corporate environments due to copyleft |
-| **Plugin ecosystem friction** | Very low (plugins can use any license) | Low (plugins can use any license) | Requires clear boundary/classpath/IPC separation so independent plugins are not forced under AGPL |
-| **Self-hosted alignment** | Good for simple tools | Strong balance of openness and legal clarity | Strongest protection against proprietary hosted clones |
+| Criterion                         | MIT                                    | Apache-2.0                                   | AGPL-3.0                                                                                          |
+| --------------------------------- | -------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **Permissiveness**                | Maximum                                | High                                         | Strong copyleft (network trigger)                                                                 |
+| **Patent grant**                  | Implicit only                          | Explicit patent license & retaliation clause | Explicit patent license                                                                           |
+| **Closed-source SaaS forks**      | Allowed without contributing back      | Allowed without contributing back            | Must release modified source when offered over a network                                          |
+| **Enterprise / library adoption** | Frictionless                           | Very high (widely accepted in enterprise)    | Often restricted in corporate environments due to copyleft                                        |
+| **Plugin ecosystem friction**     | Very low (plugins can use any license) | Low (plugins can use any license)            | Requires clear boundary/classpath/IPC separation so independent plugins are not forced under AGPL |
+| **Self-hosted alignment**         | Good for simple tools                  | Strong balance of openness and legal clarity | Strongest protection against proprietary hosted clones                                            |
 
 ---
 
 ## Analysis for Oryven
 
 1. **MIT**
-   - *Pros:* Minimal legal text, universal familiarity, zero friction for contributors and third-party plugin authors.
-   - *Cons:* No explicit patent grant; anyone can take Oryven, add proprietary features, and sell it as closed-source SaaS without giving back.
+   - _Pros:_ Minimal legal text, universal familiarity, zero friction for contributors and third-party plugin authors.
+   - _Cons:_ No explicit patent grant; anyone can take Oryven, add proprietary features, and sell it as closed-source SaaS without giving back.
 
 2. **Apache-2.0**
-   - *Pros:* Retains permissive adoption for self-hosters and plugin developers while adding an explicit patent grant, trademark/attribution preservation (`NOTICE`), and clear contributor protections.
-   - *Cons:* Like MIT, it allows closed-source SaaS forks.
+   - _Pros:_ Retains permissive adoption for self-hosters and plugin developers while adding an explicit patent grant, trademark/attribution preservation (`NOTICE`), and clear contributor protections.
+   - _Cons:_ Like MIT, it allows closed-source SaaS forks.
 
 3. **AGPL-3.0**
-   - *Pros:* Guarantees that any hosted/SaaS derivative of Oryven must remain open source and share modifications back to users interacting with it over a network. Fits Oryven's principle against proprietary hosted lock-in.
-   - *Cons:* Higher legal friction for some corporate contributors and requires documenting that out-of-process plugins communicating over documented HTTP/RPC APIs are independent works if third-party developers want permissive plugin licenses.
+   - _Pros:_ Guarantees that any hosted/SaaS derivative of Oryven must remain open source and share modifications back to users interacting with it over a network. Fits Oryven's principle against proprietary hosted lock-in.
+   - _Cons:_ Higher legal friction for some corporate contributors and requires documenting that out-of-process plugins communicating over documented HTTP/RPC APIs are independent works if third-party developers want permissive plugin licenses.
 
 ---
 

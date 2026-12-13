@@ -1,13 +1,13 @@
 import {
-  type ReactNode,
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
 } from "react";
-import { type TranslationDictionary, en } from "./en.ts";
+import { en, type TranslationDictionary } from "./en.ts";
 import { it } from "./it.ts";
 
 export type SupportedLocale = "en" | "it";

@@ -22,17 +22,17 @@ Oryven is an open-source, self-hosted, multi-user platform for organizing, catal
 
 ## Technology Stack
 
-| Area | Technology |
-| --- | --- |
-| Runtime & Package Manager | Bun (`1.3.x`) |
-| Language | TypeScript (strict) |
-| Frontend | React 19, Vite, Tailwind CSS v4 |
-| Backend | Hono + `@hono/zod-openapi` |
-| Database & ORM | PostgreSQL 17 + Drizzle ORM |
-| Validation & Docs | Zod + OpenAPI 3.1 |
-| Background Jobs | PostgreSQL (`FOR UPDATE SKIP LOCKED`, no Redis in v1) |
-| Testing | Vitest + Playwright |
-| Deployment | Docker Compose |
+| Area                      | Technology                                            |
+| ------------------------- | ----------------------------------------------------- |
+| Runtime & Package Manager | Bun (`1.3.x`)                                         |
+| Language                  | TypeScript (strict)                                   |
+| Frontend                  | React 19, Vite, Tailwind CSS v4                       |
+| Backend                   | Hono + `@hono/zod-openapi`                            |
+| Database & ORM            | PostgreSQL 17 + Drizzle ORM                           |
+| Validation & Docs         | Zod + OpenAPI 3.1                                     |
+| Background Jobs           | PostgreSQL (`FOR UPDATE SKIP LOCKED`, no Redis in v1) |
+| Testing                   | Vitest + Playwright                                   |
+| Deployment                | Docker Compose                                        |
 
 ---
 
@@ -63,19 +63,23 @@ oryven/
 ## Quick Start (Local Development)
 
 1. Copy `.env.example` to `.env`:
+
    ```sh
    cp .env.example .env
    ```
 2. Install workspace dependencies:
+
    ```sh
    bun install
    ```
 3. Start local PostgreSQL (`docker-compose.dev.yml`) and apply migrations:
+
    ```sh
    docker compose -f docker-compose.dev.yml up -d
    bun run db:migrate
    ```
 4. Start API, worker, and frontend in separate terminals:
+
    ```sh
    bun run dev:api
    bun run dev:worker
@@ -106,14 +110,14 @@ See [Getting Started](docs/development/getting-started.md), [OIDC Setup](docs/de
 
 ## Roadmap
 
-- **Milestone 0 — Foundation** *(Completed)*: Monorepo, Drizzle migrations, health/readiness, worker queue, Plugin SDK contracts, Docker Compose, UI shell.
-- **Milestone 1 — Authentication & Core** *(Completed)*: Protected bootstrap API (`UNINITIALIZED`/`INITIALIZED`), OIDC PKCE (`(issuer, subject)`), hashed sessions, CSRF, RBAC (`ADMIN`/`USER`), non-superuser PostgreSQL RLS (`oryven_app`), global catalog & personal library CRUD APIs.
-- **Milestone 2 — Movies & End-to-End Personal Experience** *(Completed)*: Frontend onboarding/OIDC auth UI (`/setup`, `/onboarding`, login/logout), TMDB movie adapter, search, film details, personal library UI, append-only watch history & rewatch tracking. See [M2 Roadmap](docs/product/M2-ROADMAP.md).
-- **Milestone 3 — TV Shows & Private Personal Collections** *(Completed)*: End-to-end TMDB TV show import, on-demand season/episode sync (with Season 0 Specials excluded from automatic completion), episodic watch/rewatch history, *Mark season watched*, *Next Up*, unified Library type filter, and RLS-protected private ordered collections. See [M3 Roadmap](docs/product/M3-ROADMAP.md).
-- **Milestone 4 — Statistics, Goals, Portable Export & Registration Modes** *(Completed)*: Personal statistics (`/statistics`), watch streaks, yearly/monthly goals (`user_goals` with RLS), portable v1.0 JSON export (`/api/v1/export`), and configurable registration policies (`open`, `invite_only`, `approval_required`, `disabled`).
-- **Milestone 5 — Local Community, Section Privacy, Polls & Moderation** *(Completed)*: Per-section privacy (`PD-026`, `PD-027`), `X-Robots-Tag: noindex, nofollow, noarchive` (`PD-028`), relations & strict reciprocal block (`PD-030`, `PD-031`), chronological & explainable ranked feed (`PD-032`), reviews/comments/reactions/collaborative lists/polls (`PD-033`–`PD-037`), and moderation reports/actions/appeals (`PD-038`, `PD-039`).
-- **Milestone 6 — Out-of-Process Plugin Host** *(Completed)*: Manifest validation, explicit permission approval, revocable SHA-256 scoped tokens, UI extension points, worker event dispatch, and external plugin installation via GitHub/ZIP (`PD-042`).
-- **Milestone 7 — Release Candidate `v1.0.0-rc.1`** *(Completed)*: Local username/email + password authentication & local bootstrap alongside OIDC (`PD-043`), versioned GHCR Docker release workflow, full RLS verification across all 9 personal tables, E2E & Docker Compose live stack verification, Upgrade Guide, and [Release Readiness Report](docs/product/RELEASE-READINESS.md).
+- **Milestone 0 — Foundation** _(Completed)_: Monorepo, Drizzle migrations, health/readiness, worker queue, Plugin SDK contracts, Docker Compose, UI shell.
+- **Milestone 1 — Authentication & Core** _(Completed)_: Protected bootstrap API (`UNINITIALIZED`/`INITIALIZED`), OIDC PKCE (`(issuer, subject)`), hashed sessions, CSRF, RBAC (`ADMIN`/`USER`), non-superuser PostgreSQL RLS (`oryven_app`), global catalog & personal library CRUD APIs.
+- **Milestone 2 — Movies & End-to-End Personal Experience** _(Completed)_: Frontend onboarding/OIDC auth UI (`/setup`, `/onboarding`, login/logout), TMDB movie adapter, search, film details, personal library UI, append-only watch history & rewatch tracking. See [M2 Roadmap](docs/product/M2-ROADMAP.md).
+- **Milestone 3 — TV Shows & Private Personal Collections** _(Completed)_: End-to-end TMDB TV show import, on-demand season/episode sync (with Season 0 Specials excluded from automatic completion), episodic watch/rewatch history, _Mark season watched_, _Next Up_, unified Library type filter, and RLS-protected private ordered collections. See [M3 Roadmap](docs/product/M3-ROADMAP.md).
+- **Milestone 4 — Statistics, Goals, Portable Export & Registration Modes** _(Completed)_: Personal statistics (`/statistics`), watch streaks, yearly/monthly goals (`user_goals` with RLS), portable v1.0 JSON export (`/api/v1/export`), and configurable registration policies (`open`, `invite_only`, `approval_required`, `disabled`).
+- **Milestone 5 — Local Community, Section Privacy, Polls & Moderation** _(Completed)_: Per-section privacy (`PD-026`, `PD-027`), `X-Robots-Tag: noindex, nofollow, noarchive` (`PD-028`), relations & strict reciprocal block (`PD-030`, `PD-031`), chronological & explainable ranked feed (`PD-032`), reviews/comments/reactions/collaborative lists/polls (`PD-033`–`PD-037`), and moderation reports/actions/appeals (`PD-038`, `PD-039`).
+- **Milestone 6 — Out-of-Process Plugin Host** _(Completed)_: Manifest validation, explicit permission approval, revocable SHA-256 scoped tokens, UI extension points, worker event dispatch, and external plugin installation via GitHub/ZIP (`PD-042`).
+- **Milestone 7 — Release Candidate `v1.0.0-rc.1`** _(Completed)_: Local username/email + password authentication & local bootstrap alongside OIDC (`PD-043`), versioned GHCR Docker release workflow, full RLS verification across all 9 personal tables, E2E & Docker Compose live stack verification, Upgrade Guide, and [Release Readiness Report](docs/product/RELEASE-READINESS.md).
 
 ---
 

@@ -5,10 +5,12 @@ This guide explains how to upgrade an existing self-hosted Oryven Docker Compose
 ## 1. Before You Upgrade
 
 1. **Back up PostgreSQL first** using the built-in script or `pg_dump`:
+
    ```sh
    ./infrastructure/scripts/backup-db.sh
    ```
-   *(The script defaults to container `oryven_postgres`; override with `ORYVEN_POSTGRES_CONTAINER` if needed.)*
+
+   _(The script defaults to container `oryven_postgres`; override with `ORYVEN_POSTGRES_CONTAINER` if needed.)_
 2. **Never run `docker compose down -v`** during an upgrade, as `-v` deletes the `postgres-data` and `storage-data` volumes.
 3. **Preserve your `.env` file** (`OIDC_*`, `POSTGRES_*`, `TMDB_API_KEY`, `APP_URL`, `CORS_ORIGIN`, `ORYVEN_VERSION`).
 
@@ -27,6 +29,7 @@ All 9 personal tables (`user_sessions`, `user_media`, `media_activity`, `collect
 ## 3. Upgrade Steps (Docker Compose)
 
 ### Pre-built GHCR images (`docker-compose.prod.yml` / Portainer)
+
 ```sh
 # Update ORYVEN_VERSION in .env (e.g., ORYVEN_VERSION=v1.0.0-rc.1)
 docker compose -f docker-compose.prod.yml pull
@@ -34,6 +37,7 @@ docker compose -f docker-compose.prod.yml up -d
 ```
 
 ### Building from source (`docker-compose.yml`)
+
 ```sh
 git pull
 docker compose up -d --build
@@ -49,6 +53,7 @@ curl -s http://127.0.0.1:8080/api/v1/system
 ```
 
 Confirm that:
+
 - `oryven_migrate` exited with code `0`.
 - `oryven_postgres`, `oryven_api`, `oryven_worker`, and `oryven_web` are healthy.
 - `GET /api/v1/system` reports `"milestone": "v1.0.0-rc.1 — Release Candidate"`.
@@ -56,11 +61,14 @@ Confirm that:
 ## 4. Rollback
 
 If you need to roll back:
+
 1. Stop the application containers (**without `-v`**):
+
    ```sh
    docker compose stop oryven_web oryven_api oryven_worker
    ```
 2. Restore the PostgreSQL backup taken in Step 1 (generated with `--clean --if-exists`):
+
    ```sh
    gunzip -c ./backups/oryven-oryven-<TIMESTAMP>.sql.gz | docker exec -i oryven_postgres psql -v ON_ERROR_STOP=1 -U oryven -d oryven
    ```

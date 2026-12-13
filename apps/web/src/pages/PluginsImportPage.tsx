@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  buttonVariants,
   Card,
   CardContent,
   CardDescription,
@@ -8,7 +9,6 @@ import {
   CardTitle,
   EmptyState,
   Skeleton,
-  buttonVariants,
 } from "@oryven/ui";
 import { AlertCircle, ArrowRight, History, Puzzle, Shield } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";

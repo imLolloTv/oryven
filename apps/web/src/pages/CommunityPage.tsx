@@ -9,6 +9,7 @@ import {
   Avatar,
   Badge,
   Button,
+  buttonVariants,
   Card,
   CardContent,
   CardDescription,
@@ -22,7 +23,6 @@ import {
   Select,
   Skeleton,
   Tabs,
-  buttonVariants,
   useToast,
 } from "@oryven/ui";
 import {

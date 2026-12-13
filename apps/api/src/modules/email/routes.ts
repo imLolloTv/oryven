@@ -1,6 +1,6 @@
 import { type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Logger } from "@oryven/config";
-import { type OryvenDatabase, instanceEmailSettings, userSessions, users } from "@oryven/database";
+import { instanceEmailSettings, type OryvenDatabase, userSessions, users } from "@oryven/database";
 import { eq, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";

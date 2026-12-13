@@ -1,7 +1,7 @@
-import { type OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import {
-  type OryvenDatabase,
   instanceState,
+  type OryvenDatabase,
   registrationInvites,
   userApiKeys,
   users,
@@ -12,14 +12,14 @@ import {
   adminRegistrationSettingsSchema,
   adminUpdateUserSchema,
   apiErrorSchema,
-  createRegistrationInviteSchema,
   createdRegistrationInviteResponseSchema,
+  createRegistrationInviteSchema,
   paginationMetaSchema,
   registrationInviteListResponseSchema,
   updateProfileSchema,
-  userProfileSchema,
   usernameAvailabilityQuerySchema,
   usernameAvailabilityResponseSchema,
+  userProfileSchema,
   validateUsername,
 } from "@oryven/shared";
 import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";

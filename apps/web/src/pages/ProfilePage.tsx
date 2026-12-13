@@ -10,6 +10,7 @@ import type {
 import {
   Avatar,
   Badge,
+  buttonVariants,
   Card,
   CardContent,
   CardDescription,
@@ -18,7 +19,6 @@ import {
   EmptyState,
   Skeleton,
   Tabs,
-  buttonVariants,
 } from "@oryven/ui";
 import {
   Clock,

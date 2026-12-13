@@ -4,7 +4,10 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "Self-hosted, open-source, multi-user media tracking platform",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev:api": "bun --filter @oryven/api dev",
     "dev:worker": "bun --filter @oryven/worker dev",
@@ -23,9 +26,9 @@
     "db:migrate": "bun --filter @oryven/database db:migrate"
   },
   "devDependencies": {
-    "@biomejs/biome": "1.9.4",
-    "@types/bun": "1.2.15",
+    "@biomejs/biome": "2.6.10",
+    "@types/bun": "1.4.5",
     "typescript": "5.8.3",
-    "vitest": "3.2.4"
+    "vitest": "5.1.2"
   }
 }

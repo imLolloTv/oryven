@@ -26,8 +26,8 @@ import {
   Shield,
   Trash2,
   UserCheck,
-  UserX,
   Users,
+  UserX,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useAuth } from "../../contexts/AuthContext.tsx";

@@ -12,10 +12,12 @@ Compatible self-hosted and cloud providers include Pocket ID, Authentik, Autheli
 - **Grant type:** `authorization_code`
 - **PKCE:** `S256` (always sent by Oryven)
 - **Redirect URI:**
+
   ```text
   https://your-oryven-domain.example/api/v1/auth/callback
   ```
-  *(For local dev: `http://localhost:8080/api/v1/auth/callback` or `http://localhost:5173/api/v1/auth/callback`)*
+
+  _(For local dev: `http://localhost:8080/api/v1/auth/callback` or `http://localhost:5173/api/v1/auth/callback`)_
 - **Scopes:** `openid profile email`
 
 ---

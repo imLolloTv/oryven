@@ -21,16 +21,17 @@ Oryven Core (API + Worker)
 
 ### Runtime Options Trade-off
 
-| Option | Pros | Cons | Recommendation |
-| --- | --- | --- | --- |
-| **Isolated child process** (Bun/Worker with restricted env & token) | Low memory footprint (~20–40 MB), works on small VPS & NAS without Docker socket access | OS-level isolation weaker than containers | **Default** for small self-hosted installs |
-| **Containerized plugin** (optional Docker runtime) | Strong filesystem/network/CPU cgroup isolation | Higher overhead, requires container orchestration | **Optional** for untrusted or heavy plugins |
+| Option                                                              | Pros                                                                                    | Cons                                              | Recommendation                              |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------- |
+| **Isolated child process** (Bun/Worker with restricted env & token) | Low memory footprint (~20–40 MB), works on small VPS & NAS without Docker socket access | OS-level isolation weaker than containers         | **Default** for small self-hosted installs  |
+| **Containerized plugin** (optional Docker runtime)                  | Strong filesystem/network/CPU cgroup isolation                                          | Higher overhead, requires container orchestration | **Optional** for untrusted or heavy plugins |
 
 Plugins have **zero direct PostgreSQL access**. All reads and writes go through authenticated `/api/v1` endpoints subject to explicit scopes, rate limits, and audit logs.
 
 ## 2. Plugin Manifest (`@oryven/plugin-sdk`)
 
 Validated via `validatePluginManifest()` (`packages/plugin-sdk/src/manifest.ts`) prior to install and upgrade:
+
 - `id` (lowercase slug), `name`, `description`, `version` (SemVer), `author`
 - `oryvenVersion` (`min`, optional `max`) & `sdkVersion`
 - `permissions`: explicit subset of `PLUGIN_PERMISSIONS` (`media.read`, `media.write`, `library.read`, `library.write`, `activity.read`, `activity.write`, `collections.read`, `collections.write`, `users.read`, `events.subscribe`, `jobs.schedule`, `ui.register`)
@@ -60,6 +61,7 @@ Core mutations write domain records and an `event_outbox` row inside the **same 
 ## 5. UI Extension Points
 
 Plugins cannot inject arbitrary DOM scripts into the frontend. Instead, they declare extensions targeting official slots:
+
 - `settings.page`
 - `media.detail.section`
 - `dashboard.widget`
@@ -71,6 +73,7 @@ In Milestone 3–4, these slots will render either schema-driven declarative UI 
 ## 6. First-Party Reference Plugin: `oryven-plugin-streamvault`
 
 Planned for Milestone 5 to validate the SDK end-to-end:
+
 - Connects to a user-configured StreamVault instance using StreamVault's official authentication mechanism (to be verified against actual StreamVault API docs before coding).
 - Fetches watch events, resolves movies via `/api/v1` catalog endpoints, creates append-only watch activities with idempotency keys to avoid duplicates, supports manual & scheduled syncs, and operates independently of n8n.
 

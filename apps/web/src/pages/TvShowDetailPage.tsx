@@ -16,6 +16,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  cn,
   Dialog,
   EmptyState,
   Input,
@@ -24,7 +25,6 @@ import {
   Skeleton,
   Tabs,
   Textarea,
-  cn,
   useToast,
 } from "@oryven/ui";
 import {
@@ -56,12 +56,12 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
-  LIBRARY_STATUS_BADGE,
-  LIBRARY_STATUS_LABELS,
-  LIBRARY_STATUS_OPTIONS,
   formatDisplayDate,
   formatEpisodeCode,
   formatReleaseYear,
+  LIBRARY_STATUS_BADGE,
+  LIBRARY_STATUS_LABELS,
+  LIBRARY_STATUS_OPTIONS,
 } from "../lib/media.ts";
 
 function pickDefaultSeason(seasons: TvShowDetailResponse["seasons"]): number | null {
