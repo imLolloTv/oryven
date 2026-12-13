@@ -9,15 +9,8 @@ import {
   Skeleton,
   useToast,
 } from "@oryven/ui";
-import { Bell, CheckCircle2, Globe, Smartphone, Trash2 } from "lucide-react";
+import { Bell, CheckCircle2, Smartphone, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-
-interface AvailableChannel {
-  id: string;
-  name: string;
-  provider: string;
-  enabled: boolean;
-}
 
 interface PushSubscriptionItem {
   id: string;
@@ -57,7 +50,6 @@ export function NotificationChannelsPanel() {
   const [subscribingPush, setSubscribingPush] = useState(false);
   const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null);
   const [subscriptions, setSubscriptions] = useState<PushSubscriptionItem[]>([]);
-  const [availableChannels, setAvailableChannels] = useState<AvailableChannel[]>([]);
   const [prefs, setPrefs] = useState<NotificationPrefs>({
     webPushEnabled: true,
     enabledChannelIds: [],
@@ -79,10 +71,7 @@ export function NotificationChannelsPanel() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [availRes, prefsRes, subsRes, vapidRes] = await Promise.all([
-        fetch("/api/v1/notifications/available-channels", { credentials: "include" }).then((r) =>
-          r.ok ? r.json() : { items: [] },
-        ),
+      const [prefsRes, subsRes, vapidRes] = await Promise.all([
         fetch("/api/v1/notifications/preferences", { credentials: "include" }).then((r) =>
           r.ok ? r.json() : null,
         ),
@@ -94,7 +83,6 @@ export function NotificationChannelsPanel() {
         ),
       ]);
 
-      setAvailableChannels((availRes as { items?: AvailableChannel[] }).items ?? []);
       if (prefsRes) {
         setPrefs(prefsRes as NotificationPrefs);
       }
@@ -191,14 +179,6 @@ export function NotificationChannelsPanel() {
     } catch {
       notify("Failed to remove device subscription.", "error");
     }
-  };
-
-  const toggleChannel = (channelId: string) => {
-    const exists = prefs.enabledChannelIds.includes(channelId);
-    const nextIds = exists
-      ? prefs.enabledChannelIds.filter((id) => id !== channelId)
-      : [...prefs.enabledChannelIds, channelId];
-    void persistPrefs({ ...prefs, enabledChannelIds: nextIds });
   };
 
   if (loading) {
@@ -309,55 +289,6 @@ export function NotificationChannelsPanel() {
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Admin-Configured Optional Instance Channels (#77) */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Globe className="h-4 w-4 text-ink-secondary" />
-            Instance Notification Channels
-          </CardTitle>
-          <CardDescription>
-            Optional delivery channels configured by your instance administrator. Enable the ones
-            you want to receive alerts on.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {availableChannels.length === 0 ? (
-            <p className="text-xs text-ink-muted">
-              No additional external channels have been enabled by the instance administrator. PWA
-              Push is active as your primary channel.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {availableChannels.map((ch) => {
-                const active = prefs.enabledChannelIds.includes(ch.id);
-                return (
-                  <label
-                    key={ch.id}
-                    className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-sm"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={active}
-                        disabled={savingPrefs}
-                        onChange={() => toggleChannel(ch.id)}
-                        className="h-4 w-4 rounded accent-accent"
-                      />
-                      <span className="font-medium text-ink">{ch.name}</span>
-                      <Badge variant="neutral">{ch.provider}</Badge>
-                    </div>
-                    <Badge variant={active ? "success" : "neutral"}>
-                      {active ? "Enabled" : "Off"}
-                    </Badge>
-                  </label>
-                );
-              })}
             </div>
           )}
         </CardContent>

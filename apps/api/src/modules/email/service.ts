@@ -142,6 +142,55 @@ export async function consumeAuthActionToken(
   return updated[0] ? { userId: updated[0].userId } : null;
 }
 
+export function shouldUseImplicitTls(port: number, smtpSecure: boolean): boolean {
+  return smtpSecure || port === 465;
+}
+
+export interface SmtpResponse {
+  code: number;
+  lines: string[];
+}
+
+/**
+ * Extracts a complete RFC 5321 SMTP response from a raw buffer.
+ * Multiline responses use `<3 digits>-<text>\r\n` for intermediate lines and
+ * `<3 digits> <text>\r\n` (space at index 3) for the final line.
+ */
+export function extractSmtpResponse(
+  buffer: string,
+): { response: SmtpResponse; remaining: string } | null {
+  const lines: string[] = [];
+  let offset = 0;
+
+  while (true) {
+    const crlfIdx = buffer.indexOf("\r\n", offset);
+    if (crlfIdx === -1) return null;
+
+    const line = buffer.slice(offset, crlfIdx);
+    offset = crlfIdx + 2;
+
+    if (line.length < 3 || !/^\d{3}/.test(line)) {
+      continue;
+    }
+
+    lines.push(line);
+    // Final line of SMTP response has space (or nothing) at index 3, not '-'
+    if (line.length === 3 || line[3] === " ") {
+      return {
+        response: {
+          code: Number(line.slice(0, 3)),
+          lines,
+        },
+        remaining: buffer.slice(offset),
+      };
+    }
+  }
+}
+
+function dotStuff(content: string): string {
+  return content.replace(/\r?\n/g, "\r\n").replace(/(^|\r\n)\./g, "$1..");
+}
+
 async function sendViaSmtp(
   settings: InstanceEmailSettingsRow,
   msg: EmailMessage,
@@ -150,92 +199,210 @@ async function sendViaSmtp(
     return { delivered: false, provider: "smtp", error: "SMTP host or fromAddress missing" };
   }
 
-  const host = settings.smtpHost;
+  const host = settings.smtpHost.trim();
   const port = settings.smtpPort || 587;
-  const secure = settings.smtpSecure;
+  const implicitTls = shouldUseImplicitTls(port, settings.smtpSecure);
+  const fromDomain = settings.fromAddress.split("@")[1]?.trim() || "oryven.local";
+  const ehloHost = /^[a-zA-Z0-9.-]+$/.test(fromDomain) ? fromDomain : "oryven.local";
+  const timeoutMs = 20_000;
 
   return new Promise<EmailSendResult>((resolve) => {
-    const socket = secure
-      ? tls.connect({ host, port, servername: host, timeout: 10_000 })
-      : net.connect({ host, port, timeout: 10_000 });
+    let activeSocket: net.Socket | tls.TLSSocket = implicitTls
+      ? tls.connect({ host, port, servername: host, rejectUnauthorized: true })
+      : net.connect({ host, port });
 
-    let step = 0;
+    let isTls = implicitTls;
     let buffer = "";
     let settled = false;
+    let waitForResponse: ((res: SmtpResponse) => void) | null = null;
+    let rejectWaiter: ((err: Error) => void) | null = null;
+    const queuedResponses: SmtpResponse[] = [];
+
     const finish = (res: EmailSendResult) => {
       if (settled) return;
       settled = true;
-      socket.destroy();
+      try {
+        activeSocket.destroy();
+      } catch {
+        // ignore close errors
+      }
       resolve(res);
     };
 
-    const sendLine = (line: string) => socket.write(`${line}\r\n`);
-    const boundary = `oryven-${generateRandomToken(8)}`;
-    const mimePayload = [
-      `From: "${settings.fromName.replace(/"/g, "")}" <${settings.fromAddress}>`,
-      `To: <${msg.to}>`,
-      `Subject: ${msg.subject}`,
-      "MIME-Version: 1.0",
-      `Content-Type: multipart/alternative; boundary="${boundary}"`,
-      "",
-      `--${boundary}`,
-      'Content-Type: text/plain; charset="utf-8"',
-      "",
-      msg.text,
-      `--${boundary}`,
-      'Content-Type: text/html; charset="utf-8"',
-      "",
-      msg.html,
-      `--${boundary}--`,
-      ".",
-    ].join("\r\n");
+    const fail = (message: string) => {
+      if (rejectWaiter) {
+        const rej = rejectWaiter;
+        waitForResponse = null;
+        rejectWaiter = null;
+        rej(new Error(message));
+      } else {
+        finish({ delivered: false, provider: "smtp", error: message });
+      }
+    };
 
-    socket.on("timeout", () =>
-      finish({ delivered: false, provider: "smtp", error: "SMTP timeout" }),
-    );
-    socket.on("error", (err: Error) =>
-      finish({ delivered: false, provider: "smtp", error: err.message }),
-    );
-    socket.on("data", (chunk: Buffer) => {
-      buffer += chunk.toString("utf8");
-      if (!buffer.endsWith("\r\n")) return;
-      const code = Number(buffer.slice(0, 3));
-      buffer = "";
-      if (code >= 400) {
-        finish({ delivered: false, provider: "smtp", error: `SMTP error ${code}` });
-        return;
+    const attachSocketListeners = (sock: net.Socket | tls.TLSSocket) => {
+      sock.setTimeout(timeoutMs);
+      sock.on("timeout", () => fail("SMTP timeout"));
+      sock.on("error", (err: Error) => fail(err.message));
+      sock.on("close", () => {
+        if (!settled) fail("SMTP connection closed unexpectedly");
+      });
+      sock.on("data", (chunk: Buffer) => {
+        buffer += chunk.toString("utf8");
+        while (true) {
+          const extracted = extractSmtpResponse(buffer);
+          if (!extracted) break;
+          buffer = extracted.remaining;
+          if (waitForResponse) {
+            const cb = waitForResponse;
+            waitForResponse = null;
+            rejectWaiter = null;
+            cb(extracted.response);
+          } else {
+            queuedResponses.push(extracted.response);
+          }
+        }
+      });
+    };
+
+    attachSocketListeners(activeSocket);
+
+    const nextResponse = (): Promise<SmtpResponse> => {
+      const queued = queuedResponses.shift();
+      if (queued) return Promise.resolve(queued);
+      return new Promise<SmtpResponse>((res, rej) => {
+        waitForResponse = res;
+        rejectWaiter = rej;
+      });
+    };
+
+    const sendCommand = async (cmd: string): Promise<SmtpResponse> => {
+      activeSocket.write(`${cmd}\r\n`);
+      return nextResponse();
+    };
+
+    const assertCode = (res: SmtpResponse, expected: number[], stepLabel: string) => {
+      if (!expected.includes(res.code)) {
+        const detail = res.lines[res.lines.length - 1] ?? `SMTP ${res.code}`;
+        throw new Error(`${stepLabel} failed: ${detail}`);
+      }
+    };
+
+    const upgradeToStartTls = (): Promise<void> =>
+      new Promise<void>((res, rej) => {
+        const prev = activeSocket;
+        prev.removeAllListeners("data");
+        prev.removeAllListeners("timeout");
+        prev.removeAllListeners("error");
+        prev.removeAllListeners("close");
+
+        const tlsSock = tls.connect(
+          {
+            socket: prev,
+            servername: host,
+            rejectUnauthorized: true,
+          },
+          () => {
+            isTls = true;
+            res();
+          },
+        );
+        activeSocket = tlsSock;
+        buffer = "";
+        attachSocketListeners(tlsSock);
+        tlsSock.once("error", (err: Error) => rej(err));
+      });
+
+    const runSmtpSession = async () => {
+      // 1. Wait for server greeting (220)
+      const greeting = await nextResponse();
+      assertCode(greeting, [220], "SMTP greeting");
+
+      // 2. EHLO
+      let ehlo = await sendCommand(`EHLO ${ehloHost}`);
+      assertCode(ehlo, [250], "EHLO");
+
+      // 3. Upgrade via STARTTLS if available and not already TLS
+      const supportsStartTls = ehlo.lines.some((line) => /\bSTARTTLS\b/i.test(line));
+      if (!isTls && supportsStartTls) {
+        const startTlsRes = await sendCommand("STARTTLS");
+        assertCode(startTlsRes, [220], "STARTTLS");
+        await upgradeToStartTls();
+        ehlo = await sendCommand(`EHLO ${ehloHost}`);
+        assertCode(ehlo, [250], "EHLO after STARTTLS");
       }
 
-      if (step === 0) {
-        step = 1;
-        sendLine("EHLO oryven.local");
-      } else if (step === 1) {
-        if (settings.smtpUser && settings.smtpPassword) {
-          step = 2;
+      // 4. Authenticate if credentials are configured
+      if (settings.smtpUser && settings.smtpPassword) {
+        const authLine = ehlo.lines.find((line) => /\bAUTH\b/i.test(line)) ?? "";
+        const supportsPlain = /\bPLAIN\b/i.test(authLine) || !/\bLOGIN\b/i.test(authLine);
+
+        if (supportsPlain) {
           const authStr = Buffer.from(`\0${settings.smtpUser}\0${settings.smtpPassword}`).toString(
             "base64",
           );
-          sendLine(`AUTH PLAIN ${authStr}`);
+          const authRes = await sendCommand(`AUTH PLAIN ${authStr}`);
+          assertCode(authRes, [235], "AUTH PLAIN");
         } else {
-          step = 3;
-          sendLine(`MAIL FROM:<${settings.fromAddress}>`);
+          const initRes = await sendCommand("AUTH LOGIN");
+          assertCode(initRes, [334], "AUTH LOGIN");
+          const userRes = await sendCommand(Buffer.from(settings.smtpUser).toString("base64"));
+          assertCode(userRes, [334], "AUTH LOGIN username");
+          const passRes = await sendCommand(Buffer.from(settings.smtpPassword).toString("base64"));
+          assertCode(passRes, [235], "AUTH LOGIN password");
         }
-      } else if (step === 2) {
-        step = 3;
-        sendLine(`MAIL FROM:<${settings.fromAddress}>`);
-      } else if (step === 3) {
-        step = 4;
-        sendLine(`RCPT TO:<${msg.to}>`);
-      } else if (step === 4) {
-        step = 5;
-        sendLine("DATA");
-      } else if (step === 5) {
-        step = 6;
-        sendLine(mimePayload);
-      } else if (step === 6) {
-        sendLine("QUIT");
-        finish({ delivered: true, provider: "smtp" });
       }
+
+      // 5. Envelope & DATA
+      const mailFromRes = await sendCommand(`MAIL FROM:<${settings.fromAddress}>`);
+      assertCode(mailFromRes, [250], "MAIL FROM");
+
+      const rcptToRes = await sendCommand(`RCPT TO:<${msg.to}>`);
+      assertCode(rcptToRes, [250, 251], "RCPT TO");
+
+      const dataRes = await sendCommand("DATA");
+      assertCode(dataRes, [354], "DATA");
+
+      const boundary = `oryven-${generateRandomToken(8)}`;
+      const messageId = `<${generateRandomToken(12)}@${ehloHost}>`;
+      const mimePayload = [
+        `Date: ${new Date().toUTCString()}`,
+        `Message-ID: ${messageId}`,
+        `From: "${settings.fromName.replace(/"/g, "")}" <${settings.fromAddress}>`,
+        `To: <${msg.to}>`,
+        `Subject: ${msg.subject}`,
+        "MIME-Version: 1.0",
+        `Content-Type: multipart/alternative; boundary="${boundary}"`,
+        "",
+        `--${boundary}`,
+        'Content-Type: text/plain; charset="utf-8"',
+        "",
+        dotStuff(msg.text),
+        `--${boundary}`,
+        'Content-Type: text/html; charset="utf-8"',
+        "",
+        dotStuff(msg.html),
+        `--${boundary}--`,
+        ".",
+      ].join("\r\n");
+
+      const bodyRes = await sendCommand(mimePayload);
+      assertCode(bodyRes, [250], "DATA commit");
+
+      try {
+        activeSocket.write("QUIT\r\n");
+      } catch {
+        // ignore write errors on close
+      }
+      finish({ delivered: true, provider: "smtp" });
+    };
+
+    void runSmtpSession().catch((err: unknown) => {
+      finish({
+        delivered: false,
+        provider: "smtp",
+        error: err instanceof Error ? err.message : "SMTP delivery failed",
+      });
     });
   });
 }
