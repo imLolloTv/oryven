@@ -667,7 +667,12 @@ export function TvShowDetailPage() {
                   aria-label="More logging options"
                   className="rounded-l-none border-l border-accent-ink/20 px-2.5"
                   onClick={() => {
-                    setLogModalEpisodeId(detail.progress.nextEpisode?.id ?? null);
+                    if (detail.progress.nextEpisode) {
+                      setSelectedSeasonNumber(detail.progress.nextEpisode.seasonNumber);
+                      setLogModalEpisodeId(detail.progress.nextEpisode.id ?? null);
+                    } else {
+                      setLogModalEpisodeId(null);
+                    }
                     setLogModalOpen(true);
                   }}
                 >
@@ -1386,8 +1391,12 @@ export function TvShowDetailPage() {
           seasons={detail.seasons}
           selectedSeasonNumber={selectedSeasonNumber}
           episodes={activeSeason?.episodes ?? []}
+          loadingEpisodes={loadingSeason && !activeSeason}
           defaultEpisodeId={logModalEpisodeId ?? detail.progress.nextEpisode?.id ?? null}
-          onSeasonChange={(sn) => setSelectedSeasonNumber(sn)}
+          onSeasonChange={(sn) => {
+            setLogModalEpisodeId(null);
+            setSelectedSeasonNumber(sn);
+          }}
           onLogWatch={async (payload) => {
             await apiClient.logActivity({
               mediaItemId: detail.item.id,
