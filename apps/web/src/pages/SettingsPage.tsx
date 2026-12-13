@@ -22,6 +22,7 @@ import {
   Globe,
   KeyRound,
   Laptop,
+  Lock,
   LogOut,
   Plus,
   Shield,
@@ -31,14 +32,16 @@ import {
   User,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { NotificationChannelsPanel } from "../components/notifications/NotificationChannelsPanel.tsx";
 import { UsernameField } from "../components/profile/UsernameField.tsx";
+import { PrivacySettingsPanel } from "../components/settings/PrivacySettingsPanel.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { detectSessionDevice } from "../lib/device.ts";
 
-type SettingsTab = "account" | "sessions" | "api-keys" | "notifications";
+type SettingsTab = "account" | "privacy" | "sessions" | "api-keys" | "notifications";
 
 interface PersonalApiKeyItem {
   id: string;
@@ -65,7 +68,21 @@ export function SettingsPage() {
   const { locale, setLocale, t } = useI18n();
   const { notify } = useToast();
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>("account");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTabParam = searchParams.get("tab");
+  const validInitialTab: SettingsTab =
+    initialTabParam === "privacy" ||
+    initialTabParam === "sessions" ||
+    initialTabParam === "api-keys" ||
+    initialTabParam === "notifications"
+      ? initialTabParam
+      : "account";
+  const [activeTab, setActiveTabState] = useState<SettingsTab>(validInitialTab);
+
+  const setActiveTab = (tab: SettingsTab) => {
+    setActiveTabState(tab);
+    setSearchParams(tab === "account" ? {} : { tab }, { replace: true });
+  };
 
   // Profile / account form state
   const [username, setUsername] = useState(user?.username ?? "");
@@ -269,6 +286,7 @@ export function SettingsPage() {
 
   const tabs = [
     { value: "account" as const, label: "Account", icon: <User className="h-3.5 w-3.5" /> },
+    { value: "privacy" as const, label: "Privacy", icon: <Lock className="h-3.5 w-3.5" /> },
     {
       value: "sessions" as const,
       label: "Security & Sessions",
@@ -677,6 +695,7 @@ export function SettingsPage() {
           </Card>
         </div>
       )}
+      {activeTab === "privacy" && <PrivacySettingsPanel />}
       {activeTab === "notifications" && <NotificationChannelsPanel />}
     </div>
   );
