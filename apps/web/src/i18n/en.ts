@@ -112,6 +112,7 @@ export const en = {
   },
   detail: {
     addToLibrary: "Add to Library",
+    addToWatchlist: "Add to Watchlist",
     inLibrary: "In Library",
     addToCollection: "Add to Collection",
     markMovieWatched: "Log Watch",
@@ -201,7 +202,7 @@ export const en = {
     settingUp: "Initializing…",
   },
   onboarding: {
-    title: "Welcome to Oryven",
+    title: "Pick your username",
     subtitle: "Choose your unique username to finish setting up your personal space.",
     continueBtn: "Continue to Oryven",
     saving: "Saving…",

@@ -117,6 +117,7 @@ export const it: TranslationDictionary = {
   },
   detail: {
     addToLibrary: "Aggiungi alla libreria",
+    addToWatchlist: "Aggiungi alla watchlist",
     inLibrary: "In libreria",
     addToCollection: "Aggiungi a collezione",
     markMovieWatched: "Registra visione",

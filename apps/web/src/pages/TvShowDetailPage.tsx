@@ -659,7 +659,7 @@ export function TvShowDetailPage() {
               onClick={() => void handleQuickWatchlist()}
             >
               <Bookmark className={inWatchlist ? "h-4 w-4 fill-current text-ink" : "h-4 w-4"} />
-              {inWatchlist ? t("common.watchlist") : t("detail.addToLibrary")}
+              {inWatchlist ? t("common.watchlist") : t("detail.addToWatchlist")}
             </Button>
             <Button variant="secondary" onClick={() => setCollectionDialogOpen(true)}>
               <FolderPlus className="h-4 w-4" />
