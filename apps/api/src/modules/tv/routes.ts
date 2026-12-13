@@ -124,7 +124,12 @@ export function registerTvRoutes(app: OpenAPIHono<AppEnv>, deps: TvRoutesDeps): 
   app.openapi(getTvSeasonRoute, async (c) => {
     const auth = getAuthContext(c);
     const { mediaItemId, seasonNumber } = c.req.valid("param");
-    const seasonDetail = await service.getSeasonDetails(mediaItemId, seasonNumber, auth.user.id);
+    const seasonDetail = await service.getSeasonDetails(
+      mediaItemId,
+      seasonNumber,
+      auth.user.id,
+      resolveRequestLocale(c),
+    );
     if (!seasonDetail) {
       return c.json(
         {

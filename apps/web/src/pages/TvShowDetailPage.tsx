@@ -30,6 +30,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Bookmark,
+  Calendar,
   Check,
   CheckCheck,
   ChevronDown,
@@ -1126,15 +1127,30 @@ export function TvShowDetailPage() {
                                   )}
                                 </div>
                               </div>
-                              <Button
-                                size="sm"
-                                className="shrink-0 self-end sm:self-center"
-                                disabled={loggingEpisodeId === nextUnwatched.id}
-                                onClick={() => void handleLogEpisode(nextUnwatched)}
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                                {loggingEpisodeId === nextUnwatched.id ? "Saving…" : "Mark watched"}
-                              </Button>
+                              <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  aria-label={`Log ${nextCode} with date`}
+                                  title={t("logModal.logWithDetails")}
+                                  onClick={() => {
+                                    setLogModalEpisodeId(nextUnwatched.id);
+                                    setLogModalOpen(true);
+                                  }}
+                                >
+                                  <Calendar className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  disabled={loggingEpisodeId === nextUnwatched.id}
+                                  onClick={() => void handleLogEpisode(nextUnwatched)}
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  {loggingEpisodeId === nextUnwatched.id
+                                    ? "Saving…"
+                                    : "Mark watched"}
+                                </Button>
+                              </div>
                             </div>
                           );
                         })()}
@@ -1200,29 +1216,42 @@ export function TvShowDetailPage() {
                                     </div>
                                   </div>
 
-                                  <Button
-                                    variant={watched ? "secondary" : "primary"}
-                                    size="sm"
-                                    className="shrink-0 self-end sm:self-center"
-                                    disabled={loggingEpisodeId === episode.id}
-                                    onClick={() => void handleLogEpisode(episode)}
-                                  >
-                                    {watched ? (
-                                      <>
-                                        <Repeat className="h-3.5 w-3.5" />
-                                        {loggingEpisodeId === episode.id
-                                          ? "Logging…"
-                                          : "Log rewatch"}
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Check className="h-3.5 w-3.5" />
-                                        {loggingEpisodeId === episode.id
-                                          ? "Saving…"
-                                          : "Mark watched"}
-                                      </>
-                                    )}
-                                  </Button>
+                                  <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      aria-label={`Log ${code} with date`}
+                                      title={t("logModal.logWithDetails")}
+                                      onClick={() => {
+                                        setLogModalEpisodeId(episode.id);
+                                        setLogModalOpen(true);
+                                      }}
+                                    >
+                                      <Calendar className="h-3.5 w-3.5" />
+                                    </Button>
+                                    <Button
+                                      variant={watched ? "secondary" : "primary"}
+                                      size="sm"
+                                      disabled={loggingEpisodeId === episode.id}
+                                      onClick={() => void handleLogEpisode(episode)}
+                                    >
+                                      {watched ? (
+                                        <>
+                                          <Repeat className="h-3.5 w-3.5" />
+                                          {loggingEpisodeId === episode.id
+                                            ? "Logging…"
+                                            : "Log rewatch"}
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Check className="h-3.5 w-3.5" />
+                                          {loggingEpisodeId === episode.id
+                                            ? "Saving…"
+                                            : "Mark watched"}
+                                        </>
+                                      )}
+                                    </Button>
+                                  </div>
                                 </li>
                               );
                             })}
@@ -1336,6 +1365,7 @@ export function TvShowDetailPage() {
               mediaItemId: detail.item.id,
               tvEpisodeId: payload.tvEpisodeId,
               watchedAt: payload.watchedAt,
+              dateUnknown: payload.dateUnknown,
               notes: payload.notes,
               isRewatch: payload.isRewatch,
             });

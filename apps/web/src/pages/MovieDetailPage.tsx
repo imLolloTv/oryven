@@ -856,6 +856,7 @@ export function MovieDetailPage() {
           await apiClient.logActivity({
             mediaItemId: targetId,
             watchedAt: payload.watchedAt,
+            dateUnknown: payload.dateUnknown,
             notes: payload.notes,
             isRewatch: payload.isRewatch,
           });

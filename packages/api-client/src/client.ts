@@ -181,6 +181,24 @@ export class OryvenApiClient {
     };
   }
 
+  private resolveActiveLocaleHeader(): Record<string, string> {
+    const g = globalThis as {
+      localStorage?: { getItem: (key: string) => string | null };
+      document?: { documentElement?: { lang?: string } };
+    };
+    try {
+      const stored = g.localStorage?.getItem("oryven.locale")?.trim();
+      if (stored) return { "X-Oryven-Locale": stored };
+    } catch {
+      // ignore storage errors
+    }
+    const docLang = g.document?.documentElement?.lang?.trim();
+    if (docLang) {
+      return { "X-Oryven-Locale": docLang };
+    }
+    return {};
+  }
+
   private async request<T>(
     path: string,
     schema: { parse: (data: unknown) => T } | null,
@@ -194,6 +212,7 @@ export class OryvenApiClient {
         ...init,
         headers: {
           ...this.defaultHeaders,
+          ...this.resolveActiveLocaleHeader(),
           ...(init?.body ? { "Content-Type": "application/json" } : {}),
           ...(init?.headers ?? {}),
         },
