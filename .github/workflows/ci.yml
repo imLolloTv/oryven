@@ -83,7 +83,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Install Playwright Chromium
-        run: bun --filter @oryven/web exec playwright install --with-deps chromium
+        run: bun run --cwd apps/web playwright install --with-deps chromium
 
       - name: Run Playwright E2E tests
         run: bun run test:e2e
