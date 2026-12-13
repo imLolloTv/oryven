@@ -1,5 +1,5 @@
-import { type UserProfile, isAdminRole } from "@oryven/shared";
-import { Avatar, DropdownItem, DropdownMenu, DropdownSeparator, Tooltip, cn } from "@oryven/ui";
+import { isAdminRole, type UserProfile } from "@oryven/shared";
+import { Avatar, cn, DropdownItem, DropdownMenu, DropdownSeparator, Tooltip } from "@oryven/ui";
 import {
   BarChart3,
   Calendar,
@@ -24,8 +24,8 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { usePluginUiExtensions } from "../../hooks/usePluginUiExtensions.ts";
-import { useI18n } from "../../i18n/I18nContext.tsx";
 import type { TranslationKey } from "../../i18n/I18nContext.tsx";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 import { QuickAddModal } from "../media/QuickAddModal.tsx";
 import { CommandPalette } from "./CommandPalette.tsx";
 

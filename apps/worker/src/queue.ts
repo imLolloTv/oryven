@@ -1,4 +1,4 @@
-import { type JobQueueRow, type OryvenDatabase, jobQueue } from "@oryven/database";
+import { type JobQueueRow, jobQueue, type OryvenDatabase } from "@oryven/database";
 import { and, eq, lte, sql } from "drizzle-orm";
 
 export interface ClaimedJob {

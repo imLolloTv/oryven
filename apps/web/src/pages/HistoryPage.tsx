@@ -3,6 +3,7 @@ import type { ActivityEntry, PaginatedActivityResponse } from "@oryven/shared";
 import {
   Badge,
   Button,
+  buttonVariants,
   ConfirmDialog,
   Dialog,
   EmptyState,
@@ -10,7 +11,6 @@ import {
   Pagination,
   Skeleton,
   Textarea,
-  buttonVariants,
   useToast,
 } from "@oryven/ui";
 import { AlertCircle, Calendar, Clock, Compass, Pencil, Repeat, Trash2 } from "lucide-react";

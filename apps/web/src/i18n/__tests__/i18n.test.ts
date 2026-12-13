@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  LOCALE_DICTIONARIES,
   detectBrowserLocale,
   formatLocalizedDuration,
+  LOCALE_DICTIONARIES,
 } from "../I18nContext.tsx";
 
 function flatten(obj: Record<string, unknown>, prefix = ""): Record<string, string> {

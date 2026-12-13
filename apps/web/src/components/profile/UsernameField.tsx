@@ -1,5 +1,5 @@
 import { normalizeUsername, validateUsername } from "@oryven/shared";
-import { Input, cn } from "@oryven/ui";
+import { cn, Input } from "@oryven/ui";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { apiClient } from "../../lib/api.ts";

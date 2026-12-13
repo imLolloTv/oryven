@@ -39,6 +39,7 @@ export function Tooltip({
   }[side];
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Resets Escape-dismissed tooltip state on pointer leave or blur
     <div
       className={cn("group/tooltip relative inline-flex", className)}
       onMouseLeave={() => setDismissed(false)}

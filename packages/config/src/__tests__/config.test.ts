@@ -20,7 +20,7 @@ describe("parseApiEnv", () => {
     expect(env.SESSION_COOKIE_NAME).toBe("oryven_session");
     expect(env.SESSION_TTL_SECONDS).toBe(604_800);
     expect(env.SESSION_COOKIE_SECURE).toBeUndefined();
-    expect(env.RATE_LIMIT_MAX).toBe(120);
+    expect(env.RATE_LIMIT_MAX).toBe(300);
   });
 
   it("parses boolean string flags, OIDC settings, and optional telemetry endpoint properly", () => {

@@ -1,7 +1,7 @@
 import { isAdminRole } from "@oryven/shared";
-import { EmptyState, Skeleton, ToastProvider, buttonVariants } from "@oryven/ui";
+import { buttonVariants, EmptyState, Skeleton, ToastProvider } from "@oryven/ui";
 import { Compass } from "lucide-react";
-import { type ReactNode, Suspense, lazy, useEffect } from "react";
+import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import {
   BrowserRouter,
   Link,

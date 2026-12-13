@@ -3,13 +3,13 @@ import type { CalendarReleaseItem } from "@oryven/shared";
 import {
   Badge,
   Button,
+  buttonVariants,
   Card,
   CardContent,
+  cn,
   EmptyState,
   Skeleton,
   Tabs,
-  buttonVariants,
-  cn,
 } from "@oryven/ui";
 import {
   Calendar as CalendarIcon,
@@ -75,11 +75,7 @@ export function CalendarPage() {
     return Number.isInteger(parsed) && parsed >= 1 && parsed <= 12 ? parsed - 1 : now.getMonth();
   }, [searchParams, now]);
 
-  const updateCalendarParams = (next: {
-    view?: CalendarView;
-    year?: number;
-    month?: number;
-  }) => {
+  const updateCalendarParams = (next: { view?: CalendarView; year?: number; month?: number }) => {
     const nextView = next.view ?? view;
     const nextYear = next.year ?? cursorYear;
     const nextMonth = next.month ?? cursorMonth;

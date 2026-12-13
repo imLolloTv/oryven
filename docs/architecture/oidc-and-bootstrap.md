@@ -11,6 +11,7 @@ Oryven supports local username/email + password authentication out of the box al
 ## 1. Protected First-Admin Bootstrap (`UNINITIALIZED` → `INITIALIZED`)
 
 A fresh Oryven instance starts in `instance_state.status = 'UNINITIALIZED'` (singleton row `id = 1`).
+
 - **No public takeover:** Standard `GET /api/v1/auth/login` is rejected with `403 FORBIDDEN` while `UNINITIALIZED`.
 - **One-time setup token:**
   - Either pre-supplied via `ORYVEN_SETUP_TOKEN` (for automated deployments), or
@@ -22,15 +23,16 @@ A fresh Oryven instance starts in `instance_state.status = 'UNINITIALIZED'` (sin
 
 ## 2. Web Setup Wizard vs. Environment Variable Configuration
 
-| Aspect | Environment Variables (`OIDC_*`) | Web Setup Wizard (Planned post-1.0) |
-| --- | --- | --- |
-| **Target audience** | GitOps / Docker Compose / automated deployments | Interactive self-hosters starting from an empty `.env` |
-| **Secret storage** | Process environment / Docker secrets | Server-side PostgreSQL encrypted at rest (`integrations` / system settings, AES-256-GCM key derived from server secret) |
-| **Precedence** | **Highest priority** | Used only when corresponding `OIDC_*` env vars are unset |
+| Aspect              | Environment Variables (`OIDC_*`)                | Web Setup Wizard (Planned post-1.0)                                                                                     |
+| ------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **Target audience** | GitOps / Docker Compose / automated deployments | Interactive self-hosters starting from an empty `.env`                                                                  |
+| **Secret storage**  | Process environment / Docker secrets            | Server-side PostgreSQL encrypted at rest (`integrations` / system settings, AES-256-GCM key derived from server secret) |
+| **Precedence**      | **Highest priority**                            | Used only when corresponding `OIDC_*` env vars are unset                                                                |
 
 ### Precedence & Conflict Behavior
 
 To avoid split-brain configuration:
+
 1. **Env wins unconditionally:** Whenever `OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` are set in environment variables, they override any database-stored OIDC configuration.
 2. **UI visibility on conflict:** When the Web Setup Wizard / Admin OIDC Settings UI is added post-1.0, fields governed by environment variables are rendered as **read-only ("Managed by environment")**, and any stale DB configuration mismatch triggers an explicit warning banner rather than silently mixing `issuer` from env with `client_secret` from DB.
 3. **Never split a provider config:** An OIDC provider definition (`issuerUrl`, `clientId`, `clientSecret`, `redirectUri`, `scopes`) is resolved atomically as one complete source (either `env` or `database`), never merged field-by-field across both.

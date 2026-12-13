@@ -43,8 +43,8 @@ import {
   ShieldCheck,
   Trash2,
   UserCheck,
-  UserX,
   Users,
+  UserX,
   XCircle,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
@@ -662,32 +662,15 @@ export function AdminPage() {
             <Card>
               <CardHeader>
                 <div className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-ink-secondary" />
-                  <CardTitle>Modules &amp; Instance Policy</CardTitle>
+                  <ShieldCheck className="h-4 w-4 text-ink-secondary" />
+                  <CardTitle>Instance Policy &amp; Telemetry</CardTitle>
                 </div>
                 <CardDescription>
-                  Live readiness reported by <code>/api/v1/system</code>.
+                  Registration policy and anonymous telemetry settings for this instance.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {systemInfo.modules.map((mod) => (
-                    <div
-                      key={mod.name}
-                      className="flex items-center justify-between rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5"
-                    >
-                      <div>
-                        <div className="text-xs font-medium capitalize text-ink">{mod.name}</div>
-                        <div className="text-[11px] text-ink-muted">{mod.description}</div>
-                      </div>
-                      <Badge variant={mod.status === "implemented" ? "success" : "neutral"}>
-                        {mod.status}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid gap-2 border-t border-ink/[0.08] pt-4 text-xs text-ink-secondary sm:grid-cols-2">
+                <div className="grid gap-2 text-xs text-ink-secondary sm:grid-cols-2">
                   <div className="flex items-center justify-between rounded-lg bg-canvas-subtle px-3 py-2">
                     <span>Public registration</span>
                     <span className="font-medium text-ink">

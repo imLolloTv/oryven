@@ -1,6 +1,6 @@
 import {
-  type ReactNode,
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -97,6 +97,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="pointer-events-none fixed right-4 bottom-24 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 lg:right-5 lg:bottom-5 lg:w-full">
         {toasts.map((toast) => (
+          // biome-ignore lint/a11y/noStaticElementInteractions: Hover/focus pauses toast auto-dismiss timer for WCAG 2.2.1
           <div
             key={toast.id}
             role={toast.tone === "error" ? "alert" : "status"}

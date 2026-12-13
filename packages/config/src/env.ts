@@ -72,7 +72,7 @@ export const apiEnvSchema = baseEnvSchema.extend({
   TMDB_IMAGE_BASE_URL: z.string().url().default("https://image.tmdb.org/t/p"),
   TMDB_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(8000),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
-  RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(120),
+  RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(300),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
 });
 

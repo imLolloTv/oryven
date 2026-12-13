@@ -36,7 +36,7 @@ It exists to solve the UX, completeness, freedom, and maintenance gaps in existi
 ## Capabilities and Constraints
 
 - **Confirmed v1 capabilities (`v1.0.0-rc.1`):**
-  - Movies and TV shows via TMDB with episodic watch/rewatch history, Season 0 specials excluded from automatic completion, *Mark season watched*, and *Next Up*.
+  - Movies and TV shows via TMDB with episodic watch/rewatch history, Season 0 specials excluded from automatic completion, _Mark season watched_, and _Next Up_.
   - Unified personal library, watch history, calendar, private and collaborative collections, personal statistics, streaks, yearly/monthly goals, and portable v1.0 JSON export.
   - Local community with profiles, per-section privacy, chronological and explainable ranked feed, reviews, comments, reactions, polls, strict reciprocal blocks, and moderation/appeals.
   - Out-of-process plugin host with manifest validation, explicit permission approval, scoped tokens, and UI extension points.

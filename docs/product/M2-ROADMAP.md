@@ -4,7 +4,7 @@
 **Fonte normativa:** `ORYVEN-M2-BASELINE.md` (6 dicembre 2026)  
 **Direzione:** **M2 = Movies + TMDB + esperienza utente completa + libreria personale + cronologia visioni e rewatch**
 
-> *Nota storica:* Questo documento conserva la baseline approvata di M2 per tracciabilità. Successivamente a M2 è stata inoltre introdotta l'autenticazione locale con password accanto a OIDC (`PD-043`).
+> _Nota storica:_ Questo documento conserva la baseline approvata di M2 per tracciabilità. Successivamente a M2 è stata inoltre introdotta l'autenticazione locale con password accanto a OIDC (`PD-043`).
 
 ---
 
@@ -26,12 +26,14 @@ Consegnare la prima **vertical slice personale completa e utilizzabile** di Oryv
 ## 2. Perimetro funzionale M2
 
 ### M2.1 — Accesso e onboarding frontend
+
 - Verificare i contratti reali `/api/v1/bootstrap/*` e `/api/v1/auth/*` presenti da M1 (`aa58fee`).
 - Collegare le schermate frontend di setup (`/setup`) e login/logout OIDC (`apps/web`).
 - Gestire stato autenticato/non autenticato, protezione route frontend, sessione scaduta ed errori OIDC/CSRF.
 - Nessun sistema di autenticazione parallelo a OIDC.
 
 ### M2.2 — Catalogo film e TMDB
+
 - Implementare `TmdbProviderAdapter` (`ExternalProviderAdapter`) server-side (`TMDB_API_KEY` mai esposta al frontend).
 - Ricerca film con paginazione e stati UI `loading`, `empty`, `error`, `retry`.
 - Scheda film completa (titolo, sinossi, durata, data di uscita, generi, cast, regia, poster, backdrop, ID esterni namespaced) e attribuzione TMDB richiesta dalle condizioni d'uso.
@@ -40,12 +42,14 @@ Consegnare la prima **vertical slice personale completa e utilizzabile** di Oryv
 - Mantenere il contratto `ExternalProviderAdapter` predisposto per provider futuri senza implementarne altri in M2 (`PD-041`).
 
 ### M2.3 — Libreria personale
+
 - Aggiunta, modifica e rimozione film nella libreria personale (`/api/v1/library` + UI `Library`).
 - Stati personali coerenti con `library_status`: `planned`, `in_progress`, `completed`, `paused`, `dropped`, oltre a watchlist, valutazione (`0–10`) e note private.
 - Filtri e ordinamento stabili.
 - Isolamento multiutente rigoroso server-side + PostgreSQL RLS verificato con ruolo runtime non-superuser `oryven_app`.
 
 ### M2.4 — Cronologia visioni e rewatch
+
 - Nuova tabella append-only `media_activity` protetta da isolamento applicativo + **PostgreSQL RLS** (`ENABLE` + `FORCE ROW LEVEL SECURITY` + grant a `oryven_app`).
 - Registrazione di una visione con data; ogni rewatch genera un nuovo evento storico distinto.
 - Visualizzazione della cronologia sulla scheda film e in una vista cronologia personale.
@@ -53,6 +57,7 @@ Consegnare la prima **vertical slice personale completa e utilizzabile** di Oryv
 - Modello eventi compatibile con future statistiche (`PD-040`) e feed, senza implementare il social in M2.
 
 ### M2.5 — UX e qualità
+
 - Design system dark obsidian, accento viola, `DM Sans`, glassmorphism discreto, responsive e accessibile da tastiera.
 - Zero esposizione di dati privati in log, URL, cache o payload non autorizzati.
 - Copertura automatica completa: unit test, integrazione PostgreSQL/RLS (`oryven_app`), test IDOR/CSRF ed E2E Playwright sui flussi principali.
@@ -87,6 +92,7 @@ Consegnare la prima **vertical slice personale completa e utilizzabile** di Oryv
 ## 5. Criteri di uscita M2
 
 M2 sarà considerata completata solo quando:
+
 - Una nuova installazione completa il bootstrap web protetto e accede via OIDC.
 - Un utente autenticato cerca un film via TMDB e ne apre la scheda con metadati e attribuzione.
 - Il film selezionato viene salvato nel catalogo locale senza duplicati per lo stesso ID provider.

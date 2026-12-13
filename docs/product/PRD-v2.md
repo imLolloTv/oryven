@@ -18,6 +18,7 @@
 Oryven è una piattaforma open source, self-hosted e multiutente per organizzare, tracciare e condividere esperienze legate a film, serie TV e anime.
 
 Combina:
+
 - un catalogo di contenuti condiviso all'interno di ogni installazione;
 - librerie e cronologie personali isolate;
 - tracking approfondito e statistiche;
@@ -32,6 +33,7 @@ La motivazione primaria del prodotto è offrire un'esperienza che risolva le car
 ### 1.1 Posizionamento
 
 Oryven non deve essere una copia di un singolo prodotto concorrente. Deve combinare:
+
 - la profondità di catalogazione e tracking richiesta dagli utenti più assidui;
 - un'interfaccia curata e accessibile;
 - strumenti avanzati disponibili senza rendere complessa l'esperienza quotidiana;
@@ -76,6 +78,7 @@ La presenza di tipi o enum nel database non equivale a supporto funzionale.
 Ogni installazione Oryven è un'istanza autonoma, installabile in ambienti diversi tramite una procedura documentata e generica.
 
 Requisiti:
+
 - Docker Compose come percorso di deployment iniziale.
 - Nessuna dipendenza obbligatoria da servizi cloud gestiti da Oryven.
 - Reverse proxy esterno opzionale.
@@ -88,13 +91,15 @@ Requisiti:
 Una singola installazione può essere usata da un singolo utente, una famiglia, un gruppo o una community.
 
 L'amministratore può configurare la modalità di registrazione dell'istanza scegliendo tra (`PD-029`):
+
 - registrazione aperta;
 - registrazione solo su invito;
 - registrazione con approvazione dell'amministratore.
 
-*(Nota tecnica: dalla Milestone 4 tutte e quattro le modalità — `open`, `invite_only`, `approval_required`, `disabled` — sono implementate in `instance_state.registration_mode` insieme agli inviti monouso. L'accesso supporta sia l'autenticazione locale con username/email e password sia OIDC PKCE opzionale, `PD-043`.)*
+_(Nota tecnica: dalla Milestone 4 tutte e quattro le modalità — `open`, `invite_only`, `approval_required`, `disabled` — sono implementate in `instance_state.registration_mode` insieme agli inviti monouso. L'accesso supporta sia l'autenticazione locale con username/email e password sia OIDC PKCE opzionale, `PD-043`.)_
 
 Ogni utente possiede dati personali isolati, inclusi:
+
 - libreria;
 - stati di visione;
 - attività e cronologia;
@@ -108,6 +113,7 @@ Ogni utente possiede dati personali isolati, inclusi:
 L'amministratore gestisce l'istanza, non i dati personali degli utenti (`PD-023`).
 
 Può essere previsto che l'amministratore:
+
 - gestisca utenti, ruoli e modalità di registrazione (`PD-029`);
 - disabiliti account e revochi sessioni;
 - gestisca impostazioni globali;
@@ -132,7 +138,7 @@ Il prodotto deve mantenere separati almeno questi domini:
 
 La presenza di un contenuto nel catalogo condiviso non deve rivelare chi lo ha visto, possiede, valutato o aggiunto alla propria libreria.
 
-Un'attività personale di dominio è distinta dalla sua eventuale pubblicazione nel social (`PD-019`, `PD-036`): l'eventuale automazione della pubblicazione deve comunque restare subordinata alle impostazioni di visibilità della sezione `attività` e disattivabile dall'utente *(regola di riconciliazione da finalizzare prima del rilascio social; vedi §8.5 e `PD-036`)*.
+Un'attività personale di dominio è distinta dalla sua eventuale pubblicazione nel social (`PD-019`, `PD-036`): l'eventuale automazione della pubblicazione deve comunque restare subordinata alle impostazioni di visibilità della sezione `attività` e disattivabile dall'utente _(regola di riconciliazione da finalizzare prima del rilascio social; vedi §8.5 e `PD-036`)_.
 
 ---
 
@@ -143,6 +149,7 @@ Un'attività personale di dominio è distinta dalla sua eventuale pubblicazione 
 Ogni installazione mantiene il proprio catalogo condiviso tra gli utenti di quella stessa installazione.
 
 Il catalogo può contenere:
+
 - film;
 - serie TV;
 - anime;
@@ -159,6 +166,7 @@ Il catalogo non è un servizio globale centralizzato condiviso tra tutte le inst
 Oryven predispone un'architettura ad adapter multipli per interrogare fonti di metadati con fallback e fusione dei risultati (`PD-012`), senza obbligare l'integrazione di più provider nella prima release (`PD-041`).
 
 Requisiti progettuali:
+
 - adapter separati per provider;
 - identificativi esterni namespaced;
 - matching e deduplicazione;
@@ -175,6 +183,7 @@ Requisiti progettuali:
 ### 6.1 Gestione della libreria
 
 L'utente deve poter aggiungere contenuti alla propria libreria e gestirli con stati quali:
+
 - `planned`
 - `in_progress`
 - `completed`
@@ -182,6 +191,7 @@ L'utente deve poter aggiungere contenuti alla propria libreria e gestirli con st
 - `dropped`
 
 Sono previsti:
+
 - note personali private;
 - valutazioni personali (indipendenti da eventuale recensione pubblica, `PD-033`);
 - collezioni/liste;
@@ -199,6 +209,7 @@ La UI deve presentare le informazioni in modo progressivo: semplice per le opera
 ### 6.3 Cronologia
 
 Le attività sono eventi storici e non semplici campi sovrascritti:
+
 - un rewatch crea una nuova attività distinta;
 - correzioni, cancellazioni e importazioni non devono distruggere silenziosamente la storia senza una policy esplicita;
 - le operazioni di import devono essere idempotenti quando possibile;
@@ -209,8 +220,9 @@ Le attività sono eventi storici e non semplici campi sovrascritti:
 ## 7. Statistiche
 
 Oryven deve offrire nella v1 delle statistiche una vista approfondita e configurabile basata sui dati e sulle attività della libreria (`PD-040`), includendo:
+
 - contenuti iniziati e completati;
-- tempo di visione *(previa definizione formale della formula: durata nominale, durata effettiva o stima)*;
+- tempo di visione _(previa definizione formale della formula: durata nominale, durata effettiva o stima)_;
 - distribuzione per genere, anno e formato;
 - timeline e andamento nel tempo;
 - statistiche per serie, stagione ed episodio;
@@ -227,6 +239,7 @@ Le metriche, le formule, le finestre temporali e la gestione dei dati mancanti/i
 La community è locale alla singola installazione (`PD-016`). Non è prevista federazione tra istanze né un servizio social centrale Oryven.
 
 La prima release community comprenderà tutte le funzionalità social approvate (`PD-039`):
+
 - profili con privacy per sezione;
 - relazioni (amicizie, follower, block rigoroso, mute);
 - feed cronologico e ranking;
@@ -243,6 +256,7 @@ La community resta fuori dal perimetro della Milestone 2 (dedicata a Movies + TM
 ### 8.2 Profili, visibilità per sezione e non-indicizzazione
 
 La privacy è configurabile **per sezione** (`PD-026`):
+
 - `profilo`
 - `libreria`
 - `attività`
@@ -250,10 +264,12 @@ La privacy è configurabile **per sezione** (`PD-026`):
 - `liste`
 
 Impostazioni iniziali approvate (`PD-027`):
+
 - **`profilo`:** visibile alla community dell'istanza per default (sostituisce il precedente default privato registrato in `PD-017`).
 - **`libreria`, `attività`, `recensioni`, `liste`:** privati per default.
 
 Regole vincolanti:
+
 - La visibilità pubblica anonima su Internet **non è approvata** dal secondo ciclo e resta disabilitata salvo futura decisione esplicita.
 - Ogni sezione personale rispetta la propria policy indipendente lato server: il fatto che il profilo sia visibile alla community non deve esporre dati di libreria, attività, recensioni o liste.
 - **Divieto assoluto di indicizzazione (`PD-028`):** i contenuti Oryven non devono essere indicizzabili dai motori di ricerca. Il controllo deve avvenire tramite autorizzazione lato server (e header/meta anti-indicizzazione come misura accessoria, non sostitutiva); `robots.txt` non va usato come controllo di sicurezza, e URL/preview/metadata non devono rivelare contenuti privati.
@@ -261,39 +277,45 @@ Regole vincolanti:
 ### 8.3 Relazioni e block rigoroso
 
 Sono previsti due modelli distinti (`PD-018`):
+
 - **Amicizia reciproca:** richiede richiesta e accettazione; non va mai dedotta automaticamente dal follow reciproco.
 - **Follower:** relazione unidirezionale. Il proprietario del profilo può scegliere se accettare automaticamente i nuovi follower oppure richiedere l'approvazione manuale (`PD-030`).
 
 Blocco e silenziamento sono distinti:
-- **Block rigoroso e reciproco (`PD-031`):** gli utenti bloccati non possono trovarsi né interagire attraverso profili, contenuti, ricerca utenti, follow, amicizie, feed, commenti, reazioni o liste condivise. Il blocco prevale sulle relazioni esistenti ed è applicato lato server in modo simmetrico. *(Resta da specificare come un moderatore esamini contenuti segnalati tra utenti che si sono bloccati senza ripristinare visibilità tra loro.)*
+
+- **Block rigoroso e reciproco (`PD-031`):** gli utenti bloccati non possono trovarsi né interagire attraverso profili, contenuti, ricerca utenti, follow, amicizie, feed, commenti, reazioni o liste condivise. Il blocco prevale sulle relazioni esistenti ed è applicato lato server in modo simmetrico. _(Resta da specificare come un moderatore esamini contenuti segnalati tra utenti che si sono bloccati senza ripristinare visibilità tra loro.)_
 - **Mute:** nasconde o riduce la presenza di contenuti nel feed personale senza interrompere necessariamente la relazione.
 
 ### 8.4 Feed
 
 Il feed combina (`PD-019`, `PD-032`):
+
 - feed personale di amici e account seguiti;
 - sezione separata per scoprire contenuti e utenti.
 
 Ordinamenti selezionabili:
+
 - **cronologico:** deve restare sempre disponibile;
 - **ranking semplice e spiegabile:** elaborato localmente nell'istanza, senza penalizzare arbitrariamente chi pubblica poco e senza inviare dati personali a servizi centrali.
 
 ### 8.5 Interazioni approvate e attività social
 
 Funzionalità social approvate (`PD-020`, `PD-033`–`PD-037`):
-- **Voto e recensione separati (`PD-033`):** il voto è indipendente; la recensione scritta è facoltativa. *(Scala esatta e relazione tra voto personale e voto pubblico da specificare.)*
+
+- **Voto e recensione separati (`PD-033`):** il voto è indipendente; la recensione scritta è facoltativa. _(Scala esatta e relazione tra voto personale e voto pubblico da specificare.)_
 - **Like e set limitato di reazioni (`PD-034`):** reazioni in numero limitato (es. ❤️, 😂, 😮 come esempi indicativi; catalogo definitivo e regole di modifica/rimozione da specificare).
-- **Commenti:** interazione sui contenuti condivisi *(threading e moderazione conversazioni da specificare)*.
+- **Commenti:** interazione sui contenuti condivisi _(threading e moderazione conversazioni da specificare)_.
 - **Liste condivise e liste collaborative (`PD-035`):** con permessi espliciti (es. proprietario, editor, lettore — ruoli e gestione inviti/conflitti da specificare).
 - **Attività social automatizzabili (`PD-036`):** la pubblicazione delle attività nel social è automatizzabile e l'utente deve poterla disattivare.
-  - *Questione aperta / tensione con `PD-011`:* la regola raccomandata nella baseline è che l'autopubblicazione non possa mai superare la visibilità della sezione `attività` (privata per default, quindi nessuna pubblicazione implicita finché l'utente non rende la sezione condivisibile), ma la regola esatta e gli eventi pubblicabili restano da finalizzare prima del rilascio social.
-- **Sondaggi avanzati (`PD-037`):** supporto a anonimato, voto multiplo, modifica del voto, scadenza e configurazione della visibilità dei risultati *(dettagli operativi da specificare)*.
+  - _Questione aperta / tensione con `PD-011`:_ la regola raccomandata nella baseline è che l'autopubblicazione non possa mai superare la visibilità della sezione `attività` (privata per default, quindi nessuna pubblicazione implicita finché l'utente non rende la sezione condivisibile), ma la regola esatta e gli eventi pubblicabili restano da finalizzare prima del rilascio social.
+- **Sondaggi avanzati (`PD-037`):** supporto a anonimato, voto multiplo, modifica del voto, scadenza e configurazione della visibilità dei risultati _(dettagli operativi da specificare)_.
 
 **Esclusioni confermate:** messaggi privati e gruppi non sono requisiti approvati.
 
 ### 8.6 Moderazione
 
 La prima release community richiede moderazione completa (`PD-038`):
+
 - segnalazione di contenuti e utenti;
 - gestione delle segnalazioni con motivazioni registrate;
 - audit delle azioni di moderazione;
@@ -313,6 +335,7 @@ L'amministratore/moderatore non ottiene per questo accesso alle librerie private
 La migrazione da tracker esterni è realizzata esclusivamente come **plugin esterno dedicato** (`PD-042`), fuori dal codice core di Oryven.
 
 Prima di implementare un plugin importer:
+
 - esaminare export reali nel repository del plugin dedicato;
 - documentare lo schema effettivo e le differenze tra versioni;
 - identificare mapping e limiti;
@@ -338,6 +361,7 @@ L'export deve distinguere i dati personali dai metadati condivisi e includere le
 Il core deve essere completo nelle funzionalità essenziali (`PD-006`). I plugin aggiungono integrazioni e capacità opzionali, non sbloccano artificialmente funzionalità fondamentali.
 
 I plugin potranno:
+
 - integrare servizi esterni;
 - importare e sincronizzare media e attività tramite plugin esterni dedicati (`PD-042`, es. `oryven-plugin-streamvault`);
 - sottoscrivere eventi;
@@ -360,6 +384,7 @@ L'SDK completo, il runtime out-of-process, il dispatcher eventi, i job plugin e 
 ### 10.3 Provider e plugin
 
 I provider di metadati e i plugin sono concetti distinti:
+
 - **provider:** alimentano il catalogo con metadati (TMDB primo provider attivo, `PD-041`);
 - **plugin:** estendono il prodotto o integrano servizi (es. importer esterni `PD-042`, StreamVault, Jellyfin, Trakt).
 
@@ -385,6 +410,7 @@ Sono previsti progressivamente: paginazione e filtri coerenti, errori strutturat
 ### 11.2 Filosofia d'interazione
 
 L'esperienza deve essere ibrida (`PD-004`, `PD-005`):
+
 - semplice e immediata nelle attività quotidiane;
 - dettagliata e configurabile nei flussi avanzati;
 - coerente tra libreria, catalogo, statistiche e community;
@@ -404,6 +430,7 @@ Non è richiesto un sistema esteso di layout liberamente componibili o widget tr
 ## 12. Piattaforme
 
 La piattaforma iniziale è:
+
 - Web app responsive.
 - PWA installabile (`PD-013`).
 
@@ -414,6 +441,7 @@ Non sono previste applicazioni native dedicate nella prima fase.
 ## 13. Autenticazione, identità e sessioni
 
 Le decisioni consolidate includono:
+
 - provider OIDC esterno generico (`PD-021`);
 - identità federata basata sulla coppia `(issuer, subject)`;
 - nessun account linking automatico basato soltanto sull'email;
@@ -513,7 +541,7 @@ Il PRD non costituisce certificazione di implementazione. Stato verificabile nel
     - **Catalogo e stagioni/episodi TV:** estensione schema `tv_show_details`, `tv_seasons`, `tv_episodes` (`0008_common_gamora.sql`), import deduplicato/concorrente TMDB (`POST /api/v1/tv/tmdb/:tmdbId/import`), sync on-demand per stagione (`GET /api/v1/tv/:mediaItemId/seasons/:seasonNumber`), regola Season 0 (`Specials`) tracciabile manualmente ma esclusa da completamento automatico e percentuale.
     - **Tracking episodico, Next Up e libreria unificata:** `media_activity.tv_episode_id` (`ON DELETE RESTRICT`) per visioni/rewatch per episodio, `POST /api/v1/tv/:mediaItemId/seasons/:seasonNumber/watch`, `GET /api/v1/activity/next-up`, filtro `mediaType` + avanzamento serie su `GET /api/v1/library`.
     - **Collezioni private ordinate:** `collections` & `collection_items` (`0009_collections_rls.sql`, PostgreSQL RLS con `oryven_app`, `visibility = 'private'` e `ON DELETE RESTRICT`), CRUD + riordino esplicito (`/api/v1/collections/*`).
-    - **UI Web:** `/tv/:mediaItemId` e `/tv/tmdb/:tmdbId` con selettore stagioni, badge `Specials`, episodi/rewatch, **Mark season watched**; `/collections` e `/collections/:collectionId` con riordino accessibile da tastiera; picker rapido *Add to collection* su film e serie; **Next Up** su Home, filtro tipo su `/library` e badge episodio `SxxEyy` su `/history`.
+    - **UI Web:** `/tv/:mediaItemId` e `/tv/tmdb/:tmdbId` con selettore stagioni, badge `Specials`, episodi/rewatch, **Mark season watched**; `/collections` e `/collections/:collectionId` con riordino accessibile da tastiera; picker rapido _Add to collection_ su film e serie; **Next Up** su Home, filtro tipo su `/library` e badge episodio `SxxEyy` su `/history`.
   - **M4 (Milestone 4 — Statistics, Goals, Portable Export & Registration Modes):**
     - **Statistiche e obiettivi (`PD-040`):** `user_goals` con PostgreSQL RLS (`0010_strange_sage.sql`, `0011_goals_and_invites_rls.sql`), `GET /api/v1/statistics`, CRUD `/api/v1/statistics/goals`, tempo di visione stimato (durata film + runtime episodio/serie, fallback esplicito escluso se mancante), streak giornalieri UTC, distribuzione voti, top generi e timeline mensile; pagina `/statistics`.
     - **Export portabile v1.0:** `GET /api/v1/export` (profilo, libreria, cronologia, collezioni, obiettivi in JSON scaricabile dalla scheda Account in `/settings`).
