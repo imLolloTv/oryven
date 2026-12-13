@@ -13,7 +13,6 @@ import {
   EmptyState,
   Input,
   PosterSkeleton,
-  ProgressBar,
   Skeleton,
   buttonVariants,
   useToast,
@@ -341,11 +340,6 @@ export function OverviewPage() {
                           {item.nextEpisode.name}
                         </p>
                       </div>
-
-                      <ProgressBar
-                        value={item.completionPercentage}
-                        label={`${item.title} progress`}
-                      />
 
                       <div className="flex items-center justify-end pt-0.5">
                         <Button
