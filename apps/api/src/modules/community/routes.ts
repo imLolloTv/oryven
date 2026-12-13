@@ -1689,21 +1689,61 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
   });
 
   app.get("/api/v1/moderation/reports", requireRole("ADMIN"), async (c) => {
+    const statusFilter = c.req.query("status");
+    const targetTypeFilter = c.req.query("targetType");
+    const conditions = [];
+    if (statusFilter && ["open", "resolved", "dismissed"].includes(statusFilter)) {
+      conditions.push(eq(moderationReports.status, statusFilter));
+    }
+    if (
+      targetTypeFilter &&
+      ["user", "review", "comment", "collection"].includes(targetTypeFilter)
+    ) {
+      conditions.push(eq(moderationReports.targetType, targetTypeFilter));
+    }
+
     const rows = await deps.db
       .select()
       .from(moderationReports)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(desc(moderationReports.createdAt))
       .limit(100);
+
+    const userIds = Array.from(
+      new Set(
+        rows
+          .flatMap((r) => [r.reporterId, r.resolvedByUserId])
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    const userMap = new Map<string, { username: string; displayName: string | null }>();
+    if (userIds.length > 0) {
+      const userRows = await deps.db
+        .select({ id: users.id, username: users.username, displayName: users.displayName })
+        .from(users)
+        .where(inArray(users.id, userIds));
+      for (const u of userRows) {
+        userMap.set(u.id, { username: u.username, displayName: u.displayName });
+      }
+    }
+
     return c.json(
       {
         items: rows.map((r) => ({
           id: r.id,
           reporterId: r.reporterId,
+          reporterUsername: r.reporterId ? (userMap.get(r.reporterId)?.username ?? null) : null,
+          reporterDisplayName: r.reporterId
+            ? (userMap.get(r.reporterId)?.displayName ?? null)
+            : null,
           targetType: r.targetType,
           targetId: r.targetId,
           category: r.category,
           reason: r.reason,
           status: r.status,
+          resolvedByUsername: r.resolvedByUserId
+            ? (userMap.get(r.resolvedByUserId)?.username ?? null)
+            : null,
           resolutionNote: r.resolutionNote,
           createdAt: r.createdAt.toISOString(),
         })),
@@ -1901,5 +1941,82 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       .orderBy(desc(moderationAppeals.createdAt))
       .limit(100);
     return c.json({ items: rows }, 200);
+  });
+
+  app.post("/api/v1/moderation/appeals/:appealId/resolve", requireRole("ADMIN"), async (c) => {
+    const auth = getAuthContext(c);
+    const appealId = c.req.param("appealId");
+    const raw = (await c.req.json().catch(() => ({}))) as {
+      status?: string;
+      decisionNote?: string;
+    };
+    const nextStatus = raw.status === "upheld" || raw.status === "overturned" ? raw.status : null;
+    if (!nextStatus) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Status must be 'upheld' or 'overturned'",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const [appeal] = await deps.db
+      .select()
+      .from(moderationAppeals)
+      .where(eq(moderationAppeals.id, appealId))
+      .limit(1);
+    if (!appeal) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Moderation appeal not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    const [updated] = await deps.db
+      .update(moderationAppeals)
+      .set({
+        status: nextStatus,
+        reviewedByUserId: auth.user.id,
+        decisionNote: raw.decisionNote?.trim() || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(moderationAppeals.id, appealId))
+      .returning();
+
+    if (nextStatus === "overturned") {
+      const [origAction] = await deps.db
+        .select()
+        .from(moderationActions)
+        .where(eq(moderationActions.id, appeal.actionId))
+        .limit(1);
+      if (origAction?.action === "suspend_user" && origAction.targetType === "user") {
+        await deps.db
+          .update(users)
+          .set({ isActive: true, updatedAt: new Date() })
+          .where(eq(users.id, origAction.targetId));
+      } else if (origAction?.action === "hide_content" && origAction.targetType === "review") {
+        await deps.db
+          .update(reviews)
+          .set({ isHidden: false, updatedAt: new Date() })
+          .where(eq(reviews.id, origAction.targetId));
+      } else if (origAction?.action === "hide_content" && origAction.targetType === "comment") {
+        await deps.db
+          .update(socialComments)
+          .set({ isHidden: false, updatedAt: new Date() })
+          .where(eq(socialComments.id, origAction.targetId));
+      }
+    }
+
+    return c.json({ appeal: updated }, 200);
   });
 }
