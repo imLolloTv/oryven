@@ -100,6 +100,216 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     });
   });
 
+  // ── Public Client Scripts & Allowlisted Public Assets (opt-in `ui.script`) ──
+  function readUserPluginConfig(
+    manifestJson: unknown,
+    configJson: unknown,
+    options: { includeSecrets: boolean },
+  ): Record<string, unknown> {
+    const manifest = manifestJson as {
+      configSchema?: Array<{ key?: string; type?: string }>;
+    };
+    const secretKeys = new Set(
+      (manifest.configSchema ?? [])
+        .filter((f) => f.type === "secret" && typeof f.key === "string")
+        .map((f) => f.key as string),
+    );
+    const raw =
+      configJson && typeof configJson === "object" && !Array.isArray(configJson)
+        ? (configJson as Record<string, unknown>)
+        : {};
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(raw)) {
+      if (key.startsWith("_")) continue;
+      if (secretKeys.has(key)) {
+        if (options.includeSecrets) {
+          out[key] = typeof value === "string" && value.length > 0 ? "••••••••" : "";
+        }
+        continue;
+      }
+      out[key] = value;
+    }
+    return out;
+  }
+
+  app.get("/api/v1/plugins/client-scripts", async (c) => {
+    const active = await deps.db
+      .select({
+        id: installedPlugins.id,
+        name: installedPlugins.name,
+        version: installedPlugins.version,
+        manifestJson: installedPlugins.manifestJson,
+        configJson: installedPlugins.configJson,
+        approvedPermissions: installedPlugins.approvedPermissions,
+      })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.status, "active"));
+
+    const items: Array<{
+      pluginId: string;
+      pluginName: string;
+      pluginVersion: string;
+      id: string;
+      scriptUrl: string;
+      description?: string;
+      config: Record<string, unknown>;
+    }> = [];
+
+    for (const plugin of active) {
+      if (!plugin.approvedPermissions.includes("ui.script")) continue;
+      const manifest = plugin.manifestJson as {
+        clientScripts?: Array<{ id?: string; entryPath?: string; description?: string }>;
+      };
+      const scripts = Array.isArray(manifest.clientScripts) ? manifest.clientScripts : [];
+      if (scripts.length === 0) continue;
+
+      const publicConfig = readUserPluginConfig(plugin.manifestJson, plugin.configJson, {
+        includeSecrets: false,
+      });
+
+      for (const script of scripts) {
+        if (
+          typeof script.id !== "string" ||
+          typeof script.entryPath !== "string" ||
+          script.entryPath.includes("..") ||
+          script.entryPath.startsWith("/")
+        ) {
+          continue;
+        }
+        items.push({
+          pluginId: plugin.id,
+          pluginName: plugin.name,
+          pluginVersion: plugin.version,
+          id: script.id,
+          scriptUrl: `/api/v1/plugins/${encodeURIComponent(plugin.id)}/public/${script.entryPath}`,
+          ...(typeof script.description === "string" ? { description: script.description } : {}),
+          config: publicConfig,
+        });
+      }
+    }
+
+    return c.json({ items }, 200, { "cache-control": "no-store" });
+  });
+
+  app.get("/api/v1/plugins/:pluginId/public/*", async (c) => {
+    const pluginId = c.req.param("pluginId");
+    if (!/^[a-z][a-z0-9-]{2,63}$/.test(pluginId)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid plugin ID",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const [plugin] = await deps.db
+      .select({
+        status: installedPlugins.status,
+        approvedPermissions: installedPlugins.approvedPermissions,
+        manifestJson: installedPlugins.manifestJson,
+      })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.id, pluginId))
+      .limit(1);
+
+    if (
+      !plugin ||
+      plugin.status !== "active" ||
+      !plugin.approvedPermissions.includes("ui.script")
+    ) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Plugin is not active or lacks ui.script permission",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+
+    const prefix = `/api/v1/plugins/${pluginId}/public/`;
+    const rawRelPath = decodeURIComponent(c.req.path.slice(prefix.length)).replace(/^\/+/, "");
+    if (!rawRelPath || rawRelPath.includes("..")) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid asset path",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const manifest = plugin.manifestJson as {
+      clientScripts?: Array<{ entryPath?: string; publicAssets?: string[] }>;
+    };
+    const allowlisted = new Set<string>();
+    for (const script of manifest.clientScripts ?? []) {
+      if (typeof script.entryPath === "string") allowlisted.add(script.entryPath);
+      for (const asset of script.publicAssets ?? []) {
+        if (typeof asset === "string") allowlisted.add(asset);
+      }
+    }
+
+    if (!allowlisted.has(rawRelPath)) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            message: "Public plugin asset not declared in manifest",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    const pluginDir = resolve(pluginsRootDir, pluginId);
+    const targetFile = resolve(pluginDir, rawRelPath);
+    if (!targetFile.startsWith(`${pluginDir}${sep}`)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid asset path",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    try {
+      const content = await readFile(targetFile);
+      const mime =
+        ASSET_MIME_TYPES[extname(targetFile).toLowerCase()] ?? "application/octet-stream";
+      return c.body(content, 200, {
+        "content-type": mime,
+        "cache-control": "no-cache",
+        "x-content-type-options": "nosniff",
+      });
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            message: "Plugin public asset not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+  });
+
   // ── Bundled Plugin UI Assets (extracted from uploaded .zip) ────────────────
   app.get("/api/v1/plugins/:pluginId/assets/*", async (c) => {
     const pluginId = c.req.param("pluginId");
@@ -1050,6 +1260,260 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         requestedPermissions: manifest.permissions,
       },
       201,
+    );
+  });
+
+  app.get("/api/v1/admin/plugins/:pluginId/config", async (c) => {
+    const pluginId = c.req.param("pluginId");
+    const [plugin] = await deps.db
+      .select({
+        id: installedPlugins.id,
+        status: installedPlugins.status,
+        manifestJson: installedPlugins.manifestJson,
+        configJson: installedPlugins.configJson,
+        approvedPermissions: installedPlugins.approvedPermissions,
+      })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.id, pluginId))
+      .limit(1);
+
+    if (!plugin) {
+      return c.json(
+        {
+          error: { code: "NOT_FOUND", message: "Plugin not found", requestId: c.get("requestId") },
+        },
+        404,
+      );
+    }
+
+    const manifest = validatePluginManifest(plugin.manifestJson);
+    return c.json(
+      {
+        pluginId: plugin.id,
+        status: plugin.status,
+        approvedPermissions: plugin.approvedPermissions,
+        configSchema: manifest.configSchema,
+        config: readUserPluginConfig(plugin.manifestJson, plugin.configJson, {
+          includeSecrets: true,
+        }),
+      },
+      200,
+    );
+  });
+
+  app.put("/api/v1/admin/plugins/:pluginId/config", async (c) => {
+    const auth = getAuthContext(c);
+    const pluginId = c.req.param("pluginId");
+    const body = (await c.req.json().catch(() => null)) as {
+      config?: Record<string, unknown>;
+    } | null;
+
+    if (!body || !body.config || typeof body.config !== "object" || Array.isArray(body.config)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Body must include a 'config' object",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const [plugin] = await deps.db
+      .select({
+        id: installedPlugins.id,
+        manifestJson: installedPlugins.manifestJson,
+        configJson: installedPlugins.configJson,
+      })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.id, pluginId))
+      .limit(1);
+
+    if (!plugin) {
+      return c.json(
+        {
+          error: { code: "NOT_FOUND", message: "Plugin not found", requestId: c.get("requestId") },
+        },
+        404,
+      );
+    }
+
+    const manifest = validatePluginManifest(plugin.manifestJson);
+    const existingRaw =
+      plugin.configJson &&
+      typeof plugin.configJson === "object" &&
+      !Array.isArray(plugin.configJson)
+        ? (plugin.configJson as Record<string, unknown>)
+        : {};
+
+    const nextConfig: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(existingRaw)) {
+      if (k.startsWith("_")) nextConfig[k] = v;
+    }
+
+    for (const field of manifest.configSchema) {
+      const incoming = body.config[field.key];
+      if (incoming === undefined || incoming === null || incoming === "") {
+        if (field.type === "secret" && typeof existingRaw[field.key] === "string") {
+          nextConfig[field.key] = existingRaw[field.key];
+          continue;
+        }
+        if (field.required) {
+          return c.json(
+            {
+              error: {
+                code: "VALIDATION_ERROR",
+                message: `Configuration field '${field.key}' is required`,
+                requestId: c.get("requestId"),
+              },
+            },
+            400,
+          );
+        }
+        continue;
+      }
+
+      switch (field.type) {
+        case "boolean": {
+          if (typeof incoming !== "boolean") {
+            return c.json(
+              {
+                error: {
+                  code: "VALIDATION_ERROR",
+                  message: `Field '${field.key}' must be a boolean`,
+                  requestId: c.get("requestId"),
+                },
+              },
+              400,
+            );
+          }
+          nextConfig[field.key] = incoming;
+          break;
+        }
+        case "number": {
+          const num = typeof incoming === "number" ? incoming : Number(incoming);
+          if (!Number.isFinite(num)) {
+            return c.json(
+              {
+                error: {
+                  code: "VALIDATION_ERROR",
+                  message: `Field '${field.key}' must be a finite number`,
+                  requestId: c.get("requestId"),
+                },
+              },
+              400,
+            );
+          }
+          nextConfig[field.key] = num;
+          break;
+        }
+        case "url": {
+          if (typeof incoming !== "string") {
+            return c.json(
+              {
+                error: {
+                  code: "VALIDATION_ERROR",
+                  message: `Field '${field.key}' must be a URL string`,
+                  requestId: c.get("requestId"),
+                },
+              },
+              400,
+            );
+          }
+          const trimmed = incoming.trim();
+          const isRelativePath = trimmed.startsWith("/") && !trimmed.startsWith("//");
+          if (!isRelativePath) {
+            try {
+              const parsed = new URL(trimmed);
+              if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+                throw new Error("Unsupported protocol");
+              }
+            } catch {
+              return c.json(
+                {
+                  error: {
+                    code: "VALIDATION_ERROR",
+                    message: `Field '${field.key}' must be a valid http(s) URL or relative path`,
+                    requestId: c.get("requestId"),
+                  },
+                },
+                400,
+              );
+            }
+          }
+          nextConfig[field.key] = trimmed;
+          break;
+        }
+        case "select": {
+          if (
+            typeof incoming !== "string" ||
+            (field.options && field.options.length > 0 && !field.options.includes(incoming))
+          ) {
+            return c.json(
+              {
+                error: {
+                  code: "VALIDATION_ERROR",
+                  message: `Field '${field.key}' must be one of: ${(field.options ?? []).join(", ")}`,
+                  requestId: c.get("requestId"),
+                },
+              },
+              400,
+            );
+          }
+          nextConfig[field.key] = incoming;
+          break;
+        }
+        case "secret":
+        case "string": {
+          if (typeof incoming !== "string") {
+            return c.json(
+              {
+                error: {
+                  code: "VALIDATION_ERROR",
+                  message: `Field '${field.key}' must be a string`,
+                  requestId: c.get("requestId"),
+                },
+              },
+              400,
+            );
+          }
+          if (field.type === "secret" && incoming === "••••••••" && existingRaw[field.key]) {
+            nextConfig[field.key] = existingRaw[field.key];
+          } else {
+            nextConfig[field.key] = incoming.trim();
+          }
+          break;
+        }
+      }
+    }
+
+    await deps.db.transaction(async (tx) => {
+      await tx
+        .update(installedPlugins)
+        .set({
+          configJson: nextConfig,
+          updatedAt: new Date(),
+        })
+        .where(eq(installedPlugins.id, pluginId));
+
+      await tx.insert(pluginAuditLogs).values({
+        pluginId,
+        actorUserId: auth.user.id,
+        action: "configure",
+        details: {
+          updatedKeys: Object.keys(nextConfig).filter((k) => !k.startsWith("_")),
+        },
+      });
+    });
+
+    return c.json(
+      {
+        pluginId,
+        config: readUserPluginConfig(plugin.manifestJson, nextConfig, { includeSecrets: true }),
+      },
+      200,
     );
   });
 

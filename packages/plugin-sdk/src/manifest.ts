@@ -33,6 +33,12 @@ export const pluginScheduledJobSchema = z.object({
   maxRetries: z.number().int().min(0).max(10).default(3),
 });
 
+const safeRelativePathSchema = z
+  .string()
+  .max(256)
+  .regex(/^[A-Za-z0-9._/-]+$/)
+  .refine((p) => !p.includes("..") && !p.startsWith("/"), "Path must be a safe relative path");
+
 export const pluginUiExtensionSchema = z.object({
   id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
   point: pluginUiExtensionPointSchema,
@@ -40,15 +46,14 @@ export const pluginUiExtensionSchema = z.object({
   description: z.string().max(256).optional(),
   route: z.string().max(128).optional(),
   entryUrl: z.string().url().max(2048).optional(),
-  entryPath: z
-    .string()
-    .max(256)
-    .regex(/^[A-Za-z0-9._/-]+$/)
-    .refine(
-      (p) => !p.includes("..") && !p.startsWith("/"),
-      "entryPath must be a safe relative path",
-    )
-    .optional(),
+  entryPath: safeRelativePathSchema.optional(),
+});
+
+export const pluginClientScriptSchema = z.object({
+  id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
+  entryPath: safeRelativePathSchema,
+  description: z.string().max(256).optional(),
+  publicAssets: z.array(safeRelativePathSchema).default([]),
 });
 
 export const pluginDependencySchema = z.object({
@@ -78,6 +83,7 @@ export const pluginManifestSchema = z.object({
   events: z.array(coreEventTypeSchema).default([]),
   jobs: z.array(pluginScheduledJobSchema).default([]),
   uiExtensions: z.array(pluginUiExtensionSchema).default([]),
+  clientScripts: z.array(pluginClientScriptSchema).default([]),
   dependencies: z.array(pluginDependencySchema).default([]),
 });
 
