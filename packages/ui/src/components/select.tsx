@@ -287,6 +287,9 @@ export function Select({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
+        aria-activedescendant={
+          open && activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined
+        }
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         aria-describedby={ariaDescribedBy}
@@ -295,7 +298,7 @@ export function Select({
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleKeyDown}
         className={cn(
-          "inline-flex w-full min-h-11 sm:min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border border-ink/[0.11] bg-canvas-subtle px-3.5 py-2 text-left text-base sm:text-sm text-ink transition-all duration-150 hover:border-ink/[0.22] focus:border-accent/80 focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50",
+          "inline-flex w-full min-h-11 sm:min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border border-ink/[0.11] bg-canvas-subtle px-3.5 py-2 text-left text-base sm:text-sm text-ink transition-[border-color,background-color,box-shadow] duration-150 hover:border-ink/[0.22] focus:border-accent/80 focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50",
           open && "border-accent/75 ring-2 ring-accent/22",
           hasError &&
             "border-state-crimson/65 focus:border-state-crimson focus:ring-state-crimson/25",
@@ -343,7 +346,7 @@ export function Select({
               width: coords.width,
               maxHeight: coords.maxHeight,
             }}
-            className="animate-scale-in z-[80] overflow-y-auto rounded-xl border border-ink/[0.14] bg-surface p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.72)]"
+            className="animate-scale-in z-[80] overflow-y-auto overscroll-contain rounded-xl border border-ink/[0.14] bg-surface p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.72)]"
           >
             {options.map((opt, idx) => {
               const isSelected = opt.value === currentValue;
@@ -359,7 +362,9 @@ export function Select({
                     </div>
                   )}
                   <button
+                    id={`${listboxId}-option-${idx}`}
                     type="button"
+                    tabIndex={-1}
                     // biome-ignore lint/a11y/useSemanticElements: Custom option item inside select listbox
                     role="option"
                     data-option-index={idx}

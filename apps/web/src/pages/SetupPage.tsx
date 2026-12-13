@@ -277,6 +277,8 @@ export function SetupPage() {
                         id="setup-username"
                         name="username"
                         autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
                         required
                         value={username}
                         onChange={(event) => setUsername(event.target.value)}
@@ -296,6 +298,7 @@ export function SetupPage() {
                     <Input
                       id="setup-display-name"
                       name="displayName"
+                      autoComplete="name"
                       value={displayName}
                       onChange={(event) => setDisplayName(event.target.value)}
                       placeholder="e.g. Lorenzo"

@@ -10,6 +10,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   Input,
@@ -58,6 +59,7 @@ export function CollectionDetailPage() {
   const [editDescription, setEditDescription] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingCollection, setDeletingCollection] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [removingItemId, setRemovingItemId] = useState<string | null>(null);
   const [collaborators, setCollaborators] = useState<
@@ -271,9 +273,14 @@ export function CollectionDetailPage() {
             <AlertCircle className="h-4 w-4 text-state-crimson-soft" />
             <span>{error ?? "Collection not found."}</span>
           </div>
-          <Link to="/collections" className={buttonVariants({ variant: "secondary", size: "sm" })}>
-            {t("collections.backToCollections")}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => void loadCollection()}>
+              {t("common.retry")}
+            </Button>
+            <Link to="/collections" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              {t("collections.backToCollections")}
+            </Link>
+          </div>
         </CardContent>
       </Card>
     );
@@ -326,7 +333,7 @@ export function CollectionDetailPage() {
               variant="danger"
               size="sm"
               disabled={deletingCollection}
-              onClick={() => void handleDeleteCollection()}
+              onClick={() => setConfirmDeleteOpen(true)}
             >
               <Trash2 className="h-3.5 w-3.5" />
               {deletingCollection ? "Deleting…" : "Delete"}
@@ -551,6 +558,19 @@ export function CollectionDetailPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={async () => {
+          setConfirmDeleteOpen(false);
+          await handleDeleteCollection();
+        }}
+        title={`Delete "${collection.name}"?`}
+        description="This permanently deletes the collection and its ordering. Titles remain in your personal library."
+        confirmLabel="Delete collection"
+        busy={deletingCollection}
+      />
     </div>
   );
 }

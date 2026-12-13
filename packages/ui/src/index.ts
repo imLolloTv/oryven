@@ -15,6 +15,7 @@ export {
   type ContextMenuAction,
   type ContextMenuProps,
 } from "./components/context-menu.tsx";
+export { ConfirmDialog, type ConfirmDialogProps } from "./components/confirm-dialog.tsx";
 export { Dialog, type DialogProps } from "./components/dialog.tsx";
 export {
   DropdownItem,

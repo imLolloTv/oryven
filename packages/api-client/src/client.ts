@@ -490,6 +490,9 @@ export class OryvenApiClient {
     if (query?.status) params.set("status", query.status);
     if (query?.inWatchlist !== undefined) params.set("inWatchlist", String(query.inWatchlist));
     if (query?.q) params.set("q", query.q);
+    if (query?.minRating !== undefined) params.set("minRating", String(query.minRating));
+    if (query?.unrated !== undefined) params.set("unrated", String(query.unrated));
+    if (query?.releaseYear !== undefined) params.set("releaseYear", String(query.releaseYear));
     if (query?.sort) params.set("sort", query.sort);
     const qs = params.toString();
     return this.request(`/api/v1/library${qs ? `?${qs}` : ""}`, paginatedLibraryResponseSchema);

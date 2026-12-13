@@ -3,6 +3,7 @@ import type { ActivityEntry, PaginatedActivityResponse } from "@oryven/shared";
 import {
   Badge,
   Button,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   Input,
@@ -14,7 +15,7 @@ import {
 } from "@oryven/ui";
 import { AlertCircle, Calendar, Clock, Compass, Pencil, Repeat, Trash2 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -50,16 +51,27 @@ export function HistoryPage() {
   const { markSessionExpired } = useAuth();
   const { t } = useI18n();
   const { notify } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [page, setPage] = useState(1);
+  const page = useMemo(() => {
+    const parsed = Number(searchParams.get("page"));
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  }, [searchParams]);
+
+  const setPage = (nextPage: number) => {
+    setSearchParams(nextPage > 1 ? { page: String(nextPage) } : {}, { replace: true });
+  };
+
   const [data, setData] = useState<PaginatedActivityResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDeleteEntry, setPendingDeleteEntry] = useState<ActivityEntry | null>(null);
 
   // Edit dialog state
   const [editingEntry, setEditingEntry] = useState<ActivityEntry | null>(null);
   const [editDate, setEditDate] = useState("");
+  const [editUnknownDate, setEditUnknownDate] = useState(false);
   const [editIsRewatch, setEditIsRewatch] = useState(false);
   const [editNotes, setEditNotes] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
@@ -88,7 +100,9 @@ export function HistoryPage() {
   const openEditDialog = (entry: ActivityEntry) => {
     setEditingEntry(entry);
     const parsed = entry.watchedAt ? new Date(entry.watchedAt) : null;
-    setEditDate(!parsed || Number.isNaN(parsed.getTime()) ? "" : toLocalDateInputValue(parsed));
+    const isUnknown = !parsed || Number.isNaN(parsed.getTime());
+    setEditUnknownDate(isUnknown);
+    setEditDate(isUnknown ? toLocalDateInputValue() : toLocalDateInputValue(parsed));
     setEditIsRewatch(entry.isRewatch);
     setEditNotes(entry.notes ?? "");
   };
@@ -100,7 +114,8 @@ export function HistoryPage() {
     setError(null);
     try {
       await apiClient.updateActivity(editingEntry.id, {
-        watchedAt: editDate.trim() ? localDateInputToIso(editDate) : null,
+        watchedAt:
+          editUnknownDate || !editDate.trim() ? null : localDateInputToIso(editDate),
         isRewatch: editIsRewatch,
         notes: editNotes.trim() ? editNotes.trim() : null,
       });
@@ -279,20 +294,20 @@ export function HistoryPage() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            aria-label="Edit watch entry"
+                            aria-label={`Edit watch entry for ${entry.mediaItem?.title ?? "title"}`}
                             onClick={() => openEditDialog(entry)}
                           >
-                            <Pencil className="h-3.5 w-3.5" />
+                            <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
                             Edit
                           </Button>
                           <Button
                             variant="danger"
                             size="sm"
-                            aria-label="Delete watch entry"
+                            aria-label={`Delete watch entry for ${entry.mediaItem?.title ?? "title"}`}
                             disabled={deletingId === entry.id}
-                            onClick={() => void handleDelete(entry.id)}
+                            onClick={() => setPendingDeleteEntry(entry)}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
                             {deletingId === entry.id ? "Removing…" : "Delete"}
                           </Button>
                         </div>
@@ -322,17 +337,33 @@ export function HistoryPage() {
         description="Update the watch date, rewatch flag, or notes for this timeline entry."
       >
         <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor="edit-watch-date" className="block text-xs font-medium text-ink-subtle">
-              Watch date
+          <div className="space-y-2">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
+              <input
+                type="checkbox"
+                checked={editUnknownDate}
+                onChange={(e) => setEditUnknownDate(e.target.checked)}
+                className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-accent"
+              />
+              Unknown watch date
             </label>
-            <Input
-              id="edit-watch-date"
-              type="date"
-              required
-              value={editDate}
-              onChange={(e) => setEditDate(e.target.value)}
-            />
+            {!editUnknownDate && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edit-watch-date"
+                  className="block text-xs font-medium text-ink-subtle"
+                >
+                  Watch date
+                </label>
+                <Input
+                  id="edit-watch-date"
+                  type="date"
+                  required
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                />
+              </div>
+            )}
           </div>
 
           <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
@@ -369,6 +400,25 @@ export function HistoryPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteEntry)}
+        onClose={() => setPendingDeleteEntry(null)}
+        onConfirm={async () => {
+          if (!pendingDeleteEntry) return;
+          const targetId = pendingDeleteEntry.id;
+          setPendingDeleteEntry(null);
+          await handleDelete(targetId);
+        }}
+        title="Delete watch entry?"
+        description={
+          pendingDeleteEntry
+            ? `Remove this watch log for "${pendingDeleteEntry.mediaItem?.title ?? "this title"}" from your history?`
+            : undefined
+        }
+        confirmLabel="Delete"
+        busy={Boolean(deletingId)}
+      />
     </div>
   );
 }

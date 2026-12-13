@@ -1,13 +1,21 @@
 import type { ActivityEntry } from "@oryven/shared";
-import { Badge, Card, CardContent, CardHeader, CardTitle } from "@oryven/ui";
+import { Badge, Card, CardContent, CardHeader, CardTitle, Tabs } from "@oryven/ui";
 import { ArrowRight, Flame, LayoutGrid, Table2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../../i18n/I18nContext.tsx";
+
+export interface ActivityHeatmapServerStats {
+  totalMinutes: number;
+  currentStreakDays: number;
+  longestStreakDays: number;
+  activeDays: number;
+}
 
 export interface ActivityHeatmapCardProps {
   activities: ActivityEntry[];
   completedCount: number;
+  serverStats?: ActivityHeatmapServerStats | null;
   loading?: boolean;
 }
 
@@ -27,10 +35,18 @@ function toLocalDateKey(date: Date): string {
 export function ActivityHeatmapCard({
   activities,
   completedCount,
+  serverStats = null,
   loading = false,
 }: ActivityHeatmapCardProps) {
   const { t } = useI18n();
   const [viewMode, setViewMode] = useState<"chart" | "table">("chart");
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!loading && viewMode === "chart" && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollLeft = scrollContainerRef.current.scrollWidth;
+    }
+  }, [viewMode, loading]);
 
   const stats = useMemo(() => {
     const countByDay = new Map<string, number>();
@@ -98,14 +114,14 @@ export function ActivityHeatmapCard({
 
     return {
       weeks,
-      activeDays,
-      longestStreak,
-      currentStreak,
-      totalHours: Math.round(totalMinutes / 60),
+      activeDays: serverStats ? serverStats.activeDays : activeDays,
+      longestStreak: serverStats ? serverStats.longestStreakDays : longestStreak,
+      currentStreak: serverStats ? serverStats.currentStreakDays : currentStreak,
+      totalHours: Math.round((serverStats ? serverStats.totalMinutes : totalMinutes) / 60),
       totalLogs: activities.length,
       recentActiveDays,
     };
-  }, [activities]);
+  }, [activities, serverStats]);
 
   const cellTone = (count: number) => {
     if (count <= 0) return "bg-ink/[0.06]";
@@ -122,44 +138,35 @@ export function ActivityHeatmapCard({
             <CardTitle className="text-base">{t("home.yourActivity")}</CardTitle>
             {stats.currentStreak > 0 && (
               <Badge variant="accent">
-                <Flame className="h-3 w-3" />
+                <Flame aria-hidden="true" className="h-3 w-3" />
                 {stats.currentStreak}d
               </Badge>
             )}
           </div>
           <div className="flex items-center gap-3">
-            <div className="inline-flex rounded-lg border border-ink/[0.1] bg-canvas-subtle p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setViewMode("chart")}
-                className={
-                  viewMode === "chart"
-                    ? "inline-flex items-center gap-1 rounded-md bg-accent-active px-2.5 py-1 font-medium text-accent-ink"
-                    : "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-ink-secondary hover:text-ink"
-                }
-              >
-                <LayoutGrid className="h-3 w-3" />
-                {t("home.chart")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                className={
-                  viewMode === "table"
-                    ? "inline-flex items-center gap-1 rounded-md bg-accent-active px-2.5 py-1 font-medium text-accent-ink"
-                    : "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-ink-secondary hover:text-ink"
-                }
-              >
-                <Table2 className="h-3 w-3" />
-                {t("home.table")}
-              </button>
-            </div>
+            <Tabs
+              ariaLabel="Activity view mode"
+              value={viewMode}
+              onChange={setViewMode}
+              items={[
+                {
+                  value: "chart",
+                  label: t("home.chart"),
+                  icon: <LayoutGrid aria-hidden="true" className="h-3 w-3" />,
+                },
+                {
+                  value: "table",
+                  label: t("home.table"),
+                  icon: <Table2 aria-hidden="true" className="h-3 w-3" />,
+                },
+              ]}
+            />
             <Link
               to="/statistics"
-              className="inline-flex items-center gap-1 text-xs font-medium text-ink transition-colors hover:text-accent-hover"
+              className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-ink transition-colors hover:text-accent-hover"
             >
               <span>{t("nav.statistics")}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
@@ -194,7 +201,12 @@ export function ActivityHeatmapCard({
 
         {viewMode === "chart" ? (
           <div className="space-y-2">
-            <div className="overflow-x-auto pb-1">
+            <div
+              ref={scrollContainerRef}
+              role="img"
+              aria-label={`Activity heatmap over the past 52 weeks: ${stats.activeDays} active days, ${stats.totalHours} hours logged, longest streak ${stats.longestStreak} days.`}
+              className="overflow-x-auto pb-1"
+            >
               <div className="inline-grid grid-flow-col gap-1">
                 {stats.weeks.map((week, wIdx) => (
                   <div key={week[0]?.dateKey ?? wIdx} className="grid grid-rows-7 gap-1">
@@ -211,10 +223,10 @@ export function ActivityHeatmapCard({
             </div>
             <div className="flex items-center justify-end gap-1.5 text-[11px] text-ink-muted">
               <span>{t("home.less")}</span>
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-ink/[0.06]" />
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-accent/35" />
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-accent/65" />
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-accent" />
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-ink/[0.06]" />
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-accent/35" />
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-accent/65" />
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-accent" />
               <span>{t("home.more")}</span>
             </div>
           </div>

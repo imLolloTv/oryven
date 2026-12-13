@@ -9,15 +9,27 @@ export interface DialogProps {
   description?: string;
   children: ReactNode;
   className?: string;
+  closeLabel?: string;
 }
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function Dialog({ open, onClose, title, description, children, className }: DialogProps) {
+export function Dialog({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  className,
+  closeLabel = "Close",
+}: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -26,12 +38,16 @@ export function Dialog({ open, onClose, title, description, children, className 
     document.body.style.overflow = "hidden";
 
     const panel = panelRef.current;
-    const firstFocusable = panel?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-    firstFocusable?.focus();
+    const content = contentRef.current;
+    const autoFocusTarget =
+      panel?.querySelector<HTMLElement>("[data-autofocus], [autofocus]") ?? null;
+    const firstContentFocusable = content?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? null;
+    const firstPanelFocusable = panel?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? null;
+    (autoFocusTarget ?? firstContentFocusable ?? firstPanelFocusable)?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key === "Tab" && panel) {
@@ -56,7 +72,7 @@ export function Dialog({ open, onClose, title, description, children, className 
       window.removeEventListener("keydown", handleKeyDown);
       previouslyFocused?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || typeof document === "undefined") {
     return null;
@@ -73,14 +89,14 @@ export function Dialog({ open, onClose, title, description, children, className 
       <button
         type="button"
         tabIndex={-1}
-        aria-label="Close dialog"
+        aria-label={closeLabel}
         onClick={onClose}
         className="animate-fade-in fixed inset-0 cursor-default bg-black/75 backdrop-blur-[2px]"
       />
       <div
         ref={panelRef}
         className={cn(
-          "animate-scale-in pb-safe relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-ink/[0.12] bg-surface p-6 shadow-[0_24px_64px_rgba(0,0,0,0.7)] sm:rounded-2xl",
+          "animate-scale-in pb-safe relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl border border-ink/[0.12] bg-surface p-6 shadow-[0_24px_64px_rgba(0,0,0,0.7)] sm:rounded-2xl",
           className,
         )}
       >
@@ -97,7 +113,7 @@ export function Dialog({ open, onClose, title, description, children, className 
           </div>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={closeLabel}
             onClick={onClose}
             className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.08] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-8 sm:w-8"
           >
@@ -106,7 +122,7 @@ export function Dialog({ open, onClose, title, description, children, className 
             </span>
           </button>
         </div>
-        {children}
+        <div ref={contentRef}>{children}</div>
       </div>
     </dialog>,
     document.body,

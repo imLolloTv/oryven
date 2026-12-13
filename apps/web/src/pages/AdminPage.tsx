@@ -16,6 +16,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmDialog,
   EmptyState,
   Input,
   Select,
@@ -147,6 +148,9 @@ export function AdminPage() {
   const [pluginGitHubRef, setPluginGitHubRef] = useState("");
   const [pluginZipFile, setPluginZipFile] = useState<File | null>(null);
   const [installingPlugin, setInstallingPlugin] = useState(false);
+  const [pendingUninstallPlugin, setPendingUninstallPlugin] = useState<InstalledPluginItem | null>(
+    null,
+  );
 
   // Moderation state
   const [reports, setReports] = useState<ModerationReportItem[]>([]);
@@ -303,22 +307,10 @@ export function AdminPage() {
   useEffect(() => {
     if (activeSection === "system") {
       void loadSystemDiagnostics();
-      void loadAdminRegistration();
-    } else if (activeSection === "users") {
-      void loadUsers();
     } else if (activeSection === "plugins") {
       void loadPlugins();
-    } else if (activeSection === "moderation") {
-      void loadModeration();
     }
-  }, [
-    activeSection,
-    loadSystemDiagnostics,
-    loadAdminRegistration,
-    loadUsers,
-    loadPlugins,
-    loadModeration,
-  ]);
+  }, [activeSection, loadSystemDiagnostics, loadPlugins]);
 
   // â”€â”€ Registration & Invite handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleSaveRegistrationMode = async (nextMode: RegistrationMode) => {
@@ -492,6 +484,8 @@ export function AdminPage() {
     if (res.ok) {
       notify("Plugin uninstalled. User media and watch history were preserved.", "info");
       await loadPlugins();
+    } else {
+      notify("Failed to uninstall plugin.", "error");
     }
   };
 
@@ -590,7 +584,7 @@ export function AdminPage() {
               onClick={() => void loadSystemDiagnostics()}
             >
               <RefreshCw className={systemLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-              {systemLoading ? "Checkingâ€¦" : "Refresh status"}
+              {systemLoading ? "Checking…" : "Refresh status"}
             </Button>
           </div>
 
@@ -614,7 +608,7 @@ export function AdminPage() {
                 </div>
                 <CardTitle className="text-lg">
                   {systemLoading
-                    ? "Checkingâ€¦"
+                    ? "Checking…"
                     : systemInfo
                       ? `v${systemInfo.version}`
                       : "Offline"}
@@ -636,7 +630,7 @@ export function AdminPage() {
                   <Database className="h-4 w-4 text-ink-secondary" />
                 </div>
                 <CardTitle className="text-lg">
-                  {systemLoading ? "Checkingâ€¦" : dbStatus === "up" ? "Connected" : "Unavailable"}
+                  {systemLoading ? "Checking…" : dbStatus === "up" ? "Connected" : "Unavailable"}
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -704,16 +698,40 @@ export function AdminPage() {
                       {systemInfo.publicRegistrationEnabled ? "Enabled" : "Disabled"}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between rounded-lg bg-canvas-subtle px-3 py-2">
-                    <span>Anonymous telemetry</span>
-                    <Button
-                      size="sm"
-                      variant={telemetryEnabled ? "secondary" : "ghost"}
-                      disabled={savingTelemetry}
-                      onClick={() => void handleToggleTelemetry()}
-                    >
-                      {telemetryEnabled ? "Enabled (opt-out)" : "Disabled"}
-                    </Button>
+                  <div className="space-y-2 rounded-lg bg-canvas-subtle px-3 py-2.5 sm:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-medium text-ink">Anonymous telemetry</span>
+                        <p className="mt-0.5 text-[11px] text-ink-muted">
+                          Helps maintainers understand version adoption and supported environments.
+                          Opt out anytime via <code>TELEMETRY_ENABLED=false</code> or the toggle.
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant={telemetryEnabled ? "secondary" : "ghost"}
+                        disabled={savingTelemetry}
+                        onClick={() => void handleToggleTelemetry()}
+                      >
+                        {telemetryEnabled ? "Enabled (opt-out)" : "Disabled"}
+                      </Button>
+                    </div>
+                    <div className="grid gap-2 border-t border-ink/[0.08] pt-2 text-[11px] sm:grid-cols-2">
+                      <div>
+                        <span className="font-medium text-ink-subtle">May include:</span>{" "}
+                        <span className="text-ink-muted">
+                          Random instance UUID, Oryven version, enabled media categories, coarse
+                          deployment metadata.
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-medium text-ink-subtle">Never collected:</span>{" "}
+                        <span className="text-ink-muted">
+                          Watched films/shows/episodes, ratings, watch history, personal accounts,
+                          IPs, hostnames, or credentials.
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </CardContent>
@@ -766,7 +784,7 @@ export function AdminPage() {
                   size="sm"
                   disabled={installingPlugin || !pluginGitHubUrl.trim()}
                 >
-                  {installingPlugin ? "Installingâ€¦" : "Install from GitHub"}
+                  {installingPlugin ? "Installing…" : "Install from GitHub"}
                 </Button>
               </form>
 
@@ -787,7 +805,7 @@ export function AdminPage() {
                   <code>plugin.json</code>.
                 </p>
                 <Button type="submit" size="sm" disabled={installingPlugin || !pluginZipFile}>
-                  {installingPlugin ? "Uploadingâ€¦" : "Upload & Install ZIP"}
+                  {installingPlugin ? "Uploading…" : "Upload & Install ZIP"}
                 </Button>
               </form>
             </CardContent>
@@ -832,7 +850,15 @@ export function AdminPage() {
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-ink">{plugin.name}</span>
-                        <Badge variant={plugin.status === "active" ? "success" : "neutral"}>
+                        <Badge
+                          variant={
+                            plugin.status === "active"
+                              ? "success"
+                              : plugin.status === "error"
+                                ? "danger"
+                                : "neutral"
+                          }
+                        >
                           {plugin.status}
                         </Badge>
                         <span className="text-xs text-ink-muted">v{plugin.version}</span>
@@ -866,7 +892,7 @@ export function AdminPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => void handleUninstallPlugin(plugin.id)}
+                        onClick={() => setPendingUninstallPlugin(plugin)}
                         className="text-state-crimson-soft"
                         aria-label={`Uninstall ${plugin.name}`}
                       >
@@ -883,6 +909,22 @@ export function AdminPage() {
 
       {/* Moderation Tab */}
       {activeSection === "moderation" && <AdminModerationSection />}
+
+      <ConfirmDialog
+        open={Boolean(pendingUninstallPlugin)}
+        onClose={() => setPendingUninstallPlugin(null)}
+        onConfirm={async () => {
+          if (!pendingUninstallPlugin) return;
+          const id = pendingUninstallPlugin.id;
+          setPendingUninstallPlugin(null);
+          await handleUninstallPlugin(id);
+        }}
+        title={
+          pendingUninstallPlugin ? `Uninstall "${pendingUninstallPlugin.name}"?` : "Uninstall plugin?"
+        }
+        description="This revokes the plugin's scoped token and removes its installation. All user media and watch history will remain intact."
+        confirmLabel="Uninstall"
+      />
     </div>
   );
 }

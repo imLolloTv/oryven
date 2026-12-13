@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { cn } from "../utils.ts";
 
 export interface TooltipProps {
@@ -16,6 +16,18 @@ export function Tooltip({
   disabled = false,
   className,
 }: TooltipProps) {
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDismissed(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   if (disabled) {
     return <>{children}</>;
   }
@@ -27,12 +39,17 @@ export function Tooltip({
   }[side];
 
   return (
-    <div className={cn("group/tooltip relative inline-flex", className)}>
+    <div
+      className={cn("group/tooltip relative inline-flex", className)}
+      onMouseLeave={() => setDismissed(false)}
+      onBlur={() => setDismissed(false)}
+    >
       {children}
       <span
         role="tooltip"
         className={cn(
-          "pointer-events-none absolute z-50 whitespace-nowrap rounded-lg border border-ink/[0.12] bg-surface-elevated px-2.5 py-1 text-xs font-medium text-ink opacity-0 shadow-lg transition-all duration-150 group-hover/tooltip:opacity-100 group-focus-within/tooltip:opacity-100",
+          "pointer-events-none absolute z-50 whitespace-nowrap rounded-lg border border-ink/[0.12] bg-surface-elevated px-2.5 py-1 text-xs font-medium text-ink opacity-0 shadow-lg transition-opacity duration-150",
+          !dismissed && "group-hover/tooltip:opacity-100 group-focus-within/tooltip:opacity-100",
           positionClasses,
         )}
       >

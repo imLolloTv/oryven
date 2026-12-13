@@ -380,6 +380,8 @@ export function LoginPage() {
                       id="login-identifier"
                       name="identifier"
                       autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       required
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
@@ -430,6 +432,8 @@ export function LoginPage() {
                     id="register-username"
                     name="username"
                     autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
@@ -448,6 +452,7 @@ export function LoginPage() {
                     <Input
                       id="register-display-name"
                       name="displayName"
+                      autoComplete="name"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="Optional"
@@ -465,6 +470,8 @@ export function LoginPage() {
                       name="email"
                       type="email"
                       autoComplete="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="Optional"
@@ -504,6 +511,9 @@ export function LoginPage() {
                     <Input
                       id="register-invite"
                       name="inviteToken"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       required={registrationMode === "invite_only"}
                       value={inviteToken}
                       onChange={(e) => setInviteToken(e.target.value)}
