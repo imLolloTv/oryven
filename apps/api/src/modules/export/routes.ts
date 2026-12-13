@@ -12,7 +12,7 @@ import {
   withUserContext,
 } from "@oryven/database";
 import { apiErrorSchema, portableExportResponseSchema } from "@oryven/shared";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
@@ -29,6 +29,7 @@ export interface ExportRoutesDeps {
  */
 export function registerExportRoutes(app: OpenAPIHono<AppEnv>, deps: ExportRoutesDeps): void {
   app.use("/api/v1/export", deps.requireAuth);
+  app.use("/api/v1/export/*", deps.requireAuth);
 
   const exportRoute = createRoute({
     method: "get",
@@ -229,5 +230,247 @@ export function registerExportRoutes(app: OpenAPIHono<AppEnv>, deps: ExportRoute
     }
 
     return c.json(payload, 200);
+  });
+
+  // ── Portable Account Backup Restore (#11) ──────────────────────────────────
+  const restoreBackupSchema = z.object({
+    dryRun: z.boolean().optional().default(false),
+    backup: z.object({
+      schemaVersion: z.literal("1.0"),
+      library: z
+        .array(
+          z.object({
+            mediaType: z.string(),
+            title: z.string(),
+            externalIds: z
+              .array(
+                z.object({
+                  provider: z.string(),
+                  namespace: z.string(),
+                  externalId: z.string(),
+                }),
+              )
+              .optional()
+              .default([]),
+            status: z
+              .enum(["planned", "in_progress", "completed", "paused", "dropped"])
+              .optional()
+              .default("planned"),
+            inWatchlist: z.boolean().optional().default(false),
+            rating: z.number().min(0).max(10).nullable().optional(),
+            notes: z.string().nullable().optional(),
+          }),
+        )
+        .optional()
+        .default([]),
+      collections: z
+        .array(
+          z.object({
+            name: z.string().min(1).max(128),
+            description: z.string().nullable().optional(),
+            visibility: z
+              .enum(["private", "shared", "collaborative"])
+              .optional()
+              .default("private"),
+            items: z
+              .array(
+                z.object({
+                  position: z.number().int().nonnegative().optional().default(0),
+                  notes: z.string().nullable().optional(),
+                  externalIds: z
+                    .array(
+                      z.object({
+                        provider: z.string(),
+                        namespace: z.string(),
+                        externalId: z.string(),
+                      }),
+                    )
+                    .optional()
+                    .default([]),
+                }),
+              )
+              .optional()
+              .default([]),
+          }),
+        )
+        .optional()
+        .default([]),
+      goals: z
+        .array(
+          z.object({
+            title: z.string().min(1).max(128),
+            metric: z.enum(["movies_watched", "episodes_watched", "hours_watched"]),
+            period: z.enum(["monthly", "yearly"]),
+            targetValue: z.number().int().positive(),
+            periodYear: z.number().int().min(2000).max(2100),
+            periodMonth: z.number().int().min(1).max(12).nullable().optional(),
+          }),
+        )
+        .optional()
+        .default([]),
+    }),
+  });
+
+  app.post("/api/v1/export/restore", async (c) => {
+    const auth = getAuthContext(c);
+    const raw = await c.req.json().catch(() => ({}));
+    const parsed = restoreBackupSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Invalid Oryven portable backup JSON (expected schemaVersion 1.0)",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const { dryRun, backup } = parsed.data;
+
+    const summary = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const resolveMediaId = async (
+        extIds: Array<{ provider: string; namespace: string; externalId: string }>,
+      ): Promise<string | null> => {
+        for (const ext of extIds) {
+          const [match] = await tx
+            .select({ mediaItemId: mediaExternalIds.mediaItemId })
+            .from(mediaExternalIds)
+            .where(
+              and(
+                eq(mediaExternalIds.provider, ext.provider),
+                eq(mediaExternalIds.namespace, ext.namespace),
+                eq(mediaExternalIds.externalId, ext.externalId),
+              ),
+            )
+            .limit(1);
+          if (match) return match.mediaItemId;
+        }
+        return null;
+      };
+
+      let libraryMatched = 0;
+      let libraryUnmatched = 0;
+      let collectionsRestored = 0;
+      let goalsRestored = 0;
+
+      for (const entry of backup.library) {
+        const mediaItemId = await resolveMediaId(entry.externalIds);
+        if (!mediaItemId) {
+          libraryUnmatched += 1;
+          continue;
+        }
+        libraryMatched += 1;
+        if (!dryRun) {
+          const [existing] = await tx
+            .select({ id: userMedia.id })
+            .from(userMedia)
+            .where(and(eq(userMedia.userId, auth.user.id), eq(userMedia.mediaItemId, mediaItemId)))
+            .limit(1);
+          if (!existing) {
+            await tx.insert(userMedia).values({
+              userId: auth.user.id,
+              mediaItemId,
+              status: entry.status,
+              inWatchlist: entry.inWatchlist,
+              rating:
+                entry.rating !== null && entry.rating !== undefined ? String(entry.rating) : null,
+              notes: entry.notes ?? null,
+            });
+          }
+        }
+      }
+
+      for (const coll of backup.collections) {
+        collectionsRestored += 1;
+        if (!dryRun) {
+          const [existingColl] = await tx
+            .select({ id: collections.id })
+            .from(collections)
+            .where(and(eq(collections.userId, auth.user.id), eq(collections.name, coll.name)))
+            .limit(1);
+
+          let collectionId = existingColl?.id;
+          if (!collectionId) {
+            const [createdColl] = await tx
+              .insert(collections)
+              .values({
+                userId: auth.user.id,
+                name: coll.name,
+                description: coll.description ?? null,
+                visibility: coll.visibility,
+              })
+              .returning({ id: collections.id });
+            collectionId = createdColl?.id;
+          }
+
+          if (collectionId) {
+            for (const item of coll.items) {
+              const mediaItemId = await resolveMediaId(item.externalIds);
+              if (!mediaItemId) continue;
+              const [existingItem] = await tx
+                .select({ id: collectionItems.id })
+                .from(collectionItems)
+                .where(
+                  and(
+                    eq(collectionItems.collectionId, collectionId),
+                    eq(collectionItems.mediaItemId, mediaItemId),
+                  ),
+                )
+                .limit(1);
+              if (!existingItem) {
+                await tx.insert(collectionItems).values({
+                  userId: auth.user.id,
+                  collectionId,
+                  mediaItemId,
+                  position: item.position,
+                  notes: item.notes ?? null,
+                });
+              }
+            }
+          }
+        }
+      }
+
+      for (const goal of backup.goals) {
+        goalsRestored += 1;
+        if (!dryRun) {
+          const [existingGoal] = await tx
+            .select({ id: userGoals.id })
+            .from(userGoals)
+            .where(
+              and(
+                eq(userGoals.userId, auth.user.id),
+                eq(userGoals.title, goal.title),
+                eq(userGoals.periodYear, goal.periodYear),
+              ),
+            )
+            .limit(1);
+          if (!existingGoal) {
+            await tx.insert(userGoals).values({
+              userId: auth.user.id,
+              title: goal.title,
+              metric: goal.metric,
+              period: goal.period,
+              targetValue: goal.targetValue,
+              periodYear: goal.periodYear,
+              periodMonth: goal.periodMonth ?? null,
+            });
+          }
+        }
+      }
+
+      return {
+        dryRun,
+        libraryRestored: libraryMatched,
+        libraryUnmatched,
+        collectionsRestored,
+        goalsRestored,
+      };
+    });
+
+    return c.json(summary, 200);
   });
 }
