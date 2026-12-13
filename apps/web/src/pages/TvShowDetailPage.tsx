@@ -51,6 +51,7 @@ import { LogActivityModal } from "../components/media/LogActivityModal.tsx";
 import { MediaActivityTab } from "../components/media/MediaActivityTab.tsx";
 import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
 import { MediaExtrasSection } from "../components/media/MediaExtrasSection.tsx";
+import { PlaybackProgressControl } from "../components/media/PlaybackProgressControl.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -945,6 +946,16 @@ export function TvShowDetailPage() {
                         {detail.progress.nextEpisode.airDate && (
                           <div className="mt-0.5 text-xs text-ink-secondary tabular-nums">
                             Aired {formatDisplayDate(detail.progress.nextEpisode.airDate)}
+                          </div>
+                        )}
+                        {detail.progress.nextEpisode.id && (
+                          <div className="mt-3">
+                            <PlaybackProgressControl
+                              compact
+                              mediaItemId={detail.item.id}
+                              tvEpisodeId={detail.progress.nextEpisode.id}
+                              durationMinutes={detail.tvDetails.episodeRunTimeMinutes ?? null}
+                            />
                           </div>
                         )}
                       </div>

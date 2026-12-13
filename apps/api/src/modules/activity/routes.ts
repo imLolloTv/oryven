@@ -5,7 +5,9 @@ import {
   mediaItems,
   type OryvenDatabase,
   tvEpisodes,
+  type UserPlaybackProgressRow,
   userMedia,
+  userPlaybackProgress,
   withUserContext,
 } from "@oryven/database";
 import {
@@ -16,14 +18,38 @@ import {
   logActivitySchema,
   nextUpResponseSchema,
   paginatedActivityResponseSchema,
+  playbackProgressEntrySchema,
+  playbackProgressListResponseSchema,
+  playbackProgressQuerySchema,
   updateActivitySchema,
+  upsertPlaybackProgressSchema,
 } from "@oryven/shared";
-import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
-import { loadMediaLocalizationMap, resolveRequestLocale } from "../movies/localization.ts";
+import {
+  ensureEpisodesLocalizedFromTmdb,
+  loadEpisodeLocalizationMap,
+  loadMediaLocalizationMap,
+  resolveRequestLocale,
+} from "../movies/localization.ts";
+import type { TmdbAdapterClient } from "../movies/tmdb.ts";
 import { computeUserTvProgress, syncTvLibraryStatusAfterWatch } from "../tv/service.ts";
+
+function toPlaybackProgressDto(row: UserPlaybackProgressRow) {
+  return {
+    id: row.id,
+    userId: row.userId,
+    mediaItemId: row.mediaItemId,
+    tvEpisodeId: row.tvEpisodeId ?? null,
+    positionSeconds: row.positionSeconds,
+    durationSeconds: row.durationSeconds ?? null,
+    progressPercent: row.progressPercent,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
 
 function toActivityDto(
   row: MediaActivityRow,
@@ -69,6 +95,7 @@ function toActivityDto(
 export interface ActivityRoutesDeps {
   db: OryvenDatabase;
   requireAuth: MiddlewareHandler<AppEnv>;
+  tmdb?: TmdbAdapterClient;
 }
 
 /**
@@ -100,6 +127,7 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
 
     app.openapi(listActivityRoute, async (c) => {
       const auth = getAuthContext(c);
+      const locale = resolveRequestLocale(c);
       const { page, pageSize, mediaItemId } = c.req.valid("query");
       const offset = (page - 1) * pageSize;
 
@@ -138,11 +166,36 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
             .offset(offset),
         ]);
 
+        const [mediaLocMap, episodeLocMap] = await Promise.all([
+          loadMediaLocalizationMap(
+            deps.db,
+            rows.map((r) => r.media.id),
+            locale,
+          ),
+          loadEpisodeLocalizationMap(
+            deps.db,
+            rows.map((r) => r.episode?.id).filter((id): id is string => Boolean(id)),
+            locale,
+          ),
+        ]);
+
         const totalItems = Number(totalRow[0]?.value ?? 0);
         return {
-          items: rows.map((row) =>
-            toActivityDto(row.activity, row.media, row.episode?.id ? row.episode : null),
-          ),
+          items: rows.map((row) => {
+            const mediaLoc = mediaLocMap.get(row.media.id);
+            const localizedMedia = mediaLoc
+              ? {
+                  ...row.media,
+                  title: mediaLoc.title || row.media.title,
+                  posterUrl: mediaLoc.posterUrl ?? row.media.posterUrl,
+                }
+              : row.media;
+            const epLoc = row.episode?.id ? episodeLocMap.get(row.episode.id) : undefined;
+            const localizedEp = row.episode?.id
+              ? { ...row.episode, name: epLoc?.name || row.episode.name }
+              : null;
+            return toActivityDto(row.activity, localizedMedia, localizedEp);
+          }),
           pagination: {
             page,
             pageSize,
@@ -201,6 +254,13 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
 
         const readyResults = [];
         const upcomingResults = [];
+        const epLocalizationTargets: Array<{
+          tvEpisodeId: string;
+          mediaItemId: string;
+          seasonNumber: number;
+        }> = [];
+        const nextEpisodeIds: string[] = [];
+
         for (const show of showRows) {
           const loc = locMap.get(show.mediaItemId);
           const localizedTitle = loc?.title ?? show.title;
@@ -208,6 +268,12 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
           const localizedBackdrop = loc?.backdropUrl ?? show.backdropUrl;
           const { progress } = await computeUserTvProgress(tx, auth.user.id, show.mediaItemId);
           if (progress.nextEpisode?.id) {
+            epLocalizationTargets.push({
+              tvEpisodeId: progress.nextEpisode.id,
+              mediaItemId: show.mediaItemId,
+              seasonNumber: progress.nextEpisode.seasonNumber,
+            });
+            nextEpisodeIds.push(progress.nextEpisode.id);
             readyResults.push({
               mediaItemId: show.mediaItemId,
               title: localizedTitle,
@@ -223,9 +289,20 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
                 name: progress.nextEpisode.name,
                 airDate: progress.nextEpisode.airDate,
                 stillUrl: progress.nextEpisode.stillUrl,
+                playbackProgress: null as {
+                  positionSeconds: number;
+                  durationSeconds: number | null;
+                  progressPercent: number;
+                  updatedAt: string;
+                } | null,
               },
             });
           } else if (progress.upcomingEpisode?.id) {
+            epLocalizationTargets.push({
+              tvEpisodeId: progress.upcomingEpisode.id,
+              mediaItemId: show.mediaItemId,
+              seasonNumber: progress.upcomingEpisode.seasonNumber,
+            });
             upcomingResults.push({
               mediaItemId: show.mediaItemId,
               title: localizedTitle,
@@ -241,14 +318,320 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
                 name: progress.upcomingEpisode.name,
                 airDate: progress.upcomingEpisode.airDate,
                 stillUrl: progress.upcomingEpisode.stillUrl,
+                playbackProgress: null as {
+                  positionSeconds: number;
+                  durationSeconds: number | null;
+                  progressPercent: number;
+                  updatedAt: string;
+                } | null,
               },
             });
           }
         }
+
+        const [epLocMap, progressRows] = await Promise.all([
+          ensureEpisodesLocalizedFromTmdb(deps.db, deps.tmdb, epLocalizationTargets, locale),
+          nextEpisodeIds.length > 0
+            ? tx
+                .select()
+                .from(userPlaybackProgress)
+                .where(
+                  and(
+                    eq(userPlaybackProgress.userId, auth.user.id),
+                    inArray(userPlaybackProgress.tvEpisodeId, nextEpisodeIds),
+                  ),
+                )
+            : Promise.resolve([]),
+        ]);
+
+        const progressByEpId = new Map(
+          progressRows
+            .filter((r): r is UserPlaybackProgressRow & { tvEpisodeId: string } =>
+              Boolean(r.tvEpisodeId),
+            )
+            .map((r) => [
+              r.tvEpisodeId,
+              {
+                positionSeconds: r.positionSeconds,
+                durationSeconds: r.durationSeconds ?? null,
+                progressPercent: r.progressPercent,
+                updatedAt: r.updatedAt.toISOString(),
+              },
+            ]),
+        );
+
+        for (const item of readyResults) {
+          const epLoc = epLocMap.get(item.nextEpisode.id);
+          if (epLoc?.name) item.nextEpisode.name = epLoc.name;
+          item.nextEpisode.playbackProgress = progressByEpId.get(item.nextEpisode.id) ?? null;
+        }
+        for (const item of upcomingResults) {
+          const epLoc = epLocMap.get(item.nextEpisode.id);
+          if (epLoc?.name) item.nextEpisode.name = epLoc.name;
+        }
+
         return { items: readyResults, upcoming: upcomingResults };
       });
 
       return c.json({ items, upcoming }, 200);
+    });
+
+    // ── Exact Playback / Resume Progress (per-user, RLS-isolated) ────────────
+    const listProgressRoute = createRoute({
+      method: "get",
+      path: `${basePath}/progress`,
+      tags: ["Activity"],
+      summary: "List saved playback resume positions for movies and TV episodes",
+      request: {
+        query: playbackProgressQuerySchema,
+      },
+      responses: {
+        200: {
+          description: "Saved playback resume positions",
+          content: { "application/json": { schema: playbackProgressListResponseSchema } },
+        },
+      },
+    });
+
+    app.openapi(listProgressRoute, async (c) => {
+      const auth = getAuthContext(c);
+      const { mediaItemId, tvEpisodeId } = c.req.valid("query");
+
+      const items = await withUserContext(deps.db, auth.user.id, async (tx) => {
+        const filters = [eq(userPlaybackProgress.userId, auth.user.id)];
+        if (mediaItemId) {
+          filters.push(eq(userPlaybackProgress.mediaItemId, mediaItemId));
+        }
+        if (tvEpisodeId) {
+          filters.push(eq(userPlaybackProgress.tvEpisodeId, tvEpisodeId));
+        }
+        const rows = await tx
+          .select()
+          .from(userPlaybackProgress)
+          .where(and(...filters))
+          .orderBy(desc(userPlaybackProgress.updatedAt))
+          .limit(100);
+        return rows.map(toPlaybackProgressDto);
+      });
+
+      return c.json({ items }, 200);
+    });
+
+    const upsertProgressRoute = createRoute({
+      method: "put",
+      path: `${basePath}/progress`,
+      tags: ["Activity"],
+      summary: "Save or update exact playback position (in seconds) for a movie or TV episode",
+      request: {
+        body: {
+          required: true,
+          content: { "application/json": { schema: upsertPlaybackProgressSchema } },
+        },
+      },
+      responses: {
+        200: {
+          description: "Saved playback progress entry",
+          content: { "application/json": { schema: playbackProgressEntrySchema } },
+        },
+        400: {
+          description: "Invalid media or episode reference",
+          content: { "application/json": { schema: apiErrorSchema } },
+        },
+        404: {
+          description: "Catalog item or episode not found",
+          content: { "application/json": { schema: apiErrorSchema } },
+        },
+      },
+    });
+
+    app.openapi(upsertProgressRoute, async (c) => {
+      const auth = getAuthContext(c);
+      const input = c.req.valid("json");
+
+      const outcome = await withUserContext(deps.db, auth.user.id, async (tx) => {
+        const [catalogItem] = await tx
+          .select({ id: mediaItems.id, mediaType: mediaItems.mediaType })
+          .from(mediaItems)
+          .where(eq(mediaItems.id, input.mediaItemId))
+          .limit(1);
+        if (!catalogItem) {
+          return { kind: "not_found" as const, message: "Catalog item not found" };
+        }
+
+        const tvEpisodeId = input.tvEpisodeId ?? null;
+        if (tvEpisodeId) {
+          if (catalogItem.mediaType !== "tv_show") {
+            return {
+              kind: "validation" as const,
+              message: "tvEpisodeId can only be attached to tv_show catalog entries",
+            };
+          }
+          const [ep] = await tx
+            .select({ id: tvEpisodes.id })
+            .from(tvEpisodes)
+            .where(and(eq(tvEpisodes.id, tvEpisodeId), eq(tvEpisodes.mediaItemId, catalogItem.id)))
+            .limit(1);
+          if (!ep) {
+            return { kind: "not_found" as const, message: "TV episode not found for this show" };
+          }
+        }
+
+        const durationSeconds =
+          input.durationSeconds && input.durationSeconds > 0 ? input.durationSeconds : null;
+        const computedPercent =
+          durationSeconds && durationSeconds > 0
+            ? Math.min(
+                100,
+                Math.max(0, Math.round((input.positionSeconds / durationSeconds) * 100)),
+              )
+            : Math.min(100, Math.max(0, input.progressPercent ?? 0));
+
+        const now = new Date();
+        const existingFilter = tvEpisodeId
+          ? and(
+              eq(userPlaybackProgress.userId, auth.user.id),
+              eq(userPlaybackProgress.mediaItemId, input.mediaItemId),
+              eq(userPlaybackProgress.tvEpisodeId, tvEpisodeId),
+            )
+          : and(
+              eq(userPlaybackProgress.userId, auth.user.id),
+              eq(userPlaybackProgress.mediaItemId, input.mediaItemId),
+              isNull(userPlaybackProgress.tvEpisodeId),
+            );
+
+        const [existing] = await tx
+          .select()
+          .from(userPlaybackProgress)
+          .where(existingFilter)
+          .limit(1);
+
+        let saved: UserPlaybackProgressRow | undefined;
+        if (existing) {
+          const [updated] = await tx
+            .update(userPlaybackProgress)
+            .set({
+              positionSeconds: input.positionSeconds,
+              durationSeconds,
+              progressPercent: computedPercent,
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(userPlaybackProgress.id, existing.id),
+                eq(userPlaybackProgress.userId, auth.user.id),
+              ),
+            )
+            .returning();
+          saved = updated;
+        } else {
+          const [inserted] = await tx
+            .insert(userPlaybackProgress)
+            .values({
+              userId: auth.user.id,
+              mediaItemId: input.mediaItemId,
+              tvEpisodeId,
+              positionSeconds: input.positionSeconds,
+              durationSeconds,
+              progressPercent: computedPercent,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning();
+          saved = inserted;
+        }
+
+        // Ensure item is tracked in user's library as in_progress if not yet tracked (or planned)
+        const [existingLib] = await tx
+          .select({ id: userMedia.id, status: userMedia.status })
+          .from(userMedia)
+          .where(
+            and(eq(userMedia.userId, auth.user.id), eq(userMedia.mediaItemId, input.mediaItemId)),
+          )
+          .limit(1);
+
+        if (!existingLib) {
+          await tx.insert(userMedia).values({
+            userId: auth.user.id,
+            mediaItemId: input.mediaItemId,
+            status: "in_progress",
+            inWatchlist: false,
+          });
+        } else if (existingLib.status === "planned") {
+          await tx
+            .update(userMedia)
+            .set({ status: "in_progress", updatedAt: now })
+            .where(and(eq(userMedia.id, existingLib.id), eq(userMedia.userId, auth.user.id)));
+        }
+
+        if (!saved) {
+          throw new Error("Failed to save playback progress");
+        }
+        return { kind: "ok" as const, entry: toPlaybackProgressDto(saved) };
+      });
+
+      if (outcome.kind === "not_found") {
+        return c.json(
+          {
+            error: {
+              code: "NOT_FOUND" as const,
+              message: outcome.message,
+              requestId: c.get("requestId"),
+            },
+          },
+          404,
+        );
+      }
+      if (outcome.kind === "validation") {
+        return c.json(
+          {
+            error: {
+              code: "VALIDATION_ERROR" as const,
+              message: outcome.message,
+              requestId: c.get("requestId"),
+            },
+          },
+          400,
+        );
+      }
+      return c.json(outcome.entry, 200);
+    });
+
+    const deleteProgressRoute = createRoute({
+      method: "delete",
+      path: `${basePath}/progress`,
+      tags: ["Activity"],
+      summary: "Clear saved playback resume position for a movie or TV episode",
+      request: {
+        query: z.object({
+          mediaItemId: z.string().uuid(),
+          tvEpisodeId: z.string().uuid().optional(),
+        }),
+      },
+      responses: {
+        204: { description: "Playback progress cleared" },
+      },
+    });
+
+    app.openapi(deleteProgressRoute, async (c) => {
+      const auth = getAuthContext(c);
+      const { mediaItemId, tvEpisodeId } = c.req.valid("query");
+
+      await withUserContext(deps.db, auth.user.id, async (tx) => {
+        const filter = tvEpisodeId
+          ? and(
+              eq(userPlaybackProgress.userId, auth.user.id),
+              eq(userPlaybackProgress.mediaItemId, mediaItemId),
+              eq(userPlaybackProgress.tvEpisodeId, tvEpisodeId),
+            )
+          : and(
+              eq(userPlaybackProgress.userId, auth.user.id),
+              eq(userPlaybackProgress.mediaItemId, mediaItemId),
+              isNull(userPlaybackProgress.tvEpisodeId),
+            );
+        await tx.delete(userPlaybackProgress).where(filter);
+      });
+
+      return c.body(null, 204);
     });
 
     const logActivityRoute = createRoute({
@@ -411,6 +794,20 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
         if (!activityRow) {
           throw new Error("Failed to insert activity record");
         }
+
+        // Auto-clear saved playback resume position once a full watch is logged
+        const clearProgressFilter = input.tvEpisodeId
+          ? and(
+              eq(userPlaybackProgress.userId, auth.user.id),
+              eq(userPlaybackProgress.mediaItemId, input.mediaItemId),
+              eq(userPlaybackProgress.tvEpisodeId, input.tvEpisodeId),
+            )
+          : and(
+              eq(userPlaybackProgress.userId, auth.user.id),
+              eq(userPlaybackProgress.mediaItemId, input.mediaItemId),
+              isNull(userPlaybackProgress.tvEpisodeId),
+            );
+        await tx.delete(userPlaybackProgress).where(clearProgressFilter);
 
         if (input.markCompleted) {
           if (catalogItem.mediaType === "tv_show") {

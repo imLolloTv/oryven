@@ -43,6 +43,7 @@ import { LogActivityModal } from "../components/media/LogActivityModal.tsx";
 import { MediaActivityTab } from "../components/media/MediaActivityTab.tsx";
 import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
 import { MediaExtrasSection } from "../components/media/MediaExtrasSection.tsx";
+import { PlaybackProgressControl } from "../components/media/PlaybackProgressControl.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -586,7 +587,13 @@ export function MovieDetailPage() {
                 </div>
               </CardHeader>
 
-              <CardContent>
+              <CardContent className="space-y-4">
+                {detail && (
+                  <PlaybackProgressControl
+                    mediaItemId={detail.item.id}
+                    durationMinutes={detail.item.movieDetails?.runtimeMinutes ?? null}
+                  />
+                )}
                 <form onSubmit={(e) => void handleSaveLibrary(e)} className="space-y-4">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">

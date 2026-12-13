@@ -203,6 +203,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     registerActivityRoutes(app, {
       db: options.db,
       requireAuth,
+      tmdb,
     });
 
     registerCollectionsRoutes(app, {
