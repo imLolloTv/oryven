@@ -61,7 +61,7 @@ export function ReportDialog({
       open={open}
       onClose={onClose}
       title={`Report ${targetLabel ?? targetType}`}
-      description="Reports are reviewed privately by instance administrators (PD-038)."
+      description="Reports are reviewed privately by instance administrators."
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <div className="space-y-1.5">

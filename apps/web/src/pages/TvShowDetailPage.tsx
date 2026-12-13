@@ -45,6 +45,7 @@ import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog
 import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
 import { MediaExtrasSection } from "../components/media/MediaExtrasSection.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { apiClient } from "../lib/api.ts";
 import {
   LIBRARY_STATUS_BADGE,
@@ -69,6 +70,7 @@ export function TvShowDetailPage() {
 
   const [detail, setDetail] = useState<TvShowDetailResponse | null>(null);
   const [preview, setPreview] = useState<TmdbTvShowPreview | null>(null);
+  useDocumentTitle(detail?.item.title ?? preview?.title);
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);

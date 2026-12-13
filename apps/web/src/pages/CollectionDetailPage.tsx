@@ -36,6 +36,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { apiClient } from "../lib/api.ts";
 import { formatReleaseYear, mediaDetailPath, normalizeDisplayMediaType } from "../lib/media.ts";
 
@@ -46,6 +47,7 @@ export function CollectionDetailPage() {
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<CollectionDetailResponse | null>(null);
+  useDocumentTitle(detail?.collection.name);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -438,7 +440,7 @@ export function CollectionDetailPage() {
             Collaborators
           </CardTitle>
           <CardDescription>
-            Invite instance members as editors or viewers on this collection (PD-035).
+            Invite instance members as editors or viewers on this collection.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

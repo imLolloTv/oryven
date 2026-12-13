@@ -655,7 +655,7 @@ export function AdminPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <Badge variant="neutral">{systemInfo?.milestone ?? "Core"}</Badge>
+                <Badge variant="neutral">Plugin Host Active</Badge>
               </CardContent>
             </Card>
           </div>
@@ -667,7 +667,7 @@ export function AdminPage() {
                 <CardTitle>Registration Policy &amp; Invites</CardTitle>
               </div>
               <CardDescription>
-                Control how new users can register on this Oryven instance (PD-029).
+                Control how new users can register on this Oryven instance.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
@@ -779,7 +779,7 @@ export function AdminPage() {
                     >
                       <div>
                         <div className="text-xs font-medium capitalize text-ink">{mod.name}</div>
-                        <div className="text-[11px] text-ink-muted">{mod.milestone}</div>
+                        <div className="text-[11px] text-ink-muted">{mod.description}</div>
                       </div>
                       <Badge variant={mod.status === "implemented" ? "success" : "neutral"}>
                         {mod.status}
@@ -1207,7 +1207,7 @@ export function AdminPage() {
                     Moderation Queue
                   </CardTitle>
                   <CardDescription>
-                    Review community reports and record auditable moderation decisions (PD-038).
+                    Review community reports and record auditable moderation decisions.
                   </CardDescription>
                 </div>
                 <Button

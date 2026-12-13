@@ -685,8 +685,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await expect(page.getByText("Rewatch at home")).toBeVisible();
     await expect(page.getByText("First screening")).toBeVisible();
 
-    // 6. Settings -> Username change -> Sessions -> Admin Instance Diagnostics
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    // 6. Settings (via Account avatar menu per #75) -> Username change -> Sessions -> Admin Instance Diagnostics
+    await page.getByRole("button", { name: "Account menu" }).first().click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await expect(page).toHaveURL(/\/settings$/);
     await page.getByLabel(/^Username$/i).fill("ada_updated");
     await expect(page.getByText(/@ada_updated is available/i)).toBeVisible();

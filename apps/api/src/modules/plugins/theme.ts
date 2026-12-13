@@ -42,6 +42,14 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
+@media (max-width: 639px), (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 .oy-page {
   display: flex;
   flex-direction: column;
