@@ -47,6 +47,7 @@ export const pluginUiExtensionSchema = z.object({
   route: z.string().max(128).optional(),
   entryUrl: z.string().url().max(2048).optional(),
   entryPath: safeRelativePathSchema.optional(),
+  adminOnly: z.boolean().optional(),
 });
 
 export const pluginClientScriptSchema = z.object({

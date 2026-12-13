@@ -330,6 +330,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       .select({
         status: installedPlugins.status,
         approvedPermissions: installedPlugins.approvedPermissions,
+        manifestJson: installedPlugins.manifestJson,
       })
       .from(installedPlugins)
       .where(eq(installedPlugins.id, pluginId))
@@ -365,6 +366,29 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         },
         400,
       );
+    }
+
+    const manifest = plugin.manifestJson as {
+      uiExtensions?: Array<{ entryPath?: string; adminOnly?: boolean }>;
+    };
+    const isAdminOnlyEntry = (manifest.uiExtensions ?? []).some(
+      (ext) => ext.adminOnly === true && ext.entryPath === rawRelPath,
+    );
+    if (isAdminOnlyEntry) {
+      const auth = getAuthContext(c);
+      const isAdmin = auth.user.role === "ADMIN" || auth.user.role === "OWNER";
+      if (!isAdmin) {
+        return c.json(
+          {
+            error: {
+              code: "FORBIDDEN",
+              message: "Administrator privileges required to access this plugin UI",
+              requestId: c.get("requestId"),
+            },
+          },
+          403,
+        );
+      }
     }
 
     const pluginDir = resolve(pluginsRootDir, pluginId);
@@ -456,6 +480,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
 
   // ── Declarative UI Extension Slots (safe, zero arbitrary DOM scripts) ──────
   app.get("/api/v1/plugins/ui-extensions", async (c) => {
+    const auth = getAuthContext(c);
+    const isAdmin = auth.user.role === "ADMIN" || auth.user.role === "OWNER";
+
     const active = await deps.db
       .select({
         id: installedPlugins.id,
@@ -473,6 +500,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       if (!plugin.approvedPermissions.includes("ui.register")) continue;
       const manifest = plugin.manifestJson as { uiExtensions?: Array<Record<string, unknown>> };
       for (const ext of manifest.uiExtensions ?? []) {
+        if (ext.adminOnly === true && !isAdmin) continue;
         extensions.push({
           pluginId: plugin.id,
           pluginName: plugin.name,

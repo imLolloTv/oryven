@@ -17,6 +17,7 @@ export interface PluginUiExtensionItem {
   route?: string;
   entryUrl?: string;
   entryPath?: string;
+  adminOnly?: boolean;
 }
 
 export function usePluginUiExtensions(enabled = true) {
