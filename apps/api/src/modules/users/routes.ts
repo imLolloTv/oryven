@@ -30,7 +30,13 @@ import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { probeOidcDiscovery } from "../auth/oidc-wizard.ts";
 import { toUserProfileDto } from "../auth/routes.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
-import { renderLocalizedEmail, sendInstanceEmail } from "../email/service.ts";
+import {
+  getInstanceDefaultLocale,
+  parseSupportedLocale,
+  renderLocalizedEmail,
+  resolveEffectiveLocale,
+  sendInstanceEmail,
+} from "../email/service.ts";
 
 export interface UsersRoutesDeps {
   db: OryvenDatabase;
@@ -528,9 +534,10 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
 
     if (input.approvalStatus !== undefined && outcome.user.email && deps.logger && deps.appUrl) {
       const loginUrl = `${deps.appUrl.replace(/\/+$/, "")}/login`;
+      const effectiveLocale = await resolveEffectiveLocale(deps.db, outcome.user.locale);
       const rendered = renderLocalizedEmail(
         { kind: "approval", approved: input.approvalStatus === "approved", loginUrl },
-        outcome.user.locale ?? "en",
+        effectiveLocale,
       );
       void sendInstanceEmail(deps.db, deps.logger, {
         to: outcome.user.email,
@@ -950,5 +957,32 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       .set({ telemetryEnabled: body.telemetryEnabled, updatedAt: new Date() })
       .where(eq(instanceState.id, 1));
     return c.json({ telemetryEnabled: body.telemetryEnabled }, 200);
+  });
+
+  // ── Instance Default Language (fallback for new users & emails) ────────────
+  app.get("/api/v1/admin/locale", async (c) => {
+    const defaultLocale = await getInstanceDefaultLocale(deps.db);
+    return c.json({ defaultLocale }, 200);
+  });
+
+  app.patch("/api/v1/admin/locale", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { defaultLocale?: string };
+    const parsed = parseSupportedLocale(body.defaultLocale);
+    if (!parsed) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "defaultLocale must be a supported locale (en or it)",
+          },
+        },
+        400,
+      );
+    }
+    await deps.db
+      .update(instanceState)
+      .set({ defaultLocale: parsed, updatedAt: new Date() })
+      .where(eq(instanceState.id, 1));
+    return c.json({ defaultLocale: parsed }, 200);
   });
 }

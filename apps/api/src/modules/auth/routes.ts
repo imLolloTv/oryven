@@ -89,7 +89,12 @@ export function toUserProfileDto(user: AuthenticatedUser) {
 
 import type { Logger } from "@oryven/config";
 import type { OryvenDatabase } from "@oryven/database";
-import { renderLocalizedEmail, sendInstanceEmail } from "../email/service.ts";
+import {
+  getInstanceDefaultLocale,
+  renderLocalizedEmail,
+  resolveEffectiveLocale,
+  sendInstanceEmail,
+} from "../email/service.ts";
 
 export interface AuthRoutesDeps {
   authService: AuthService;
@@ -192,6 +197,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
       c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? null;
     const result = await deps.authService.bootstrapLocalAdmin({
       ...body,
+      acceptLanguage: c.req.header("accept-language") ?? null,
       userAgent: c.req.header("user-agent") ?? null,
       ipAddress,
     });
@@ -221,7 +227,10 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
   });
 
   app.openapi(providersRoute, async (c) => {
-    const registrationMode = await deps.authService.getEffectiveRegistrationMode();
+    const [registrationMode, defaultLocale] = await Promise.all([
+      deps.authService.getEffectiveRegistrationMode(),
+      deps.db ? getInstanceDefaultLocale(deps.db) : Promise.resolve("en" as const),
+    ]);
     return c.json(
       {
         oidcEnabled: deps.authService.isOidcConfigured,
@@ -231,6 +240,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
         localAuthEnabled: true,
         publicRegistrationEnabled: registrationMode === "open",
         registrationMode,
+        defaultLocale,
         loginPath: "/api/v1/auth/login",
       },
       200,
@@ -318,6 +328,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
       c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? null;
     const result = await deps.authService.registerLocal({
       ...body,
+      acceptLanguage: c.req.header("accept-language") ?? null,
       userAgent: c.req.header("user-agent") ?? null,
       ipAddress,
     });
@@ -333,9 +344,10 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     }
 
     if (!result.pendingApproval && result.user.email && deps.db && deps.logger) {
+      const effectiveLocale = await resolveEffectiveLocale(deps.db, result.user.locale);
       const rendered = renderLocalizedEmail(
         { kind: "welcome", username: result.user.username, appUrl: deps.appUrl },
-        result.user.locale ?? "en",
+        effectiveLocale,
       );
       void sendInstanceEmail(deps.db, deps.logger, {
         to: result.user.email,
@@ -466,6 +478,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
       result = await deps.authService.handleCallback({
         callbackUrl,
         state: query.state,
+        acceptLanguage: c.req.header("accept-language") ?? null,
         userAgent: c.req.header("user-agent") ?? null,
         ipAddress,
       });

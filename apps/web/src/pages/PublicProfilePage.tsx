@@ -402,15 +402,15 @@ export function PublicProfilePage() {
             <EmptyState
               compact
               icon={<EyeOff className="h-5 w-5" />}
-              title="Library is private"
-              description={`@${member.username} has restricted visibility for their library.`}
+              title={t("profile.libraryPrivateTitle")}
+              description={t("profile.libraryPrivateDesc", { username: member.username })}
             />
           ) : profile.featuredLibrary.length === 0 ? (
             <EmptyState
               compact
               icon={<Library className="h-5 w-5" />}
-              title="No library highlights yet"
-              description={`@${member.username} hasn't added titles to their library yet.`}
+              title={t("profile.publicLibraryEmptyTitle")}
+              description={t("profile.publicLibraryEmptyDesc", { username: member.username })}
             />
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
@@ -457,15 +457,15 @@ export function PublicProfilePage() {
             <EmptyState
               compact
               icon={<EyeOff className="h-5 w-5" />}
-              title="Activity is private"
-              description={`@${member.username} has restricted visibility for their watch activity.`}
+              title={t("profile.activityPrivateTitle")}
+              description={t("profile.activityPrivateDesc", { username: member.username })}
             />
           ) : profile.recentActivity.length === 0 ? (
             <EmptyState
               compact
               icon={<Clock className="h-5 w-5" />}
-              title="No recent activity"
-              description={`@${member.username} hasn't logged any recent watches yet.`}
+              title={t("profile.publicActivityEmptyTitle")}
+              description={t("profile.publicActivityEmptyDesc", { username: member.username })}
             />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -521,15 +521,15 @@ export function PublicProfilePage() {
             <EmptyState
               compact
               icon={<EyeOff className="h-5 w-5" />}
-              title="Reviews are private"
-              description={`@${member.username} has restricted visibility for their reviews.`}
+              title={t("profile.reviewsPrivateTitle")}
+              description={t("profile.reviewsPrivateDesc", { username: member.username })}
             />
           ) : profile.reviews.length === 0 ? (
             <EmptyState
               compact
               icon={<MessageSquare className="h-5 w-5" />}
-              title="No reviews yet"
-              description={`@${member.username} hasn't published any visible reviews yet.`}
+              title={t("profile.publicReviewsEmptyTitle")}
+              description={t("profile.publicReviewsEmptyDesc", { username: member.username })}
             />
           ) : (
             <div className="space-y-3">
@@ -598,15 +598,15 @@ export function PublicProfilePage() {
             <EmptyState
               compact
               icon={<EyeOff className="h-5 w-5" />}
-              title="Collections are private"
-              description={`@${member.username} has restricted visibility for their collections.`}
+              title={t("profile.collectionsPrivateTitle")}
+              description={t("profile.collectionsPrivateDesc", { username: member.username })}
             />
           ) : profile.collections.length === 0 ? (
             <EmptyState
               compact
               icon={<FolderHeart className="h-5 w-5" />}
-              title="No shared collections yet"
-              description={`@${member.username} hasn't shared any collections yet.`}
+              title={t("profile.publicCollectionsEmptyTitle")}
+              description={t("profile.publicCollectionsEmptyDesc", { username: member.username })}
             />
           ) : (
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3">
@@ -635,9 +635,9 @@ export function PublicProfilePage() {
         {/* Compact Section Visibility Overview */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Section Visibility</CardTitle>
+            <CardTitle className="text-sm">{t("profile.sectionVisibilityTitle")}</CardTitle>
             <CardDescription>
-              Visibility follows @{member.username}&apos;s privacy preferences.
+              {t("profile.sectionVisibilityDesc", { username: member.username })}
             </CardDescription>
           </CardHeader>
           <CardContent>

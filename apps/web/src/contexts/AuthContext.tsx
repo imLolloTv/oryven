@@ -77,6 +77,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (err instanceof OryvenApiError && (err.status === 401 || err.status === 403)) {
             setUser(null);
             setSession(null);
+            const hasStored = (() => {
+              try {
+                return Boolean(window.localStorage.getItem("oryven.locale"));
+              } catch {
+                return false;
+              }
+            })();
+            const browserLang =
+              typeof navigator !== "undefined"
+                ? (navigator.languages?.[0] ?? navigator.language ?? "").toLowerCase().split("-")[0]
+                : "";
+            const browserSupported = browserLang === "en" || browserLang === "it";
+            if (
+              !hasStored &&
+              !browserSupported &&
+              (providers?.defaultLocale === "en" || providers?.defaultLocale === "it")
+            ) {
+              setLocale(providers.defaultLocale as SupportedLocale);
+            }
           } else {
             throw err;
           }

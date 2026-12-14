@@ -133,15 +133,16 @@ function ProtectedShell({ children }: { children: ReactNode }) {
 
 function AdminShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const { t } = useI18n();
   if (user && !isAdminRole(user.role)) {
     return (
       <EmptyState
         icon={<Compass className="h-5 w-5" />}
-        title="Administrator access required"
-        description="This section is restricted to instance administrators."
+        title={t("pages.adminRequiredTitle")}
+        description={t("pages.adminRequiredDesc")}
         action={
           <Link to="/" className={buttonVariants({ size: "sm" })}>
-            Return Home
+            {t("pages.returnHome")}
           </Link>
         }
       />
@@ -151,14 +152,15 @@ function AdminShell({ children }: { children: ReactNode }) {
 }
 
 function NotFoundView() {
+  const { t } = useI18n();
   return (
     <EmptyState
       icon={<Compass className="h-5 w-5" />}
-      title="Page not found"
-      description="The route you requested does not exist in Oryven."
+      title={t("pages.notFound")}
+      description={t("pages.notFoundDesc")}
       action={
         <Link to="/" className={buttonVariants({ size: "sm" })}>
-          Return Home
+          {t("pages.returnHome")}
         </Link>
       }
     />

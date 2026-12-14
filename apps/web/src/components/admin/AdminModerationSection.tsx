@@ -213,25 +213,25 @@ export function AdminModerationSection() {
               />
             </div>
             <Select
-              aria-label="Filter reports by status"
+              aria-label={t("admin.modFilterStatusAria")}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
-              <option value="open">Open reports</option>
-              <option value="resolved">Resolved</option>
-              <option value="dismissed">Dismissed</option>
-              <option value="all">All statuses</option>
+              <option value="open">{t("admin.modStatusOpen")}</option>
+              <option value="resolved">{t("admin.modStatusResolved")}</option>
+              <option value="dismissed">{t("admin.modStatusDismissed")}</option>
+              <option value="all">{t("admin.usersAllStatuses")}</option>
             </Select>
             <Select
-              aria-label="Filter reports by target type"
+              aria-label={t("admin.modFilterTypeAria")}
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
             >
-              <option value="all">All target types</option>
-              <option value="user">Users</option>
-              <option value="review">Reviews</option>
-              <option value="comment">Comments</option>
-              <option value="collection">Collections</option>
+              <option value="all">{t("admin.modAllTypes")}</option>
+              <option value="user">{t("admin.usersTab")}</option>
+              <option value="review">{t("profile.reviews")}</option>
+              <option value="comment">{t("admin.modTypeComments")}</option>
+              <option value="collection">{t("profile.collections")}</option>
             </Select>
           </div>
 
@@ -480,18 +480,18 @@ export function AdminModerationSection() {
                     value={resolveAction}
                     onChange={(e) => setResolveAction(e.target.value)}
                   >
-                    <option value="dismiss">Dismiss report (no action)</option>
+                    <option value="dismiss">{t("admin.modActionDismiss")}</option>
                     {selectedReport.targetType !== "user" && (
                       <>
-                        <option value="hide_content">Hide reported content</option>
-                        <option value="restore_content">Restore content</option>
+                        <option value="hide_content">{t("admin.modActionHide")}</option>
+                        <option value="restore_content">{t("admin.modActionRestore")}</option>
                       </>
                     )}
                     {selectedReport.targetType === "user" && (
                       <>
-                        <option value="warn_user">Record warning</option>
-                        <option value="suspend_user">Suspend user account</option>
-                        <option value="unsuspend_user">Unsuspend user account</option>
+                        <option value="warn_user">{t("admin.modActionWarn")}</option>
+                        <option value="suspend_user">{t("admin.modActionSuspend")}</option>
+                        <option value="unsuspend_user">{t("admin.modActionUnsuspend")}</option>
                       </>
                     )}
                   </Select>
@@ -499,20 +499,20 @@ export function AdminModerationSection() {
 
                 <div className="space-y-1">
                   <label htmlFor="mod-note" className="block font-medium text-ink-subtle">
-                    Internal note / rationale
+                    {t("admin.modInternalNoteLabel")}
                   </label>
                   <Textarea
                     id="mod-note"
                     rows={3}
                     value={resolveNote}
                     onChange={(e) => setResolveNote(e.target.value)}
-                    placeholder="Document the reason for this moderation decision…"
+                    placeholder={t("admin.modInternalNotePlaceholder")}
                   />
                 </div>
 
                 <div className="flex justify-end gap-2 pt-1">
                   <Button variant="ghost" onClick={() => setSelectedReport(null)}>
-                    Cancel
+                    {t("common.cancel")}
                   </Button>
                   <Button
                     variant={resolveAction === "suspend_user" ? "danger" : "primary"}

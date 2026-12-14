@@ -5,12 +5,57 @@ import {
   authActionTokens,
   type InstanceEmailSettingsRow,
   instanceEmailSettings,
+  instanceState,
   type OryvenDatabase,
 } from "@oryven/database";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 
 export type EmailTemplateLocale = "en" | "it";
+
+const SUPPORTED_LOCALES = new Set<EmailTemplateLocale>(["en", "it"]);
+
+/**
+ * Parses a locale code or Accept-Language header into a supported Oryven locale,
+ * or returns null when no supported language is matched.
+ */
+export function parseSupportedLocale(raw?: string | null): EmailTemplateLocale | null {
+  if (!raw) return null;
+  for (const part of raw.split(",")) {
+    const token = part.split(";")[0]?.trim().toLowerCase();
+    if (!token) continue;
+    const base = token.split("-")[0] as EmailTemplateLocale;
+    if (SUPPORTED_LOCALES.has(base)) {
+      return base;
+    }
+  }
+  return null;
+}
+
+export async function getInstanceDefaultLocale(db: OryvenDatabase): Promise<EmailTemplateLocale> {
+  try {
+    const rows = await db
+      .select({ defaultLocale: instanceState.defaultLocale })
+      .from(instanceState)
+      .where(eq(instanceState.id, 1))
+      .limit(1);
+    return parseSupportedLocale(rows[0]?.defaultLocale) ?? "en";
+  } catch {
+    return "en";
+  }
+}
+
+export async function resolveEffectiveLocale(
+  db: OryvenDatabase,
+  preferred?: string | null,
+  acceptLanguage?: string | null,
+): Promise<EmailTemplateLocale> {
+  return (
+    parseSupportedLocale(preferred) ??
+    parseSupportedLocale(acceptLanguage) ??
+    (await getInstanceDefaultLocale(db))
+  );
+}
 
 export interface EmailMessage {
   to: string;

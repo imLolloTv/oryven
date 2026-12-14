@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { sha256Hex } from "../../auth/crypto.ts";
-import { extractSmtpResponse, renderLocalizedEmail, shouldUseImplicitTls } from "../service.ts";
+import {
+  extractSmtpResponse,
+  parseSupportedLocale,
+  renderLocalizedEmail,
+  shouldUseImplicitTls,
+} from "../service.ts";
 
 describe("Instance Email Service & Templates (#78)", () => {
   it("renders localized Italian and English password reset emails without leaking raw secrets", () => {
@@ -67,5 +72,26 @@ describe("Instance Email Service & Templates (#78)", () => {
     expect(parsed?.response.code).toBe(250);
     expect(parsed?.response.lines).toHaveLength(4);
     expect(parsed?.remaining).toBe("");
+  });
+
+  it("parses supported locales from browser Accept-Language headers and renders localized welcome emails", () => {
+    expect(parseSupportedLocale("it-IT,it;q=0.9,en;q=0.8")).toBe("it");
+    expect(parseSupportedLocale("en-US,en;q=0.9")).toBe("en");
+    expect(parseSupportedLocale("fr-FR,de;q=0.8")).toBeNull();
+    expect(parseSupportedLocale(null)).toBeNull();
+
+    const itWelcome = renderLocalizedEmail(
+      { kind: "welcome", username: "lollo", appUrl: "https://oryven.example" },
+      "it",
+    );
+    expect(itWelcome.subject).toContain("Benvenuto");
+    expect(itWelcome.text).toContain("@lollo");
+
+    const enWelcome = renderLocalizedEmail(
+      { kind: "welcome", username: "lollo", appUrl: "https://oryven.example" },
+      "en",
+    );
+    expect(enWelcome.subject).toContain("Welcome");
+    expect(enWelcome.html).toContain("https://oryven.example");
   });
 });

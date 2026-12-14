@@ -443,28 +443,31 @@ export function StatisticsPage() {
       ) : data && data.counts.totalWatches === 0 && data.goals.length === 0 ? (
         <EmptyState
           icon={<BarChart3 className="h-5 w-5" />}
-          title="No viewing statistics yet"
-          description="Log your first movie or episode to unlock watch time, genre breakdowns, streaks, and personal goals."
+          title={t("statistics.emptyTitle")}
+          description={t("statistics.emptyDesc")}
           action={
             <Link to="/discover" className={buttonVariants({ size: "sm" })}>
-              Explore Discover
+              {t("profile.exploreDiscover")}
             </Link>
           }
         />
       ) : data ? (
         <>
-          <section aria-label="Key metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <section
+            aria-label={t("statistics.keyMetricsAria")}
+            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          >
             <Card>
               <CardContent className="pt-5">
                 <div className="flex items-center justify-between text-xs text-ink-secondary">
-                  <span>Watch Time</span>
+                  <span>{t("profile.watchTime")}</span>
                   <Clock className="h-4 w-4 text-ink" />
                 </div>
                 <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
                   {formatWatchDuration(data.watchTime.totalMinutes)}
                 </div>
                 <p className="mt-1 text-xs text-ink-secondary tabular-nums">
-                  Movies {formatWatchDuration(data.watchTime.movieMinutes)} · TV{" "}
+                  {t("common.movies")} {formatWatchDuration(data.watchTime.movieMinutes)} · TV{" "}
                   {formatWatchDuration(data.watchTime.tvMinutes)}
                 </p>
               </CardContent>
@@ -473,7 +476,7 @@ export function StatisticsPage() {
             <Card>
               <CardContent className="pt-5">
                 <div className="flex items-center justify-between text-xs text-ink-secondary">
-                  <span>Logged Watches</span>
+                  <span>{t("statistics.loggedWatches")}</span>
                   <BarChart3 className="h-4 w-4 text-state-emerald" />
                 </div>
                 <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
@@ -496,16 +499,20 @@ export function StatisticsPage() {
             <Card>
               <CardContent className="pt-5">
                 <div className="flex items-center justify-between text-xs text-ink-secondary">
-                  <span>Watch Streak</span>
+                  <span>{t("statistics.watchStreak")}</span>
                   <Flame className="h-4 w-4 text-ink" />
                 </div>
                 <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
                   {data.streaks.currentStreakDays}{" "}
-                  {data.streaks.currentStreakDays === 1 ? "day" : "days"}
+                  {data.streaks.currentStreakDays === 1
+                    ? t("statistics.daySingular")
+                    : t("statistics.dayPlural")}
                 </div>
                 <p className="mt-1 text-xs text-ink-secondary tabular-nums">
-                  Longest: {data.streaks.longestStreakDays}d · {data.streaks.activeDays}{" "}
-                  {data.streaks.activeDays === 1 ? "active day" : "active days"}
+                  {t("statistics.longestAndActive", {
+                    longest: data.streaks.longestStreakDays,
+                    active: data.streaks.activeDays,
+                  })}
                 </p>
               </CardContent>
             </Card>
@@ -513,7 +520,7 @@ export function StatisticsPage() {
             <Card>
               <CardContent className="pt-5">
                 <div className="flex items-center justify-between text-xs text-ink-secondary">
-                  <span>Library &amp; Ratings</span>
+                  <span>{t("statistics.libraryAndRatings")}</span>
                   <Star className="h-4 w-4 text-ink" />
                 </div>
                 <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
@@ -607,15 +614,13 @@ export function StatisticsPage() {
           <div className="grid gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
-                <CardTitle>Monthly Timeline</CardTitle>
-                <CardDescription>
-                  Logged movie and episode watches across recent months (UTC).
-                </CardDescription>
+                <CardTitle>{t("statistics.monthlyTimeline")}</CardTitle>
+                <CardDescription>{t("statistics.monthlyTimelineDesc")}</CardDescription>
               </CardHeader>
               <CardContent>
                 {data.monthlyTimeline.length === 0 ? (
                   <p className="text-sm text-ink-secondary">
-                    Log watches in your library to populate your monthly timeline.
+                    {t("statistics.monthlyTimelineEmpty")}
                   </p>
                 ) : (
                   <div className="space-y-3">
@@ -648,12 +653,12 @@ export function StatisticsPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Top Genres</CardTitle>
-                <CardDescription>Most watched genres in your history.</CardDescription>
+                <CardTitle>{t("statistics.topGenres")}</CardTitle>
+                <CardDescription>{t("statistics.topGenresDesc")}</CardDescription>
               </CardHeader>
               <CardContent>
                 {data.topGenres.length === 0 ? (
-                  <p className="text-sm text-ink-secondary">No genre history recorded yet.</p>
+                  <p className="text-sm text-ink-secondary">{t("statistics.topGenresEmpty")}</p>
                 ) : (
                   <div className="space-y-3">
                     {data.topGenres.map((genre) => {
@@ -689,8 +694,8 @@ export function StatisticsPage() {
             {data.timeOfDay && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Time of Day (UTC)</CardTitle>
-                  <CardDescription>When you log movies and episodes.</CardDescription>
+                  <CardTitle>{t("statistics.timeOfDay")}</CardTitle>
+                  <CardDescription>{t("statistics.timeOfDayDesc")}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {data.timeOfDay.map((bucket) => {
@@ -725,12 +730,12 @@ export function StatisticsPage() {
             {data.rankings && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Most Watched</CardTitle>
-                  <CardDescription>Top titles by watch events in this period.</CardDescription>
+                  <CardTitle>{t("statistics.mostWatched")}</CardTitle>
+                  <CardDescription>{t("statistics.mostWatchedDesc")}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   {data.rankings.mostWatchedTitles.length === 0 ? (
-                    <p className="text-sm text-ink-secondary">No watch events in this period.</p>
+                    <p className="text-sm text-ink-secondary">{t("statistics.mostWatchedEmpty")}</p>
                   ) : (
                     <ul className="space-y-2.5">
                       {data.rankings.mostWatchedTitles.slice(0, 6).map((item, idx) => (
@@ -763,13 +768,13 @@ export function StatisticsPage() {
             {data.rankings && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Highest Rated</CardTitle>
-                  <CardDescription>Top rated titles in your library.</CardDescription>
+                  <CardTitle>{t("statistics.highestRated")}</CardTitle>
+                  <CardDescription>{t("statistics.highestRatedDesc")}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   {data.rankings.topRatedTitles.length === 0 ? (
                     <p className="text-sm text-ink-secondary">
-                      Rate titles to build your rankings.
+                      {t("statistics.highestRatedEmpty")}
                     </p>
                   ) : (
                     <ul className="space-y-2.5">
@@ -813,13 +818,11 @@ export function StatisticsPage() {
       <Dialog
         open={recordsOpen}
         onClose={() => setRecordsOpen(false)}
-        title="Contributing Watch Records"
-        description={`Underlying watch events contributing to "${activeRangeLabel}" (latest 100).`}
+        title={t("statistics.contributingTitle")}
+        description={t("statistics.contributingDesc", { range: activeRangeLabel })}
       >
         {!data?.contributingRecords || data.contributingRecords.length === 0 ? (
-          <p className="text-sm text-ink-secondary">
-            No watch records contributed to the selected period.
-          </p>
+          <p className="text-sm text-ink-secondary">{t("statistics.contributingEmpty")}</p>
         ) : (
           <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
             {data.contributingRecords.map((rec) => (
@@ -864,13 +867,13 @@ export function StatisticsPage() {
       <Dialog
         open={goalOpen}
         onClose={() => setGoalOpen(false)}
-        title="Create personal watching goal"
-        description="Goals are private to your account and update automatically as you log watches."
+        title={t("statistics.createGoalTitle")}
+        description={t("statistics.createGoalDesc")}
       >
         <form onSubmit={(e) => void handleCreateGoal(e)} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="goal-title" className="block text-xs font-medium text-ink-subtle">
-              Title
+              {t("statistics.goalTitleLabel")}
             </label>
             <Input
               id="goal-title"
@@ -878,29 +881,29 @@ export function StatisticsPage() {
               maxLength={128}
               value={goalTitle}
               onChange={(e) => setGoalTitle(e.target.value)}
-              placeholder="e.g. Watch 50 films this year"
+              placeholder={t("statistics.goalTitlePlaceholder")}
             />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="goal-metric" className="block text-xs font-medium text-ink-subtle">
-                Metric
+                {t("statistics.goalMetricLabel")}
               </label>
               <Select
                 id="goal-metric"
                 value={goalMetric}
                 onChange={(e) => setGoalMetric(e.target.value as GoalMetric)}
               >
-                <option value="movies_watched">Movies watched</option>
-                <option value="episodes_watched">Episodes watched</option>
-                <option value="hours_watched">Hours watched</option>
+                <option value="movies_watched">{t("statistics.metricMovies")}</option>
+                <option value="episodes_watched">{t("statistics.metricEpisodes")}</option>
+                <option value="hours_watched">{t("statistics.metricHours")}</option>
               </Select>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="goal-period" className="block text-xs font-medium text-ink-subtle">
-                Period
+                {t("statistics.goalPeriodLabel")}
               </label>
               <Select
                 id="goal-period"

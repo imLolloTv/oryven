@@ -345,17 +345,17 @@ export function CollectionDetailPage() {
       {items.length === 0 ? (
         <EmptyState
           icon={<Compass className="h-5 w-5" />}
-          title="This collection has no titles yet"
-          description="Open any movie or TV series and click “Add to collection” to start adding items here."
+          title={t("collections.emptyCollectionTitle")}
+          description={t("collections.emptyCollectionDesc")}
           action={
             <Link to="/discover" className={buttonVariants({ size: "sm" })}>
               <Compass className="h-4 w-4" />
-              Explore Discover
+              {t("profile.exploreDiscover")}
             </Link>
           }
         />
       ) : (
-        <ol className="space-y-3" aria-label="Ordered collection items">
+        <ol className="space-y-3" aria-label={t("collections.orderedItemsAria")}>
           {items.map((item, index) => {
             const detailPath = mediaDetailPath(item.mediaItem.id, item.mediaItem.mediaType);
             const year = formatReleaseYear(item.mediaItem.releaseDate);
@@ -518,13 +518,13 @@ export function CollectionDetailPage() {
       <Dialog
         open={editOpen}
         onClose={() => setEditOpen(false)}
-        title="Edit collection"
-        description="Rename your private collection or update its description."
+        title={t("collections.editCollection")}
+        description={t("collections.editCollectionDesc")}
       >
         <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="edit-coll-name" className="block text-xs font-medium text-ink-subtle">
-              Name
+              {t("collections.nameLabel")}
             </label>
             <Input
               id="edit-coll-name"
@@ -537,7 +537,7 @@ export function CollectionDetailPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="edit-coll-desc" className="block text-xs font-medium text-ink-subtle">
-              Description
+              {t("collections.descriptionLabel")}
             </label>
             <Textarea
               id="edit-coll-desc"

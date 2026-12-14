@@ -10,6 +10,7 @@ import {
   consumeAuthActionToken,
   createAuthActionToken,
   renderLocalizedEmail,
+  resolveEffectiveLocale,
   sendInstanceEmail,
 } from "./service.ts";
 
@@ -150,7 +151,12 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       );
     }
 
-    const rendered = renderLocalizedEmail({ kind: "test", appUrl: deps.appUrl }, "en");
+    const effectiveLocale = await resolveEffectiveLocale(
+      deps.db,
+      c.get("auth")?.user.locale,
+      c.req.header("accept-language"),
+    );
+    const rendered = renderLocalizedEmail({ kind: "test", appUrl: deps.appUrl }, effectiveLocale);
     const result = await sendInstanceEmail(deps.db, deps.logger, {
       to: targetEmail,
       ...rendered,
@@ -189,9 +195,14 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       );
     }
 
+    const effectiveLocale = await resolveEffectiveLocale(
+      deps.db,
+      raw.locale,
+      c.req.header("accept-language"),
+    );
     const rendered = renderLocalizedEmail(
       { kind: "invite", inviteUrl, label: raw.label ?? null },
-      raw.locale ?? "en",
+      effectiveLocale,
     );
     const result = await sendInstanceEmail(deps.db, deps.logger, { to, ...rendered });
     return c.json(result, 200);
@@ -246,9 +257,10 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
         );
       }
 
+      const effectiveLocale = await resolveEffectiveLocale(deps.db, target.locale);
       const rendered = renderLocalizedEmail(
         { kind: "password_reset", resetUrl, expiresMinutes: 30 },
-        target.locale ?? "en",
+        effectiveLocale,
       );
       const result = await sendInstanceEmail(deps.db, deps.logger, {
         to: target.email,
@@ -282,9 +294,14 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       if (user?.isActive && user.approvalStatus === "approved") {
         const { rawToken } = await createAuthActionToken(deps.db, user.id, "password_reset", 30);
         const resetUrl = `${deps.appUrl.replace(/\/+$/, "")}/login?resetToken=${encodeURIComponent(rawToken)}`;
+        const effectiveLocale = await resolveEffectiveLocale(
+          deps.db,
+          user.locale,
+          raw.locale ?? c.req.header("accept-language"),
+        );
         const rendered = renderLocalizedEmail(
           { kind: "password_reset", resetUrl, expiresMinutes: 30 },
-          raw.locale ?? "en",
+          effectiveLocale,
         );
         void sendInstanceEmail(deps.db, deps.logger, { to: email, ...rendered }).catch(
           () => undefined,

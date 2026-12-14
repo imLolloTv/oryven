@@ -850,9 +850,9 @@ export function SettingsPage() {
           setConfirmLogoutAllOpen(false);
           await handleLogoutAll();
         }}
-        title="Revoke all sessions?"
-        description="This will sign you out of every device, including this browser."
-        confirmLabel="Revoke all sessions"
+        title={t("settings.revokeAllConfirmTitle")}
+        description={t("settings.revokeAllConfirmDesc")}
+        confirmLabel={t("settings.revokeAllSessions")}
         busy={loggingOutAll}
       />
 
@@ -865,9 +865,13 @@ export function SettingsPage() {
           setPendingRevokeKey(null);
           await handleRevokeApiKey(id);
         }}
-        title={pendingRevokeKey ? `Revoke API key "${pendingRevokeKey.name}"?` : "Revoke API key?"}
-        description="Any script, plugin, or MCP client using this key will immediately lose access."
-        confirmLabel="Revoke key"
+        title={
+          pendingRevokeKey
+            ? t("settings.revokeKeyConfirmTitleNamed", { name: pendingRevokeKey.name })
+            : t("settings.revokeKeyConfirmTitle")
+        }
+        description={t("settings.revokeKeyConfirmDesc")}
+        confirmLabel={t("settings.revokeKeyConfirmBtn")}
       />
     </div>
   );
