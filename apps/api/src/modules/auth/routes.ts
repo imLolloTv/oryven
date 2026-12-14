@@ -87,6 +87,10 @@ export function toUserProfileDto(user: AuthenticatedUser) {
   };
 }
 
+import type { Logger } from "@oryven/config";
+import type { OryvenDatabase } from "@oryven/database";
+import { renderLocalizedEmail, sendInstanceEmail } from "../email/service.ts";
+
 export interface AuthRoutesDeps {
   authService: AuthService;
   requireAuth: MiddlewareHandler<AppEnv>;
@@ -94,6 +98,8 @@ export interface AuthRoutesDeps {
   sessionCookieSecure: boolean;
   oidcRedirectUri: string;
   appUrl: string;
+  db?: OryvenDatabase;
+  logger?: Logger;
 }
 
 export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDeps): void {
@@ -324,6 +330,17 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
         secure: deps.sessionCookieSecure,
         expires: result.expiresAt,
       });
+    }
+
+    if (!result.pendingApproval && result.user.email && deps.db && deps.logger) {
+      const rendered = renderLocalizedEmail(
+        { kind: "welcome", username: result.user.username, appUrl: deps.appUrl },
+        result.user.locale ?? "en",
+      );
+      void sendInstanceEmail(deps.db, deps.logger, {
+        to: result.user.email,
+        ...rendered,
+      }).catch(() => undefined);
     }
 
     return c.json(

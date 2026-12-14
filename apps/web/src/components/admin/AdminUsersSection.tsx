@@ -19,6 +19,7 @@ import {
 import {
   CheckCircle2,
   Copy,
+  KeyRound,
   Link2,
   Plus,
   RefreshCw,
@@ -36,7 +37,7 @@ import { apiClient } from "../../lib/api.ts";
 
 export function AdminUsersSection() {
   const { user, markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { notify } = useToast();
 
   // Users table state
@@ -52,6 +53,9 @@ export function AdminUsersSection() {
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [latestResetUrl, setLatestResetUrl] = useState<{ username: string; url: string } | null>(
+    null,
+  );
 
   // Registration & Invites state (consolidated from System tab per #79)
   const [regMode, setRegMode] = useState<RegistrationMode>("open");
@@ -60,6 +64,7 @@ export function AdminUsersSection() {
     Awaited<ReturnType<typeof apiClient.listRegistrationInvites>>["items"]
   >([]);
   const [inviteLabel, setInviteLabel] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
   const [inviteMaxUses, setInviteMaxUses] = useState("1");
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [latestInviteUrl, setLatestInviteUrl] = useState<string | null>(null);
@@ -157,6 +162,42 @@ export function AdminUsersSection() {
     }
   };
 
+  const handleAdminPasswordReset = async (target: UserProfile) => {
+    setUpdatingUserId(target.id);
+    setLatestResetUrl(null);
+    try {
+      const res = await fetch(
+        `/api/v1/admin/users/${encodeURIComponent(target.id)}/password-reset`,
+        {
+          method: "POST",
+          credentials: "include",
+        },
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        delivered?: boolean;
+        resetUrl?: string;
+        error?: string | { message?: string };
+      };
+      if (!res.ok) {
+        const msg =
+          typeof data.error === "object" && data.error?.message
+            ? data.error.message
+            : t("admin.resetPasswordFailed");
+        throw new Error(msg);
+      }
+      if (data.delivered) {
+        notify(t("admin.resetPasswordSentToast", { username: target.username }), "success");
+      } else if (data.resetUrl) {
+        setLatestResetUrl({ username: target.username, url: data.resetUrl });
+        notify(t("admin.resetPasswordLinkCreatedToast", { username: target.username }), "info");
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("admin.resetPasswordFailed"), "error");
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
   const handleCreateInvite = async (e: FormEvent) => {
     e.preventDefault();
     setCreatingInvite(true);
@@ -167,8 +208,32 @@ export function AdminUsersSection() {
       });
       const url = `${window.location.origin}/login?invite=${encodeURIComponent(created.token)}`;
       setLatestInviteUrl(url);
+
+      const recipient = inviteEmail.trim();
+      if (recipient) {
+        const mailRes = await fetch("/api/v1/admin/email/send-invite", {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            to: recipient,
+            inviteUrl: url,
+            label: inviteLabel.trim() || null,
+            locale,
+          }),
+        });
+        const mailData = (await mailRes.json().catch(() => ({}))) as { delivered?: boolean };
+        if (mailRes.ok && mailData.delivered) {
+          notify(t("admin.inviteCreatedAndEmailedToast", { email: recipient }), "success");
+        } else {
+          notify(t("admin.inviteCreatedEmailFallbackToast"), "info");
+        }
+      } else {
+        notify(t("admin.inviteCreatedToast"), "success");
+      }
+
       setInviteLabel("");
-      notify("Invite link created.", "success");
+      setInviteEmail("");
       await loadRegistration();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to create invite.", "error");
@@ -424,9 +489,19 @@ export function AdminUsersSection() {
                                 </>
                               )}
 
-                              {/* Approved & Active: Promote/Demote & Suspend */}
+                              {/* Approved & Active: Reset Password, Promote/Demote & Suspend */}
                               {isApprovedActive && (
                                 <>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={isBusy}
+                                    title={t("admin.resetPasswordBtn")}
+                                    onClick={() => void handleAdminPasswordReset(member)}
+                                  >
+                                    <KeyRound className="h-3.5 w-3.5" />
+                                    {t("admin.resetPasswordBtn")}
+                                  </Button>
                                   <Button
                                     size="sm"
                                     variant="ghost"
@@ -501,6 +576,28 @@ export function AdminUsersSection() {
             </div>
           )}
 
+          {latestResetUrl && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-state-amber/30 bg-state-amber/10 px-3.5 py-2.5 text-xs">
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-medium text-ink">
+                  {t("admin.resetLinkFallbackTitle", { username: latestResetUrl.username })}
+                </div>
+                <code className="block truncate text-ink-secondary">{latestResetUrl.url}</code>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  void navigator.clipboard.writeText(latestResetUrl.url);
+                  notify(t("admin.resetLinkCopiedToast"), "success");
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {t("admin.copyLink")}
+              </Button>
+            </div>
+          )}
+
           {totalPages > 1 && (
             <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
           )}
@@ -543,13 +640,21 @@ export function AdminUsersSection() {
 
           <form
             onSubmit={(e) => void handleCreateInvite(e)}
-            className="grid gap-2 border-t border-ink/[0.08] pt-4 sm:grid-cols-4"
+            className="grid gap-2 border-t border-ink/[0.08] pt-4 sm:grid-cols-6"
           >
             <Input
               value={inviteLabel}
               onChange={(e) => setInviteLabel(e.target.value)}
-              placeholder="Invite label (e.g. Friends)"
-              aria-label="Invite label"
+              placeholder={t("admin.inviteLabelPlaceholder")}
+              aria-label={t("admin.inviteLabelPlaceholder")}
+              className="sm:col-span-2"
+            />
+            <Input
+              type="email"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder={t("admin.inviteEmailPlaceholder")}
+              aria-label={t("admin.inviteEmailPlaceholder")}
               className="sm:col-span-2"
             />
             <Input
@@ -558,12 +663,12 @@ export function AdminUsersSection() {
               max={100}
               value={inviteMaxUses}
               onChange={(e) => setInviteMaxUses(e.target.value)}
-              placeholder="Max uses"
-              aria-label="Max uses"
+              placeholder={t("admin.inviteMaxUsesPlaceholder")}
+              aria-label={t("admin.inviteMaxUsesPlaceholder")}
             />
             <Button type="submit" size="sm" disabled={creatingInvite}>
               <Plus className="h-3.5 w-3.5" />
-              {creatingInvite ? "Creating…" : "Create invite"}
+              {creatingInvite ? t("admin.creatingInvite") : t("admin.createInvite")}
             </Button>
           </form>
 

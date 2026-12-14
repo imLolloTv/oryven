@@ -16,54 +16,47 @@ import {
 import { Flag, Lock, Shield, UserMinus } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useAuth } from "../../contexts/AuthContext.tsx";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 import { apiClient } from "../../lib/api.ts";
 
-const VISIBILITY_OPTIONS: Array<{ value: SectionVisibility; label: string }> = [
-  { value: "community", label: "Everyone on this instance" },
-  { value: "followers", label: "Followers & friends" },
-  { value: "friends", label: "Friends only" },
-  { value: "private", label: "Only me (Private)" },
+const VISIBILITY_OPTIONS = [
+  { value: "community" as SectionVisibility, i18nKey: "privacy.visCommunity" as const },
+  { value: "followers" as SectionVisibility, i18nKey: "privacy.visFollowers" as const },
+  { value: "friends" as SectionVisibility, i18nKey: "privacy.visFriends" as const },
+  { value: "private" as SectionVisibility, i18nKey: "privacy.visPrivate" as const },
 ];
 
-const SECTION_FIELDS: ReadonlyArray<{
-  field:
-    | "profileVisibility"
-    | "libraryVisibility"
-    | "activityVisibility"
-    | "reviewsVisibility"
-    | "listsVisibility";
-  label: string;
-  hint: string;
-}> = [
+const SECTION_FIELDS = [
   {
-    field: "profileVisibility",
-    label: "Profile overview",
-    hint: "Who can view your public profile page and bio.",
+    field: "profileVisibility" as const,
+    labelKey: "privacy.secProfileLabel" as const,
+    hintKey: "privacy.secProfileHint" as const,
   },
   {
-    field: "libraryVisibility",
-    label: "Library highlights",
-    hint: "Who can see titles and ratings from your library.",
+    field: "libraryVisibility" as const,
+    labelKey: "privacy.secLibraryLabel" as const,
+    hintKey: "privacy.secLibraryHint" as const,
   },
   {
-    field: "activityVisibility",
-    label: "Watch activity",
-    hint: "Who can see your recent watches on your profile.",
+    field: "activityVisibility" as const,
+    labelKey: "privacy.secActivityLabel" as const,
+    hintKey: "privacy.secActivityHint" as const,
   },
   {
-    field: "reviewsVisibility",
-    label: "Reviews",
-    hint: "Default audience for your movie and series reviews.",
+    field: "reviewsVisibility" as const,
+    labelKey: "privacy.secReviewsLabel" as const,
+    hintKey: "privacy.secReviewsHint" as const,
   },
   {
-    field: "listsVisibility",
-    label: "Collections & lists",
-    hint: "Who can browse your shared collections.",
+    field: "listsVisibility" as const,
+    labelKey: "privacy.secListsLabel" as const,
+    hintKey: "privacy.secListsHint" as const,
   },
 ];
 
 export function PrivacySettingsPanel() {
   const { markSessionExpired } = useAuth();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -92,11 +85,11 @@ export function PrivacySettingsPanel() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to load privacy settings.", "error");
+      notify(err instanceof Error ? err.message : t("privacy.loadFailed"), "error");
     } finally {
       setLoading(false);
     }
-  }, [markSessionExpired, notify]);
+  }, [markSessionExpired, notify, t]);
 
   useEffect(() => {
     void loadPrivacy();
@@ -118,9 +111,9 @@ export function PrivacySettingsPanel() {
         bio: privacy.bio,
       });
       setPrivacy(updated);
-      notify("Privacy preferences saved.", "success");
+      notify(t("privacy.savedToast"), "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to save privacy settings.", "error");
+      notify(err instanceof Error ? err.message : t("privacy.saveFailed"), "error");
     } finally {
       setSaving(false);
     }
@@ -141,14 +134,14 @@ export function PrivacySettingsPanel() {
         }),
       });
       if (!res.ok) {
-        notify("Could not submit appeal. Check the Moderation Action UUID.", "error");
+        notify(t("privacy.appealInvalidUuid"), "error");
         return;
       }
       setAppealActionId("");
       setAppealReason("");
-      notify("Moderation appeal submitted.", "success");
+      notify(t("privacy.appealSubmittedToast"), "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to submit appeal.", "error");
+      notify(err instanceof Error ? err.message : t("privacy.appealFailed"), "error");
     } finally {
       setSubmittingAppeal(false);
     }
@@ -169,24 +162,22 @@ export function PrivacySettingsPanel() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Lock className="h-4 w-4 text-accent" />
-            Profile &amp; Community Privacy
+            {t("privacy.title")}
           </CardTitle>
-          <CardDescription>
-            Choose who on this instance can view each part of your profile and watch activity.
-          </CardDescription>
+          <CardDescription>{t("privacy.description")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={(e) => void handleSavePrivacy(e)} className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
-              {SECTION_FIELDS.map(({ field, label, hint }) => (
+              {SECTION_FIELDS.map(({ field, labelKey, hintKey }) => (
                 <div
                   key={field}
                   className="space-y-1.5 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5"
                 >
                   <label htmlFor={field} className="block text-xs font-semibold text-ink">
-                    {label}
+                    {t(labelKey)}
                   </label>
-                  <p className="text-[11px] text-ink-secondary">{hint}</p>
+                  <p className="text-[11px] text-ink-secondary">{t(hintKey)}</p>
                   <Select
                     id={field}
                     value={privacy[field]}
@@ -196,7 +187,7 @@ export function PrivacySettingsPanel() {
                   >
                     {VISIBILITY_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {t(opt.i18nKey)}
                       </option>
                     ))}
                   </Select>
@@ -206,7 +197,7 @@ export function PrivacySettingsPanel() {
 
             <div className="space-y-1.5">
               <label htmlFor="privacy-bio" className="block text-xs font-medium text-ink-subtle">
-                Public Bio
+                {t("privacy.publicBio")}
               </label>
               <Textarea
                 id="privacy-bio"
@@ -214,7 +205,7 @@ export function PrivacySettingsPanel() {
                 maxLength={500}
                 value={privacy.bio ?? ""}
                 onChange={(e) => setPrivacy({ ...privacy, bio: e.target.value || null })}
-                placeholder="Favorite genres, directors, or current marathon…"
+                placeholder={t("privacy.bioPlaceholder")}
               />
             </div>
 
@@ -230,10 +221,10 @@ export function PrivacySettingsPanel() {
                 />
                 <span>
                   <span className="block font-medium text-ink">
-                    Require approval for new followers
+                    {t("privacy.requireFollowApprovalTitle")}
                   </span>
                   <span className="text-xs text-ink-secondary">
-                    Review incoming follow requests before granting follower visibility.
+                    {t("privacy.requireFollowApprovalDesc")}
                   </span>
                 </span>
               </label>
@@ -256,17 +247,17 @@ export function PrivacySettingsPanel() {
                 />
                 <span>
                   <span className="block font-medium text-ink">
-                    Share watch activity to the Community feed
+                    {t("privacy.shareActivityTitle")}
                   </span>
                   <span className="text-xs text-ink-secondary">
-                    Only active when Watch activity visibility is not set to Private.
+                    {t("privacy.shareActivityDesc")}
                   </span>
                 </span>
               </label>
             </div>
 
             <Button type="submit" disabled={saving}>
-              {saving ? "Saving…" : "Save privacy settings"}
+              {saving ? t("common.saving") : t("privacy.saveBtn")}
             </Button>
           </form>
         </CardContent>
@@ -276,18 +267,17 @@ export function PrivacySettingsPanel() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Shield className="h-4 w-4 text-ink-secondary" />
-            Muted &amp; Blocked Accounts
+            {t("privacy.mutedBlockedTitle")}
           </CardTitle>
-          <CardDescription>
-            Muted accounts stay hidden from your feed. Blocked accounts cannot view your profile or
-            interact with you.
-          </CardDescription>
+          <CardDescription>{t("privacy.mutedBlockedDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <div className="text-xs font-semibold text-ink">Muted ({safety.mutedUsers.length})</div>
+            <div className="text-xs font-semibold text-ink">
+              {t("privacy.mutedCount", { count: safety.mutedUsers.length })}
+            </div>
             {safety.mutedUsers.length === 0 ? (
-              <p className="text-xs text-ink-muted">No muted accounts.</p>
+              <p className="text-xs text-ink-muted">{t("privacy.noMuted")}</p>
             ) : (
               safety.mutedUsers.map((u) => (
                 <div
@@ -305,14 +295,14 @@ export function PrivacySettingsPanel() {
                       void apiClient
                         .unmuteUser(u.id)
                         .then(() => {
-                          notify(`Unmuted @${u.username}`, "info");
+                          notify(t("privacy.unmutedToast", { username: u.username }), "info");
                           void loadPrivacy();
                         })
-                        .catch(() => notify("Failed to unmute account.", "error"))
+                        .catch(() => notify(t("privacy.unmuteFailed"), "error"))
                     }
                   >
                     <UserMinus className="h-3.5 w-3.5" />
-                    Unmute
+                    {t("privacy.unmute")}
                   </Button>
                 </div>
               ))
@@ -321,10 +311,10 @@ export function PrivacySettingsPanel() {
 
           <div className="space-y-2">
             <div className="text-xs font-semibold text-ink">
-              Blocked ({safety.blockedUsers.length})
+              {t("privacy.blockedCount", { count: safety.blockedUsers.length })}
             </div>
             {safety.blockedUsers.length === 0 ? (
-              <p className="text-xs text-ink-muted">No blocked accounts.</p>
+              <p className="text-xs text-ink-muted">{t("privacy.noBlocked")}</p>
             ) : (
               safety.blockedUsers.map((u) => (
                 <div
@@ -342,14 +332,14 @@ export function PrivacySettingsPanel() {
                       void apiClient
                         .unblockUser(u.id)
                         .then(() => {
-                          notify(`Unblocked @${u.username}`, "info");
+                          notify(t("privacy.unblockedToast", { username: u.username }), "info");
                           void loadPrivacy();
                         })
-                        .catch(() => notify("Failed to unblock account.", "error"))
+                        .catch(() => notify(t("privacy.unblockFailed"), "error"))
                     }
                   >
                     <UserMinus className="h-3.5 w-3.5" />
-                    Unblock
+                    {t("privacy.unblock")}
                   </Button>
                 </div>
               ))
@@ -362,26 +352,24 @@ export function PrivacySettingsPanel() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Flag className="h-4 w-4 text-ink-secondary" />
-            Submit Moderation Appeal
+            {t("privacy.appealTitle")}
           </CardTitle>
-          <CardDescription>
-            Appeal a moderation decision by providing the moderation action ID and your explanation.
-          </CardDescription>
+          <CardDescription>{t("privacy.appealDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={(e) => void handleSubmitAppeal(e)} className="space-y-3">
             <Input
               value={appealActionId}
               onChange={(e) => setAppealActionId(e.target.value)}
-              placeholder="Moderation action UUID"
-              aria-label="Moderation action UUID"
+              placeholder={t("privacy.appealActionIdPlaceholder")}
+              aria-label={t("privacy.appealActionIdPlaceholder")}
             />
             <Textarea
               rows={2}
               value={appealReason}
               onChange={(e) => setAppealReason(e.target.value)}
-              placeholder="Explain why you believe this moderation decision should be reconsidered…"
-              aria-label="Appeal explanation"
+              placeholder={t("privacy.appealReasonPlaceholder")}
+              aria-label={t("privacy.appealReasonPlaceholder")}
               maxLength={2000}
             />
             <Button
@@ -392,7 +380,7 @@ export function PrivacySettingsPanel() {
                 submittingAppeal || !appealActionId.trim() || appealReason.trim().length < 5
               }
             >
-              {submittingAppeal ? "Submitting…" : "Submit appeal"}
+              {submittingAppeal ? t("privacy.submitting") : t("privacy.submitAppeal")}
             </Button>
           </form>
         </CardContent>

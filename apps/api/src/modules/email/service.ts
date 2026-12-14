@@ -30,6 +30,7 @@ export function renderLocalizedEmail(
     | { kind: "password_reset"; resetUrl: string; expiresMinutes: number }
     | { kind: "invite"; inviteUrl: string; label?: string | null }
     | { kind: "approval"; approved: boolean; loginUrl: string }
+    | { kind: "welcome"; username: string; appUrl: string }
     | { kind: "test"; appUrl: string },
   locale?: string | null,
 ): { subject: string; text: string; html: string } {
@@ -85,6 +86,21 @@ export function renderLocalizedEmail(
         ? "La tua richiesta di registrazione su questa istanza Oryven non è stata approvata."
         : "Your registration request on this Oryven instance was not approved.";
     const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${text.replace(/\n/g, "<br/>")}</p></div>`;
+    return { subject, text, html };
+  }
+
+  if (template.kind === "welcome") {
+    const subject = isIt ? "Benvenuto su Oryven!" : "Welcome to Oryven!";
+    const text = isIt
+      ? `Ciao @${template.username},\n\nIl tuo account Oryven è pronto. Accedi qui per iniziare a tracciare film e serie TV:\n${template.appUrl}`
+      : `Hi @${template.username},\n\nYour Oryven account is ready. Sign in here to start tracking your movies and TV shows:\n${template.appUrl}`;
+    const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${
+      isIt
+        ? `Ciao @${template.username}, il tuo account Oryven è attivo. Inizia subito a costruire la tua libreria personale.`
+        : `Hi @${template.username}, your Oryven account is active. Start building your personal media library now.`
+    }</p><p style="margin:20px 0"><a href="${template.appUrl}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${
+      isIt ? "Apri Oryven" : "Open Oryven"
+    }</a></p></div>`;
     return { subject, text, html };
   }
 

@@ -163,12 +163,16 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       sessionCookieSecure: options.sessionCookieSecure ?? false,
       oidcRedirectUri: options.oidcRedirectUri ?? `${options.appUrl}/api/v1/auth/callback`,
       appUrl: options.appUrl,
+      db: options.db,
+      logger: options.logger,
     });
 
     registerUsersRoutes(app, {
       db: options.db,
       requireAuth,
       publicRegistrationEnabled: options.publicRegistrationEnabled,
+      logger: options.logger,
+      appUrl: options.appUrl,
     });
 
     registerCatalogRoutes(app, {
