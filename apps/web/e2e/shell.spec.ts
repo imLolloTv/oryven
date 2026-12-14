@@ -649,11 +649,14 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await expect(page.getByText("Christopher Nolan")).toBeVisible();
     await expect(page.getByText("Leonardo DiCaprio")).toBeVisible();
 
-    await page.getByLabel(/Personal rating/i).fill("9");
-    await page.getByLabel(/Private notes/i).fill("Must watch in IMAX");
-    await page.getByRole("button", { name: /Add to library/i }).click();
+    await page.getByRole("button", { name: "9 / 10", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/movies/${MOVIE_ID}$`));
-    await expect(page.getByText("Saved to your personal library.").first()).toBeVisible();
+    await expect(page.getByText(/Rating saved \(9\/10\)/i).first()).toBeVisible();
+
+    await page.getByRole("button", { name: /Private Notes/i }).click();
+    const notesBox = page.getByPlaceholder(/Write private thoughts/i);
+    await notesBox.fill("Must watch in IMAX");
+    await notesBox.blur();
 
     // Log Watch via Dialog
     await page
