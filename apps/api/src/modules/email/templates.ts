@@ -1,3 +1,5 @@
+import { ORYVEN_LOGO_CID } from "./logo-asset.ts";
+
 export type EmailTemplatePayload =
   | { kind: "password_reset"; resetUrl: string; expiresMinutes: number; appUrl?: string }
   | { kind: "invite"; inviteUrl: string; label?: string | null; appUrl?: string }
@@ -108,21 +110,18 @@ function renderEmailShell(params: {
   const safePreheader = escapeHtml(params.preheader);
   const safeFooter = escapeHtml(params.footerText);
   const cleanAppUrl = extractOrigin(params.appUrl);
-  const logoUrl = cleanAppUrl ? `${cleanAppUrl}/icons/icon-192.png` : "";
   const hostLabel = cleanAppUrl ? cleanAppUrl.replace(/^https?:\/\//i, "") : "Oryven";
 
-  const brandHeaderHtml = logoUrl
-    ? `<table role="presentation" cellspacing="0" cellpadding="0" border="0">
+  const brandHeaderHtml = `<table role="presentation" cellspacing="0" cellpadding="0" border="0">
         <tr>
           <td style="vertical-align:middle;padding-right:10px;">
-            <img src="${escapeHtml(logoUrl)}" width="28" height="28" alt="Oryven" style="display:block;width:28px;height:28px;border:0;border-radius:7px;outline:none;text-decoration:none;" />
+            <img src="cid:${ORYVEN_LOGO_CID}" width="28" height="28" alt="" style="display:block;width:28px;height:28px;border:0;border-radius:7px;outline:none;text-decoration:none;" />
           </td>
           <td style="vertical-align:middle;">
             <span class="ory-display" style="font-family:${FONT_DISPLAY};font-size:19px;font-weight:700;letter-spacing:-0.025em;color:#ffffff;line-height:1;">Oryven</span>
           </td>
         </tr>
-      </table>`
-    : `<span class="ory-display" style="font-family:${FONT_DISPLAY};font-size:19px;font-weight:700;letter-spacing:-0.025em;color:#ffffff;line-height:1;">Oryven</span>`;
+      </table>`;
 
   return `<!doctype html>
 <html lang="${params.lang}">
