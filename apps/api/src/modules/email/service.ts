@@ -10,6 +10,7 @@ import {
 } from "@oryven/database";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
+import { ORYVEN_LOGO_CID, ORYVEN_LOGO_PNG_BASE64 } from "./logo-asset.ts";
 
 export {
   type EmailTemplatePayload,
@@ -174,13 +175,82 @@ function encodeMimeHeader(value: string): string {
   return `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
 }
 
-function encodeBase64Body(content: string): string {
-  const b64 = Buffer.from(content, "utf8").toString("base64");
+function wrapBase64(b64: string): string {
   const lines: string[] = [];
   for (let i = 0; i < b64.length; i += 76) {
     lines.push(b64.slice(i, i + 76));
   }
   return lines.join("\r\n");
+}
+
+function encodeBase64Body(content: string): string {
+  return wrapBase64(Buffer.from(content, "utf8").toString("base64"));
+}
+
+export function buildSmtpMimeMessage(params: {
+  fromName: string;
+  fromAddress: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  ehloHost: string;
+}): string {
+  const altBoundary = `oryven-alt-${generateRandomToken(8)}`;
+  const messageId = `<${generateRandomToken(12)}@${params.ehloHost}>`;
+  const hasInlineLogo = params.html.includes(`cid:${ORYVEN_LOGO_CID}`);
+  const commonHeaders = [
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: ${messageId}`,
+    `From: "${params.fromName.replace(/"/g, "")}" <${params.fromAddress}>`,
+    `To: <${params.to}>`,
+    `Subject: ${encodeMimeHeader(params.subject)}`,
+    "MIME-Version: 1.0",
+  ];
+
+  const alternativeBody = [
+    `--${altBoundary}`,
+    'Content-Type: text/plain; charset="utf-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodeBase64Body(params.text),
+    `--${altBoundary}`,
+    'Content-Type: text/html; charset="utf-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodeBase64Body(params.html),
+    `--${altBoundary}--`,
+  ];
+
+  if (!hasInlineLogo) {
+    return [
+      ...commonHeaders,
+      `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+      "",
+      ...alternativeBody,
+      ".",
+    ].join("\r\n");
+  }
+
+  const relBoundary = `oryven-rel-${generateRandomToken(8)}`;
+  return [
+    ...commonHeaders,
+    `Content-Type: multipart/related; boundary="${relBoundary}"`,
+    "",
+    `--${relBoundary}`,
+    `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+    "",
+    ...alternativeBody,
+    `--${relBoundary}`,
+    'Content-Type: image/png; name="oryven-logo.png"',
+    "Content-Transfer-Encoding: base64",
+    `Content-ID: <${ORYVEN_LOGO_CID}>`,
+    'Content-Disposition: inline; filename="oryven-logo.png"',
+    "",
+    wrapBase64(ORYVEN_LOGO_PNG_BASE64),
+    `--${relBoundary}--`,
+    ".",
+  ].join("\r\n");
 }
 
 async function sendViaSmtp(
@@ -191,6 +261,7 @@ async function sendViaSmtp(
     return { delivered: false, provider: "smtp", error: "SMTP host or fromAddress missing" };
   }
 
+  const fromAddress = settings.fromAddress.trim();
   const host = settings.smtpHost.trim();
   const port = settings.smtpPort || 587;
   const implicitTls = shouldUseImplicitTls(port, settings.smtpSecure);
@@ -355,30 +426,15 @@ async function sendViaSmtp(
       const dataRes = await sendCommand("DATA");
       assertCode(dataRes, [354], "DATA");
 
-      const boundary = `oryven-${generateRandomToken(8)}`;
-      const messageId = `<${generateRandomToken(12)}@${ehloHost}>`;
-      const mimePayload = [
-        `Date: ${new Date().toUTCString()}`,
-        `Message-ID: ${messageId}`,
-        `From: "${settings.fromName.replace(/"/g, "")}" <${settings.fromAddress}>`,
-        `To: <${msg.to}>`,
-        `Subject: ${encodeMimeHeader(msg.subject)}`,
-        "MIME-Version: 1.0",
-        `Content-Type: multipart/alternative; boundary="${boundary}"`,
-        "",
-        `--${boundary}`,
-        'Content-Type: text/plain; charset="utf-8"',
-        "Content-Transfer-Encoding: base64",
-        "",
-        encodeBase64Body(msg.text),
-        `--${boundary}`,
-        'Content-Type: text/html; charset="utf-8"',
-        "Content-Transfer-Encoding: base64",
-        "",
-        encodeBase64Body(msg.html),
-        `--${boundary}--`,
-        ".",
-      ].join("\r\n");
+      const mimePayload = buildSmtpMimeMessage({
+        fromName: settings.fromName,
+        fromAddress,
+        to: msg.to,
+        subject: msg.subject,
+        text: msg.text,
+        html: msg.html,
+        ehloHost,
+      });
 
       const bodyRes = await sendCommand(mimePayload);
       assertCode(bodyRes, [250], "DATA commit");
