@@ -305,7 +305,7 @@ export function LogActivityModal({
               <Input
                 value={whereProvider}
                 onChange={(e) => setWhereProvider(e.target.value)}
-                placeholder="Netflix, Plex, Cinema…"
+                placeholder={t("logModal.wherePlaceholder")}
                 aria-label={t("logModal.where")}
               />
               <div className="flex flex-wrap gap-1.5">

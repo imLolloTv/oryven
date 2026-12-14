@@ -54,7 +54,7 @@ describe("Instance Email Service & Templates (#78)", () => {
     expect(digest).not.toContain("secret-reset-token");
   });
 
-  it("enables implicit TLS automatically on port 465 (e.g. smtp.ionos.it)", () => {
+  it("enables implicit TLS automatically on port 465 (e.g. smtp.example.com)", () => {
     expect(shouldUseImplicitTls(465, false)).toBe(true);
     expect(shouldUseImplicitTls(465, true)).toBe(true);
     expect(shouldUseImplicitTls(587, false)).toBe(false);
@@ -63,7 +63,7 @@ describe("Instance Email Service & Templates (#78)", () => {
 
   it("buffers multiline SMTP EHLO responses until the final space-delimited line", () => {
     const partial =
-      "250-kundenserver.de Hello oryven.example\r\n250-8BITMIME\r\n250-AUTH PLAIN LOGIN\r\n";
+      "250-mail.example.com Hello oryven.example\r\n250-8BITMIME\r\n250-AUTH PLAIN LOGIN\r\n";
     expect(extractSmtpResponse(partial)).toBeNull();
 
     const complete = `${partial}250 SIZE 157286400\r\n`;
@@ -81,14 +81,14 @@ describe("Instance Email Service & Templates (#78)", () => {
     expect(parseSupportedLocale(null)).toBeNull();
 
     const itWelcome = renderLocalizedEmail(
-      { kind: "welcome", username: "lollo", appUrl: "https://oryven.example" },
+      { kind: "welcome", username: "alex", appUrl: "https://oryven.example" },
       "it",
     );
     expect(itWelcome.subject).toContain("Benvenuto");
-    expect(itWelcome.text).toContain("@lollo");
+    expect(itWelcome.text).toContain("@alex");
 
     const enWelcome = renderLocalizedEmail(
-      { kind: "welcome", username: "lollo", appUrl: "https://oryven.example" },
+      { kind: "welcome", username: "alex", appUrl: "https://oryven.example" },
       "en",
     );
     expect(enWelcome.subject).toContain("Welcome");

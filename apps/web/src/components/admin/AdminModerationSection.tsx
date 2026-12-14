@@ -369,8 +369,8 @@ export function AdminModerationSection() {
                         onChange={(e) =>
                           setAppealNoteById((prev) => ({ ...prev, [appeal.id]: e.target.value }))
                         }
-                        placeholder="Decision note (optional)…"
-                        aria-label="Appeal decision note"
+                        placeholder={t("admin.appealDecisionNotePlaceholder")}
+                        aria-label={t("admin.appealDecisionNotePlaceholder")}
                         className="max-w-xs"
                       />
                       <Button

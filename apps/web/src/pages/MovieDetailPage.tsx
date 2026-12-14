@@ -844,7 +844,7 @@ export function MovieDetailPage() {
               maxLength={10000}
               value={watchNotes}
               onChange={(e) => setWatchNotes(e.target.value)}
-              placeholder="IMAX screening, director’s cut, watched with friends…"
+              placeholder={t("logModal.notesPlaceholder")}
             />
           </div>
 

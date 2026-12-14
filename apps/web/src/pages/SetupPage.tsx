@@ -226,7 +226,7 @@ export function SetupPage() {
                       required
                       value={setupToken}
                       onChange={(event) => setSetupToken(event.target.value)}
-                      placeholder="Paste your one-time setup token"
+                      placeholder={t("setup.setupTokenPlaceholder")}
                       className="pl-10"
                     />
                   </div>
@@ -257,7 +257,7 @@ export function SetupPage() {
                       required
                       value={setupToken}
                       onChange={(event) => setSetupToken(event.target.value)}
-                      placeholder="Paste your one-time setup token"
+                      placeholder={t("setup.setupTokenPlaceholder")}
                       className="pl-10"
                     />
                   </div>
@@ -282,7 +282,7 @@ export function SetupPage() {
                         required
                         value={username}
                         onChange={(event) => setUsername(event.target.value)}
-                        placeholder="e.g. lorenzo"
+                        placeholder={t("setup.adminUsernamePlaceholder")}
                         className="pl-10"
                       />
                     </div>
@@ -301,7 +301,7 @@ export function SetupPage() {
                       autoComplete="name"
                       value={displayName}
                       onChange={(event) => setDisplayName(event.target.value)}
-                      placeholder="e.g. Lorenzo"
+                      placeholder={t("setup.displayNamePlaceholder")}
                     />
                   </div>
                 </div>
@@ -320,7 +320,7 @@ export function SetupPage() {
                     autoComplete="email"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@example.com"
+                    placeholder="admin@example.com"
                   />
                 </div>
 
@@ -342,7 +342,7 @@ export function SetupPage() {
                       minLength={8}
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
-                      placeholder="Choose a strong password"
+                      placeholder={t("auth.chooseStrongPassword")}
                       className="pl-10"
                     />
                   </div>

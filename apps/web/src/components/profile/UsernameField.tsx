@@ -115,7 +115,7 @@ export function UsernameField({
           hasError={hasError}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="your_username"
+          placeholder={t("auth.usernamePlaceholder")}
           className="pr-10 pl-8"
         />
         <div className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">
