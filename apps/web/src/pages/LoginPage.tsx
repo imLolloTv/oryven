@@ -626,7 +626,7 @@ export function LoginPage() {
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="lowercase_handle"
+                    placeholder={t("auth.usernamePlaceholder")}
                   />
                 </div>
 

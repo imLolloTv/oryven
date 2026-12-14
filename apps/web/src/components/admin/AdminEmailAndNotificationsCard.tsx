@@ -184,7 +184,7 @@ export function AdminEmailAndNotificationsCard() {
                   type="email"
                   value={emailCfg.fromAddress ?? ""}
                   onChange={(e) => setEmailCfg({ ...emailCfg, fromAddress: e.target.value })}
-                  placeholder="noreply@oryven.example"
+                  placeholder="noreply@example.com"
                 />
               </div>
             </div>
@@ -195,8 +195,8 @@ export function AdminEmailAndNotificationsCard() {
                   <Input
                     value={emailCfg.smtpHost ?? ""}
                     onChange={(e) => setEmailCfg({ ...emailCfg, smtpHost: e.target.value })}
-                    placeholder="SMTP host (e.g. smtp.ionos.it)"
-                    aria-label="SMTP host"
+                    placeholder={t("admin.emailSmtpHostPlaceholder")}
+                    aria-label={t("admin.emailSmtpHostPlaceholder")}
                   />
                   <Input
                     type="number"
@@ -210,21 +210,25 @@ export function AdminEmailAndNotificationsCard() {
                           nextPort === 465 ? true : nextPort === 587 ? false : emailCfg.smtpSecure,
                       });
                     }}
-                    placeholder="Port (465 or 587)"
-                    aria-label="SMTP port"
+                    placeholder={t("admin.emailSmtpPortPlaceholder")}
+                    aria-label={t("admin.emailSmtpPortPlaceholder")}
                   />
                   <Input
                     value={emailCfg.smtpUser ?? ""}
                     onChange={(e) => setEmailCfg({ ...emailCfg, smtpUser: e.target.value })}
-                    placeholder="SMTP username"
-                    aria-label="SMTP username"
+                    placeholder={t("admin.emailSmtpUserPlaceholder")}
+                    aria-label={t("admin.emailSmtpUserPlaceholder")}
                   />
                   <Input
                     type="password"
                     value={smtpPasswordInput}
                     onChange={(e) => setSmtpPasswordInput(e.target.value)}
-                    placeholder={emailCfg.hasSmtpPassword ? "•••••••• (saved)" : "SMTP password"}
-                    aria-label="SMTP password"
+                    placeholder={
+                      emailCfg.hasSmtpPassword
+                        ? t("admin.emailSecretSavedPlaceholder")
+                        : t("admin.emailSmtpPasswordPlaceholder")
+                    }
+                    aria-label={t("admin.emailSmtpPasswordPlaceholder")}
                   />
                 </div>
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-subtle">
@@ -253,8 +257,12 @@ export function AdminEmailAndNotificationsCard() {
                   type="password"
                   value={relayApiKeyInput}
                   onChange={(e) => setRelayApiKeyInput(e.target.value)}
-                  placeholder={emailCfg.hasRelayApiKey ? "•••••••• (saved)" : "Relay API Key"}
-                  aria-label="Relay API Key"
+                  placeholder={
+                    emailCfg.hasRelayApiKey
+                      ? t("admin.emailSecretSavedPlaceholder")
+                      : t("admin.emailRelayApiKeyPlaceholder")
+                  }
+                  aria-label={t("admin.emailRelayApiKeyPlaceholder")}
                 />
               </div>
             )}
@@ -267,8 +275,8 @@ export function AdminEmailAndNotificationsCard() {
                 type="email"
                 value={testRecipient}
                 onChange={(e) => setTestRecipient(e.target.value)}
-                placeholder="Test recipient email…"
-                aria-label="Test recipient email"
+                placeholder={t("admin.emailTestRecipientPlaceholder")}
+                aria-label={t("admin.emailTestRecipientPlaceholder")}
                 className="max-w-xs"
               />
               <Button

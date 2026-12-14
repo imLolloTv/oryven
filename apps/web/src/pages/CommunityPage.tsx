@@ -443,8 +443,8 @@ export function CommunityPage() {
                             <Input
                               value={commentDraft}
                               onChange={(e) => setCommentDraft(e.target.value)}
-                              placeholder="Write a comment…"
-                              aria-label="Write a comment"
+                              placeholder={t("community.writeCommentPlaceholder")}
+                              aria-label={t("community.writeCommentPlaceholder")}
                               className="h-9 text-xs"
                             />
                             <Button
@@ -476,8 +476,8 @@ export function CommunityPage() {
               type="search"
               value={memberQuery}
               onChange={(e) => setMemberQuery(e.target.value)}
-              placeholder="Find members on this instance…"
-              aria-label="Find members on this instance"
+              placeholder={t("community.findMembersPlaceholder")}
+              aria-label={t("community.findMembersPlaceholder")}
               className="pl-10"
             />
           </div>
