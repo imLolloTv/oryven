@@ -19,12 +19,9 @@ import {
   cn,
   Dialog,
   EmptyState,
-  Input,
   ProgressBar,
-  Select,
   Skeleton,
   Tabs,
-  Textarea,
   useToast,
 } from "@oryven/ui";
 import {
@@ -38,19 +35,21 @@ import {
   FolderPlus,
   Layers,
   Play,
-  Plus,
   Repeat,
   Star,
-  Trash2,
   Tv,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog.tsx";
 import { LogActivityModal } from "../components/media/LogActivityModal.tsx";
 import { MediaActivityTab } from "../components/media/MediaActivityTab.tsx";
 import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
 import { MediaExtrasSection } from "../components/media/MediaExtrasSection.tsx";
+import {
+  CompactPersonalControls,
+  QuickStatusMenu,
+} from "../components/media/PersonalTrackingControls.tsx";
 import { PlaybackProgressControl } from "../components/media/PlaybackProgressControl.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
@@ -62,7 +61,6 @@ import {
   formatReleaseYear,
   LIBRARY_STATUS_BADGE,
   LIBRARY_STATUS_LABELS,
-  LIBRARY_STATUS_OPTIONS,
 } from "../lib/media.ts";
 
 function pickDefaultSeason(seasons: TvShowDetailResponse["seasons"]): number | null {
@@ -86,13 +84,12 @@ export function TvShowDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const skipNextLoadForIdRef = useRef<string | null>(null);
 
-  // Personal library form state
+  // Personal library state
   const [status, setStatus] = useState<LibraryStatus>("planned");
   const [inWatchlist, setInWatchlist] = useState(false);
-  const [ratingInput, setRatingInput] = useState("");
+  const [ratingValue, setRatingValue] = useState<number | null>(null);
   const [notesInput, setNotesInput] = useState("");
   const [savingLibrary, setSavingLibrary] = useState(false);
-  const [libraryFeedback, setLibraryFeedback] = useState<string | null>(null);
   const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [logModalEpisodeId, setLogModalEpisodeId] = useState<string | null>(null);
@@ -114,12 +111,12 @@ export function TvShowDetailPage() {
     if (loaded.libraryEntry) {
       setStatus(loaded.libraryEntry.status);
       setInWatchlist(loaded.libraryEntry.inWatchlist);
-      setRatingInput(loaded.libraryEntry.rating !== null ? String(loaded.libraryEntry.rating) : "");
+      setRatingValue(loaded.libraryEntry.rating);
       setNotesInput(loaded.libraryEntry.notes ?? "");
     } else {
       setStatus("planned");
       setInWatchlist(false);
-      setRatingInput("");
+      setRatingValue(null);
       setNotesInput("");
     }
   }, []);
@@ -241,46 +238,75 @@ export function TvShowDetailPage() {
     }
   };
 
-  const parseRatingValue = (): number | null => {
-    const trimmed = ratingInput.trim();
-    if (!trimmed) return null;
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 10) {
-      throw new Error("Rating must be between 0 and 10.");
+  const statusDisplayLabel = (s: LibraryStatus) => {
+    switch (s) {
+      case "in_progress":
+        return t("common.inProgress");
+      case "completed":
+        return t("common.completed");
+      case "paused":
+        return t("common.onHold");
+      case "dropped":
+        return t("common.dropped");
+      default:
+        return t("common.planned");
     }
-    return Math.round(parsed * 10) / 10;
   };
 
-  const handleSaveLibrary = async (event: FormEvent) => {
-    event.preventDefault();
+  const handleQuickStatusChange = async (nextStatus: LibraryStatus) => {
     setSavingLibrary(true);
     setError(null);
-    setLibraryFeedback(null);
+    const prevEntry = detail?.libraryEntry ?? null;
     try {
-      const rating = parseRatingValue();
       const targetId = await ensureImportedLocalId();
-      if (detail?.libraryEntry) {
-        await apiClient.updateLibraryEntry(detail.libraryEntry.id, {
-          status,
-          inWatchlist,
-          rating,
-          notes: notesInput.trim() ? notesInput.trim() : null,
+      const nextWatchlist = nextStatus === "dropped" ? false : inWatchlist;
+      let entryId = prevEntry?.id ?? null;
+      if (prevEntry) {
+        await apiClient.updateLibraryEntry(prevEntry.id, {
+          status: nextStatus,
+          inWatchlist: nextWatchlist,
         });
       } else {
-        await apiClient.addLibraryEntry({
+        const created = await apiClient.addLibraryEntry({
           mediaItemId: targetId,
-          status,
-          inWatchlist,
-          rating,
-          notes: notesInput.trim() ? notesInput.trim() : null,
+          status: nextStatus,
+          inWatchlist: nextWatchlist,
         });
+        entryId = created.id;
       }
 
       const refreshed = await apiClient.getTvShowDetails(targetId);
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
-      setLibraryFeedback("Saved to your personal library.");
-      notify("Saved to your personal library.", "success");
+      notify(
+        t("detail.statusUpdatedToast", { status: statusDisplayLabel(nextStatus) }),
+        "success",
+        {
+          action: {
+            label: t("detail.undo"),
+            onClick: () => {
+              void (async () => {
+                try {
+                  if (prevEntry) {
+                    await apiClient.updateLibraryEntry(prevEntry.id, {
+                      status: prevEntry.status,
+                      inWatchlist: prevEntry.inWatchlist,
+                    });
+                  } else if (entryId) {
+                    await apiClient.deleteLibraryEntry(entryId);
+                  }
+                  const restored = await apiClient.getTvShowDetails(targetId);
+                  setDetail(restored);
+                  syncFormFromDetail(restored);
+                  notify(t("detail.statusRestoredToast"), "info");
+                } catch {
+                  // ignore undo failure
+                }
+              })();
+            },
+          },
+        },
+      );
       if (tmdbId && !mediaItemId) {
         skipNextLoadForIdRef.current = targetId;
         navigate(`/tv/${targetId}`, { replace: true });
@@ -290,7 +316,83 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to save library entry.";
+      const message = err instanceof Error ? err.message : "Failed to update status.";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setSavingLibrary(false);
+    }
+  };
+
+  const handleInlineRatingSave = async (nextRating: number | null) => {
+    setSavingLibrary(true);
+    setError(null);
+    try {
+      const targetId = await ensureImportedLocalId();
+      if (detail?.libraryEntry) {
+        await apiClient.updateLibraryEntry(detail.libraryEntry.id, { rating: nextRating });
+      } else {
+        await apiClient.addLibraryEntry({
+          mediaItemId: targetId,
+          status,
+          inWatchlist,
+          rating: nextRating,
+        });
+      }
+      const refreshed = await apiClient.getTvShowDetails(targetId);
+      setDetail(refreshed);
+      syncFormFromDetail(refreshed);
+      notify(
+        nextRating !== null
+          ? t("detail.ratingSavedToast", { rating: nextRating })
+          : t("detail.ratingClearedToast"),
+        "success",
+      );
+      if (tmdbId && !mediaItemId) {
+        skipNextLoadForIdRef.current = targetId;
+        navigate(`/tv/${targetId}`, { replace: true });
+      }
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Failed to save rating.";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setSavingLibrary(false);
+    }
+  };
+
+  const handleInlineNotesSave = async (nextNotes: string | null) => {
+    setSavingLibrary(true);
+    setError(null);
+    try {
+      const targetId = await ensureImportedLocalId();
+      if (detail?.libraryEntry) {
+        await apiClient.updateLibraryEntry(detail.libraryEntry.id, { notes: nextNotes });
+      } else {
+        await apiClient.addLibraryEntry({
+          mediaItemId: targetId,
+          status,
+          inWatchlist,
+          notes: nextNotes,
+        });
+      }
+      const refreshed = await apiClient.getTvShowDetails(targetId);
+      setDetail(refreshed);
+      syncFormFromDetail(refreshed);
+      if (tmdbId && !mediaItemId) {
+        skipNextLoadForIdRef.current = targetId;
+        navigate(`/tv/${targetId}`, { replace: true });
+      }
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Failed to save notes.";
       setError(message);
       notify(message, "error");
     } finally {
@@ -301,7 +403,6 @@ export function TvShowDetailPage() {
   const handleQuickWatchlist = async () => {
     setSavingLibrary(true);
     setError(null);
-    setLibraryFeedback(null);
     try {
       const targetId = await ensureImportedLocalId();
       const nextWatchlist = !inWatchlist;
@@ -320,8 +421,9 @@ export function TvShowDetailPage() {
       const refreshed = await apiClient.getTvShowDetails(targetId);
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
-      const msg = nextWatchlist ? "Added to watchlist." : "Removed from watchlist.";
-      setLibraryFeedback(msg);
+      const msg = nextWatchlist
+        ? t("detail.addedToWatchlistToast")
+        : t("detail.removedFromWatchlistToast");
       notify(msg, "success");
       if (tmdbId && !mediaItemId) {
         skipNextLoadForIdRef.current = targetId;
@@ -344,13 +446,12 @@ export function TvShowDetailPage() {
     if (!detail?.libraryEntry) return;
     setSavingLibrary(true);
     setError(null);
-    setLibraryFeedback(null);
     try {
       await apiClient.deleteLibraryEntry(detail.libraryEntry.id);
       const refreshed = await apiClient.getTvShowDetails(detail.item.id);
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
-      notify("Removed from your personal library.", "info");
+      notify(t("detail.removedFromLibraryToast"), "info");
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
@@ -714,6 +815,12 @@ export function TvShowDetailPage() {
                     : "Mark series watched"}
               </Button>
             )}
+            <QuickStatusMenu
+              currentStatus={detail?.libraryEntry?.status ?? null}
+              disabled={savingLibrary}
+              onSelectStatus={handleQuickStatusChange}
+              onRemoveFromLibrary={detail?.libraryEntry ? handleRemoveFromLibrary : undefined}
+            />
             <Button
               variant={inWatchlist ? "subtle" : "secondary"}
               disabled={savingLibrary}
@@ -786,124 +893,17 @@ export function TvShowDetailPage() {
         )
       ) : (
         <>
-          {/* Overall Progress & Personal Library */}
+          {/* Overall Progress & Lightweight Personal Controls */}
           <div className="grid gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <CardTitle>{t("detail.personalTracking")}</CardTitle>
-                    <CardDescription className="mt-0.5">
-                      Private series status, rating, and personal notes.
-                    </CardDescription>
-                  </div>
-                  {detail?.libraryEntry && (
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      disabled={savingLibrary}
-                      onClick={() => void handleRemoveFromLibrary()}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Remove
-                    </Button>
-                  )}
-                </div>
-              </CardHeader>
-
-              <CardContent>
-                <form onSubmit={(e) => void handleSaveLibrary(e)} className="space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="tv-library-status"
-                        className="block text-xs font-medium text-ink-subtle"
-                      >
-                        Status
-                      </label>
-                      <Select
-                        id="tv-library-status"
-                        value={status}
-                        onChange={(e) => setStatus(e.target.value as LibraryStatus)}
-                      >
-                        {LIBRARY_STATUS_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="tv-library-rating"
-                        className="block text-xs font-medium text-ink-subtle"
-                      >
-                        Personal rating (0–10)
-                      </label>
-                      <div className="relative">
-                        <Star className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink" />
-                        <Input
-                          id="tv-library-rating"
-                          type="number"
-                          min={0}
-                          max={10}
-                          step={0.5}
-                          value={ratingInput}
-                          onChange={(e) => setRatingInput(e.target.value)}
-                          placeholder="e.g. 9.0"
-                          className="pl-10"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
-                    <input
-                      type="checkbox"
-                      checked={inWatchlist}
-                      onChange={(e) => setInWatchlist(e.target.checked)}
-                      className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
-                    />
-                    Keep on Watchlist
-                  </label>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="tv-library-notes"
-                      className="block text-xs font-medium text-ink-subtle"
-                    >
-                      Private notes
-                    </label>
-                    <Textarea
-                      id="tv-library-notes"
-                      rows={3}
-                      maxLength={10000}
-                      value={notesInput}
-                      onChange={(e) => setNotesInput(e.target.value)}
-                      placeholder="Write private notes or favorite episodes…"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Button type="submit" disabled={savingLibrary}>
-                      <Plus className="h-4 w-4" />
-                      {savingLibrary
-                        ? "Saving…"
-                        : detail?.libraryEntry
-                          ? "Save changes"
-                          : "Add to library"}
-                    </Button>
-                    {libraryFeedback && (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
-                        <Check className="h-3.5 w-3.5" />
-                        {libraryFeedback}
-                      </span>
-                    )}
-                  </div>
-                </form>
-              </CardContent>
-            </Card>
+            <div className="lg:col-span-2">
+              <CompactPersonalControls
+                rating={ratingValue}
+                notes={notesInput}
+                disabled={savingLibrary}
+                onSaveRating={handleInlineRatingSave}
+                onSaveNotes={handleInlineNotesSave}
+              />
+            </div>
 
             <Card>
               <CardHeader>

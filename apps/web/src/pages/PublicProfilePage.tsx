@@ -413,7 +413,7 @@ export function PublicProfilePage() {
               description={`@${member.username} hasn't added titles to their library yet.`}
             />
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
               {profile.featuredLibrary.map((entry) => (
                 <Link
                   key={entry.id}
@@ -609,7 +609,7 @@ export function PublicProfilePage() {
               description={`@${member.username} hasn't shared any collections yet.`}
             />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3">
               {profile.collections.map((col) => (
                 <Link
                   key={col.id}
@@ -641,7 +641,7 @@ export function PublicProfilePage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
               {sectionItems.map((sec) => (
                 <div
                   key={sec.key}

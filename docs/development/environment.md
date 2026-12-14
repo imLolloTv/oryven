@@ -60,3 +60,47 @@ All runtime environment variables are validated at startup via `@oryven/config` 
 | `WORKER_HEALTH_HOST`         | No       | `0.0.0.0`         | Health endpoint bind host                  |
 | `WORKER_HEALTH_PORT`         | No       | `3002`            | Health endpoint port                       |
 | `WORKER_SHUTDOWN_TIMEOUT_MS` | No       | `15000`           | Graceful drain timeout on SIGINT/SIGTERM   |
+
+## Web Push (PWA Notifications)
+
+| Variable            | Required     | Default | Description                                                                                |
+| ------------------- | ------------ | ------- | ------------------------------------------------------------------------------------------ |
+| `VAPID_PUBLIC_KEY`  | For Web Push | —       | URL-safe Base64 VAPID public key exposed via `GET /api/v1/notifications/push/vapid-key`    |
+| `VAPID_PRIVATE_KEY` | For Web Push | —       | URL-safe Base64 VAPID private key used by `apps/worker` to sign outbound Web Push messages |
+| `VAPID_SUBJECT`     | For Web Push | —       | Contact URI for VAPID claims (e.g. `mailto:admin@example.com` or instance `https://` URL)  |
+
+If `VAPID_PUBLIC_KEY` is unset, Web Push subscription is reported as unavailable (`supported: false`) and the UI disables device registration gracefully.
+
+## Email & SMTP Configuration
+
+Oryven **does not use `.env` variables for SMTP credentials**. Instead, outbound email is managed by administrators from the **Admin panel (`/admin`)** and persisted in PostgreSQL (`instance_email_settings`, singleton row `id = 1`), exposed exclusively to `ADMIN` / `OWNER` roles via:
+
+- `GET /api/v1/admin/email/settings` — returns non-secret configuration plus boolean flags (`hasSmtpPassword`, `hasRelayApiKey`); credentials are never returned over the API.
+- `PATCH /api/v1/admin/email/settings` — updates provider, host, port, TLS mode, sender, and credentials.
+- `POST /api/v1/admin/email/test` — sends a test message and records `lastTestStatus` / `lastTestedAt` (`200` on delivery, `502` on failure).
+
+### Supported Providers (`apps/api`)
+
+| Provider     | Behavior                                                                                                                                                                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `disabled`   | Default. No outbound email is sent; `sendInstanceEmail()` returns `{ delivered: false, provider: "disabled" }`.                                                                                                                              |
+| `smtp`       | Native RFC 5321 client (`apps/api/src/modules/email/service.ts`). Port `465` or `smtpSecure: true` uses Implicit TLS; port `587` upgrades via `STARTTLS` when advertised. Supports `AUTH PLAIN` and `AUTH LOGIN` with a 20 s socket timeout. |
+| `http_relay` | Sends JSON (`from`, `fromName`, `to`, `subject`, `text`, `html`) via HTTPS `POST` to `relayUrl` with optional `Authorization: Bearer <relayApiKey>` (10 s timeout).                                                                          |
+
+### Flows & Runtime Ownership
+
+| Flow                                                                                        | Component     | Current Behavior                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Password reset (self-service)** (`POST /api/v1/auth/password-reset/request` & `/confirm`) | `apps/api`    | Generates a 30-minute single-use token (`auth_action_tokens`, SHA-256 hashed) and dispatches a localized reset link via `sendInstanceEmail()`. Always returns HTTP `200` to prevent account enumeration. |
+| **Admin password reset** (`POST /api/v1/admin/users/:userId/password-reset`)                | `apps/api`    | Generates a 30-minute single-use reset token and emails the user if SMTP/relay is enabled; if email is disabled or the user has no email, returns the one-time reset URL to the admin as a fallback.     |
+| **Welcome email** (`POST /api/v1/auth/register`)                                            | `apps/api`    | Sends a localized welcome email asynchronously when an active local account registers with an email address.                                                                                             |
+| **Registration invites** (`POST /api/v1/admin/email/send-invite`)                           | `apps/api`    | Admins can optionally enter a recipient email when creating an invite to email the localized invitation link directly.                                                                                   |
+| **Account approval / rejection** (`PATCH /api/v1/admin/users/:userId`)                      | `apps/api`    | Automatically sends a localized approval or rejection notice asynchronously when an admin updates a user's `approvalStatus`.                                                                             |
+| **Admin test email** (`POST /api/v1/admin/email/test`)                                      | `apps/api`    | Synchronous delivery test; updates `lastTestStatus` and `lastTestedAt`.                                                                                                                                  |
+| **External notification channels (`email_smtp`)**                                           | `apps/worker` | Configured separately per notification channel in `notification_channels` and delivered by `apps/worker` (`apps/worker/src/notifications.ts`).                                                           |
+
+### Failure Handling & Security
+
+- **Unconfigured / unreachable SMTP**: never crashes API requests. `sendInstanceEmail()` returns `{ delivered: false, provider, error }`; password reset fails silently to avoid leaking account existence, while admin test returns HTTP `502` with the diagnostic summary.
+- **Retries**: `apps/api` performs single-attempt delivery (no background retry loop for interactive auth/test emails).
+- **Logging**: only `{ provider, delivered, error }` is logged (`email.delivery_attempt`); passwords, API keys, reset tokens, and message bodies are never logged or returned by API responses.

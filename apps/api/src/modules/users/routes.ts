@@ -1,4 +1,5 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import type { Logger } from "@oryven/config";
 import {
   instanceState,
   type OryvenDatabase,
@@ -29,11 +30,14 @@ import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { probeOidcDiscovery } from "../auth/oidc-wizard.ts";
 import { toUserProfileDto } from "../auth/routes.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
+import { renderLocalizedEmail, sendInstanceEmail } from "../email/service.ts";
 
 export interface UsersRoutesDeps {
   db: OryvenDatabase;
   requireAuth: MiddlewareHandler<AppEnv>;
   publicRegistrationEnabled?: boolean;
+  logger?: Logger;
+  appUrl?: string;
 }
 
 export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesDeps): void {
@@ -520,6 +524,18 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         },
         404,
       );
+    }
+
+    if (input.approvalStatus !== undefined && outcome.user.email && deps.logger && deps.appUrl) {
+      const loginUrl = `${deps.appUrl.replace(/\/+$/, "")}/login`;
+      const rendered = renderLocalizedEmail(
+        { kind: "approval", approved: input.approvalStatus === "approved", loginUrl },
+        outcome.user.locale ?? "en",
+      );
+      void sendInstanceEmail(deps.db, deps.logger, {
+        to: outcome.user.email,
+        ...rendered,
+      }).catch(() => undefined);
     }
 
     return c.json(toUserProfileDto(outcome.user), 200);

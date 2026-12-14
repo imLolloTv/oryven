@@ -167,6 +167,107 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
     return c.json(result, result.delivered ? 200 : 502);
   });
 
+  app.post("/api/v1/admin/email/send-invite", async (c) => {
+    const raw = (await c.req.json().catch(() => ({}))) as {
+      to?: string;
+      inviteUrl?: string;
+      label?: string | null;
+      locale?: string;
+    };
+    const to = raw.to?.trim();
+    const inviteUrl = raw.inviteUrl?.trim();
+    if (!to || !to.includes("@") || !inviteUrl) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Valid recipient email and inviteUrl are required",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const rendered = renderLocalizedEmail(
+      { kind: "invite", inviteUrl, label: raw.label ?? null },
+      raw.locale ?? "en",
+    );
+    const result = await sendInstanceEmail(deps.db, deps.logger, { to, ...rendered });
+    return c.json(result, 200);
+  });
+
+  app.post(
+    "/api/v1/admin/users/:userId/password-reset",
+    deps.requireAuth,
+    requireRole("ADMIN"),
+    async (c) => {
+      const userId = c.req.param("userId");
+      if (!/^[0-9a-f-]{36}$/i.test(userId)) {
+        return c.json(
+          {
+            error: {
+              code: "VALIDATION_ERROR" as const,
+              message: "Invalid user ID",
+              requestId: c.get("requestId"),
+            },
+          },
+          400,
+        );
+      }
+
+      const [target] = await deps.db.select().from(users).where(eq(users.id, userId)).limit(1);
+      if (!target) {
+        return c.json(
+          {
+            error: {
+              code: "NOT_FOUND" as const,
+              message: "User not found",
+              requestId: c.get("requestId"),
+            },
+          },
+          404,
+        );
+      }
+
+      const { rawToken } = await createAuthActionToken(deps.db, target.id, "password_reset", 30);
+      const resetUrl = `${deps.appUrl.replace(/\/+$/, "")}/login?resetToken=${encodeURIComponent(rawToken)}`;
+
+      if (!target.email) {
+        return c.json(
+          {
+            ok: true,
+            delivered: false,
+            provider: "none",
+            error: "User has no email address configured",
+            resetUrl,
+          },
+          200,
+        );
+      }
+
+      const rendered = renderLocalizedEmail(
+        { kind: "password_reset", resetUrl, expiresMinutes: 30 },
+        target.locale ?? "en",
+      );
+      const result = await sendInstanceEmail(deps.db, deps.logger, {
+        to: target.email,
+        ...rendered,
+      });
+
+      return c.json(
+        {
+          ok: true,
+          delivered: result.delivered,
+          provider: result.provider,
+          ...(result.error ? { error: result.error } : {}),
+          ...(result.delivered ? {} : { resetUrl }),
+        },
+        200,
+      );
+    },
+  );
+
   // ── Non-enumerable Password Reset Endpoints (#78) ──────────────────────────
   app.post("/api/v1/auth/password-reset/request", async (c) => {
     const raw = (await c.req.json().catch(() => ({}))) as { email?: string; locale?: string };
