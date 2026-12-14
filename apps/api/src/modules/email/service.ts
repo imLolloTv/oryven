@@ -11,6 +11,13 @@ import {
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 
+export {
+  type EmailTemplatePayload,
+  escapeHtml,
+  type RenderedEmail,
+  renderLocalizedEmail,
+} from "./templates.ts";
+
 export type EmailTemplateLocale = "en" | "it";
 
 const SUPPORTED_LOCALES = new Set<EmailTemplateLocale>(["en", "it"]);
@@ -68,93 +75,6 @@ export interface EmailSendResult {
   delivered: boolean;
   provider: string;
   error?: string;
-}
-
-export function renderLocalizedEmail(
-  template:
-    | { kind: "password_reset"; resetUrl: string; expiresMinutes: number }
-    | { kind: "invite"; inviteUrl: string; label?: string | null }
-    | { kind: "approval"; approved: boolean; loginUrl: string }
-    | { kind: "welcome"; username: string; appUrl: string }
-    | { kind: "test"; appUrl: string },
-  locale?: string | null,
-): { subject: string; text: string; html: string } {
-  const isIt = (locale ?? "en").toLowerCase().startsWith("it");
-
-  if (template.kind === "password_reset") {
-    const subject = isIt ? "Reimposta la tua password Oryven" : "Reset your Oryven password";
-    const text = isIt
-      ? `Hai richiesto la reimpostazione della password su Oryven.\n\nApri questo link entro ${template.expiresMinutes} minuti:\n${template.resetUrl}\n\nSe non hai richiesto tu questa operazione, ignora questa email.`
-      : `You requested a password reset on Oryven.\n\nOpen this link within ${template.expiresMinutes} minutes:\n${template.resetUrl}\n\nIf you did not request this, you can safely ignore this email.`;
-    const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${
-      isIt
-        ? `Usa il pulsante qui sotto per scegliere una nuova password (valido per ${template.expiresMinutes} minuti).`
-        : `Use the button below to choose a new password (valid for ${template.expiresMinutes} minutes).`
-    }</p><p style="margin:20px 0"><a href="${template.resetUrl}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${
-      isIt ? "Reimposta password" : "Reset password"
-    }</a></p><p style="font-size:12px;color:#8e8e98">${
-      isIt
-        ? "Se non hai richiesto tu il reset, ignora questo messaggio."
-        : "If you did not request a reset, ignore this message."
-    }</p></div>`;
-    return { subject, text, html };
-  }
-
-  if (template.kind === "invite") {
-    const subject = isIt ? "Sei stato invitato su Oryven" : "You have been invited to Oryven";
-    const text = isIt
-      ? `Sei stato invitato a creare un account su Oryven${template.label ? ` (${template.label})` : ""}.\n\nRegistrati qui:\n${template.inviteUrl}`
-      : `You have been invited to create an account on Oryven${template.label ? ` (${template.label})` : ""}.\n\nRegister here:\n${template.inviteUrl}`;
-    const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${
-      isIt
-        ? "Usa il link di invito personale per completare la registrazione."
-        : "Use your personal invite link to complete registration."
-    }</p><p style="margin:20px 0"><a href="${template.inviteUrl}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${
-      isIt ? "Accetta invito" : "Accept invite"
-    }</a></p></div>`;
-    return { subject, text, html };
-  }
-
-  if (template.kind === "approval") {
-    const subject = template.approved
-      ? isIt
-        ? "Il tuo account Oryven è stato approvato"
-        : "Your Oryven account has been approved"
-      : isIt
-        ? "Aggiornamento sulla tua richiesta di registrazione Oryven"
-        : "Update on your Oryven registration request";
-    const text = template.approved
-      ? isIt
-        ? `Il tuo account Oryven è stato approvato. Puoi ora accedere qui:\n${template.loginUrl}`
-        : `Your Oryven account has been approved. You can now sign in here:\n${template.loginUrl}`
-      : isIt
-        ? "La tua richiesta di registrazione su questa istanza Oryven non è stata approvata."
-        : "Your registration request on this Oryven instance was not approved.";
-    const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${text.replace(/\n/g, "<br/>")}</p></div>`;
-    return { subject, text, html };
-  }
-
-  if (template.kind === "welcome") {
-    const subject = isIt ? "Benvenuto su Oryven!" : "Welcome to Oryven!";
-    const text = isIt
-      ? `Ciao @${template.username},\n\nIl tuo account Oryven è pronto. Accedi qui per iniziare a tracciare film e serie TV:\n${template.appUrl}`
-      : `Hi @${template.username},\n\nYour Oryven account is ready. Sign in here to start tracking your movies and TV shows:\n${template.appUrl}`;
-    const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${
-      isIt
-        ? `Ciao @${template.username}, il tuo account Oryven è attivo. Inizia subito a costruire la tua libreria personale.`
-        : `Hi @${template.username}, your Oryven account is active. Start building your personal media library now.`
-    }</p><p style="margin:20px 0"><a href="${template.appUrl}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${
-      isIt ? "Apri Oryven" : "Open Oryven"
-    }</a></p></div>`;
-    return { subject, text, html };
-  }
-
-  const subject = isIt ? "Email di test da Oryven" : "Test email from Oryven";
-  const text = isIt
-    ? `La configurazione email della tua istanza Oryven (${template.appUrl}) funziona correttamente.`
-    : `Your Oryven instance (${template.appUrl}) email configuration is working properly.`;
-  const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${text}</p></div>`;
-  return { subject, text, html };
 }
 
 export async function createAuthActionToken(
@@ -248,8 +168,19 @@ export function extractSmtpResponse(
   }
 }
 
-function dotStuff(content: string): string {
-  return content.replace(/\r?\n/g, "\r\n").replace(/(^|\r\n)\./g, "$1..");
+function encodeMimeHeader(value: string): string {
+  // RFC 2047 UTF-8 Base64 encoding when header contains non-ASCII characters
+  if (/^[\x20-\x7e]*$/.test(value)) return value;
+  return `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
+}
+
+function encodeBase64Body(content: string): string {
+  const b64 = Buffer.from(content, "utf8").toString("base64");
+  const lines: string[] = [];
+  for (let i = 0; i < b64.length; i += 76) {
+    lines.push(b64.slice(i, i + 76));
+  }
+  return lines.join("\r\n");
 }
 
 async function sendViaSmtp(
@@ -431,18 +362,20 @@ async function sendViaSmtp(
         `Message-ID: ${messageId}`,
         `From: "${settings.fromName.replace(/"/g, "")}" <${settings.fromAddress}>`,
         `To: <${msg.to}>`,
-        `Subject: ${msg.subject}`,
+        `Subject: ${encodeMimeHeader(msg.subject)}`,
         "MIME-Version: 1.0",
         `Content-Type: multipart/alternative; boundary="${boundary}"`,
         "",
         `--${boundary}`,
         'Content-Type: text/plain; charset="utf-8"',
+        "Content-Transfer-Encoding: base64",
         "",
-        dotStuff(msg.text),
+        encodeBase64Body(msg.text),
         `--${boundary}`,
         'Content-Type: text/html; charset="utf-8"',
+        "Content-Transfer-Encoding: base64",
         "",
-        dotStuff(msg.html),
+        encodeBase64Body(msg.html),
         `--${boundary}--`,
         ".",
       ].join("\r\n");

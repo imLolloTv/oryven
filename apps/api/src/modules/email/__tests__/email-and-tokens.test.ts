@@ -93,5 +93,21 @@ describe("Instance Email Service & Templates (#78)", () => {
     );
     expect(enWelcome.subject).toContain("Welcome");
     expect(enWelcome.html).toContain("https://oryven.example");
+    expect(enWelcome.html).toContain("<!doctype html>");
+    expect(enWelcome.html).toContain("/icons/icon-192.png");
+    expect(enWelcome.html).toContain("border-radius:999px");
+  });
+
+  it("escapes HTML entities in user-supplied fields like username and invite label", () => {
+    const invite = renderLocalizedEmail(
+      {
+        kind: "invite",
+        inviteUrl: "https://oryven.example/login?invite=xyz",
+        label: '<script>alert("xss")</script>',
+      },
+      "en",
+    );
+    expect(invite.html).not.toContain("<script>");
+    expect(invite.html).toContain("&lt;script&gt;");
   });
 });
