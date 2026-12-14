@@ -195,6 +195,7 @@ export function LoginPage() {
         displayName: displayName.trim() || null,
         email: email.trim() || null,
         inviteToken: inviteToken.trim() || null,
+        locale,
       });
       if (result.pendingApproval) {
         setPendingNotice(

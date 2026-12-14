@@ -247,6 +247,7 @@ export const authProvidersResponseSchema = z.object({
   localAuthEnabled: z.boolean().default(true),
   publicRegistrationEnabled: z.boolean(),
   registrationMode: registrationModeSchema.default("invite_only"),
+  defaultLocale: z.string().default("en").optional(),
   loginPath: z.string(),
 });
 export type AuthProvidersResponse = z.infer<typeof authProvidersResponseSchema>;
@@ -349,6 +350,7 @@ export const localRegisterRequestSchema = z
     displayName: z.string().trim().min(1).max(128).nullable().optional(),
     email: z.string().trim().email().max(320).nullable().optional(),
     inviteToken: z.string().trim().max(256).nullable().optional(),
+    locale: z.string().trim().max(16).nullable().optional(),
   })
   .strict();
 export type LocalRegisterRequest = z.infer<typeof localRegisterRequestSchema>;

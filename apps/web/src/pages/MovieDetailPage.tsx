@@ -693,15 +693,15 @@ export function MovieDetailPage() {
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
-                  <CardTitle>Your Watches</CardTitle>
+                  <CardTitle>{t("detail.yourWatches")}</CardTitle>
                   <Link
                     to="/history"
                     className="text-xs font-medium text-ink hover:text-accent-hover"
                   >
-                    All history →
+                    {t("detail.allHistoryLink")}
                   </Link>
                 </div>
-                <CardDescription>Every viewing recorded for this film.</CardDescription>
+                <CardDescription>{t("detail.yourWatchesDesc")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 {detail && detail.recentActivities.length > 0 ? (
@@ -742,8 +742,8 @@ export function MovieDetailPage() {
                   <EmptyState
                     compact
                     icon={<Clock className="h-4 w-4" />}
-                    title="No watches logged"
-                    description="Log your first screening to add this film to your timeline."
+                    title={t("detail.noWatchesTitle")}
+                    description={t("detail.noWatchesDesc")}
                     action={
                       <Button
                         variant="secondary"
@@ -754,7 +754,7 @@ export function MovieDetailPage() {
                           setWatchDialogOpen(true);
                         }}
                       >
-                        Log watch
+                        {t("detail.markMovieWatched")}
                       </Button>
                     }
                   />

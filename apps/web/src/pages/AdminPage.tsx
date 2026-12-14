@@ -8,6 +8,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Select,
   Tabs,
   useToast,
 } from "@oryven/ui";
@@ -30,7 +31,7 @@ import { AdminPluginsSection } from "../components/admin/AdminPluginsSection.tsx
 import { AdminUsersSection } from "../components/admin/AdminUsersSection.tsx";
 import { OidcSetupWizard } from "../components/admin/OidcSetupWizard.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
-import { useI18n } from "../i18n/I18nContext.tsx";
+import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 type AdminSection = "system" | "users" | "plugins" | "moderation";
@@ -57,6 +58,8 @@ export function AdminPage() {
   const [systemError, setSystemError] = useState<string | null>(null);
   const [telemetryEnabled, setTelemetryEnabled] = useState(true);
   const [savingTelemetry, setSavingTelemetry] = useState(false);
+  const [defaultLocale, setDefaultLocale] = useState<SupportedLocale>("en");
+  const [savingDefaultLocale, setSavingDefaultLocale] = useState(false);
 
   const handleSectionChange = (next: AdminSection) => {
     navigate(`/admin/${next}`);
@@ -66,16 +69,22 @@ export function AdminPage() {
     setSystemLoading(true);
     setSystemError(null);
     try {
-      const [sys, ready, telRes] = await Promise.all([
+      const [sys, ready, telRes, localeRes] = await Promise.all([
         apiClient.getSystemInfo(),
         apiClient.getReadiness().catch(() => null),
         fetch("/api/v1/admin/telemetry", { credentials: "include" })
           .then((r) => (r.ok ? (r.json() as Promise<{ telemetryEnabled: boolean }>) : null))
           .catch(() => null),
+        fetch("/api/v1/admin/locale", { credentials: "include" })
+          .then((r) => (r.ok ? (r.json() as Promise<{ defaultLocale: SupportedLocale }>) : null))
+          .catch(() => null),
       ]);
       setSystemInfo(sys);
       setReadiness(ready);
       if (telRes) setTelemetryEnabled(telRes.telemetryEnabled);
+      if (localeRes?.defaultLocale === "en" || localeRes?.defaultLocale === "it") {
+        setDefaultLocale(localeRes.defaultLocale);
+      }
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
@@ -114,6 +123,26 @@ export function AdminPage() {
       );
     } finally {
       setSavingTelemetry(false);
+    }
+  };
+
+  const handleChangeDefaultLocale = async (next: SupportedLocale) => {
+    setSavingDefaultLocale(true);
+    try {
+      const res = await fetch("/api/v1/admin/locale", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ defaultLocale: next }),
+      });
+      if (!res.ok) {
+        notify(t("admin.defaultLocaleFailedToast"), "error");
+        return;
+      }
+      setDefaultLocale(next);
+      notify(t("admin.defaultLocaleSavedToast"), "success");
+    } finally {
+      setSavingDefaultLocale(false);
     }
   };
 
@@ -282,6 +311,27 @@ export function AdminPage() {
                         ? t("admin.systemEnabled")
                         : t("admin.systemDisabled")}
                     </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 rounded-lg bg-canvas-subtle px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="font-medium text-ink">{t("admin.defaultLocaleTitle")}</div>
+                      <p className="text-[11px] text-ink-muted">{t("admin.defaultLocaleDesc")}</p>
+                    </div>
+                    <Select
+                      aria-label={t("admin.defaultLocaleTitle")}
+                      value={defaultLocale}
+                      disabled={savingDefaultLocale}
+                      onChange={(e) =>
+                        void handleChangeDefaultLocale(e.target.value as SupportedLocale)
+                      }
+                      className="w-32 shrink-0"
+                    >
+                      {SUPPORTED_LOCALES.map((loc) => (
+                        <option key={loc.code} value={loc.code}>
+                          {loc.label}
+                        </option>
+                      ))}
+                    </Select>
                   </div>
                   <div className="space-y-2 rounded-lg bg-canvas-subtle px-3 py-2.5 sm:col-span-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">

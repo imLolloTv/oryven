@@ -291,27 +291,27 @@ export function AdminUsersSection() {
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Search username, name, email…"
-                aria-label="Search users"
+                placeholder={t("admin.usersSearchPlaceholder")}
+                aria-label={t("admin.usersSearchPlaceholder")}
                 className="pl-9"
               />
             </div>
             <Select
-              aria-label="Filter by status"
+              aria-label={t("admin.usersColStatus")}
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
             >
-              <option value="all">All statuses</option>
-              <option value="pending">Pending approval</option>
-              <option value="approved">Active</option>
-              <option value="inactive">Suspended</option>
-              <option value="rejected">Rejected</option>
+              <option value="all">{t("admin.usersAllStatuses")}</option>
+              <option value="pending">{t("admin.usersFilterPending")}</option>
+              <option value="approved">{t("admin.usersStatusActive")}</option>
+              <option value="inactive">{t("admin.usersStatusSuspended")}</option>
+              <option value="rejected">{t("admin.usersFilterRejected")}</option>
             </Select>
             <Select
-              aria-label="Filter by role"
+              aria-label={t("admin.usersColRole")}
               value={roleFilter}
               onChange={(e) => {
                 setRoleFilter(e.target.value);
@@ -324,15 +324,15 @@ export function AdminUsersSection() {
               <option value="USER">USER</option>
             </Select>
             <Select
-              aria-label="Sort users"
+              aria-label={t("library.sortByLabel")}
               value={sortBy}
               onChange={(e) => {
                 setSortBy(e.target.value);
                 setPage(1);
               }}
             >
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
+              <option value="newest">{t("admin.usersSortNewest")}</option>
+              <option value="oldest">{t("admin.usersSortOldest")}</option>
               <option value="username_asc">Username (A–Z)</option>
             </Select>
           </div>
@@ -618,22 +618,20 @@ export function AdminUsersSection() {
         <CardContent className="space-y-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
-              <div className="text-xs font-semibold text-ink">Registration Mode</div>
-              <p className="text-xs text-ink-secondary">
-                Choose open sign-up, invite-only links, or administrator approval.
-              </p>
+              <div className="text-xs font-semibold text-ink">{t("admin.regModeTitle")}</div>
+              <p className="text-xs text-ink-secondary">{t("admin.regModeDesc")}</p>
             </div>
             <div className="flex items-center gap-2">
               <Select
-                aria-label="Registration mode"
+                aria-label={t("admin.regModeTitle")}
                 value={regMode}
                 disabled={savingRegMode}
                 onChange={(e) => void handleSaveRegMode(e.target.value as RegistrationMode)}
                 className="w-52"
               >
-                <option value="open">Open registration</option>
-                <option value="invite_only">Invite only</option>
-                <option value="approval_required">Admin approval required</option>
+                <option value="open">{t("admin.regModeOpen")}</option>
+                <option value="invite_only">{t("admin.regModeInviteOnly")}</option>
+                <option value="approval_required">{t("admin.regModeApprovalRequired")}</option>
               </Select>
             </div>
           </div>

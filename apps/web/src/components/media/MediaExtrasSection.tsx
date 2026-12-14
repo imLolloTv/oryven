@@ -170,7 +170,11 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
         </Card>
       )}
 
-      <Dialog open={Boolean(previewUrl)} onClose={() => setPreviewUrl(null)} title="Image preview">
+      <Dialog
+        open={Boolean(previewUrl)}
+        onClose={() => setPreviewUrl(null)}
+        title={t("detail.imagePreview")}
+      >
         {previewUrl && (
           <img
             src={previewUrl}

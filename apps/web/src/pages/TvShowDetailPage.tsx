@@ -907,10 +907,8 @@ export function TvShowDetailPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Series Progress</CardTitle>
-                <CardDescription>
-                  Regular seasons count toward automatic completion. Season 0 Specials are optional.
-                </CardDescription>
+                <CardTitle>{t("detail.seriesProgressTitle")}</CardTitle>
+                <CardDescription>{t("detail.seriesProgressDesc")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {detail ? (
@@ -995,11 +993,9 @@ export function TvShowDetailPage() {
               <div className="flex flex-col justify-between gap-3 border-b border-ink/[0.08] pb-3 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="text-lg font-semibold tracking-tight text-ink">
-                    Seasons &amp; Episodes
+                    {t("detail.seasonsAndEpisodes")}
                   </h2>
-                  <p className="text-xs text-ink-secondary">
-                    Episodes are synced on demand as you open each season.
-                  </p>
+                  <p className="text-xs text-ink-secondary">{t("detail.seasonsSyncHint")}</p>
                 </div>
               </div>
 
@@ -1007,8 +1003,8 @@ export function TvShowDetailPage() {
                 <EmptyState
                   compact
                   icon={<Tv className="h-5 w-5" />}
-                  title="No seasons listed on TMDB"
-                  description="This series currently has no season metadata available from TMDB."
+                  title={t("detail.noSeasonsTitle")}
+                  description={t("detail.noSeasonsDesc")}
                 />
               ) : (
                 <>

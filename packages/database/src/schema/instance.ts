@@ -24,6 +24,7 @@ export const instanceState = pgTable(
     status: installationStatusEnum("status").default("UNINITIALIZED").notNull(),
     setupTokenHash: varchar("setup_token_hash", { length: 64 }),
     registrationMode: varchar("registration_mode", { length: 32 }),
+    defaultLocale: varchar("default_locale", { length: 16 }).default("en").notNull(),
     telemetryEnabled: boolean("telemetry_enabled").default(true).notNull(),
     initializedAt: timestamp("initialized_at", { withTimezone: true }),
     initializedByUserId: uuid("initialized_by_user_id").references(() => users.id, {

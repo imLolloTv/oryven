@@ -681,26 +681,26 @@ export function LibraryPage() {
           {/* Desktop / tablet inline secondary filters */}
           <div className="hidden flex-wrap items-center gap-2.5 sm:flex">
             <Select
-              aria-label="Filter by rating"
+              aria-label={t("library.filterRatingAria")}
               value={ratingFilter}
               onChange={(e) => setRatingFilter(e.target.value as RatingFilter)}
               className="w-36"
             >
-              <option value="any">Any rating</option>
-              <option value="9">Rated 9+</option>
-              <option value="8">Rated 8+</option>
-              <option value="7">Rated 7+</option>
-              <option value="unrated">Unrated</option>
+              <option value="any">{t("library.ratingAny")}</option>
+              <option value="9">{t("library.rating9Plus")}</option>
+              <option value="8">{t("library.rating8Plus")}</option>
+              <option value="7">{t("library.rating7Plus")}</option>
+              <option value="unrated">{t("library.ratingUnrated")}</option>
             </Select>
 
             <Input
               type="text"
               inputMode="numeric"
               maxLength={4}
-              aria-label="Filter by release year"
+              aria-label={t("library.filterYearAria")}
               value={yearFilter}
               onChange={(e) => setYearFilter(e.target.value.replace(/[^0-9]/g, ""))}
-              placeholder="Year (e.g. 2024)"
+              placeholder={t("library.yearPlaceholder")}
               className="w-36"
             />
 
@@ -720,7 +720,7 @@ export function LibraryPage() {
             </button>
 
             <Select
-              aria-label="Sort library"
+              aria-label={t("library.sortAria")}
               value={sort}
               onChange={(e) => {
                 setSort(e.target.value as LibrarySort);
@@ -729,7 +729,7 @@ export function LibraryPage() {
               className="w-44"
             >
               <option value="updated_desc">{t("library.sortRecent")}</option>
-              <option value="created_desc">Recently added</option>
+              <option value="created_desc">{t("library.sortCreated")}</option>
               <option value="rating_desc">{t("library.sortRating")}</option>
               <option value="title_asc">{t("library.sortTitle")}</option>
             </Select>
@@ -744,7 +744,7 @@ export function LibraryPage() {
                 }}
               >
                 <X className="h-3.5 w-3.5" />
-                Reset filters
+                {t("library.resetFilters")}
               </Button>
             )}
           </div>
@@ -755,8 +755,8 @@ export function LibraryPage() {
       <Dialog
         open={mobileFiltersOpen}
         onClose={() => setMobileFiltersOpen(false)}
-        title="Filter & Sort Library"
-        description="Refine your personal archive by rating, year, watchlist, or sort order."
+        title={t("library.filterSortTitle")}
+        description={t("library.filterSortDesc")}
       >
         <div className="space-y-4">
           <div className="space-y-1.5">
@@ -764,18 +764,18 @@ export function LibraryPage() {
               htmlFor="mobile-filter-rating"
               className="block text-xs font-medium text-ink-subtle"
             >
-              Rating
+              {t("common.rating")}
             </label>
             <Select
               id="mobile-filter-rating"
               value={ratingFilter}
               onChange={(e) => setRatingFilter(e.target.value as RatingFilter)}
             >
-              <option value="any">Any rating</option>
-              <option value="9">Rated 9+</option>
-              <option value="8">Rated 8+</option>
-              <option value="7">Rated 7+</option>
-              <option value="unrated">Unrated</option>
+              <option value="any">{t("library.ratingAny")}</option>
+              <option value="9">{t("library.rating9Plus")}</option>
+              <option value="8">{t("library.rating8Plus")}</option>
+              <option value="7">{t("library.rating7Plus")}</option>
+              <option value="unrated">{t("library.ratingUnrated")}</option>
             </Select>
           </div>
 
@@ -784,7 +784,7 @@ export function LibraryPage() {
               htmlFor="mobile-filter-year"
               className="block text-xs font-medium text-ink-subtle"
             >
-              Release year
+              {t("library.releaseYearLabel")}
             </label>
             <Input
               id="mobile-filter-year"
@@ -793,7 +793,7 @@ export function LibraryPage() {
               maxLength={4}
               value={yearFilter}
               onChange={(e) => setYearFilter(e.target.value.replace(/[^0-9]/g, ""))}
-              placeholder="e.g. 2024"
+              placeholder={t("library.yearExamplePlaceholder")}
             />
           </div>
 
@@ -802,7 +802,7 @@ export function LibraryPage() {
               htmlFor="mobile-filter-sort"
               className="block text-xs font-medium text-ink-subtle"
             >
-              Sort by
+              {t("library.sortByLabel")}
             </label>
             <Select
               id="mobile-filter-sort"
@@ -813,7 +813,7 @@ export function LibraryPage() {
               }}
             >
               <option value="updated_desc">{t("library.sortRecent")}</option>
-              <option value="created_desc">Recently added</option>
+              <option value="created_desc">{t("library.sortCreated")}</option>
               <option value="rating_desc">{t("library.sortRating")}</option>
               <option value="title_asc">{t("library.sortTitle")}</option>
             </Select>
@@ -1146,13 +1146,15 @@ export function LibraryPage() {
           setPendingRemoveEntry(null);
           await handleQuickRemove(target);
         }}
-        title="Remove from library?"
+        title={t("library.removeConfirmTitle")}
         description={
           pendingRemoveEntry
-            ? `Remove "${pendingRemoveEntry.mediaItem?.title ?? "this title"}" from your personal library? Your watch history logs will remain intact.`
+            ? t("library.removeConfirmDesc", {
+                title: pendingRemoveEntry.mediaItem?.title ?? t("library.thisTitle"),
+              })
             : undefined
         }
-        confirmLabel="Remove"
+        confirmLabel={t("library.removeBtn")}
       />
 
       <ConfirmDialog
@@ -1162,9 +1164,9 @@ export function LibraryPage() {
           setConfirmBatchRemoveOpen(false);
           await handleBatchRemove();
         }}
-        title={`Remove ${selectedIds.size} title(s) from library?`}
-        description="Selected titles will be removed from your personal library. Watch history logs will remain intact."
-        confirmLabel="Remove selected"
+        title={t("library.batchRemoveConfirmTitle", { count: selectedIds.size })}
+        description={t("library.batchRemoveConfirmDesc")}
+        confirmLabel={t("library.removeSelectedBtn")}
         busy={batchBusy}
       />
     </div>
