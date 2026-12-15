@@ -762,6 +762,12 @@ export class OryvenApiClient {
   }
 
   async revokeRegistrationInvite(inviteId: string): Promise<void> {
+    await this.request<void>(`/api/v1/admin/invites/${encodeURIComponent(inviteId)}/revoke`, null, {
+      method: "POST",
+    });
+  }
+
+  async deleteRegistrationInvite(inviteId: string): Promise<void> {
     await this.request<void>(`/api/v1/admin/invites/${encodeURIComponent(inviteId)}`, null, {
       method: "DELETE",
     });

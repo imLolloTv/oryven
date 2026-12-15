@@ -17,6 +17,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv, AuthenticatedUser } from "../../types.ts";
+import { extractRequestIp, recordAuditLog } from "../audit/service.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
 import type { AuthService } from "./service.ts";
 
@@ -292,6 +293,21 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
       expires: result.expiresAt,
     });
 
+    if (deps.db) {
+      void recordAuditLog(deps.db, {
+        category: "auth",
+        action: "auth.login",
+        actorUserId: result.user.id,
+        actorUsername: result.user.username,
+        targetType: "user",
+        targetId: result.user.id,
+        message: `User @${result.user.username} signed in (local)`,
+        metadata: { method: "local" },
+        ipAddress,
+        requestId: c.get("requestId"),
+      });
+    }
+
     return c.json({ user: toUserProfileDto(result.user), pendingApproval: false }, 200);
   });
 
@@ -353,6 +369,37 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
         to: result.user.email,
         ...rendered,
       }).catch(() => undefined);
+    }
+
+    if (deps.db) {
+      void recordAuditLog(deps.db, {
+        category: "auth",
+        action: "auth.register",
+        actorUserId: result.user.id,
+        actorUsername: result.user.username,
+        targetType: "user",
+        targetId: result.user.id,
+        message: `User @${result.user.username} registered${result.pendingApproval ? " (pending approval)" : ""}`,
+        metadata: {
+          pendingApproval: result.pendingApproval,
+          usedInvite: Boolean(body.inviteToken),
+        },
+        ipAddress,
+        requestId: c.get("requestId"),
+      });
+      if (body.inviteToken) {
+        void recordAuditLog(deps.db, {
+          category: "invites",
+          action: "invite.used",
+          actorUserId: result.user.id,
+          actorUsername: result.user.username,
+          targetType: "user",
+          targetId: result.user.id,
+          message: `Registration invite redeemed by @${result.user.username}`,
+          ipAddress,
+          requestId: c.get("requestId"),
+        });
+      }
     }
 
     return c.json(
@@ -646,6 +693,19 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     const auth = getAuthContext(c);
     await deps.authService.revokeSession(auth.user.id, auth.sessionId);
     deleteCookie(c, deps.sessionCookieName, { path: "/" });
+    if (deps.db) {
+      void recordAuditLog(deps.db, {
+        category: "auth",
+        action: "auth.logout",
+        actorUserId: auth.user.id,
+        actorUsername: auth.user.username,
+        targetType: "user",
+        targetId: auth.user.id,
+        message: `User @${auth.user.username} signed out`,
+        ipAddress: extractRequestIp(c),
+        requestId: c.get("requestId"),
+      });
+    }
     return c.body(null, 204);
   });
 
@@ -670,6 +730,20 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     const auth = getAuthContext(c);
     const revokedCount = await deps.authService.revokeAllUserSessions(auth.user.id);
     deleteCookie(c, deps.sessionCookieName, { path: "/" });
+    if (deps.db) {
+      void recordAuditLog(deps.db, {
+        category: "auth",
+        action: "auth.logout_all",
+        actorUserId: auth.user.id,
+        actorUsername: auth.user.username,
+        targetType: "user",
+        targetId: auth.user.id,
+        message: `User @${auth.user.username} revoked all sessions (${revokedCount})`,
+        metadata: { revokedCount },
+        ipAddress: extractRequestIp(c),
+        requestId: c.get("requestId"),
+      });
+    }
     return c.json({ revokedCount }, 200);
   });
 }

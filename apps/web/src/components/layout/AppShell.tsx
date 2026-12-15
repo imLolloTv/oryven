@@ -290,7 +290,10 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
   const isMoreRouteActive = !isHomeActive && !isDiscoverActive && !isLibraryActive;
 
   const renderDesktopNav = (isCompact: boolean) => (
-    <nav aria-label="Main navigation" className="flex-1 space-y-5 overflow-y-auto px-2.5 py-3">
+    <nav
+      aria-label="Main navigation"
+      className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-2.5 py-3"
+    >
       {DESKTOP_SECTIONS.map((section) => (
         <div key={section.id} className="space-y-1">
           {!isCompact ? (
@@ -312,7 +315,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
                     "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                    isCompact && "justify-center px-0",
+                    isCompact && "mx-auto h-9 w-9 justify-center p-0",
                     isActive
                       ? "bg-accent/16 text-accent-hover ring-1 ring-inset ring-accent/30"
                       : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
@@ -332,7 +335,12 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
 
               if (isCompact) {
                 return (
-                  <Tooltip key={item.to} label={label} side="right" className="w-full">
+                  <Tooltip
+                    key={item.to}
+                    label={label}
+                    side="right"
+                    className="flex w-full justify-center"
+                  >
                     {linkEl}
                   </Tooltip>
                 );
@@ -359,7 +367,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 aria-current={isExtActive ? "page" : undefined}
                 className={cn(
                   "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                  isCompact && "justify-center px-0",
+                  isCompact && "mx-auto h-9 w-9 justify-center p-0",
                   isExtActive
                     ? "bg-accent/16 text-accent-hover ring-1 ring-inset ring-accent/30"
                     : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
@@ -382,7 +390,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                   key={`${ext.pluginId}:${ext.id}`}
                   label={ext.title}
                   side="right"
-                  className="w-full"
+                  className="flex w-full justify-center"
                 >
                   {extLink}
                 </Tooltip>
@@ -404,7 +412,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 aria-current={isAdminActive ? "page" : undefined}
                 className={cn(
                   "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                  isCompact && "justify-center px-0",
+                  isCompact && "mx-auto h-9 w-9 justify-center p-0",
                   isAdminActive
                     ? "bg-accent/16 text-accent-hover ring-1 ring-inset ring-accent/30"
                     : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
@@ -424,7 +432,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
 
             if (isCompact) {
               return (
-                <Tooltip label={label} side="right" className="w-full">
+                <Tooltip label={label} side="right" className="flex w-full justify-center">
                   {adminLink}
                 </Tooltip>
               );
@@ -446,7 +454,12 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           side="top"
           align="left"
           trigger={({ open, toggle }) => (
-            <Tooltip label={displayLabel} side="right" disabled={!isCompact} className="w-full">
+            <Tooltip
+              label={displayLabel}
+              side="right"
+              disabled={!isCompact}
+              className={isCompact ? "flex w-full justify-center" : "w-full"}
+            >
               <button
                 type="button"
                 aria-haspopup="menu"
@@ -455,7 +468,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 onClick={toggle}
                 className={cn(
                   "flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                  isCompact && "justify-center px-0",
+                  isCompact && "mx-auto h-10 w-10 justify-center p-0",
                 )}
               >
                 <Avatar src={user.avatarUrl} name={displayLabel} size="sm" />

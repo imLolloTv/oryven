@@ -10,6 +10,7 @@ import { createRateLimitMiddleware } from "./middleware/rate-limit.ts";
 import { createRequestLoggerMiddleware } from "./middleware/request-logger.ts";
 import { registerActivityRoutes } from "./modules/activity/routes.ts";
 import { registerAnimeRoutes } from "./modules/anime/routes.ts";
+import { registerAuditRoutes } from "./modules/audit/routes.ts";
 import type { OidcProviderClient } from "./modules/auth/oidc.ts";
 import { registerAuthRoutes } from "./modules/auth/routes.ts";
 import { AuthService } from "./modules/auth/service.ts";
@@ -116,7 +117,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
   );
 
   app.notFound(createNotFoundHandler(options.appUrl));
-  app.onError(createErrorHandler(options.logger, options.appUrl));
+  app.onError(createErrorHandler(options.logger, options.appUrl, options.db));
 
   registerHealthRoutes(app, {
     version: options.version,
@@ -173,6 +174,11 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       publicRegistrationEnabled: options.publicRegistrationEnabled,
       logger: options.logger,
       appUrl: options.appUrl,
+    });
+
+    registerAuditRoutes(app, {
+      db: options.db,
+      requireAuth,
     });
 
     registerCatalogRoutes(app, {

@@ -5,6 +5,7 @@ import { createLogger, parseApiEnv } from "@oryven/config";
 import { createDatabase, instanceState } from "@oryven/database";
 import { eq } from "drizzle-orm";
 import { createApp } from "./app.ts";
+import { recordAuditLog } from "./modules/audit/service.ts";
 import { ensureInstanceBootstrapState } from "./modules/auth/bootstrap.ts";
 import { OpenIdClientProvider } from "./modules/auth/oidc.ts";
 import { TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
@@ -80,6 +81,19 @@ logger.info("api.started", {
   environment: env.NODE_ENV,
   version: env.APP_VERSION,
   oidcConfigured: oidcProvider.isConfigured,
+});
+
+void recordAuditLog(database.db, {
+  logType: "system",
+  category: "system",
+  action: "system.startup",
+  severity: "info",
+  message: `Oryven API started (v${env.APP_VERSION}, env=${env.NODE_ENV})`,
+  metadata: {
+    version: env.APP_VERSION,
+    environment: env.NODE_ENV,
+    oidcConfigured: oidcProvider.isConfigured,
+  },
 });
 
 function getOrCreateAnonymousInstanceId(dataDir: string): string {
