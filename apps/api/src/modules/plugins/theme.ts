@@ -95,6 +95,30 @@ html, body {
   gap: 12px;
 }
 
+.oy-input,
+select.oy-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--oy-radius-sm);
+  border: 1px solid var(--oy-border-strong);
+  background: var(--oy-canvas-subtle);
+  color: var(--oy-ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.oy-input:focus {
+  outline: none;
+  border-color: var(--oy-accent);
+}
+
+label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--oy-ink);
+}
+
 .oy-btn {
   display: inline-flex;
   align-items: center;
@@ -267,3 +291,4 @@ html, body {
   font-size: 12px;
 }
 `;
+
