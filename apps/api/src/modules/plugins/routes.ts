@@ -14,6 +14,7 @@ import { and, desc, eq } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv } from "../../types.ts";
+import { extractRequestIp, recordAuditLog } from "../audit/service.ts";
 import { constantTimeEqual, generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
@@ -1603,6 +1604,19 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       });
     });
 
+    void recordAuditLog(deps.db, {
+      category: "plugins",
+      action: "plugin.enabled",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "plugin",
+      targetId: pluginId,
+      message: `Activated plugin "${pluginId}" with ${manifest.permissions.length} approved permission(s)`,
+      metadata: { approvedPermissions: manifest.permissions },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
     return c.json(
       {
         id: pluginId,
@@ -1639,6 +1653,18 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       details: {},
     });
 
+    void recordAuditLog(deps.db, {
+      category: "plugins",
+      action: "plugin.disabled",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "plugin",
+      targetId: pluginId,
+      message: `Disabled plugin "${pluginId}"`,
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
     return c.json({ id: pluginId, status: "disabled" }, 200);
   });
 
@@ -1664,6 +1690,20 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       action: "uninstall",
       details: { userMediaPreserved: true },
     });
+
+    void recordAuditLog(deps.db, {
+      category: "plugins",
+      action: "plugin.uninstalled",
+      severity: "warn",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "plugin",
+      targetId: pluginId,
+      message: `Uninstalled plugin "${pluginId}"`,
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
     return c.body(null, 204);
   });
 

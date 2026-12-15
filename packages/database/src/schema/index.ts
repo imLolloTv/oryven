@@ -1,4 +1,5 @@
 export * from "./activity.ts";
+export * from "./audit.ts";
 export * from "./catalog.ts";
 export * from "./collections.ts";
 export * from "./community.ts";

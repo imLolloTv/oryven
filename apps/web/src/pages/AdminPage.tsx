@@ -18,6 +18,7 @@ import {
   Flag,
   Puzzle,
   RefreshCw,
+  ScrollText,
   Server,
   ShieldAlert,
   ShieldCheck,
@@ -26,6 +27,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { AdminEmailAndNotificationsCard } from "../components/admin/AdminEmailAndNotificationsCard.tsx";
+import { AdminLogsSection } from "../components/admin/AdminLogsSection.tsx";
 import { AdminModerationSection } from "../components/admin/AdminModerationSection.tsx";
 import { AdminPluginsSection } from "../components/admin/AdminPluginsSection.tsx";
 import { AdminUsersSection } from "../components/admin/AdminUsersSection.tsx";
@@ -34,10 +36,16 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
-type AdminSection = "system" | "users" | "plugins" | "moderation";
+type AdminSection = "system" | "users" | "plugins" | "moderation" | "logs";
 
 function parseAdminSection(raw: string | undefined): AdminSection {
-  if (raw === "users" || raw === "plugins" || raw === "moderation" || raw === "system") {
+  if (
+    raw === "users" ||
+    raw === "plugins" ||
+    raw === "moderation" ||
+    raw === "logs" ||
+    raw === "system"
+  ) {
     return raw;
   }
   return "system";
@@ -168,6 +176,11 @@ export function AdminPage() {
       value: "moderation" as const,
       label: t("admin.moderationTab"),
       icon: <Flag className="h-3.5 w-3.5" />,
+    },
+    {
+      value: "logs" as const,
+      label: t("admin.logsTab"),
+      icon: <ScrollText className="h-3.5 w-3.5" />,
     },
   ];
 
@@ -387,6 +400,8 @@ export function AdminPage() {
       {activeSection === "plugins" && <AdminPluginsSection />}
 
       {activeSection === "moderation" && <AdminModerationSection />}
+
+      {activeSection === "logs" && <AdminLogsSection />}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { instanceEmailSettings, type OryvenDatabase, userSessions, users } from 
 import { eq, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
+import { extractRequestIp, recordAuditLog } from "../audit/service.ts";
 import { hashPassword } from "../auth/crypto.ts";
 import { requireRole } from "../authorization/middleware.ts";
 import {
@@ -132,6 +133,25 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
         .where(eq(instanceEmailSettings.id, 1));
     }
 
+    const auth = c.get("auth");
+    void recordAuditLog(deps.db, {
+      category: "email",
+      action: "email.config_updated",
+      actorUserId: auth?.user.id ?? null,
+      actorUsername: auth?.user.username ?? null,
+      targetType: "email_settings",
+      targetId: "1",
+      message: `Updated email configuration (provider=${input.provider ?? existing?.provider ?? "disabled"}, enabled=${input.enabled ?? existing?.enabled ?? false})`,
+      metadata: {
+        provider: input.provider ?? existing?.provider ?? "disabled",
+        enabled: input.enabled ?? existing?.enabled ?? false,
+        smtpHost: input.smtpHost ?? existing?.smtpHost ?? null,
+        smtpPort: input.smtpPort ?? existing?.smtpPort ?? null,
+      },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
     return c.json({ ok: true }, 200);
   });
 
@@ -170,6 +190,24 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       })
       .where(eq(instanceEmailSettings.id, 1));
 
+    const auth = c.get("auth");
+    void recordAuditLog(deps.db, {
+      logType: result.delivered ? "audit" : "system",
+      category: "email",
+      action: result.delivered ? "email.test_sent" : "email.delivery_failed",
+      severity: result.delivered ? "info" : "error",
+      actorUserId: auth?.user.id ?? null,
+      actorUsername: auth?.user.username ?? null,
+      targetType: "email",
+      targetId: targetEmail,
+      message: result.delivered
+        ? `Sent test email to ${targetEmail} via ${result.provider}`
+        : `Test email to ${targetEmail} failed: ${result.error ?? "unknown error"}`,
+      metadata: { provider: result.provider, delivered: result.delivered, error: result.error },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
     return c.json(result, result.delivered ? 200 : 502);
   });
 
@@ -205,6 +243,27 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       effectiveLocale,
     );
     const result = await sendInstanceEmail(deps.db, deps.logger, { to, ...rendered });
+    const auth = c.get("auth");
+    void recordAuditLog(deps.db, {
+      logType: result.delivered ? "audit" : "system",
+      category: "invites",
+      action: result.delivered ? "invite.emailed" : "email.delivery_failed",
+      severity: result.delivered ? "info" : "error",
+      actorUserId: auth?.user.id ?? null,
+      actorUsername: auth?.user.username ?? null,
+      targetType: "email",
+      targetId: to,
+      message: result.delivered
+        ? `Sent invite email to ${to}`
+        : `Failed to send invite email to ${to}: ${result.error ?? "unknown error"}`,
+      metadata: {
+        label: raw.label ?? null,
+        delivered: result.delivered,
+        provider: result.provider,
+      },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
     return c.json(result, 200);
   });
 
@@ -267,6 +326,20 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
         ...rendered,
       });
 
+      const auth = c.get("auth");
+      void recordAuditLog(deps.db, {
+        category: "users",
+        action: "user.password_reset_initiated",
+        actorUserId: auth?.user.id ?? null,
+        actorUsername: auth?.user.username ?? null,
+        targetType: "user",
+        targetId: target.id,
+        message: `Admin initiated password reset for @${target.username} (delivered=${result.delivered})`,
+        metadata: { targetUsername: target.username, delivered: result.delivered },
+        ipAddress: extractRequestIp(c),
+        requestId: c.get("requestId"),
+      });
+
       return c.json(
         {
           ok: true,
@@ -306,6 +379,17 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
         void sendInstanceEmail(deps.db, deps.logger, { to: email, ...rendered }).catch(
           () => undefined,
         );
+        void recordAuditLog(deps.db, {
+          category: "auth",
+          action: "auth.password_reset.requested",
+          actorUserId: user.id,
+          actorUsername: user.username,
+          targetType: "user",
+          targetId: user.id,
+          message: `Password reset requested for @${user.username}`,
+          ipAddress: extractRequestIp(c),
+          requestId: c.get("requestId"),
+        });
       }
     }
 
@@ -361,6 +445,17 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       .where(eq(users.id, consumed.userId));
     // Revoke existing sessions on password reset
     await deps.db.delete(userSessions).where(eq(userSessions.userId, consumed.userId));
+
+    void recordAuditLog(deps.db, {
+      category: "auth",
+      action: "auth.password_reset.completed",
+      actorUserId: consumed.userId,
+      targetType: "user",
+      targetId: consumed.userId,
+      message: "User completed password reset and revoked existing sessions",
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
 
     return c.json({ ok: true }, 200);
   });

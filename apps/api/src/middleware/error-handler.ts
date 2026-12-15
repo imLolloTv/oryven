@@ -1,8 +1,10 @@
 import type { Logger } from "@oryven/config";
+import type { OryvenDatabase } from "@oryven/database";
 import type { ApiErrorResponse } from "@oryven/shared";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { ZodError } from "zod";
+import { recordAuditLog } from "../modules/audit/service.ts";
 
 function isBrowserNavigation(c: Context): boolean {
   if (c.req.method !== "GET") return false;
@@ -47,7 +49,7 @@ export function handleNotFound(c: Context): Response {
   return createNotFoundHandler()(c);
 }
 
-export function createErrorHandler(logger: Logger, appUrl?: string) {
+export function createErrorHandler(logger: Logger, appUrl?: string, db?: OryvenDatabase) {
   return (err: Error, c: Context): Response => {
     const requestId = c.get("requestId") as string | undefined;
 
@@ -103,6 +105,22 @@ export function createErrorHandler(logger: Logger, appUrl?: string) {
       method: c.req.method,
       error: err,
     });
+
+    if (db) {
+      void recordAuditLog(db, {
+        logType: "system",
+        category: "system",
+        action: "system.unhandled_error",
+        severity: "error",
+        message: `Unhandled error on ${c.req.method} ${c.req.path}: ${err.message}`,
+        metadata: {
+          method: c.req.method,
+          path: c.req.path,
+          errorName: err.name,
+        },
+        requestId,
+      });
+    }
 
     if (appUrl && isBrowserNavigation(c)) {
       return redirectToErrorPage(c, appUrl, 500, requestId);

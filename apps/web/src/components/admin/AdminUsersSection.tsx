@@ -17,6 +17,7 @@ import {
   useToast,
 } from "@oryven/ui";
 import {
+  Ban,
   CheckCircle2,
   Copy,
   KeyRound,
@@ -68,6 +69,10 @@ export function AdminUsersSection() {
   const [inviteMaxUses, setInviteMaxUses] = useState("1");
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [latestInviteUrl, setLatestInviteUrl] = useState<string | null>(null);
+  const [deleteInviteTarget, setDeleteInviteTarget] = useState<
+    Awaited<ReturnType<typeof apiClient.listRegistrationInvites>>["items"][number] | null
+  >(null);
+  const [deletingInvite, setDeletingInvite] = useState(false);
 
   const loadUsers = useCallback(async () => {
     setLoadingUsers(true);
@@ -245,10 +250,25 @@ export function AdminUsersSection() {
   const handleRevokeInvite = async (inviteId: string) => {
     try {
       await apiClient.revokeRegistrationInvite(inviteId);
-      notify("Invite revoked.", "info");
+      notify(t("admin.inviteRevokedToast"), "info");
       await loadRegistration();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to revoke invite.", "error");
+    }
+  };
+
+  const handleConfirmDeleteInvite = async () => {
+    if (!deleteInviteTarget) return;
+    setDeletingInvite(true);
+    try {
+      await apiClient.deleteRegistrationInvite(deleteInviteTarget.id);
+      notify(t("admin.inviteDeletedToast"), "info");
+      setDeleteInviteTarget(null);
+      await loadRegistration();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to delete invite.", "error");
+    } finally {
+      setDeletingInvite(false);
     }
   };
 
@@ -689,35 +709,61 @@ export function AdminUsersSection() {
 
           {invites.length > 0 && (
             <div className="space-y-2">
-              {invites.map((inv) => (
-                <div
-                  key={inv.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
-                >
-                  <div className="space-y-0.5">
-                    <div className="font-medium text-ink">{inv.label || "Untitled invite"}</div>
-                    <div className="text-[11px] text-ink-secondary tabular-nums">
-                      Uses: {inv.useCount} / {inv.maxUses} · Created{" "}
-                      {new Date(inv.createdAt).toLocaleDateString()}
+              {invites.map((inv) => {
+                const isUsed = inv.useCount >= inv.maxUses;
+                const isRevoked = Boolean(inv.revokedAt);
+                const isExpired = Boolean(
+                  inv.expiresAt && new Date(inv.expiresAt).getTime() <= Date.now(),
+                );
+                const canRevoke = !isUsed && !isRevoked && !isExpired;
+
+                const badgeVariant = isUsed
+                  ? "neutral"
+                  : isRevoked
+                    ? "danger"
+                    : isExpired
+                      ? "warning"
+                      : "success";
+                const statusLabel = isUsed
+                  ? t("admin.inviteStatusUsed")
+                  : isRevoked
+                    ? t("admin.inviteStatusRevoked")
+                    : isExpired
+                      ? t("admin.inviteStatusExpired")
+                      : t("admin.inviteStatusActive");
+
+                return (
+                  <div
+                    key={inv.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-medium text-ink">{inv.label || "Untitled invite"}</div>
+                      <div className="text-[11px] text-ink-secondary tabular-nums">
+                        Uses: {inv.useCount} / {inv.maxUses} · Created{" "}
+                        {new Date(inv.createdAt).toLocaleDateString()}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant={badgeVariant}>{statusLabel}</Badge>
+                      {canRevoke && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleRevokeInvite(inv.id)}
+                        >
+                          <Ban className="h-3.5 w-3.5 text-state-amber-soft" />
+                          {t("admin.inviteRevokeBtn")}
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => setDeleteInviteTarget(inv)}>
+                        <Trash2 className="h-3.5 w-3.5 text-state-crimson-soft" />
+                        {t("admin.inviteDeleteBtn")}
+                      </Button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={inv.revokedAt ? "danger" : "success"}>
-                      {inv.revokedAt ? "Revoked" : "Active"}
-                    </Badge>
-                    {!inv.revokedAt && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void handleRevokeInvite(inv.id)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-state-crimson-soft" />
-                        Revoke
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -736,6 +782,26 @@ export function AdminUsersSection() {
           </Button>
           <Button variant="danger" disabled={deleting} onClick={() => void handleConfirmDelete()}>
             {deleting ? "Deleting…" : "Confirm delete"}
+          </Button>
+        </div>
+      </Dialog>
+      {/* Delete Invite Confirmation Dialog */}
+      <Dialog
+        open={Boolean(deleteInviteTarget)}
+        onClose={() => setDeleteInviteTarget(null)}
+        title={t("admin.inviteDeleteTitle")}
+        description={t("admin.inviteDeleteDesc")}
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="ghost" onClick={() => setDeleteInviteTarget(null)}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            variant="danger"
+            disabled={deletingInvite}
+            onClick={() => void handleConfirmDeleteInvite()}
+          >
+            {deletingInvite ? "Deleting…" : t("admin.inviteDeleteBtn")}
           </Button>
         </div>
       </Dialog>
