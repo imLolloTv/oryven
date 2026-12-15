@@ -25,6 +25,7 @@ export const ORYVEN_PLUGIN_THEME_CSS = `:root {
   --oy-danger-soft: rgba(239, 68, 68, 0.14);
   --oy-radius: 12px;
   --oy-radius-sm: 8px;
+  --oy-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 *, *::before, *::after {
@@ -36,7 +37,7 @@ html, body {
   padding: 0;
   background: transparent;
   color: var(--oy-ink);
-  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--oy-font-sans);
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -92,6 +93,30 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.oy-input,
+select.oy-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--oy-radius-sm);
+  border: 1px solid var(--oy-border-strong);
+  background: var(--oy-canvas-subtle);
+  color: var(--oy-ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.oy-input:focus {
+  outline: none;
+  border-color: var(--oy-accent);
+}
+
+label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--oy-ink);
 }
 
 .oy-btn {
