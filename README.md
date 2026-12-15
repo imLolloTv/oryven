@@ -130,3 +130,7 @@ Oryven uses a **dual-license** strategy:
 - **Third-party Plugins:** External out-of-process plugins developed against `@oryven/plugin-sdk` may choose any license independently.
 
 See [License Strategy & Analysis](docs/architecture/license-analysis.md) for the rationale behind this choice.
+
+## AI Disclosure
+
+This project was designed, developed, and documented with the assistance of **Artificial Intelligence (AI)** tools, under human direction, review, and curation. Contributions, audits, and improvements from the community are always welcome!
