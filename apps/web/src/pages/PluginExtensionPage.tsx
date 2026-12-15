@@ -31,7 +31,7 @@ function isSafeRelativeEntryPath(raw?: string): boolean {
 }
 
 export function PluginExtensionPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const location = useLocation();
   const { pluginId, extensionId } = useParams<{ pluginId: string; extensionId?: string }>();
   const { extensions, loading } = usePluginUiExtensions();
@@ -70,9 +70,11 @@ export function PluginExtensionPage() {
   }
 
   const hasBundledEntry = isSafeRelativeEntryPath(matched.entryPath);
+  const bundledParams = new URLSearchParams(location.search);
+  bundledParams.set("locale", locale);
   const bundledSrc =
     hasBundledEntry && matched.entryPath
-      ? `/api/v1/plugins/${encodeURIComponent(matched.pluginId)}/assets/${matched.entryPath}${location.search}`
+      ? `/api/v1/plugins/${encodeURIComponent(matched.pluginId)}/assets/${matched.entryPath}?${bundledParams.toString()}`
       : null;
   const hasSandboxedEntry = isSafeHttpsUrl(matched.entryUrl);
   const iframeSrc = bundledSrc ?? (hasSandboxedEntry ? (matched.entryUrl ?? null) : null);
