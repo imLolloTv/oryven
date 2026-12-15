@@ -45,6 +45,7 @@ import {
   QuickStatusMenu,
 } from "../components/media/PersonalTrackingControls.tsx";
 import { PlaybackProgressControl } from "../components/media/PlaybackProgressControl.tsx";
+import { PluginMediaDetailSections } from "../components/plugins/PluginMediaDetailSections.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -765,6 +766,17 @@ export function MovieDetailPage() {
 
           {/* Cast */}
           <MediaCastSection cast={movie.cast} />
+
+          <PluginMediaDetailSections
+            mediaType="movie"
+            tmdbId={
+              tmdbId ??
+              detail?.item.externalIds.find((e) => e.provider === "tmdb")?.externalId ??
+              null
+            }
+            mediaId={detail?.item.id ?? mediaItemId ?? null}
+            title={movie.title}
+          />
 
           <MediaExtrasSection
             mediaType="movie"

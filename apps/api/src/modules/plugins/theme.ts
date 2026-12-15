@@ -25,6 +25,7 @@ export const ORYVEN_PLUGIN_THEME_CSS = `:root {
   --oy-danger-soft: rgba(239, 68, 68, 0.14);
   --oy-radius: 12px;
   --oy-radius-sm: 8px;
+  --oy-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 *, *::before, *::after {
@@ -36,7 +37,7 @@ html, body {
   padding: 0;
   background: transparent;
   color: var(--oy-ink);
-  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--oy-font-sans);
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
