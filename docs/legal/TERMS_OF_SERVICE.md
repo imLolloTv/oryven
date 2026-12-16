@@ -1,8 +1,6 @@
-# Terms of Service (Self-Hosted Software & Operator Template)
+# Terms of Service (Self-Hosted Software)
 
-_Last updated: 2026-12-13_
-
-> **Important Legal Notice (Draft / Operator Template):** This document provides baseline Terms of Service for the open-source Oryven software and a starting template for self-hosted instance operators. It does **not** constitute legal advice and is **not** certified as compliant with any specific national or regional law. Before using these terms for a public or multi-user production instance, operators **must have them reviewed and tailored by a qualified legal professional**.
+_Last updated: 2026-12-16_
 
 ---
 
@@ -22,9 +20,10 @@ Each Oryven installation is deployed and governed independently by its operator/
 
 - Infrastructure security, HTTPS/TLS termination, database backups, and software updates;
 - Choosing and managing authentication methods (local password authentication and/or OIDC identity providers) and registration policies (`open`, `invite_only`, `approval_required`, `disabled`);
-- Configuring optional external integrations (TMDB API keys and attribution, AniList, SMTP/HTTP email relays, Web Push, and third-party plugins) in compliance with those providers' terms and rate limits;
+- Configuring optional external integrations (TMDB API keys and attribution, AniList, SMTP/HTTP email relays, Web Push, notification channels, GitHub integration, and third-party plugins) in compliance with those providers' terms and rate limits;
 - Publishing an instance-specific Privacy Policy and Terms of Service, complying with applicable data-protection laws, and moderating local community content where community features are used;
-- Configuring telemetry preferences (`TELEMETRY_ENABLED=false` to opt out).
+- Informing users about, and configuring, telemetry, which is enabled by default (`TELEMETRY_ENABLED=false` to opt out);
+- Defining retention periods for audit logs and backups, and handling user requests for data access, export, and account deletion.
 
 ---
 
@@ -49,8 +48,8 @@ Users granted access to an Oryven instance agree not to:
 ## 5. User Content, Ownership & Data Portability
 
 - You retain full ownership of the personal data you record in Oryven (libraries, watch/rewatch history, ratings, notes, collections, goals, and reviews).
-- You may export your personal data at any time in portable JSON format via **Settings**.
-- On shared instances, operators and moderators may moderate community-published content, suspend accounts, or remove accounts in accordance with instance policies and moderation/appeal procedures. Operators are encouraged to provide reasonable notice and allow personal data export prior to non-emergency account removal.
+- You may export your library, watch history, ratings, notes, collections, and goals in JSON format via **Settings**. Reviews and other community content are not included; ask your instance operator for them.
+- On shared instances, operators and moderators may moderate community-published content, suspend accounts, or remove accounts in accordance with instance policies and moderation/appeal procedures. Operators are encouraged to provide reasonable notice and allow personal data export prior to non-emergency account removal. Account deletion is performed by an administrator.
 
 ---
 
