@@ -7,7 +7,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
+  DateTimePicker,
   Skeleton,
   useToast,
 } from "@oryven/ui";
@@ -20,7 +20,7 @@ type ReminderBucket = "upcoming" | "needs_scheduling" | "history";
 
 export function MediaRemindersPanel() {
   const { notify } = useToast();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [bucket, setBucket] = useState<ReminderBucket>("upcoming");
   const [reminders, setReminders] = useState<MediaReminderDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -186,14 +186,13 @@ export function MediaRemindersPanel() {
                 <div className="flex flex-wrap items-center gap-2">
                   {rem.status === "needs_scheduling" && (
                     <>
-                      <Input
-                        type="datetime-local"
+                      <DateTimePicker
                         aria-label={t("reminders.scheduleAria", { title: rem.mediaItem.title })}
                         value={scheduleInputs[rem.id] ?? ""}
-                        onChange={(e) =>
-                          setScheduleInputs((prev) => ({ ...prev, [rem.id]: e.target.value }))
+                        locale={locale}
+                        onChange={(val) =>
+                          setScheduleInputs((prev) => ({ ...prev, [rem.id]: val }))
                         }
-                        className="h-8 w-48 text-xs"
                       />
                       <Button
                         type="button"

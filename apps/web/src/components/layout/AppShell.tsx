@@ -1,5 +1,13 @@
 import { isAdminRole, type UserProfile } from "@oryven/shared";
-import { Avatar, cn, DropdownItem, DropdownMenu, DropdownSeparator, Tooltip } from "@oryven/ui";
+import {
+  Avatar,
+  cn,
+  DropdownItem,
+  DropdownMenu,
+  DropdownSeparator,
+  Tooltip,
+  useToast,
+} from "@oryven/ui";
 import {
   BarChart3,
   Calendar,
@@ -21,11 +29,12 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { usePluginUiExtensions } from "../../hooks/usePluginUiExtensions.ts";
 import type { TranslationKey } from "../../i18n/I18nContext.tsx";
 import { useI18n } from "../../i18n/I18nContext.tsx";
+import { useRealtimeRefresh } from "../../realtime/RealtimeContext.tsx";
 import { QuickAddModal } from "../media/QuickAddModal.tsx";
 import { CommandPalette } from "./CommandPalette.tsx";
 
@@ -197,13 +206,79 @@ function OryvenBrand({ collapsed = false }: { collapsed?: boolean }) {
 export function AppShell({ children, user, onLogout }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { notify } = useToast();
   const { extensions: pluginExtensions } = usePluginUiExtensions(Boolean(user));
   const pluginNavItems = pluginExtensions.filter(
     (ext) =>
       ext.point === "navigation.item" &&
       Boolean(ext.declarativeUi || ext.entryPath || ext.entryUrl),
   );
+  const isAdmin = isAdminRole(user?.role);
+  const [pluginUpdateCount, setPluginUpdateCount] = useState(0);
+
+  const checkAdminPluginUpdates = useCallback(async () => {
+    if (!isAdmin) {
+      setPluginUpdateCount(0);
+      return;
+    }
+    try {
+      const res = await fetch("/api/v1/admin/plugins", { credentials: "include" });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        items?: Array<{
+          id: string;
+          name: string;
+          version: string;
+          update?: { available?: boolean; latestVersion?: string | null } | null;
+        }>;
+      };
+      const updatable = (data.items ?? []).filter((p) => Boolean(p.update?.available));
+      setPluginUpdateCount(updatable.length);
+      if (updatable.length > 0) {
+        const storageKey = "oryven.admin.notifiedPluginUpdates";
+        let seen: Record<string, string> = {};
+        try {
+          seen = JSON.parse(window.localStorage.getItem(storageKey) ?? "{}") as Record<
+            string,
+            string
+          >;
+        } catch {
+          seen = {};
+        }
+        const newlyDetected = updatable.filter(
+          (p) => seen[p.id] !== (p.update?.latestVersion ?? p.version),
+        );
+        if (newlyDetected.length > 0) {
+          for (const p of newlyDetected) {
+            seen[p.id] = p.update?.latestVersion ?? p.version;
+          }
+          try {
+            window.localStorage.setItem(storageKey, JSON.stringify(seen));
+          } catch {
+            // ignore
+          }
+          const summary = newlyDetected
+            .map((p) => `${p.name} (${p.version} → ${p.update?.latestVersion ?? "new"})`)
+            .join(", ");
+          notify(
+            locale === "it"
+              ? `Aggiornamenti plugin disponibili: ${summary}. Vai in Admin → Plugin.`
+              : `Plugin updates available: ${summary}. Open Admin → Plugins.`,
+            "info",
+          );
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  }, [isAdmin, locale, notify]);
+
+  useEffect(() => {
+    void checkAdminPluginUpdates();
+  }, [checkAdminPluginUpdates]);
+
+  useRealtimeRefresh(["plugins"], checkAdminPluginUpdates, isAdmin);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -333,7 +408,23 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                         : "text-ink-muted group-hover:text-ink-subtle",
                     )}
                   />
-                  {!isCompact && <span className="truncate">{label}</span>}
+                  {!isCompact && (
+                    <span className="flex flex-1 items-center justify-between gap-2 truncate">
+                      <span className="truncate">{label}</span>
+                      {pluginUpdateCount > 0 && (
+                        <span
+                          title={
+                            locale === "it"
+                              ? `${pluginUpdateCount} aggiornamenti plugin disponibili`
+                              : `${pluginUpdateCount} plugin update(s) available`
+                          }
+                          className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-ink"
+                        >
+                          {pluginUpdateCount}
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </Link>
               );
 
@@ -430,7 +521,23 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                       : "text-ink-muted group-hover:text-ink-subtle",
                   )}
                 />
-                {!isCompact && <span className="truncate">{label}</span>}
+                {!isCompact && (
+                  <span className="flex flex-1 items-center justify-between gap-2 truncate">
+                    <span className="truncate">{label}</span>
+                    {pluginUpdateCount > 0 && (
+                      <span
+                        title={
+                          locale === "it"
+                            ? `${pluginUpdateCount} aggiornamenti plugin disponibili`
+                            : `${pluginUpdateCount} plugin update(s) available`
+                        }
+                        className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-ink"
+                      >
+                        {pluginUpdateCount}
+                      </span>
+                    )}
+                  </span>
+                )}
               </Link>
             );
 

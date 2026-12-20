@@ -74,6 +74,24 @@ function XIcon({ className }: { className?: string }) {
   );
 }
 
+function ClockIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <circle cx="12" cy="12" r="10" />
+      <polyline points="12 6 12 12 16 14" />
+    </svg>
+  );
+}
+
 export interface DatePickerProps {
   id?: string;
   value: string;
@@ -451,6 +469,307 @@ export function DatePicker({
           </div>,
           document.body,
         )}
+    </div>
+  );
+}
+
+export interface TimePickerProps {
+  id?: string;
+  value: string;
+  onChange: (hhmm: string) => void;
+  placeholder?: string;
+  locale?: string;
+  disabled?: boolean;
+  clearable?: boolean;
+  "aria-label"?: string;
+  className?: string;
+}
+
+const HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const HOURS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+const MINUTES_60 = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
+
+/**
+ * Oryven Design-System TimePicker (#156).
+ * Custom 24h hours/minutes portal picker with keyboard HH:MM input, "Now", and "Clear".
+ */
+export function TimePicker({
+  id,
+  value,
+  onChange,
+  placeholder = "HH:MM",
+  locale = "en",
+  disabled = false,
+  clearable = true,
+  "aria-label": ariaLabel,
+  className,
+}: TimePickerProps) {
+  const isItalian = locale.toLowerCase().startsWith("it");
+  const [open, setOpen] = useState(false);
+  const [textValue, setTextValue] = useState(value);
+  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setTextValue(value);
+  }, [value]);
+
+  const parsedMatch = HHMM_RE.exec(value);
+  const selectedHour = parsedMatch?.[1] ?? "20";
+  const selectedMinute = parsedMatch?.[2] ?? "00";
+
+  useEffect(() => {
+    if (!open) return;
+    const updatePosition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const popW = 216;
+      const popH = 264;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top =
+        spaceBelow < popH && rect.top > popH
+          ? Math.max(8, rect.top - popH - 6)
+          : Math.min(window.innerHeight - popH - 8, rect.bottom + 6);
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 8));
+      setCoords({ top, left });
+    };
+    updatePosition();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        triggerRef.current &&
+        !triggerRef.current.contains(target) &&
+        popoverRef.current &&
+        !popoverRef.current.contains(target)
+      ) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [open]);
+
+  const handleManualChange = (raw: string) => {
+    setTextValue(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      onChange("");
+      return;
+    }
+    if (HHMM_RE.test(trimmed)) {
+      onChange(trimmed);
+    }
+  };
+
+  const applyParts = (hh: string, mm: string) => {
+    const next = `${hh}:${mm}`;
+    setTextValue(next);
+    onChange(next);
+  };
+
+  const setNow = () => {
+    const now = new Date();
+    applyParts(String(now.getHours()).padStart(2, "0"), String(now.getMinutes()).padStart(2, "0"));
+    setOpen(false);
+  };
+
+  return (
+    <div ref={triggerRef} className={cn("relative flex items-center", className)}>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        disabled={disabled}
+        value={textValue}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        onChange={(e) => handleManualChange(e.target.value)}
+        onFocus={() => {
+          if (!disabled) setOpen(true);
+        }}
+        className="h-10 w-full rounded-xl border border-ink/[0.14] bg-canvas-subtle px-3 pr-14 text-base tabular-nums text-ink placeholder:text-ink-muted transition-colors focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+      />
+      <div className="absolute right-1.5 flex items-center gap-0.5">
+        {clearable && value && !disabled && (
+          <button
+            type="button"
+            onClick={() => {
+              setTextValue("");
+              onChange("");
+            }}
+            aria-label={isItalian ? "Cancella ora" : "Clear time"}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink"
+          >
+            <XIcon className="h-3.5 w-3.5" />
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label={isItalian ? "Seleziona ora" : "Pick time"}
+          aria-expanded={open}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.08] hover:text-ink disabled:opacity-50"
+        >
+          <ClockIcon className="h-4 w-4" />
+        </button>
+      </div>
+
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="dialog"
+            aria-label={ariaLabel ?? (isItalian ? "Selettore orario" : "Time picker")}
+            style={{ top: coords.top, left: coords.left }}
+            className="fixed z-[120] w-[216px] rounded-2xl border border-ink/[0.14] bg-surface p-3 shadow-2xl"
+          >
+            <div className="mb-1.5 grid grid-cols-2 gap-2 text-center text-[11px] font-medium text-ink-muted">
+              <span>{isItalian ? "Ore" : "Hour"}</span>
+              <span>{isItalian ? "Min" : "Min"}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="max-h-44 space-y-0.5 overflow-y-auto pr-1">
+                {HOURS_24.map((hh) => (
+                  <button
+                    key={hh}
+                    type="button"
+                    onClick={() => applyParts(hh, value ? selectedMinute : "00")}
+                    className={cn(
+                      "flex h-7 w-full items-center justify-center rounded-lg text-xs tabular-nums transition-colors",
+                      value && selectedHour === hh
+                        ? "bg-accent font-semibold text-accent-ink"
+                        : "text-ink hover:bg-ink/[0.08]",
+                    )}
+                  >
+                    {hh}
+                  </button>
+                ))}
+              </div>
+              <div className="max-h-44 space-y-0.5 overflow-y-auto pr-1">
+                {MINUTES_60.map((mm) => (
+                  <button
+                    key={mm}
+                    type="button"
+                    onClick={() => applyParts(value ? selectedHour : "20", mm)}
+                    className={cn(
+                      "flex h-7 w-full items-center justify-center rounded-lg text-xs tabular-nums transition-colors",
+                      value && selectedMinute === mm
+                        ? "bg-accent font-semibold text-accent-ink"
+                        : "text-ink hover:bg-ink/[0.08]",
+                    )}
+                  >
+                    {mm}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between border-t border-ink/[0.08] pt-2">
+              <button
+                type="button"
+                onClick={setNow}
+                className="rounded-lg px-2 py-1 text-xs font-medium text-accent transition-colors hover:bg-accent/10"
+              >
+                {isItalian ? "Adesso" : "Now"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-lg px-2 py-1 text-xs text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink"
+              >
+                {isItalian ? "Chiudi" : "Close"}
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}
+
+export interface DateTimePickerProps {
+  id?: string;
+  /** Combined local ISO string: `YYYY-MM-DDTHH:MM` or empty string */
+  value: string;
+  onChange: (dateTimeLocal: string) => void;
+  min?: string;
+  max?: string;
+  locale?: string;
+  disabled?: boolean;
+  "aria-label"?: string;
+  className?: string;
+}
+
+/**
+ * Oryven Design-System DateTimePicker (#156).
+ * Combines custom DatePicker + TimePicker while preserving the standard `YYYY-MM-DDTHH:MM` contract.
+ */
+export function DateTimePicker({
+  id,
+  value,
+  onChange,
+  min,
+  max,
+  locale = "en",
+  disabled = false,
+  "aria-label": ariaLabel,
+  className,
+}: DateTimePickerProps) {
+  const [datePart = "", timePart = ""] = value ? value.split("T") : ["", ""];
+  const safeTime = timePart.slice(0, 5);
+
+  const handleDateChange = (nextDate: string) => {
+    if (!nextDate) {
+      onChange("");
+      return;
+    }
+    onChange(`${nextDate}T${safeTime || "20:00"}`);
+  };
+
+  const handleTimeChange = (nextTime: string) => {
+    const baseDate = datePart || todayIso();
+    if (!nextTime) {
+      onChange(datePart ? `${datePart}T00:00` : "");
+      return;
+    }
+    onChange(`${baseDate}T${nextTime}`);
+  };
+
+  return (
+    <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
+      <DatePicker
+        id={id}
+        value={datePart}
+        onChange={handleDateChange}
+        min={min?.slice(0, 10)}
+        max={max?.slice(0, 10)}
+        locale={locale}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        className="w-40"
+      />
+      <TimePicker
+        value={safeTime}
+        onChange={handleTimeChange}
+        locale={locale}
+        disabled={disabled}
+        clearable={false}
+        aria-label={ariaLabel ? `${ariaLabel} (time)` : undefined}
+        className="w-28"
+      />
     </div>
   );
 }

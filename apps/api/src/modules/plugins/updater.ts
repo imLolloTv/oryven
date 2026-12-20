@@ -1,6 +1,7 @@
 import type { Logger } from "@oryven/config";
 import { installedPlugins, instanceGithubSettings, type OryvenDatabase } from "@oryven/database";
 import { eq } from "drizzle-orm";
+import { realtimeHub } from "../realtime/hub.ts";
 import {
   checkGitHubPluginUpdate,
   type GitHubPluginUpdateCheckResult,
@@ -374,6 +375,25 @@ export async function checkAllGitHubPluginUpdates(
     checkedCount: items.length,
     updatesAvailable,
   });
+
+  if (updatesAvailable > 0) {
+    realtimeHub.publish({
+      type: "plugin.updated",
+      userId: null,
+      adminOnly: true,
+      payload: {
+        updatesAvailable,
+        plugins: items
+          .filter((i) => i.updateAvailable)
+          .map((i) => ({
+            pluginId: i.pluginId,
+            name: i.name,
+            currentVersion: i.currentVersion,
+            latestVersion: i.latestVersion,
+          })),
+      },
+    });
+  }
 
   return {
     skipped: false,

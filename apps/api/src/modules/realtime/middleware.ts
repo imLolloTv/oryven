@@ -1,6 +1,16 @@
+import type { Logger } from "@oryven/config";
+import type { OryvenDatabase } from "@oryven/database";
+import type { CoreEventType } from "@oryven/plugin-sdk";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
+import { dispatchDomainEventToPlugins } from "../plugins/events-dispatcher.ts";
 import { type RealtimeEventType, realtimeHub } from "./hub.ts";
+
+const PLUGIN_DISPATCHABLE_EVENTS = new Set<string>([
+  "activity.created",
+  "library.item.added",
+  "library.item.updated",
+]);
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -52,7 +62,11 @@ function classifyMutation(
  * Automatically broadcasts typed realtime events to all connected clients of the
  * authenticated user whenever a mutating API request succeeds (2xx).
  */
-export function createRealtimeMutationMiddleware(): MiddlewareHandler<AppEnv> {
+export function createRealtimeMutationMiddleware(options?: {
+  db?: OryvenDatabase;
+  pluginsRootDir?: string;
+  logger?: Logger;
+}): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     await next();
     const method = c.req.method.toUpperCase();
@@ -74,5 +88,20 @@ export function createRealtimeMutationMiddleware(): MiddlewareHandler<AppEnv> {
         path: c.req.path,
       },
     });
+
+    if (
+      options?.db &&
+      options.pluginsRootDir &&
+      PLUGIN_DISPATCHABLE_EVENTS.has(classification.type)
+    ) {
+      void dispatchDomainEventToPlugins({
+        db: options.db,
+        pluginsRootDir: options.pluginsRootDir,
+        eventType: classification.type as CoreEventType,
+        userId: auth.user.id,
+        payload: { method, path: c.req.path },
+        logger: options.logger,
+      });
+    }
   };
 }
