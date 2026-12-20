@@ -4,7 +4,9 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
+  text,
   timestamp,
   uuid,
   varchar,
@@ -131,6 +133,50 @@ export const authActionTokens = pgTable(
 export type InstanceEmailSettingsRow = typeof instanceEmailSettings.$inferSelect;
 export type InstanceGithubSettingsRow = typeof instanceGithubSettings.$inferSelect;
 export type AuthActionTokenRow = typeof authActionTokens.$inferSelect;
+
+/**
+ * Singleton instance-level Oryven core update settings & cached release metadata (#140).
+ * Auto-update is strictly opt-in (disabled by default) and limited to non-breaking releases.
+ */
+export const instanceUpdateSettings = pgTable(
+  "instance_update_settings",
+  {
+    id: integer("id").default(1).primaryKey(),
+    channel: varchar("channel", { length: 16 }).default("stable").notNull(), // "stable" | "beta"
+    autoUpdateEnabled: boolean("auto_update_enabled").default(false).notNull(),
+    autoUpdateWindowStart: integer("auto_update_window_start").default(3).notNull(), // 0..23 UTC
+    autoUpdateWindowEnd: integer("auto_update_window_end").default(5).notNull(), // 0..23 UTC
+    checkIntervalHours: integer("check_interval_hours").default(24).notNull(),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    latestVersion: varchar("latest_version", { length: 64 }),
+    latestReleaseUrl: varchar("latest_release_url", { length: 512 }),
+    latestReleaseNotes: text("latest_release_notes"),
+    latestPublishedAt: timestamp("latest_published_at", { withTimezone: true }),
+    latestIsBreaking: boolean("latest_is_breaking").default(false).notNull(),
+    cachedReleasesJson: jsonb("cached_releases_json")
+      .$type<
+        Array<{
+          version: string;
+          tagName: string;
+          name: string;
+          body: string;
+          url: string;
+          prerelease: boolean;
+          publishedAt: string;
+          isBreaking: boolean;
+        }>
+      >()
+      .default([])
+      .notNull(),
+    lastAutoUpdateAt: timestamp("last_auto_update_at", { withTimezone: true }),
+    lastAutoUpdateStatus: varchar("last_auto_update_status", { length: 32 }),
+    lastAutoUpdateMessage: text("last_auto_update_message"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [check("instance_update_settings_singleton_chk", sql`${table.id} = 1`)],
+);
+
+export type InstanceUpdateSettingsRow = typeof instanceUpdateSettings.$inferSelect;
 
 export type InstanceStateRow = typeof instanceState.$inferSelect;
 export type NewInstanceStateRow = typeof instanceState.$inferInsert;

@@ -64,8 +64,24 @@ interface InstalledPluginItem {
   approvedPermissions: string[];
   source: PluginSourceMeta | null;
   update: PluginUpdateMeta | null;
-  manifest: { permissions: string[] };
+  manifest: {
+    permissions: string[];
+    routes?: Array<{ id: string; method: string; path: string; auth?: string }>;
+    allowedDomains?: string[];
+  };
 }
+
+const SENSITIVE_PERMISSIONS = new Set([
+  "api.routes",
+  "network.fetch",
+  "ui.script",
+  "media.write",
+  "library.write",
+  "activity.write",
+  "collections.write",
+  "events.emit",
+  "notifications.write",
+]);
 
 interface GitHubStatusResponse {
   connected: boolean;
@@ -930,11 +946,19 @@ export function AdminPluginsSection() {
                     )}
                     <div className="flex flex-wrap gap-1 pt-0.5">
                       {plugin.manifest.permissions.map((perm) => (
-                        <Badge key={perm} variant="neutral">
+                        <Badge
+                          key={perm}
+                          variant={SENSITIVE_PERMISSIONS.has(perm) ? "warning" : "neutral"}
+                        >
                           <ShieldCheck aria-hidden="true" className="h-2.5 w-2.5" />
                           {perm}
                         </Badge>
                       ))}
+                      {(plugin.manifest.routes?.length ?? 0) > 0 && (
+                        <Badge variant="accent">
+                          /api/v1/p/{plugin.id}/* ({plugin.manifest.routes?.length})
+                        </Badge>
+                      )}
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">

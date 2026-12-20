@@ -14,7 +14,10 @@ import { registerAuditRoutes } from "./modules/audit/routes.ts";
 import type { OidcProviderClient } from "./modules/auth/oidc.ts";
 import { registerAuthRoutes } from "./modules/auth/routes.ts";
 import { AuthService } from "./modules/auth/service.ts";
-import { createRequireAuthMiddleware } from "./modules/authorization/middleware.ts";
+import {
+  createRequireAuthMiddleware,
+  extractRawSessionToken,
+} from "./modules/authorization/middleware.ts";
 import { registerCalendarRoutes } from "./modules/calendar/routes.ts";
 import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
 import { registerCollectionsRoutes } from "./modules/collections/routes.ts";
@@ -27,8 +30,11 @@ import { registerMoviesRoutes } from "./modules/movies/routes.ts";
 import { type TmdbAdapterClient, TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
 import { registerNotificationsRoutes } from "./modules/notifications/routes.ts";
 import { registerPluginsRoutes } from "./modules/plugins/routes.ts";
+import { createRealtimeMutationMiddleware } from "./modules/realtime/middleware.ts";
+import { registerRealtimeRoutes } from "./modules/realtime/routes.ts";
 import { registerStatisticsRoutes } from "./modules/statistics/routes.ts";
 import { registerTvRoutes } from "./modules/tv/routes.ts";
+import { registerUpdatesRoutes } from "./modules/updates/routes.ts";
 import { registerUsersRoutes } from "./modules/users/routes.ts";
 import type { AppEnv } from "./types.ts";
 
@@ -147,6 +153,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
         allowedOrigins: [options.appUrl, ...corsOrigins],
       }),
     );
+    app.use("/api/v1/*", createRealtimeMutationMiddleware());
 
     const authService = new AuthService({
       db: options.db,
@@ -253,10 +260,28 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       requireAuth,
     });
 
+    registerRealtimeRoutes(app, {
+      requireAuth,
+    });
+
+    registerUpdatesRoutes(app, {
+      db: options.db,
+      currentVersion: options.version,
+      logger: options.logger,
+      requireAuth,
+    });
+
     registerPluginsRoutes(app, {
       db: options.db,
       tmdb,
       requireAuth,
+      resolveOptionalAuth: async (c) => {
+        const raw = extractRawSessionToken(c, cookieName);
+        if (!raw) return null;
+        const resolved = await authService.authenticateToken(raw);
+        if (!resolved) return null;
+        return { userId: resolved.user.id, role: resolved.user.role };
+      },
       dataDir: options.dataDir,
       appUrl: options.appUrl,
       githubOAuthClientId: options.githubOAuthClientId,

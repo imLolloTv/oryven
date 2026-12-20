@@ -48,7 +48,39 @@ function nextDayIcsDate(dateStr: string): string {
   return dt.toISOString().slice(0, 10).replace(/-/g, "");
 }
 
-async function loadCalendarItems(
+const PLACEHOLDER_EPISODE_TITLE_RE =
+  /^(?:episode|episodio|épisode|episódio|folge|cap[ií]tulo|ep\.?)\s*#?\d+$|^(?:tba|tbd)$/i;
+
+export function isPlaceholderEpisodeTitle(title?: string | null): boolean {
+  const trimmed = title?.trim();
+  if (!trimmed) return true;
+  return PLACEHOLDER_EPISODE_TITLE_RE.test(trimmed);
+}
+
+/**
+ * Formats clean, scannable RFC 5545 SUMMARY titles for subscribed calendars (#134):
+ * - TV episodes: "Show S04E10 – Episode title" (omitting TMDB placeholder names like "Episodio 1")
+ * - Movies: plain movie title
+ */
+export function formatIcsEventSummary(ev: {
+  title: string;
+  mediaType: string;
+  episodeLabel?: string | null;
+  episodeTitle?: string | null;
+}): string {
+  const baseTitle = ev.title.trim();
+  if (ev.episodeLabel) {
+    const label = ev.episodeLabel.trim();
+    const epTitle = ev.episodeTitle?.trim();
+    if (epTitle && !isPlaceholderEpisodeTitle(epTitle)) {
+      return `${baseTitle} ${label} – ${epTitle}`;
+    }
+    return `${baseTitle} ${label}`;
+  }
+  return baseTitle;
+}
+
+export async function loadCalendarItems(
   db: OryvenDatabase,
   userId: string,
   from: string,
@@ -220,10 +252,8 @@ export function registerCalendarRoutes(app: OpenAPIHono<AppEnv>, deps: CalendarR
     for (const ev of items) {
       const start = ev.date.replace(/-/g, "").slice(0, 8);
       const end = nextDayIcsDate(ev.date);
-      const subtitle = ev.episodeLabel
-        ? `${ev.episodeLabel}${ev.episodeTitle ? ` · ${ev.episodeTitle}` : ""}`
-        : null;
-      const summary = subtitle ? `${ev.title} — ${subtitle}` : ev.title;
+      const summary = formatIcsEventSummary(ev);
+      const category = ev.mediaType === "movie" ? "Movie" : "TV Episode";
       lines.push(
         "BEGIN:VEVENT",
         `UID:oryven-${ev.id.replace(/[^A-Za-z0-9_-]/g, "")}@oryven.local`,
@@ -231,7 +261,8 @@ export function registerCalendarRoutes(app: OpenAPIHono<AppEnv>, deps: CalendarR
         `DTSTART;VALUE=DATE:${start}`,
         `DTEND;VALUE=DATE:${end}`,
         `SUMMARY:${escapeIcsText(summary)}`,
-        `DESCRIPTION:${escapeIcsText(`Tracked in Oryven (${ev.mediaType})`)}`,
+        `CATEGORIES:${category}`,
+        `DESCRIPTION:${escapeIcsText(`Tracked in Oryven (${category})`)}`,
       );
       if (includeAlarm) {
         lines.push(

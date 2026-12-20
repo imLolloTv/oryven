@@ -1,7 +1,7 @@
-import type { EventEnvelope } from "./events.ts";
-import type { PluginManifest } from "./manifest.ts";
+import type { CoreEventType, EventEnvelope } from "./events.ts";
+import type { PluginManifestInput } from "./manifest.ts";
 
-export const PLUGIN_SDK_VERSION = "0.1.0" as const;
+export const PLUGIN_SDK_VERSION = "0.2.0" as const;
 
 export type PluginLifecycleState =
   "discovered" | "installed" | "configured" | "initialized" | "active" | "deactivated" | "failed";
@@ -19,6 +19,69 @@ export interface PluginJobContext {
   signal: AbortSignal;
 }
 
+export interface PluginStorageApi {
+  get<T = unknown>(key: string, scope?: "global" | "user"): Promise<T | null>;
+  set(key: string, value: unknown, scope?: "global" | "user"): Promise<void>;
+  delete(key: string, scope?: "global" | "user"): Promise<void>;
+  list(prefix?: string, scope?: "global" | "user"): Promise<Array<{ key: string; value: unknown }>>;
+}
+
+export interface PluginCalendarItem {
+  id: string;
+  date: string;
+  mediaType: "movie" | "tv_show";
+  mediaItemId: string;
+  title: string;
+  episodeLabel?: string | null;
+  episodeTitle?: string | null;
+}
+
+export interface PluginDataApi {
+  getCalendarItems(fromIso: string, toIso: string): Promise<PluginCalendarItem[]>;
+  getLibrary(options?: {
+    limit?: number;
+    status?: string;
+  }): Promise<Array<Record<string, unknown>>>;
+  getActivity(options?: { limit?: number }): Promise<Array<Record<string, unknown>>>;
+  getCollections(): Promise<Array<Record<string, unknown>>>;
+}
+
+export interface PluginEventsApi {
+  emit(type: CoreEventType, payload: Record<string, unknown>, targetUserId?: string): Promise<void>;
+}
+
+export interface PluginRouteRequest {
+  method: string;
+  path: string;
+  params: Record<string, string>;
+  query: Record<string, string>;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+export interface PluginRouteResponse {
+  status?: number;
+  headers?: Record<string, string>;
+  body?: string | Record<string, unknown> | unknown[];
+  contentType?: string;
+}
+
+export interface PluginRouteContext<TConfig = Record<string, unknown>>
+  extends OryvenPluginContext<TConfig> {
+  readonly userId: string | null;
+  readonly isAdmin: boolean;
+  readonly approvedPermissions: readonly string[];
+  readonly storage: PluginStorageApi;
+  readonly data: PluginDataApi;
+  readonly events: PluginEventsApi;
+  readonly fetch: (url: string, init?: RequestInit) => Promise<Response>;
+}
+
+export type PluginRouteHandler<TConfig = Record<string, unknown>> = (
+  req: PluginRouteRequest,
+  ctx: PluginRouteContext<TConfig>,
+) => Promise<PluginRouteResponse> | PluginRouteResponse;
+
 export interface OryvenPluginContext<TConfig = Record<string, unknown>> {
   readonly pluginId: string;
   readonly sdkVersion: string;
@@ -28,11 +91,12 @@ export interface OryvenPluginContext<TConfig = Record<string, unknown>> {
 }
 
 export interface OryvenPluginDefinition<TConfig = Record<string, unknown>> {
-  manifest: PluginManifest;
+  manifest: PluginManifestInput;
   onInitialize?(ctx: OryvenPluginContext<TConfig>): Promise<void>;
   onActivate?(ctx: OryvenPluginContext<TConfig>): Promise<void>;
   onDeactivate?(ctx: OryvenPluginContext<TConfig>): Promise<void>;
   onEvent?(event: EventEnvelope, ctx: OryvenPluginContext<TConfig>): Promise<void>;
+  routes?: Record<string, PluginRouteHandler<TConfig>>;
   jobs?: Record<
     string,
     (ctx: OryvenPluginContext<TConfig>, job: PluginJobContext) => Promise<void>

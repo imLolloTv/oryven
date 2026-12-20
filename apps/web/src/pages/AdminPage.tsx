@@ -30,6 +30,7 @@ import { AdminEmailAndNotificationsCard } from "../components/admin/AdminEmailAn
 import { AdminLogsSection } from "../components/admin/AdminLogsSection.tsx";
 import { AdminModerationSection } from "../components/admin/AdminModerationSection.tsx";
 import { AdminPluginsSection } from "../components/admin/AdminPluginsSection.tsx";
+import { AdminUpdatesSection } from "../components/admin/AdminUpdatesSection.tsx";
 import { AdminUsersSection } from "../components/admin/AdminUsersSection.tsx";
 import { OidcSetupWizard } from "../components/admin/OidcSetupWizard.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
@@ -390,6 +391,8 @@ export function AdminPage() {
               </CardContent>
             </Card>
           )}
+
+          <AdminUpdatesSection />
 
           <OidcSetupWizard oidcCurrentlyEnabled={authProviders?.oidcEnabled} />
         </div>

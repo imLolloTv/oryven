@@ -65,6 +65,7 @@ import {
   mediaDetailPath,
   normalizeDisplayMediaType,
 } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 type ViewMode = "grid" | "list" | "table";
 type RatingFilter = "any" | "9" | "8" | "7" | "unrated";
@@ -274,6 +275,8 @@ export function LibraryPage() {
   useEffect(() => {
     void fetchLibrary();
   }, [fetchLibrary]);
+
+  useRealtimeRefresh(["library", "activity"], fetchLibrary);
 
   useEffect(() => {
     if (selectMode && collections.length === 0) {

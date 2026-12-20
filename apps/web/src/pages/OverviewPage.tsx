@@ -56,6 +56,7 @@ import {
   mediaDetailPath,
   normalizeDisplayMediaType,
 } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 function getGreetingKey():
   | "home.greetingMorning"
@@ -197,6 +198,8 @@ export function OverviewPage() {
       void loadTrending();
     }
   }, [user, loadHome, loadTrending]);
+
+  useRealtimeRefresh(["activity", "library", "upcoming", "statistics"], loadHome, Boolean(user));
 
   const handleQuickSearch = (event: FormEvent) => {
     event.preventDefault();

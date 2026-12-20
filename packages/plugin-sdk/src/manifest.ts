@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { declarativePluginUiSchema } from "./declarative-ui.ts";
 import { coreEventTypeSchema } from "./events.ts";
 import { pluginPermissionSchema } from "./permissions.ts";
 
@@ -15,6 +16,7 @@ export type PluginUiExtensionPoint = z.infer<typeof pluginUiExtensionPointSchema
 
 const semverRegex = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-.]+)?$/;
 const pluginIdRegex = /^[a-z][a-z0-9-]{2,63}$/;
+const domainRegex = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
 
 export const pluginConfigFieldSchema = z.object({
   key: z.string().min(1).max(64),
@@ -39,6 +41,43 @@ const safeRelativePathSchema = z
   .regex(/^[A-Za-z0-9._/-]+$/)
   .refine((p) => !p.includes("..") && !p.startsWith("/"), "Path must be a safe relative path");
 
+export const pluginApiRouteSchema = z
+  .object({
+    id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
+    method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).default("GET"),
+    /** Route path under /api/v1/p/<pluginId> (e.g. "/feed.ics" or "/items/:id") */
+    path: z
+      .string()
+      .min(1)
+      .max(128)
+      .regex(/^\/[A-Za-z0-9._/:=-]*$/, "Route path must start with '/' and use safe URL chars")
+      .refine((p) => !p.includes(".."), "Route path must not contain '..'"),
+    /**
+     * Access control policy:
+     * - "user": authenticated Oryven session or personal API key
+     * - "admin": ADMIN or OWNER role required
+     * - "token": user Personal API Key via ?token=ory_pat_... or Authorization Bearer (e.g. ICS feed)
+     * - "public": unauthenticated (only when plugin has explicit admin approval for api.routes)
+     */
+    auth: z.enum(["user", "admin", "token", "public"]).default("user"),
+    /** Bundled JS/MJS handler relative path inside the plugin archive */
+    handler: safeRelativePathSchema.optional(),
+    /** Optional upstream relative path when delegating to manifest.upstreamUrl */
+    upstreamPath: z
+      .string()
+      .max(128)
+      .regex(/^\/[A-Za-z0-9._/:=-]*$/)
+      .refine((p) => !p.includes(".."), "upstreamPath must not contain '..'")
+      .optional(),
+    description: z.string().max(256).optional(),
+    rateLimitPerMinute: z.number().int().min(1).max(600).default(60),
+  })
+  .refine((r) => Boolean(r.handler || r.upstreamPath), {
+    message: "Plugin API route must declare either 'handler' or 'upstreamPath'",
+  });
+
+export type PluginApiRoute = z.infer<typeof pluginApiRouteSchema>;
+
 export const pluginUiExtensionSchema = z.object({
   id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/),
   point: pluginUiExtensionPointSchema,
@@ -47,6 +86,10 @@ export const pluginUiExtensionSchema = z.object({
   route: z.string().max(128).optional(),
   entryUrl: z.string().url().max(2048).optional(),
   entryPath: safeRelativePathSchema.optional(),
+  /** Declarative UI document rendered natively with Oryven design system (#139) */
+  declarativeUi: declarativePluginUiSchema.optional(),
+  /** Relative path to a bundled JSON file containing a DeclarativePluginUiDocument (#139) */
+  uiSchemaPath: safeRelativePathSchema.optional(),
   adminOnly: z.boolean().optional(),
 });
 
@@ -83,12 +126,24 @@ export const pluginManifestSchema = z.object({
   configSchema: z.array(pluginConfigFieldSchema).default([]),
   events: z.array(coreEventTypeSchema).default([]),
   jobs: z.array(pluginScheduledJobSchema).default([]),
+  routes: z.array(pluginApiRouteSchema).max(32).default([]),
+  allowedDomains: z
+    .array(z.string().regex(domainRegex, "allowedDomains entries must be valid hostnames"))
+    .max(20)
+    .default([]),
+  upstreamUrl: z
+    .string()
+    .url()
+    .max(2048)
+    .refine((u) => u.startsWith("https://"), "upstreamUrl must use https://")
+    .optional(),
   uiExtensions: z.array(pluginUiExtensionSchema).default([]),
   clientScripts: z.array(pluginClientScriptSchema).default([]),
   dependencies: z.array(pluginDependencySchema).default([]),
 });
 
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
+export type PluginManifestInput = z.input<typeof pluginManifestSchema>;
 
 /**
  * Validates an untrusted plugin manifest prior to installation or upgrade.

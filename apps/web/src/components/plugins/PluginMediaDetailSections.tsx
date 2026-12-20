@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { usePluginUiExtensions } from "../../hooks/usePluginUiExtensions.ts";
 import { useI18n } from "../../i18n/I18nContext.tsx";
+import { DeclarativePluginRenderer } from "./DeclarativePluginRenderer.tsx";
 
 interface PluginMediaDetailSectionsProps {
   mediaType: "movie" | "tv";
@@ -29,7 +30,9 @@ export function PluginMediaDetailSections({
   const [heights, setHeights] = useState<Record<string, number>>({});
 
   const detailExtensions = extensions.filter(
-    (ext) => ext.point === "media.detail.section" && isSafeRelativeEntryPath(ext.entryPath),
+    (ext) =>
+      ext.point === "media.detail.section" &&
+      (Boolean(ext.declarativeUi) || isSafeRelativeEntryPath(ext.entryPath)),
   );
 
   useEffect(() => {
@@ -58,6 +61,25 @@ export function PluginMediaDetailSections({
         if (tmdbId) params.set("tmdbId", tmdbId);
         if (mediaId) params.set("mediaId", mediaId);
         if (title) params.set("title", title);
+
+        if (ext.declarativeUi) {
+          return (
+            <section key={`${ext.pluginId}:${ext.id}`} className="w-full">
+              <DeclarativePluginRenderer
+                pluginId={ext.pluginId}
+                document={ext.declarativeUi}
+                context={{
+                  mediaType,
+                  locale,
+                  extensionId: ext.id,
+                  tmdbId: tmdbId ?? undefined,
+                  mediaId: mediaId ?? undefined,
+                  title,
+                }}
+              />
+            </section>
+          );
+        }
 
         const src = `/api/v1/plugins/${encodeURIComponent(ext.pluginId)}/assets/${ext.entryPath}?${params.toString()}`;
         const frameHeight = heights[ext.id] ?? 180;

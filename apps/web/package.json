@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@oryven/api-client": "workspace:*",
+    "@oryven/plugin-sdk": "workspace:*",
     "@oryven/shared": "workspace:*",
     "@oryven/ui": "workspace:*",
     "lucide-react": "^1.94.0",

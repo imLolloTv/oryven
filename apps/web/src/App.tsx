@@ -16,6 +16,7 @@ import { PluginClientScripts } from "./components/plugins/PluginClientScripts.ts
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
 import { RouteDocumentTitle } from "./hooks/useDocumentTitle.ts";
 import { I18nProvider, useI18n } from "./i18n/I18nContext.tsx";
+import { RealtimeProvider } from "./realtime/RealtimeContext.tsx";
 
 const AdminPage = lazy(() =>
   import("./pages/AdminPage.tsx").then((m) => ({ default: m.AdminPage })),
@@ -394,7 +395,9 @@ export function App() {
         <RouteDocumentTitle />
         <ToastProvider>
           <AuthProvider>
-            <AppRoutes />
+            <RealtimeProvider>
+              <AppRoutes />
+            </RealtimeProvider>
           </AuthProvider>
         </ToastProvider>
       </BrowserRouter>
