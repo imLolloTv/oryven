@@ -74,6 +74,44 @@ export function formatDisplayDate(value?: string | null): string {
   });
 }
 
+export function formatDisplayDateTime(value?: string | null): string {
+  if (!value) {
+    return "Unknown";
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  const datePart = parsed.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+  const timePart = parsed.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${datePart} · ${timePart}`;
+}
+
+export function extractActivitySource(entry: { source?: string | null; notes?: string | null }): {
+  source: string | null;
+  cleanNotes: string | null;
+} {
+  const explicit = entry.source?.trim();
+  const rawNotes = entry.notes?.trim() ?? "";
+  if (explicit) {
+    return { source: explicit, cleanNotes: rawNotes || null };
+  }
+  const match = /^Via ([^·]+?)(?:\s*·\s*(.*))?$/s.exec(rawNotes);
+  if (match) {
+    const parsedSource = match[1]?.trim() || null;
+    const rest = match[2]?.trim() || null;
+    return { source: parsedSource, cleanNotes: rest };
+  }
+  return { source: null, cleanNotes: rawNotes || null };
+}
+
 export function toLocalDateInputValue(date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");

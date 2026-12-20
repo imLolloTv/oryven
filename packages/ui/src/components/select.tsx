@@ -282,7 +282,6 @@ export function Select({
         ref={triggerRef}
         id={id}
         type="button"
-        // biome-ignore lint/a11y/useSemanticElements: Custom accessible select-only combobox replacing native browser dropdown
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -334,7 +333,6 @@ export function Select({
           <div
             ref={menuRef}
             id={listboxId}
-            // biome-ignore lint/a11y/useSemanticElements: Custom listbox popover for select-only combobox
             role="listbox"
             tabIndex={-1}
             aria-label={ariaLabel}
@@ -365,7 +363,6 @@ export function Select({
                     id={`${listboxId}-option-${idx}`}
                     type="button"
                     tabIndex={-1}
-                    // biome-ignore lint/a11y/useSemanticElements: Custom option item inside select listbox
                     role="option"
                     data-option-index={idx}
                     aria-selected={isSelected}

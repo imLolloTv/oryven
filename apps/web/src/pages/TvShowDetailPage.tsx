@@ -50,7 +50,10 @@ import {
   CompactPersonalControls,
   QuickStatusMenu,
 } from "../components/media/PersonalTrackingControls.tsx";
-import { PlaybackProgressControl } from "../components/media/PlaybackProgressControl.tsx";
+import {
+  formatPlaybackTimestamp,
+  PlaybackProgressControl,
+} from "../components/media/PlaybackProgressControl.tsx";
 import { PluginMediaDetailSections } from "../components/plugins/PluginMediaDetailSections.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
@@ -58,6 +61,7 @@ import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
   formatDisplayDate,
+  formatDisplayDateTime,
   formatEpisodeCode,
   formatReleaseYear,
   LIBRARY_STATUS_BADGE,
@@ -1166,6 +1170,32 @@ export function TvShowDetailPage() {
                                       {nextUnwatched.overview}
                                     </p>
                                   )}
+                                  {nextUnwatched.playbackProgress &&
+                                    (nextUnwatched.playbackProgress.progressPercent > 0 ||
+                                      nextUnwatched.playbackProgress.positionSeconds > 0) && (
+                                      <div className="max-w-xs space-y-1 pt-1">
+                                        <div className="flex items-center justify-between text-[11px] text-accent-hover tabular-nums">
+                                          <span>
+                                            {t("detail.playbackResumeAt", {
+                                              time: formatPlaybackTimestamp(
+                                                nextUnwatched.playbackProgress.positionSeconds,
+                                              ),
+                                            })}
+                                          </span>
+                                          {nextUnwatched.playbackProgress.progressPercent > 0 && (
+                                            <span>
+                                              {nextUnwatched.playbackProgress.progressPercent}%
+                                            </span>
+                                          )}
+                                        </div>
+                                        {nextUnwatched.playbackProgress.progressPercent > 0 && (
+                                          <ProgressBar
+                                            value={nextUnwatched.playbackProgress.progressPercent}
+                                            label={`${nextCode} playback progress`}
+                                          />
+                                        )}
+                                      </div>
+                                    )}
                                 </div>
                               </div>
                               <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
@@ -1204,6 +1234,13 @@ export function TvShowDetailPage() {
                           <ol className="space-y-2.5">
                             {activeSeason.episodes.map((episode) => {
                               const watched = episode.watchCount > 0;
+                              const partial =
+                                !watched &&
+                                episode.playbackProgress &&
+                                (episode.playbackProgress.progressPercent > 0 ||
+                                  episode.playbackProgress.positionSeconds > 0)
+                                  ? episode.playbackProgress
+                                  : null;
                               const code = formatEpisodeCode(
                                 episode.seasonNumber,
                                 episode.episodeNumber,
@@ -1211,20 +1248,34 @@ export function TvShowDetailPage() {
                               return (
                                 <li
                                   key={episode.id}
-                                  className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 sm:flex-row sm:items-center"
+                                  className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 transition-colors hover:border-ink/[0.14] sm:flex-row sm:items-center"
                                 >
                                   <div className="flex items-start gap-3.5">
                                     {episode.stillUrl && (
-                                      <img
-                                        src={episode.stillUrl}
-                                        alt={`${episode.name} still`}
-                                        loading="lazy"
-                                        className="hidden h-16 w-28 shrink-0 rounded-lg border border-ink/[0.08] object-cover sm:block"
-                                      />
+                                      <div className="relative hidden h-16 w-28 shrink-0 overflow-hidden rounded-lg border border-ink/[0.08] sm:block">
+                                        <img
+                                          src={episode.stillUrl}
+                                          alt={`${episode.name} still`}
+                                          loading="lazy"
+                                          className="h-full w-full object-cover"
+                                        />
+                                        {partial && partial.progressPercent > 0 && (
+                                          <div className="absolute inset-x-0 bottom-0 h-1 bg-canvas/80">
+                                            <div
+                                              className="h-full bg-accent"
+                                              style={{ width: `${partial.progressPercent}%` }}
+                                            />
+                                          </div>
+                                        )}
+                                      </div>
                                     )}
                                     <div className="min-w-0 space-y-1">
                                       <div className="flex flex-wrap items-center gap-2">
-                                        <Badge variant={watched ? "success" : "neutral"}>
+                                        <Badge
+                                          variant={
+                                            watched ? "success" : partial ? "accent" : "neutral"
+                                          }
+                                        >
                                           {code}
                                         </Badge>
                                         <button
@@ -1234,6 +1285,14 @@ export function TvShowDetailPage() {
                                         >
                                           {episode.name}
                                         </button>
+                                        {partial && (
+                                          <Badge variant="accent">
+                                            <Play className="h-2.5 w-2.5" />
+                                            {partial.progressPercent > 0
+                                              ? `${partial.progressPercent}%`
+                                              : formatPlaybackTimestamp(partial.positionSeconds)}
+                                          </Badge>
+                                        )}
                                         {episode.watchCount > 1 && (
                                           <Badge variant="accent">
                                             <Repeat className="h-3 w-3" />
@@ -1248,7 +1307,20 @@ export function TvShowDetailPage() {
                                         {episode.runtimeMinutes && (
                                           <span>· {episode.runtimeMinutes}m</span>
                                         )}
+                                        {watched && episode.lastWatchedAt && (
+                                          <span className="text-ink-muted">
+                                            · {formatDisplayDateTime(episode.lastWatchedAt)}
+                                          </span>
+                                        )}
                                       </div>
+                                      {partial && partial.progressPercent > 0 && (
+                                        <div className="max-w-[220px] pt-0.5">
+                                          <ProgressBar
+                                            value={partial.progressPercent}
+                                            label={`${code} playback progress`}
+                                          />
+                                        </div>
+                                      )}
                                       {episode.overview && (
                                         <p className="line-clamp-2 text-xs leading-relaxed text-ink-secondary">
                                           {episode.overview}
@@ -1363,7 +1435,36 @@ export function TvShowDetailPage() {
                   ? `${inspectedEpisode.watchCount}× watched`
                   : "Unwatched"}
               </Badge>
+              {inspectedEpisode.watchCount > 0 && inspectedEpisode.lastWatchedAt && (
+                <span className="text-ink-muted">
+                  · {formatDisplayDateTime(inspectedEpisode.lastWatchedAt)}
+                </span>
+              )}
             </div>
+            {inspectedEpisode.watchCount === 0 &&
+              inspectedEpisode.playbackProgress &&
+              (inspectedEpisode.playbackProgress.progressPercent > 0 ||
+                inspectedEpisode.playbackProgress.positionSeconds > 0) && (
+                <div className="space-y-1.5 rounded-xl border border-accent/25 bg-accent/10 p-3">
+                  <div className="flex items-center justify-between text-xs text-accent-hover tabular-nums">
+                    <span>
+                      {t("detail.playbackResumeAt", {
+                        time: formatPlaybackTimestamp(
+                          inspectedEpisode.playbackProgress.positionSeconds,
+                        ),
+                      })}
+                    </span>
+                    {inspectedEpisode.playbackProgress.progressPercent > 0 && (
+                      <span className="font-medium">
+                        {inspectedEpisode.playbackProgress.progressPercent}%
+                      </span>
+                    )}
+                  </div>
+                  {inspectedEpisode.playbackProgress.progressPercent > 0 && (
+                    <ProgressBar value={inspectedEpisode.playbackProgress.progressPercent} />
+                  )}
+                </div>
+              )}
             {inspectedEpisode.overview && (
               <p className="text-sm leading-relaxed text-ink-secondary">
                 {inspectedEpisode.overview}
@@ -1422,6 +1523,7 @@ export function TvShowDetailPage() {
               tvEpisodeId: payload.tvEpisodeId,
               watchedAt: payload.watchedAt,
               dateUnknown: payload.dateUnknown,
+              source: payload.source,
               notes: payload.notes,
               isRewatch: payload.isRewatch,
             });

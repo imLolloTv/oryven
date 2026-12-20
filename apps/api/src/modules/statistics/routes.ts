@@ -471,6 +471,23 @@ export function registerStatisticsRoutes(
           };
         });
 
+      const dailyMap = new Map<string, { watches: number; minutes: number }>();
+      for (const row of scopedActivities) {
+        if (!row.watchedAt) continue;
+        const dateKey = row.watchedAt.toISOString().slice(0, 10);
+        const { minutes } = resolveActivityMinutes(row);
+        const existing = dailyMap.get(dateKey) ?? { watches: 0, minutes: 0 };
+        existing.watches += 1;
+        existing.minutes += minutes;
+        dailyMap.set(dateKey, existing);
+      }
+
+      const dailyActivity = Array.from(dailyMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, data]) => ({ date, ...data }));
+
+      const streakSource = window.from || window.to ? scopedActivities : allActivities;
+
       return {
         year: year ?? null,
         period: {
@@ -499,10 +516,11 @@ export function registerStatisticsRoutes(
           averageRating,
         },
         streaks: computeStreaks(
-          allActivities.map((r) => r.watchedAt).filter((d): d is Date => d !== null),
+          streakSource.map((r) => r.watchedAt).filter((d): d is Date => d !== null),
         ),
         topGenres,
         monthlyTimeline,
+        dailyActivity,
         timeOfDay: computeTimeOfDayDistribution(scopedAnalyticsEvents),
         rankings: {
           mostWatchedTitles: computeMostWatchedRankings(scopedAnalyticsEvents, 8),

@@ -17,6 +17,7 @@ export const logActivitySchema = z
       .transform((value) => (value === undefined ? new Date().toISOString() : value)),
     dateUnknown: z.boolean().optional(),
     isRewatch: z.boolean().optional(),
+    source: z.string().trim().min(1).max(120).nullable().optional(),
     notes: z.string().max(10_000).nullable().optional(),
     idempotencyKey: z.string().trim().min(1).max(255).optional(),
     markCompleted: z.boolean().default(true),
@@ -35,6 +36,7 @@ export const updateActivitySchema = z
   .object({
     watchedAt: z.string().datetime({ offset: true }).nullable().optional(),
     isRewatch: z.boolean().optional(),
+    source: z.string().trim().min(1).max(120).nullable().optional(),
     notes: z.string().max(10_000).nullable().optional(),
   })
   .strict();
@@ -62,6 +64,7 @@ export const activityEntrySchema = z.object({
   tvEpisodeId: z.string().uuid().nullable().default(null),
   watchedAt: z.string().nullable(),
   isRewatch: z.boolean(),
+  source: z.string().nullable().default(null),
   notes: z.string().nullable(),
   idempotencyKey: z.string().nullable(),
   mediaItem: activityMediaSummarySchema.optional(),

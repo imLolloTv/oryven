@@ -33,6 +33,7 @@ export interface LogActivityModalProps {
     tvEpisodeId?: string;
     watchedAt?: string | null;
     dateUnknown?: boolean;
+    source?: string;
     notes?: string;
     isRewatch?: boolean;
   }) => Promise<void>;
@@ -121,9 +122,8 @@ export function LogActivityModal({
         return;
       }
 
-      const noteParts: string[] = [];
-      if (whereProvider.trim()) noteParts.push(`Via ${whereProvider.trim()}`);
-      if (notes.trim()) noteParts.push(notes.trim());
+      const trimmedSource = whereProvider.trim();
+      const trimmedNotes = notes.trim();
 
       await onLogWatch({
         ...(mode === "tv" ? { tvEpisodeId: episodeId } : {}),
@@ -132,7 +132,8 @@ export function LogActivityModal({
           : whenMode === "date" && dateValue
             ? { watchedAt: localDateInputToIso(dateValue) }
             : {}),
-        ...(noteParts.length > 0 ? { notes: noteParts.join(" · ") } : {}),
+        ...(trimmedSource ? { source: trimmedSource } : {}),
+        ...(trimmedNotes ? { notes: trimmedNotes } : {}),
         ...(isRewatch ? { isRewatch: true } : {}),
       });
       onClose();

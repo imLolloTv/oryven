@@ -883,6 +883,7 @@ export function MovieDetailPage() {
             mediaItemId: targetId,
             watchedAt: payload.watchedAt,
             dateUnknown: payload.dateUnknown,
+            source: payload.source,
             notes: payload.notes,
             isRewatch: payload.isRewatch,
           });

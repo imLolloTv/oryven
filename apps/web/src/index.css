@@ -316,3 +316,20 @@
     animation: none;
   }
 }
+
+/* Automatic degradation for weak / low-power devices (#141) */
+html.low-power {
+  scroll-behavior: auto;
+}
+html.low-power .oryven-dock {
+  background-color: #141417;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html.low-power .animate-page-enter,
+html.low-power .stagger-grid > * {
+  animation: none !important;
+}
+html.low-power .skeleton-shimmer {
+  animation: none;
+}

@@ -15,15 +15,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 
 type QuickStatusI18nKey =
-  | "common.inProgress"
-  | "common.completed"
-  | "common.onHold"
-  | "common.dropped"
-  | "common.planned";
+  "common.inProgress" | "common.completed" | "common.onHold" | "common.dropped" | "common.planned";
 
 const QUICK_STATUS_ITEMS: Array<{
   value: LibraryStatus;
@@ -72,25 +69,85 @@ export function QuickStatusMenu({
 }: QuickStatusMenuProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    maxHeight: number;
+  } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const updatePosition = useCallback(() => {
+    const anchor = containerRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const menuWidth = menuRef.current?.offsetWidth ?? 216;
+    const gap = 6;
+    const margin = 8;
+    const viewportW = window.innerWidth;
+    const viewportH = window.innerHeight;
+
+    const left = Math.max(margin, Math.min(rect.left, viewportW - menuWidth - margin));
+    const spaceBelow = viewportH - rect.bottom - gap - margin;
+    const spaceAbove = rect.top - gap - margin;
+    const openUpward = spaceBelow < 240 && spaceAbove > spaceBelow;
+
+    if (openUpward) {
+      setCoords({
+        bottom: viewportH - rect.top + gap,
+        left,
+        maxHeight: Math.max(140, Math.min(340, spaceAbove)),
+      });
+    } else {
+      setCoords({
+        top: rect.bottom + gap,
+        left,
+        maxHeight: Math.max(140, Math.min(340, spaceBelow)),
+      });
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+  }, [open, updatePosition]);
 
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+    const rafId = window.requestAnimationFrame(() => updatePosition());
+
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && !containerRef.current?.contains(target) && !menuRef.current?.contains(target)) {
         setOpen(false);
       }
     };
+    const onScroll = (e: Event) => {
+      const target = e.target as Node | null;
+      if (target && menuRef.current?.contains(target)) return;
+      updatePosition();
+    };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
-    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
-      document.removeEventListener("mousedown", onPointerDown);
+      window.cancelAnimationFrame(rafId);
+      document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open]);
+  }, [open, updatePosition]);
 
   const activeItem = QUICK_STATUS_ITEMS.find((item) => item.value === currentStatus);
   const ActiveIcon = activeItem?.Icon ?? Clock;
@@ -98,6 +155,7 @@ export function QuickStatusMenu({
   return (
     <div ref={containerRef} className="relative inline-flex">
       <Button
+        ref={triggerRef}
         type="button"
         variant={currentStatus === "dropped" || currentStatus === "paused" ? "subtle" : "secondary"}
         disabled={disabled}
@@ -110,63 +168,76 @@ export function QuickStatusMenu({
         <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
       </Button>
 
-      {open && (
-        <div
-          role="menu"
-          className="absolute top-full left-0 z-40 mt-1.5 w-52 overflow-hidden rounded-xl border border-ink/[0.12] bg-surface p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.65)]"
-        >
-          <div className="px-2.5 py-1 text-[11px] font-medium text-ink-muted">
-            {t("detail.quickStatusTitle")}
-          </div>
-          {QUICK_STATUS_ITEMS.map(({ value, i18nKey, toneClass, Icon }) => {
-            const isSelected = currentStatus === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                role="menuitemradio"
-                aria-checked={isSelected}
-                disabled={disabled}
-                onClick={() => {
-                  setOpen(false);
-                  void onSelectStatus(value);
-                }}
-                className={cn(
-                  "flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors",
-                  isSelected
-                    ? "bg-ink/[0.1] text-ink"
-                    : "text-ink-subtle hover:bg-ink/[0.06] hover:text-ink",
-                )}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Icon className={cn("h-3.5 w-3.5", toneClass)} />
-                  {t(i18nKey)}
-                </span>
-                {isSelected && <Check className="h-3.5 w-3.5 text-ink" />}
-              </button>
-            );
-          })}
+      {open &&
+        coords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{
+              position: "fixed",
+              top: coords.top,
+              bottom: coords.bottom,
+              left: coords.left,
+              maxHeight: coords.maxHeight,
+              maxWidth: "calc(100vw - 16px)",
+            }}
+            className="animate-scale-in z-[80] w-56 overflow-y-auto overscroll-contain rounded-xl border border-ink/[0.12] bg-surface p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.72)]"
+          >
+            <div className="px-2.5 py-1 text-[11px] font-medium text-ink-muted">
+              {t("detail.quickStatusTitle")}
+            </div>
+            {QUICK_STATUS_ITEMS.map(({ value, i18nKey, toneClass, Icon }) => {
+              const isSelected = currentStatus === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isSelected}
+                  disabled={disabled}
+                  onClick={() => {
+                    setOpen(false);
+                    void onSelectStatus(value);
+                  }}
+                  className={cn(
+                    "flex min-h-10 sm:min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                    isSelected
+                      ? "bg-ink/[0.1] text-ink"
+                      : "text-ink-subtle hover:bg-ink/[0.06] hover:text-ink",
+                  )}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Icon className={cn("h-3.5 w-3.5", toneClass)} />
+                    {t(i18nKey)}
+                  </span>
+                  {isSelected && <Check className="h-3.5 w-3.5 text-ink" />}
+                </button>
+              );
+            })}
 
-          {currentStatus && onRemoveFromLibrary && (
-            <>
-              <div className="my-1 border-t border-ink/[0.08]" />
-              <button
-                type="button"
-                role="menuitem"
-                disabled={disabled}
-                onClick={() => {
-                  setOpen(false);
-                  void onRemoveFromLibrary();
-                }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-state-crimson-soft transition-colors hover:bg-state-crimson/12"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {t("detail.removeFromLibrary")}
-              </button>
-            </>
-          )}
-        </div>
-      )}
+            {currentStatus && onRemoveFromLibrary && (
+              <>
+                <div className="my-1 border-t border-ink/[0.08]" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={disabled}
+                  onClick={() => {
+                    setOpen(false);
+                    void onRemoveFromLibrary();
+                  }}
+                  className="flex min-h-10 sm:min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-state-crimson-soft transition-colors hover:bg-state-crimson/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {t("detail.removeFromLibrary")}
+                </button>
+              </>
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

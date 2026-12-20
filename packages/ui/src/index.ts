@@ -1,3 +1,4 @@
+export { AnimatedNumber, type AnimatedNumberProps } from "./components/animated-number.tsx";
 export { Avatar, type AvatarProps } from "./components/avatar.tsx";
 export { Badge, type BadgeProps } from "./components/badge.tsx";
 export { Breadcrumb, type BreadcrumbItem, type BreadcrumbProps } from "./components/breadcrumb.tsx";

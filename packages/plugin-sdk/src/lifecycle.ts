@@ -4,13 +4,7 @@ import type { PluginManifest } from "./manifest.ts";
 export const PLUGIN_SDK_VERSION = "0.1.0" as const;
 
 export type PluginLifecycleState =
-  | "discovered"
-  | "installed"
-  | "configured"
-  | "initialized"
-  | "active"
-  | "deactivated"
-  | "failed";
+  "discovered" | "installed" | "configured" | "initialized" | "active" | "deactivated" | "failed";
 
 export interface PluginLogger {
   debug(message: string, context?: Record<string, unknown>): void;

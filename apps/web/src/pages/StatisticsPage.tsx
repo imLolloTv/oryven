@@ -6,6 +6,7 @@ import type {
   StatisticsRange,
 } from "@oryven/shared";
 import {
+  AnimatedNumber,
   Badge,
   Button,
   buttonVariants,
@@ -39,6 +40,7 @@ import {
   TrendingUp,
   Tv,
 } from "lucide-react";
+import * as m from "motion/react-m";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
@@ -160,6 +162,7 @@ export function StatisticsPage() {
   const [goalMonth, setGoalMonth] = useState(String(new Date().getMonth() + 1));
   const [savingGoal, setSavingGoal] = useState(false);
   const [deletingGoalId, setDeletingGoalId] = useState<string | null>(null);
+  const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
   const [pendingDeleteGoal, setPendingDeleteGoal] = useState<{ id: string; title: string } | null>(
     null,
   );
@@ -480,7 +483,7 @@ export function StatisticsPage() {
                   <BarChart3 className="h-4 w-4 text-state-emerald" />
                 </div>
                 <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
-                  {data.counts.totalWatches}
+                  <AnimatedNumber value={data.counts.totalWatches} />
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-secondary tabular-nums">
                   <span className="inline-flex items-center gap-1">
@@ -503,7 +506,7 @@ export function StatisticsPage() {
                   <Flame className="h-4 w-4 text-ink" />
                 </div>
                 <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
-                  {data.streaks.currentStreakDays}{" "}
+                  <AnimatedNumber value={data.streaks.currentStreakDays} />{" "}
                   {data.streaks.currentStreakDays === 1
                     ? t("statistics.daySingular")
                     : t("statistics.dayPlural")}
@@ -623,30 +626,126 @@ export function StatisticsPage() {
                     {t("statistics.monthlyTimelineEmpty")}
                   </p>
                 ) : (
-                  <div className="space-y-3">
-                    {data.monthlyTimeline.map((bucket) => {
-                      const total = bucket.moviesWatched + bucket.episodesWatched;
-                      const widthPct = Math.max(4, Math.round((total / maxMonthlyWatches) * 100));
-                      return (
-                        <div key={bucket.month} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs tabular-nums">
-                            <span className="font-medium text-ink">{bucket.month}</span>
-                            <span className="text-ink-secondary">
-                              {total} {total === 1 ? "watch" : "watches"} ({bucket.moviesWatched}m /{" "}
-                              {bucket.episodesWatched}e) ·{" "}
-                              {formatWatchDuration(bucket.minutesWatched)}
-                            </span>
-                          </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-ink/[0.08]">
-                            <div
-                              className="h-full rounded-full bg-ink"
-                              style={{ width: `${widthPct}%` }}
-                            />
-                          </div>
+                  (() => {
+                    const activeBucket =
+                      data.monthlyTimeline.find((b) => b.month === hoveredMonth) ??
+                      data.monthlyTimeline[data.monthlyTimeline.length - 1];
+                    const activeTotal = activeBucket
+                      ? activeBucket.moviesWatched + activeBucket.episodesWatched
+                      : 0;
+                    return (
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/[0.08] bg-canvas-subtle px-3 py-2 text-xs tabular-nums">
+                          {activeBucket ? (
+                            <>
+                              <span className="font-semibold text-ink">{activeBucket.month}</span>
+                              <span className="text-ink-secondary">
+                                {activeTotal} {activeTotal === 1 ? "watch" : "watches"} ·{" "}
+                                <span className="text-state-emerald">
+                                  {activeBucket.moviesWatched}m
+                                </span>{" "}
+                                /{" "}
+                                <span className="text-accent-hover">
+                                  {activeBucket.episodesWatched}e
+                                </span>
+                                {" · "}
+                                {formatWatchDuration(activeBucket.minutesWatched)}
+                              </span>
+                            </>
+                          ) : null}
                         </div>
-                      );
-                    })}
-                  </div>
+
+                        <div
+                          role="img"
+                          aria-label={t("statistics.monthlyTimeline")}
+                          className="grid h-44 items-end gap-2 pt-2"
+                          style={{
+                            gridTemplateColumns: `repeat(${data.monthlyTimeline.length}, minmax(0, 1fr))`,
+                          }}
+                          onMouseLeave={() => setHoveredMonth(null)}
+                        >
+                          {data.monthlyTimeline.map((bucket, idx) => {
+                            const total = bucket.moviesWatched + bucket.episodesWatched;
+                            const totalHeightPct = Math.max(
+                              6,
+                              Math.round((total / maxMonthlyWatches) * 100),
+                            );
+                            const moviesPct =
+                              total > 0 ? Math.round((bucket.moviesWatched / total) * 100) : 0;
+                            const episodesPct = Math.max(0, 100 - moviesPct);
+                            const isActive = activeBucket?.month === bucket.month;
+                            const shortMonth = bucket.month.slice(5);
+                            return (
+                              <button
+                                key={bucket.month}
+                                type="button"
+                                onMouseEnter={() => setHoveredMonth(bucket.month)}
+                                onFocus={() => setHoveredMonth(bucket.month)}
+                                aria-label={`${bucket.month}: ${total} watches (${bucket.moviesWatched} movies, ${bucket.episodesWatched} episodes)`}
+                                className="group flex h-full cursor-pointer flex-col items-center justify-end gap-1.5 focus-visible:outline-none"
+                              >
+                                <div className="flex h-full w-full items-end justify-center">
+                                  <m.div
+                                    initial={{ scaleY: 0 }}
+                                    animate={{ scaleY: 1 }}
+                                    transition={{
+                                      type: "spring",
+                                      stiffness: 320,
+                                      damping: 30,
+                                      delay: Math.min(idx * 0.03, 0.25),
+                                    }}
+                                    style={{
+                                      height: `${totalHeightPct}%`,
+                                      transformOrigin: "bottom",
+                                    }}
+                                    className={`flex w-full max-w-[32px] flex-col justify-end overflow-hidden rounded-t-md border transition-opacity duration-150 ${
+                                      isActive
+                                        ? "border-accent/60 opacity-100"
+                                        : "border-transparent opacity-80 group-hover:opacity-100"
+                                    }`}
+                                  >
+                                    {episodesPct > 0 && (
+                                      <div
+                                        className="w-full bg-accent"
+                                        style={{ height: `${episodesPct}%` }}
+                                      />
+                                    )}
+                                    {moviesPct > 0 && (
+                                      <div
+                                        className="w-full bg-state-emerald"
+                                        style={{ height: `${moviesPct}%` }}
+                                      />
+                                    )}
+                                  </m.div>
+                                </div>
+                                <span
+                                  className={`text-[10px] tabular-nums transition-colors ${
+                                    isActive ? "font-semibold text-ink" : "text-ink-muted"
+                                  }`}
+                                >
+                                  {shortMonth}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex items-center justify-end gap-4 text-[11px] text-ink-muted">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-accent" />
+                            TV
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              aria-hidden="true"
+                              className="h-2 w-2 rounded-xs bg-state-emerald"
+                            />
+                            {t("common.movies")}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()
                 )}
               </CardContent>
             </Card>
@@ -661,7 +760,7 @@ export function StatisticsPage() {
                   <p className="text-sm text-ink-secondary">{t("statistics.topGenresEmpty")}</p>
                 ) : (
                   <div className="space-y-3">
-                    {data.topGenres.map((genre) => {
+                    {data.topGenres.map((genre, idx) => {
                       const widthPct = Math.max(
                         6,
                         Math.round((genre.watchCount / maxGenreWatches) * 100),
@@ -675,9 +774,17 @@ export function StatisticsPage() {
                             </span>
                           </div>
                           <div className="h-2 w-full overflow-hidden rounded-full bg-ink/[0.08]">
-                            <div
+                            <m.div
+                              initial={{ scaleX: 0 }}
+                              animate={{ scaleX: 1 }}
+                              transition={{
+                                type: "spring",
+                                stiffness: 280,
+                                damping: 32,
+                                delay: Math.min(idx * 0.035, 0.25),
+                              }}
+                              style={{ width: `${widthPct}%`, transformOrigin: "left" }}
                               className="h-full rounded-full bg-state-emerald"
-                              style={{ width: `${widthPct}%` }}
                             />
                           </div>
                         </div>

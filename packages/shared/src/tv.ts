@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { playbackProgressSummarySchema } from "./activity.ts";
 import { catalogItemSchema } from "./catalog.ts";
 import { tvShowCreatorSchema } from "./discover.ts";
 import { libraryEntrySchema } from "./library.ts";
@@ -41,6 +42,7 @@ export const tvEpisodeSchema = z.object({
   stillUrl: z.string().nullable(),
   watchCount: z.number().int().nonnegative(),
   lastWatchedAt: z.string().nullable(),
+  playbackProgress: playbackProgressSummarySchema.nullable().optional(),
 });
 export type TvEpisode = z.infer<typeof tvEpisodeSchema>;
 
