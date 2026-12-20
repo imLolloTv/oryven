@@ -408,23 +408,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                         : "text-ink-muted group-hover:text-ink-subtle",
                     )}
                   />
-                  {!isCompact && (
-                    <span className="flex flex-1 items-center justify-between gap-2 truncate">
-                      <span className="truncate">{label}</span>
-                      {pluginUpdateCount > 0 && (
-                        <span
-                          title={
-                            locale === "it"
-                              ? `${pluginUpdateCount} aggiornamenti plugin disponibili`
-                              : `${pluginUpdateCount} plugin update(s) available`
-                          }
-                          className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-ink"
-                        >
-                          {pluginUpdateCount}
-                        </span>
-                      )}
-                    </span>
-                  )}
+                  {!isCompact && <span className="truncate">{label}</span>}
                 </Link>
               );
 
@@ -501,12 +485,20 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           {(() => {
             const isAdminActive = location.pathname.startsWith("/admin");
             const label = t("nav.admin");
+            const updateTooltip =
+              locale === "it"
+                ? pluginUpdateCount === 1
+                  ? "1 aggiornamento plugin disponibile"
+                  : `${pluginUpdateCount} aggiornamenti plugin disponibili`
+                : pluginUpdateCount === 1
+                  ? "1 plugin update available"
+                  : `${pluginUpdateCount} plugin updates available`;
             const adminLink = (
               <Link
                 to="/admin"
                 aria-current={isAdminActive ? "page" : undefined}
                 className={cn(
-                  "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  "group relative flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   isCompact && "mx-auto h-9 w-9 justify-center p-0",
                   isAdminActive
                     ? "bg-accent/16 text-accent-hover ring-1 ring-inset ring-accent/30"
@@ -521,16 +513,20 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                       : "text-ink-muted group-hover:text-ink-subtle",
                   )}
                 />
+                {isCompact && pluginUpdateCount > 0 && (
+                  <span
+                    title={updateTooltip}
+                    className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none tabular-nums text-accent-ink ring-2 ring-surface-base"
+                  >
+                    {pluginUpdateCount > 9 ? "9+" : pluginUpdateCount}
+                  </span>
+                )}
                 {!isCompact && (
                   <span className="flex flex-1 items-center justify-between gap-2 truncate">
                     <span className="truncate">{label}</span>
                     {pluginUpdateCount > 0 && (
                       <span
-                        title={
-                          locale === "it"
-                            ? `${pluginUpdateCount} aggiornamenti plugin disponibili`
-                            : `${pluginUpdateCount} plugin update(s) available`
-                        }
+                        title={updateTooltip}
                         className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-ink"
                       >
                         {pluginUpdateCount}
@@ -543,7 +539,11 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
 
             if (isCompact) {
               return (
-                <Tooltip label={label} side="right" className="flex w-full justify-center">
+                <Tooltip
+                  label={pluginUpdateCount > 0 ? `${label} — ${updateTooltip}` : label}
+                  side="right"
+                  className="flex w-full justify-center"
+                >
                   {adminLink}
                 </Tooltip>
               );
