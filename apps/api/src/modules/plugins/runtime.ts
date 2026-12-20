@@ -129,6 +129,52 @@ export function assertSafePluginFetchUrl(rawUrl: string, allowedDomains: readonl
   return parsed;
 }
 
+export function createPluginTmdbApi(approvedPermissions: ReadonlySet<string>) {
+  return {
+    isConfigured(): boolean {
+      return Boolean(process.env.TMDB_API_KEY?.trim());
+    },
+
+    async get<T = unknown>(
+      rawPath: string,
+      params?: Record<string, string | number | boolean>,
+    ): Promise<T | null> {
+      if (!approvedPermissions.has("tmdb.read")) {
+        throw new Error("Permission 'tmdb.read' not approved for this plugin");
+      }
+      const apiKey = process.env.TMDB_API_KEY?.trim();
+      if (!apiKey) {
+        return null;
+      }
+      const path = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+      if (!/^\/[A-Za-z0-9/_-]+$/.test(path) || path.includes("..")) {
+        throw new Error("Invalid TMDB API path");
+      }
+      const baseUrl = (process.env.TMDB_API_BASE_URL ?? "https://api.themoviedb.org/3").replace(
+        /\/+$/,
+        "",
+      );
+      const url = new URL(`${baseUrl}${path}`);
+      if (params) {
+        for (const [key, value] of Object.entries(params)) {
+          if (key.toLowerCase() === "api_key") continue;
+          url.searchParams.set(key, String(value));
+        }
+      }
+      url.searchParams.set("api_key", apiKey);
+
+      const res = await fetch(url.toString(), {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!res.ok) {
+        return null;
+      }
+      return (await res.json()) as T;
+    },
+  };
+}
+
 export function createPluginStorageApi(
   db: OryvenDatabase,
   pluginId: string,
@@ -660,6 +706,7 @@ export async function dispatchPluginCustomRoute(params: {
     },
     storage: createPluginStorageApi(db, pluginId, effectiveUserId, approvedSet),
     data: createPluginDataApi(db, effectiveUserId, approvedSet),
+    tmdb: createPluginTmdbApi(approvedSet),
     events: {
       async emit(type: CoreEventType, payload: Record<string, unknown>, targetUserId?: string) {
         if (!approvedSet.has("events.emit")) {
