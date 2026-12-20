@@ -11,6 +11,7 @@ import {
 } from "@oryven/database";
 import {
   type CoreEventType,
+  findUnknownManifestFields,
   validateDeclarativePluginUi,
   validatePluginManifest,
 } from "@oryven/plugin-sdk";
@@ -1325,6 +1326,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     const body = (await c.req.json()) as { manifest?: unknown };
 
     let manifest: ReturnType<typeof validatePluginManifest>;
+    const unknownFields = findUnknownManifestFields(body.manifest);
     try {
       manifest = validatePluginManifest(body.manifest);
     } catch (err) {
@@ -1340,6 +1342,13 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
+    const warnings =
+      unknownFields.length > 0
+        ? [
+            `Unrecognized manifest fields were ignored by this Oryven version: ${unknownFields.join(", ")}.`,
+          ]
+        : [];
+
     await installValidatedPlugin(
       manifest,
       auth.user.id,
@@ -1354,6 +1363,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         version: manifest.version,
         status: "installed",
         requestedPermissions: manifest.permissions,
+        warnings,
       },
       201,
     );
@@ -1391,6 +1401,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     let isPrivate = false;
     let bundledFiles = 0;
     let changelog: PluginChangelogEntry[] = [];
+    let unknownFields: string[] = [];
 
     try {
       const bundle = await fetchGitHubPluginBundle(body.repositoryUrl, body.ref, { token });
@@ -1401,6 +1412,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       isPrivate = bundle.isPrivate;
       bundledFiles = bundle.files.size;
       changelog = extractPluginChangelog(bundle.files, manifest);
+      unknownFields = bundle.unknownManifestFields;
       await writePluginBundleFiles(manifest.id, bundle.files);
     } catch (bundleErr) {
       // Fallback to manifest-only fetch if archive download fails for a public manifest-only repo
@@ -1440,6 +1452,13 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       bundledFiles,
     };
 
+    const warnings =
+      unknownFields.length > 0
+        ? [
+            `Unrecognized manifest fields were ignored by this Oryven version: ${unknownFields.join(", ")}.`,
+          ]
+        : [];
+
     await installValidatedPlugin(manifest, auth.user.id, sourceMeta, changelog);
 
     return c.json(
@@ -1450,6 +1469,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         status: "installed",
         source: sourceMeta,
         requestedPermissions: manifest.permissions,
+        warnings,
       },
       201,
     );
@@ -1604,6 +1624,13 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       payload: { pluginId, version: bundle.manifest.version, status: nextStatus },
     });
 
+    const warnings =
+      bundle.unknownManifestFields.length > 0
+        ? [
+            `Unrecognized manifest fields were ignored by this Oryven version: ${bundle.unknownManifestFields.join(", ")}.`,
+          ]
+        : [];
+
     return c.json(
       {
         id: pluginId,
@@ -1613,6 +1640,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         status: nextStatus,
         requiresReapproval,
         source: nextSource,
+        warnings,
       },
       200,
     );
@@ -1653,7 +1681,13 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
-    const { manifest, files } = bundle;
+    const { manifest, files, unknownManifestFields } = bundle;
+    const warnings =
+      unknownManifestFields.length > 0
+        ? [
+            `Unrecognized manifest fields were ignored by this Oryven version: ${unknownManifestFields.join(", ")}.`,
+          ]
+        : [];
     await writePluginBundleFiles(manifest.id, files);
 
     await installValidatedPlugin(
@@ -1675,6 +1709,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         status: "installed",
         source: { type: "zip", filename: fileEntry.name },
         requestedPermissions: manifest.permissions,
+        warnings,
       },
       201,
     );

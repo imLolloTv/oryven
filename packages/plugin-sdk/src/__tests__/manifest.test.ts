@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validatePluginManifest } from "../manifest.ts";
+import { findUnknownManifestFields, validatePluginManifest } from "../manifest.ts";
 
 describe("validatePluginManifest", () => {
   const validManifest = {
@@ -155,5 +155,16 @@ describe("validatePluginManifest", () => {
         routes: [{ id: "no-handler", method: "GET", path: "/ping" }],
       }),
     ).toThrow();
+  });
+
+  it("detects unrecognized top-level manifest fields (#175)", () => {
+    expect(findUnknownManifestFields(validManifest)).toEqual([]);
+    expect(
+      findUnknownManifestFields({
+        ...validManifest,
+        customLegacyKey: true,
+        unsupportedSection: { foo: "bar" },
+      }),
+    ).toEqual(["customLegacyKey", "unsupportedSection"]);
   });
 });
