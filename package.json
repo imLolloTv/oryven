@@ -26,7 +26,7 @@
     "db:migrate": "bun --filter @oryven/database db:migrate"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@types/bun": "1.4.5",
     "typescript": "5.8.3",
     "vitest": "5.1.2"
