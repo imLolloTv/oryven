@@ -11,6 +11,7 @@ import { createRateLimitMiddleware } from "./middleware/rate-limit.ts";
 import { createRequestLoggerMiddleware } from "./middleware/request-logger.ts";
 import { registerActivityRoutes } from "./modules/activity/routes.ts";
 import { registerAnimeRoutes } from "./modules/anime/routes.ts";
+import { createAuditMiddleware } from "./modules/audit/middleware.ts";
 import { registerAuditRoutes } from "./modules/audit/routes.ts";
 import type { OidcProviderClient } from "./modules/auth/oidc.ts";
 import { registerAuthRoutes } from "./modules/auth/routes.ts";
@@ -162,6 +163,13 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
           options.dataDir ?? process.env.DATA_DIR ?? "/var/lib/oryven",
           "plugins",
         ),
+        logger: options.logger,
+      }),
+    );
+    app.use(
+      "/api/v1/*",
+      createAuditMiddleware({
+        db: options.db,
         logger: options.logger,
       }),
     );
