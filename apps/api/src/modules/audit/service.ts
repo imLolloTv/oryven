@@ -6,14 +6,7 @@ import type { AppEnv } from "../../types.ts";
 export type AuditLogType = "audit" | "system";
 export type AuditLogSeverity = "info" | "warn" | "error" | "critical";
 export type AuditLogCategory =
-  | "auth"
-  | "users"
-  | "invites"
-  | "instance"
-  | "email"
-  | "plugins"
-  | "moderation"
-  | "system";
+  "auth" | "users" | "invites" | "instance" | "email" | "plugins" | "moderation" | "system";
 
 const SENSITIVE_KEY_PATTERN =
   /pass(word|phrase)?|secret|token|api[-_]?key|auth(orization)?|cookie|session|hash|credential|private[-_]?key|smtpPassword|relayApiKey|accessToken|refreshToken|clientSecret/i;
