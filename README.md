@@ -4,8 +4,8 @@
 
 Oryven is an open-source, self-hosted, multi-user platform for organizing, cataloging, and tracking personal media consumption.
 
-> **Project status:** `v1.0.0-rc.1` — Release Candidate (Milestones M0–M7 completed).
-> Protected setup (`/setup`), local username/email + password authentication alongside optional OIDC PKCE (`(issuer, subject)` via `OIDC_*` env vars) with configurable registration modes (`PD-029`), TMDB movies & TV shows with episodic tracking and Next Up, private & collaborative collections, personal statistics/goals & portable JSON export, local privacy-first community (`X-Robots-Tag: noindex, nofollow, noarchive`, strict reciprocal blocks, polls, moderation), and isolated out-of-process plugin host (`PD-042`) are implemented and verified end-to-end.
+> **Project status:** `v1.0.0` — Stable Release.
+> Protected setup (`/setup`), local username/email + password authentication alongside optional OIDC PKCE (`(issuer, subject)` via `OIDC_*` env vars) with configurable registration modes (`open`, `invite_only`, `approval_required`), TMDB & AniList movies/TV/anime tracking with Next Up and playback progress, realtime WebSocket sync, private & collaborative collections, release calendar & ICS feeds, personal statistics/goals & portable JSON export/restore, local privacy-first community (`X-Robots-Tag: noindex, nofollow, noarchive`, strict reciprocal blocks, moderation), complete audit logging, in-app core & plugin updates, and isolated permission-gated plugin ecosystem (SDK `0.2.0`).
 
 ---
 
@@ -28,7 +28,7 @@ Oryven is an open-source, self-hosted, multi-user platform for organizing, catal
 | Language                  | TypeScript (strict)                                   |
 | Frontend                  | React 19, Vite, Tailwind CSS v4                       |
 | Backend                   | Hono + `@hono/zod-openapi`                            |
-| Database & ORM            | PostgreSQL 17 + Drizzle ORM                           |
+| Database & ORM            | PostgreSQL 18 + Drizzle ORM                           |
 | Validation & Docs         | Zod + OpenAPI 3.1                                     |
 | Background Jobs           | PostgreSQL (`FOR UPDATE SKIP LOCKED`, no Redis in v1) |
 | Testing                   | Vitest + Playwright                                   |
@@ -114,10 +114,18 @@ See [Getting Started](docs/development/getting-started.md), [OIDC Setup](docs/de
 - **Milestone 1 — Authentication & Core** _(Completed)_: Protected bootstrap API (`UNINITIALIZED`/`INITIALIZED`), OIDC PKCE (`(issuer, subject)`), hashed sessions, CSRF, RBAC (`ADMIN`/`USER`), non-superuser PostgreSQL RLS (`oryven_app`), global catalog & personal library CRUD APIs.
 - **Milestone 2 — Movies & End-to-End Personal Experience** _(Completed)_: Frontend onboarding/OIDC auth UI (`/setup`, `/onboarding`, login/logout), TMDB movie adapter, search, film details, personal library UI, append-only watch history & rewatch tracking. See [M2 Roadmap](docs/product/M2-ROADMAP.md).
 - **Milestone 3 — TV Shows & Private Personal Collections** _(Completed)_: End-to-end TMDB TV show import, on-demand season/episode sync (with Season 0 Specials excluded from automatic completion), episodic watch/rewatch history, _Mark season watched_, _Next Up_, unified Library type filter, and RLS-protected private ordered collections. See [M3 Roadmap](docs/product/M3-ROADMAP.md).
-- **Milestone 4 — Statistics, Goals, Portable Export & Registration Modes** _(Completed)_: Personal statistics (`/statistics`), watch streaks, yearly/monthly goals (`user_goals` with RLS), portable v1.0 JSON export (`/api/v1/export`), and configurable registration policies (`open`, `invite_only`, `approval_required`, `disabled`).
+- **Milestone 4 — Statistics, Goals, Portable Export & Registration Modes** _(Completed)_: Personal statistics (`/statistics`), watch streaks, yearly/monthly goals (`user_goals` with RLS), portable v1.0 JSON export (`/api/v1/export`), and configurable registration policies (`open`, `invite_only`, `approval_required`).
 - **Milestone 5 — Local Community, Section Privacy, Polls & Moderation** _(Completed)_: Per-section privacy (`PD-026`, `PD-027`), `X-Robots-Tag: noindex, nofollow, noarchive` (`PD-028`), relations & strict reciprocal block (`PD-030`, `PD-031`), chronological & explainable ranked feed (`PD-032`), reviews/comments/reactions/collaborative lists/polls (`PD-033`–`PD-037`), and moderation reports/actions/appeals (`PD-038`, `PD-039`).
 - **Milestone 6 — Out-of-Process Plugin Host** _(Completed)_: Manifest validation, explicit permission approval, revocable SHA-256 scoped tokens, UI extension points, worker event dispatch, and external plugin installation via GitHub/ZIP (`PD-042`).
-- **Milestone 7 — Release Candidate `v1.0.0-rc.1`** _(Completed)_: Local username/email + password authentication & local bootstrap alongside OIDC (`PD-043`), versioned GHCR Docker release workflow, full RLS verification across all 9 personal tables, E2E & Docker Compose live stack verification, Upgrade Guide, and [Release Readiness Report](docs/product/RELEASE-READINESS.md).
+- **Milestone 7 — Release Candidate `v1.0.0-rc.1`** _(Completed)_: Local username/email + password authentication & local bootstrap alongside OIDC (`PD-043`), versioned GHCR Docker release workflow, full RLS verification, E2E & Docker Compose live stack verification, Upgrade Guide, and [Release Readiness Report](docs/product/RELEASE-READINESS.md).
+- **Release `v1.0.0`** _(Current)_: UI/UX redesign, WebSocket realtime sync, in-app core & plugin update system, complete API audit logging, unified Plugin SDK `0.2.0` & scaffolding, and rewritten public documentation (`imLolloTv/oryven-docs`).
+
+---
+
+## Branching & Release Model
+
+- **`main`**: Stable release branch (`v1.0.0`, `v1.0.x`, etc.). Tagged releases publish `1.0.0`, `1.0`, and `latest` images on GHCR.
+- **`develop`**: Active development branch for upcoming releases (`1.1.x`). Open all feature and bugfix Pull Requests against **`develop`**. Pushing to `develop` publishes unstable `:develop` images on GHCR.
 
 ---
 
