@@ -8,44 +8,52 @@ First stable release of **Oryven**.
 
 ### Upgrading from `v1.0.0-rc.1` / `v1.0.0-rc.2`
 
-- **Automatic Database Migrations**: Running `docker compose -f docker-compose.prod.yml up -d` runs the dedicated `oryven_migrate` one-shot container automatically before `oryven_api` and `oryven_worker` start. Take a full backup (`oryven_postgres` dump + `storage-data` volume + `.env`) before upgrading.
-- **Reverse Proxy WebSocket Support**: Ensure your reverse proxy forwards `Upgrade` and `Connection: upgrade` headers for `/api/v1/realtime/ws` to enable live UI updates without refresh.
-- **Plugin Migration Notes (SDK `0.2.0`)**:
+- **Automatic Database Migrations:** Running `docker compose -f docker-compose.prod.yml up -d` executes the dedicated `oryven_migrate` one-shot container automatically before `oryven_api` and `oryven_worker` start. Always take a full backup (`oryven_postgres` dump + `storage-data` volume + `.env`) before upgrading.
+- **Reverse Proxy WebSocket Support:** Configure your reverse proxy to forward `Upgrade` and `Connection: upgrade` headers for `/api/v1/realtime/ws` to enable live UI updates without refreshing.
+- **Plugin Migration Notes (SDK `0.2.0`):**
   - The legacy `1.0.0` colon-permission compatibility API (`library:read`, `ui:page`, `network:outbound`, etc.) has been removed. All plugins must declare `"sdkVersion": "0.2.0"`, dot-notation permissions (`PLUGIN_PERMISSIONS`, e.g. `library.read`, `ui.register`), an object `author` (`{ "name": "..." }`), and `oryvenVersion: { "min": "0.1.0" }`.
-  - All 4 official public plugins (`oryven-plugin-wrapped` `v1.2.0`, `oryven-plugin-ics-calendar` `v2.0.1`, `oryven-plugin-discord` `v2.1.0`, `oryven-plugin-watch-providers` `v2.2.0`) are updated and tagged for SDK `0.2.0`.
+  - All 4 official public plugins are updated and tagged for SDK `0.2.0`: `oryven-plugin-wrapped` (`v1.2.0`), `oryven-plugin-ics-calendar` (`v2.0.1`), `oryven-plugin-discord` (`v2.1.0`), and `oryven-plugin-watch-providers` (`v2.2.0`).
 
-### Core
+### Core Tracking, Catalog & Media
 
-- **Realtime WebSocket Hub**: Added `/api/v1/realtime/ws` and `/api/v1/realtime/status` backed by the transactional `event_outbox` so library, history, notifications, and plugin state update live across tabs without refreshing.
-- **Release Calendar & Core ICS Feed**: Added built-in RFC 5545 `.ics` feed (`GET /api/v1/calendar/feed.ics?token=ory_pat_…`) with proper 75-octet UTF-8 line folding, alongside personal reminders and agenda/month calendar views.
-- **Localized Metadata & Playback Progress**: Added active-locale TMDB episode titles, exact playback resume timestamps (`user_playback_progress` with PostgreSQL RLS), optional watch time (`watchedTimeKnown`), and portable idempotent JSON account restore.
-- **Complete Localization & Branded Emails**: Full English (`en`) and Italian (`it`) UI and email localization with instance default locale, SMTP SMTPS (465) & STARTTLS (587) support, HTTP email relay, and inline MIME CID Oryven logo.
+- **Anime & Unified Discovery:** Added AniList integration alongside TMDB for unified movie, TV show, and anime search, plus TMDB recommendations and image galleries (backdrops & posters) on media detail pages.
+- **Localized Metadata & Playback Progress:** Propagated active site locale to TMDB for localized movie/TV/episode titles, added exact playback resume position tracking (`user_playback_progress` with PostgreSQL RLS) as a compact secondary control, and surfaced partial episode progress in the UI.
+- **Watch History & Batch Logging:** Added native unknown watch dates, optional watch time (`watchedTimeKnown`), watch source/platform metadata display, batch watch logging (`POST /api/v1/watches/batch`), and full-range activity history charts.
+- **Release Calendar & Core ICS Feed:** Added `/calendar` (Agenda & Month views, personal reminders) and a built-in RFC 5545 `.ics` feed (`GET /api/v1/calendar/feed.ics?token=ory_pat_…`) with UTF-8-safe 75-octet line folding.
+- **Library Management & Portable Restore:** Added Library view modes, filters, batch actions, desktop/mobile `ContextMenu`, and idempotent portable JSON account backup & restore (`/settings`).
+- **Realtime WebSocket Hub:** Added `/api/v1/realtime/ws` and `/api/v1/realtime/status` backed by the transactional `event_outbox` so library, history, notifications, and plugin state refresh live across tabs without F5.
 
-### UI Redesign & Accessibility
+### UI Redesign, PWA & Internationalization
 
-- **Modernized Shell & Motion Polish**: Redesigned desktop collapsible rail (with `⌘K` Command Palette and Quick Add), mobile 4-item bottom dock + More sheet, self-hosted DM Sans typography, and smooth accessible transitions.
-- **Unified Activity Logging & Custom Pickers**: Replaced native date/time inputs with design-system `DatePicker` and `TimePicker` components, unified movie and TV logging on `LogActivityModal`, and surfaced watch time and viewing context across detail pages and history.
-- **QA & Resilience Fixes**: Fixed `/plugins` listing active standalone plugin pages consistently with the sidebar, fixed sidebar group header duplication, prevented Home search placeholder truncation, labeled ZIP-installed plugins distinctly from GitHub installs, and added an error boundary around Admin Plugins.
+- **Complete UI/UX Redesign:** Introduced the Cobalt Blue design system, self-hosted DM Sans typography, collapsible desktop navigation rail, sticky utility header with `⌘K` Command Palette and Quick Add, mobile 4-item bottom dock + More sheet, tactile motion polish, and performance optimizations for low-end devices.
+- **Unified Logging & Custom Design-System Pickers:** Replaced native date/time/select inputs with custom `DatePicker`, `TimePicker`, and `Select` components; unified Movie and TV watch logging on `LogActivityModal` (removing the legacy movie watch dialog) and hid shows with no watchable episodes from Next Up.
+- **Dedicated Admin Console & Profiles:** Separated administration into `/admin` (System, Users, Plugins, Moderation, Logs) with an `OWNER` role, and built full personal `/profile` showcases plus public `/u/:username` profiles.
+- **Complete PWA Experience:** Added full PWA icons, `apple-touch-icon`, web manifest, Service Worker, container-boot `?v=` cache-busting on assets/manifest, and automatic reload prompts after deployments.
+- **Full EN / IT Localization & Branded Emails:** Completed English (`en`) and Italian (`it`) translations across all pages and Admin views, added configurable instance default locale, redesigned dark HTML email templates with inline MIME CID Oryven logo, and added SMTP (port 465 SMTPS & 587 STARTTLS) plus HTTP Email Relay support.
+- **Redesign QA Polish:** Fixed `/plugins` listing active standalone plugin pages consistently with the sidebar, fixed duplicate sidebar group headers, surfaced watch time in Movie Detail "Your Watches", prevented Home search placeholder truncation, distinguished ZIP-installed plugins from GitHub installs, and wrapped Admin Plugins in an error boundary.
 
 ### Plugin API & SDK (`0.2.0`)
 
-- **Unified SDK & Valid Scaffolding**: Consolidated all SDK version declarations to `0.2.0` (`PLUGIN_SDK_VERSION`, `packages/plugin-sdk/package.json`, `GET /api/v1/plugins/registry`) and fixed `@oryven/create-oryven-plugin` to scaffold immediately installable plugins passing `validatePluginManifest` with zero unknown fields.
-- **Generic Platform Capabilities**: Added custom namespaced plugin HTTP routes (`/api/v1/p/<pluginId>/*` with `user`/`admin`/`token`/`public` auth and rate limiting), isolated plugin KV storage (`storage.read`/`storage.write`), mediated read-only TMDB proxy (`tmdb.read`, protecting `TMDB_API_KEY` server-side), server-side event handlers (`events.subscribe` + `eventHandler`), declarative native UI (`declarativeUi`/`uiSchemaPath`), shared `theme.css` + `ui-kit.js` for iframe plugins, and `adminOnly` UI extensions.
-- **GitHub OAuth Refresh & Pre-Update Changelogs**: Added OAuth refresh token handling for private plugin repos, automatic plugin update checks with Admin nav badge, pre-update changelog viewer (`CHANGELOG.md` / manifest / GitHub Releases), repository links, and install-time warnings for unknown manifest fields.
+- **Unified SDK & Valid Scaffolding:** Consolidated all SDK version declarations to `0.2.0` (`PLUGIN_SDK_VERSION`, `packages/plugin-sdk/package.json`, `GET /api/v1/plugins/registry`), removed the legacy `compatibility.ts` colon-permission module, and fixed `@oryven/create-oryven-plugin` to generate immediately installable plugins passing `validatePluginManifest` with zero unknown fields.
+- **Generic Permission-Gated Capabilities:** Added custom namespaced plugin HTTP routes (`/api/v1/p/<pluginId>/*` with `user`/`admin`/`token`/`public` auth and per-route rate limits), isolated plugin KV storage (`storage.read`/`storage.write`), mediated read-only TMDB proxy (`tmdb.read`, protecting `TMDB_API_KEY` server-side), server-side event handlers (`events.subscribe` + `eventHandler`), declarative native UI (`declarativeUi` / `uiSchemaPath`), `adminOnly` UI extensions, and opt-in `ui.script` client scripts.
+- **Plugin UI Kit & Theme Inheritance:** Added `/api/v1/plugins/theme.css` and `/api/v1/plugins/ui-kit.js` with custom design-system dropdowns, iframe auto-expansion for open menus, overscroll containment, query parameter & consent redirect forwarding, and cache-busting.
+- **GitHub Integration & Lifecycle:** Added GitHub OAuth (with automatic refresh token handling) and PAT support for private plugin repositories, periodic update checks with Admin nav badge and toast alerts, on-demand and pre-update changelog modals (`CHANGELOG.md` / manifest / GitHub Releases), repository links, and install-time warnings for unknown manifest fields.
 
-### Security & Privacy
+### Security, Privacy & Community
 
-- **Complete API Audit Coverage**: Extended System & Audit Logs via global middleware to capture all API mutations and denied accesses (`401`/`403`/authenticated `404`) across 14 categories, with configurable retention (`AUDIT_LOG_RETENTION_DAYS`, default 90 days, range 7–3650) and automatic secret redaction.
-- **Hardening & RLS Fixes**: Enforced PostgreSQL RLS across 15 personal tables, fixed empty-database migration ordering (`OWNER` enum), enforced privacy/block checks on community comments and reactions, enabled collaborative collection access for invited editors/viewers with explicit server-side authorization, restricted moderation appeals to involved users, and surfaced explicit configuration errors for non-HTTPS `OIDC_ISSUER_URL`.
+- **Complete API Audit Coverage:** Added persistent System & Audit Logs (`/admin/logs`) via global middleware covering all API mutations and denied accesses (`401`/`403`/authenticated `404`) across 14 categories, with configurable retention (`AUDIT_LOG_RETENTION_DAYS`, default 90 days, range 7–3650) and recursive secret redaction.
+- **PostgreSQL RLS & Authorization Hardening:** Enforced PostgreSQL Row-Level Security across 15 personal tables (including `user_api_keys`, `notification_channels`, `media_reminders`, `user_push_subscriptions`, `user_notification_preferences`, and `user_playback_progress`), enforced privacy and reciprocal block checks on comments/reactions, fixed collaborative collection read/write authorization for invited editors/viewers, and restricted moderation appeals to involved users.
+- **Personal API Keys, OIDC & Notifications:** Added scoped Personal API Keys (`ory_pat_…` with RLS) and Connected Apps / MCP support, interactive OIDC Setup Wizard, adaptive token-endpoint auth selection, explicit configuration error for non-HTTPS `OIDC_ISSUER_URL`, Web Push VAPID notifications, and invite expiration/revocation.
+- **Anonymous Telemetry:** Added strictly opt-out, privacy-minimized anonymous heartbeat client (`oryven.dpdns.org` with fallback `collector-oryven.nloreee.it`) and writable Admin UI toggle.
 
-### Updates & Operations
+### Updates, Docker & Operations
 
-- **In-App Core Update System**: Added GitHub Releases update checker (default 24h interval), cached changelog viewer, breaking/major upgrade flagging, optional webhook deployment trigger (`ORYVEN_AUTO_UPDATE_WEBHOOK_URL/TOKEN`), and opt-in non-breaking auto-update within a UTC maintenance window.
-- **Docker Resilience**: Added dynamic Docker DNS resolution in Nginx (`oryven_web`) with `depends_on: restart: true` to eliminate stale-IP 502s after `oryven_api` restarts, aligned all default image tags and `APP_VERSION` to `1.0.0`, and bundled `CHANGELOG.md` into the API image.
+- **In-App Core Update System:** Added GitHub Releases update checker (default 24h interval), cached changelog viewer, breaking/major upgrade flagging, optional webhook deployment trigger (`ORYVEN_AUTO_UPDATE_WEBHOOK_URL/TOKEN`), and opt-in non-breaking auto-update within a UTC maintenance window.
+- **Docker & CI Hardening:** Added dynamic Docker DNS resolution in Nginx (`oryven_web`) with `depends_on: restart: true` to prevent stale-IP 502s after `oryven_api` restarts, fixed empty-database `OWNER` enum migration ordering, disabled production Vite sourcemaps, added `APP_VERSION` build-arg and bundled `CHANGELOG.md` in `Dockerfile.api`, aligned all default image tags and `package.json` versions to `1.0.0`, and added Playwright E2E and empty-DB migration verification in CI.
 
 ### Documentation
 
-- Rewrote public documentation (`imLolloTv/oryven-docs`) for v1.0.0 fresh installs, complete `.env` reference, unified Plugin SDK `0.2.0`, official public plugins, community/privacy, ICS calendars, imports, Web Push/PWA, and admin security best practices.
+- Rewrote and expanded public documentation (`imLolloTv/oryven-docs`) for v1.0.0: fresh-install guides, complete `.env` reference, unified Plugin SDK `0.2.0`, official public plugins, community/privacy, release calendar & ICS feeds, imports, Web Push/PWA, admin security best practices, and API/RLS architecture.
 
 ## [1.0.0-rc.1] — Release Candidate (Milestones 4–7)
 
