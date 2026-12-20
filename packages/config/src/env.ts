@@ -47,7 +47,7 @@ export const apiEnvSchema = baseEnvSchema.extend({
   DATABASE_URL: postgresUrlSchema,
   CORS_ORIGIN: z.string().min(1).default("http://localhost:5173"),
   APP_URL: z.string().url().default("http://localhost:8080"),
-  APP_VERSION: z.string().min(1).default("0.1.0-m2"),
+  APP_VERSION: z.string().min(1).default("1.0.0"),
   PUBLIC_REGISTRATION_ENABLED: booleanStringSchema.default("false"),
   TELEMETRY_ENABLED: booleanStringSchema.default("true"),
   TELEMETRY_ENDPOINT: optionalUrlSchema,
