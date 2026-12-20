@@ -1,6 +1,10 @@
 import type { CoreEventType, EventEnvelope } from "./events.ts";
 import type { PluginManifestInput } from "./manifest.ts";
 
+/**
+ * Single source of truth for the Oryven Plugin SDK version.
+ * Permissions use dot-notation (`PLUGIN_PERMISSIONS`); the legacy 1.0.0 colon-permission API is not supported.
+ */
 export const PLUGIN_SDK_VERSION = "0.2.0" as const;
 
 export type PluginLifecycleState =

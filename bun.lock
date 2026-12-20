@@ -78,9 +78,12 @@
     },
     "packages/create-oryven-plugin": {
       "name": "@oryven/create-oryven-plugin",
-      "version": "1.0.0",
+      "version": "0.2.0",
       "bin": {
         "create-oryven-plugin": "./src/cli.ts",
+      },
+      "dependencies": {
+        "@oryven/plugin-sdk": "workspace:*",
       },
     },
     "packages/database": {
@@ -96,7 +99,7 @@
     },
     "packages/plugin-sdk": {
       "name": "@oryven/plugin-sdk",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "zod": "^3.24.2",
       },
