@@ -1,12 +1,16 @@
 {
   "name": "@oryven/create-oryven-plugin",
-  "version": "1.0.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "bin": {
     "create-oryven-plugin": "./src/cli.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@oryven/plugin-sdk": "workspace:*"
   }
 }

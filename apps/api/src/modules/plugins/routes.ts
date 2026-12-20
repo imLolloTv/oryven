@@ -12,6 +12,7 @@ import {
 import {
   type CoreEventType,
   findUnknownManifestFields,
+  PLUGIN_SDK_VERSION,
   validateDeclarativePluginUi,
   validatePluginManifest,
 } from "@oryven/plugin-sdk";
@@ -24,7 +25,6 @@ import { constantTimeEqual, generateRandomToken, sha256Hex } from "../auth/crypt
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
 import { type RealtimeEventType, realtimeHub } from "../realtime/hub.ts";
-import { ORYVEN_PLUGIN_SDK_VERSION } from "./compatibility.ts";
 import {
   exchangeGitHubOAuthCode,
   extractPluginBundleFromZip,
@@ -141,11 +141,13 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     });
   });
 
-  // ── Optional Plugin Registry Metadata & Host SDK Version (#3) ──────────────
+  // ── Optional Plugin Registry Metadata & Host SDK Version ──────────────────
+  // Exposes the single canonical PLUGIN_SDK_VERSION (0.2.0, dot-notation permissions).
+  // The legacy 1.0.0 colon-permission compatibility API has been removed and is not supported.
   app.get("/api/v1/plugins/registry", (c) => {
     return c.json(
       {
-        sdkVersion: ORYVEN_PLUGIN_SDK_VERSION,
+        sdkVersion: PLUGIN_SDK_VERSION,
         items: [],
       },
       200,
