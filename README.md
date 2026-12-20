@@ -5,7 +5,7 @@
 Oryven is an open-source, self-hosted, multi-user platform for organizing, cataloging, and tracking personal media consumption.
 
 > **Project status:** `v1.0.0` — Stable Release.
-> Protected setup (`/setup`), local username/email + password authentication alongside optional OIDC PKCE (`(issuer, subject)` via `OIDC_*` env vars) with configurable registration modes (`open`, `invite_only`, `approval_required`), TMDB & AniList movies/TV/anime tracking with Next Up and playback progress, realtime WebSocket sync, private & collaborative collections, release calendar & ICS feeds, personal statistics/goals & portable JSON export/restore, local privacy-first community (`X-Robots-Tag: noindex, nofollow, noarchive`, strict reciprocal blocks, moderation), complete audit logging, in-app core & plugin updates, and isolated permission-gated plugin ecosystem (SDK `0.2.0`).
+> Protected setup (`/setup`), local username/email + password authentication alongside optional OIDC PKCE (`(issuer, subject)` via `OIDC_*` env vars) with configurable registration modes (`open`, `invite_only`, `approval_required`), TMDB & AniList movies/TV/anime tracking with Next Up and playback progress, realtime WebSocket sync, private & collaborative collections, release calendar, personal statistics/goals & portable JSON export/restore, local privacy-first community (`X-Robots-Tag: noindex, nofollow, noarchive`, strict reciprocal blocks, moderation), complete audit logging, in-app core & plugin updates, and isolated permission-gated plugin ecosystem (SDK `0.2.0`).
 
 ---
 

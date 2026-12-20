@@ -10,6 +10,7 @@ First stable release of **Oryven**.
 
 - **Automatic Database Migrations:** Running `docker compose -f docker-compose.prod.yml up -d` executes the dedicated `oryven_migrate` one-shot container automatically before `oryven_api` and `oryven_worker` start. Always take a full backup (`oryven_postgres` dump + `storage-data` volume + `.env`) before upgrading.
 - **Reverse Proxy WebSocket Support:** Configure your reverse proxy to forward `Upgrade` and `Connection: upgrade` headers for `/api/v1/realtime/ws` to enable live UI updates without refreshing.
+- **Breaking Change — Core ICS Feed Removed (`#195`):** The temporary `GET /api/v1/calendar/feed.ics` core endpoint has been removed and now returns `410 Gone` with migration details. Subscribable RFC 5545 `.ics` feeds are provided exclusively by the official **ICS Calendar** plugin (`oryven-plugin-ics-calendar` `v2.0.1`) at `/api/v1/p/oryven-plugin-ics-calendar/feed.ics?token=ory_pat_…`. The in-app Release Calendar (`/calendar`, Agenda/Month/Reminders) remains built into core.
 - **Plugin Migration Notes (SDK `0.2.0`):**
   - The legacy `1.0.0` colon-permission compatibility API (`library:read`, `ui:page`, `network:outbound`, etc.) has been removed. All plugins must declare `"sdkVersion": "0.2.0"`, dot-notation permissions (`PLUGIN_PERMISSIONS`, e.g. `library.read`, `ui.register`), an object `author` (`{ "name": "..." }`), and `oryvenVersion: { "min": "0.1.0" }`.
   - All 4 official public plugins are updated and tagged for SDK `0.2.0`: `oryven-plugin-wrapped` (`v1.2.0`), `oryven-plugin-ics-calendar` (`v2.0.1`), `oryven-plugin-discord` (`v2.1.0`), and `oryven-plugin-watch-providers` (`v2.2.0`).
@@ -19,7 +20,7 @@ First stable release of **Oryven**.
 - **Anime & Unified Discovery:** Added AniList integration alongside TMDB for unified movie, TV show, and anime search, plus TMDB recommendations and image galleries (backdrops & posters) on media detail pages.
 - **Localized Metadata & Playback Progress:** Propagated active site locale to TMDB for localized movie/TV/episode titles, added exact playback resume position tracking (`user_playback_progress` with PostgreSQL RLS) as a compact secondary control, and surfaced partial episode progress in the UI.
 - **Watch History & Batch Logging:** Added native unknown watch dates, optional watch time (`watchedTimeKnown`), watch source/platform metadata display, batch watch logging (`POST /api/v1/watches/batch`), and full-range activity history charts.
-- **Release Calendar & Core ICS Feed:** Added `/calendar` (Agenda & Month views, personal reminders) and a built-in RFC 5545 `.ics` feed (`GET /api/v1/calendar/feed.ics?token=ory_pat_…`) with UTF-8-safe 75-octet line folding.
+- **Release Calendar:** Added `/calendar` (Agenda & Month views, personal reminders) in core; subscribable RFC 5545 `.ics` feeds are served via the official `oryven-plugin-ics-calendar` plugin (`/api/v1/p/oryven-plugin-ics-calendar/feed.ics`).
 - **Library Management & Portable Restore:** Added Library view modes, filters, batch actions, desktop/mobile `ContextMenu`, and idempotent portable JSON account backup & restore (`/settings`).
 - **Realtime WebSocket Hub:** Added `/api/v1/realtime/ws` and `/api/v1/realtime/status` backed by the transactional `event_outbox` so library, history, notifications, and plugin state refresh live across tabs without F5.
 

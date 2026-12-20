@@ -37,7 +37,7 @@ It exists to solve the UX, completeness, freedom, and maintenance gaps in existi
 
 - **Confirmed v1 capabilities (`v1.0.0`):**
   - Movies, TV shows, and anime via TMDB and AniList with episodic watch/rewatch history, optional watch time (`watchedTimeKnown`), playback resume progress, Season 0 specials excluded from automatic completion, _Mark season watched_, and _Next Up_.
-  - Unified personal library, watch history, Release Calendar & built-in RFC 5545 ICS feeds, private and collaborative collections, personal statistics, streaks, yearly/monthly goals, portable JSON export & idempotent restore, realtime WebSocket updates, and Web Push / PWA support.
+  - Unified personal library, watch history, Release Calendar, private and collaborative collections, personal statistics, streaks, yearly/monthly goals, portable JSON export & idempotent restore, realtime WebSocket updates, and Web Push / PWA support.
   - Local community with profiles (`/profile`, `/u/:username`), per-section privacy, chronological and explainable ranked feed, reviews, comments, reactions, polls, strict reciprocal blocks, and moderation/appeals.
   - Dedicated `/admin` console with `OWNER` role, complete API audit logs (14 categories, configurable retention), in-app core & plugin update checks with changelogs, SMTP/HTTP relay email, and OIDC Setup Wizard.
   - Permission-gated plugin ecosystem (SDK `0.2.0` & `@oryven/create-oryven-plugin`) with manifest validation, explicit permission approval, custom `/api/v1/p/<pluginId>/*` routes, isolated KV storage, mediated `tmdb.read`, declarative native UI, themed iframe UI kit, and GitHub OAuth/PAT or ZIP installation.
