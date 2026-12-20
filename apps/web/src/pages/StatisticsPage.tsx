@@ -16,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
   ConfirmDialog,
+  DatePicker,
   Dialog,
   EmptyState,
   Input,
@@ -139,7 +140,7 @@ function exportStatsPng(data: StatisticsOverviewResponse, rangeLabel: string) {
 
 export function StatisticsPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { notify } = useToast();
   const currentYear = new Date().getFullYear();
 
@@ -357,22 +358,22 @@ export function StatisticsPage() {
 
           {selectedRange === "custom" && (
             <div className="flex flex-wrap items-center gap-2">
-              <Input
-                type="date"
+              <DatePicker
                 aria-label="Start date"
                 value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                hasError={Boolean(customFrom && customTo && customFrom > customTo)}
-                className="w-40"
+                onChange={setCustomFrom}
+                locale={locale}
+                max={customTo || undefined}
+                className="w-44"
               />
               <span className="text-xs text-ink-muted">to</span>
-              <Input
-                type="date"
+              <DatePicker
                 aria-label="End date"
                 value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-                hasError={Boolean(customFrom && customTo && customFrom > customTo)}
-                className="w-40"
+                onChange={setCustomTo}
+                locale={locale}
+                min={customFrom || undefined}
+                className="w-44"
               />
               {customFrom && customTo && customFrom > customTo && (
                 <span role="alert" className="text-xs text-state-crimson-soft">

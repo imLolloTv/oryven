@@ -5,6 +5,7 @@ import {
   Button,
   buttonVariants,
   ConfirmDialog,
+  DatePicker,
   Dialog,
   EmptyState,
   Input,
@@ -38,6 +39,7 @@ import {
   mediaDetailPath,
   normalizeDisplayMediaType,
   toLocalDateInputValue,
+  toLocalTimeInputValue,
 } from "../lib/media.ts";
 import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
@@ -60,7 +62,7 @@ function groupByMonth(
 
 export function HistoryPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { notify } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -82,6 +84,7 @@ export function HistoryPage() {
   // Edit dialog state
   const [editingEntry, setEditingEntry] = useState<ActivityEntry | null>(null);
   const [editDate, setEditDate] = useState("");
+  const [editTime, setEditTime] = useState("");
   const [editUnknownDate, setEditUnknownDate] = useState(false);
   const [editIsRewatch, setEditIsRewatch] = useState(false);
   const [editSource, setEditSource] = useState("");
@@ -117,6 +120,9 @@ export function HistoryPage() {
     const isUnknown = !parsed || Number.isNaN(parsed.getTime());
     setEditUnknownDate(isUnknown);
     setEditDate(isUnknown ? toLocalDateInputValue() : toLocalDateInputValue(parsed));
+    setEditTime(
+      !isUnknown && parsed && entry.watchedTimeKnown !== false ? toLocalTimeInputValue(parsed) : "",
+    );
     setEditIsRewatch(entry.isRewatch);
     const { source, cleanNotes } = extractActivitySource(entry);
     setEditSource(source ?? "");
@@ -130,7 +136,9 @@ export function HistoryPage() {
     setError(null);
     try {
       await apiClient.updateActivity(editingEntry.id, {
-        watchedAt: editUnknownDate || !editDate.trim() ? null : localDateInputToIso(editDate),
+        watchedAt:
+          editUnknownDate || !editDate.trim() ? null : localDateInputToIso(editDate, editTime),
+        watchedTimeKnown: !editUnknownDate && Boolean(editDate.trim()) && Boolean(editTime.trim()),
         isRewatch: editIsRewatch,
         source: editSource.trim() ? editSource.trim() : null,
         notes: editNotes.trim() ? editNotes.trim() : null,
@@ -300,7 +308,7 @@ export function HistoryPage() {
                               <Calendar className="h-3.5 w-3.5 text-ink-muted" />
                               <span>
                                 {entry.watchedAt
-                                  ? formatDisplayDateTime(entry.watchedAt)
+                                  ? formatDisplayDateTime(entry.watchedAt, entry.watchedTimeKnown)
                                   : t("history.dateUnknown")}
                               </span>
                             </div>
@@ -378,13 +386,22 @@ export function HistoryPage() {
                 >
                   {t("history.watchedAtLabel")}
                 </label>
-                <Input
-                  id="edit-watch-date"
-                  type="date"
-                  required
-                  value={editDate}
-                  onChange={(e) => setEditDate(e.target.value)}
-                />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
+                  <DatePicker
+                    id="edit-watch-date"
+                    value={editDate}
+                    onChange={setEditDate}
+                    locale={locale}
+                    aria-label={t("history.watchedAtLabel")}
+                  />
+                  <Input
+                    type="time"
+                    value={editTime}
+                    onChange={(e) => setEditTime(e.target.value)}
+                    aria-label={locale === "it" ? "Ora (opzionale)" : "Time (optional)"}
+                    className="sm:w-32"
+                  />
+                </div>
               </div>
             )}
           </div>

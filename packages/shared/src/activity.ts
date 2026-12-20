@@ -16,6 +16,7 @@ export const logActivitySchema = z
       .optional()
       .transform((value) => (value === undefined ? new Date().toISOString() : value)),
     dateUnknown: z.boolean().optional(),
+    watchedTimeKnown: z.boolean().optional(),
     isRewatch: z.boolean().optional(),
     source: z.string().trim().min(1).max(120).nullable().optional(),
     notes: z.string().max(10_000).nullable().optional(),
@@ -35,6 +36,7 @@ export type BatchLogActivityInput = z.input<typeof batchLogActivitySchema>;
 export const updateActivitySchema = z
   .object({
     watchedAt: z.string().datetime({ offset: true }).nullable().optional(),
+    watchedTimeKnown: z.boolean().optional(),
     isRewatch: z.boolean().optional(),
     source: z.string().trim().min(1).max(120).nullable().optional(),
     notes: z.string().max(10_000).nullable().optional(),
@@ -63,6 +65,7 @@ export const activityEntrySchema = z.object({
   mediaItemId: z.string().uuid(),
   tvEpisodeId: z.string().uuid().nullable().default(null),
   watchedAt: z.string().nullable(),
+  watchedTimeKnown: z.boolean().default(true),
   isRewatch: z.boolean(),
   source: z.string().nullable().default(null),
   notes: z.string().nullable(),

@@ -17,6 +17,7 @@ export {
   type ContextMenuAction,
   type ContextMenuProps,
 } from "./components/context-menu.tsx";
+export { DatePicker, type DatePickerProps } from "./components/date-picker.tsx";
 export { Dialog, type DialogProps } from "./components/dialog.tsx";
 export {
   DropdownItem,

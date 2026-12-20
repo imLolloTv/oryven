@@ -106,6 +106,14 @@ export const pluginDependencySchema = z.object({
   optional: z.boolean().default(false),
 });
 
+export const pluginChangelogEntrySchema = z.object({
+  version: z.string().min(1).max(64),
+  date: z.string().max(64).optional(),
+  notes: z.string().max(4000),
+});
+
+export type PluginChangelogEntry = z.infer<typeof pluginChangelogEntrySchema>;
+
 export const pluginManifestSchema = z.object({
   id: z
     .string()
@@ -113,6 +121,8 @@ export const pluginManifestSchema = z.object({
   name: z.string().min(2).max(100),
   description: z.string().min(1).max(500),
   version: z.string().regex(semverRegex, "Version must follow SemVer (e.g. 1.0.0)"),
+  repositoryUrl: z.string().url().max(2048).optional(),
+  changelog: z.array(pluginChangelogEntrySchema).max(50).optional(),
   author: z.object({
     name: z.string().min(1).max(100),
     url: z.string().url().optional(),

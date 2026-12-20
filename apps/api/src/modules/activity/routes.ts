@@ -82,6 +82,7 @@ function toActivityDto(
     mediaItemId: row.mediaItemId,
     tvEpisodeId: row.tvEpisodeId ?? null,
     watchedAt: row.watchedAt ? row.watchedAt.toISOString() : null,
+    watchedTimeKnown: row.watchedTimeKnown ?? true,
     isRewatch: row.isRewatch,
     source: row.source ?? null,
     notes: row.notes,
@@ -790,6 +791,7 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
             mediaItemId: input.mediaItemId,
             tvEpisodeId: input.tvEpisodeId ?? null,
             watchedAt: resolvedWatchedAt,
+            watchedTimeKnown: resolvedWatchedAt === null ? false : (input.watchedTimeKnown ?? true),
             isRewatch,
             source: input.source ?? null,
             notes: input.notes ?? null,
@@ -922,6 +924,9 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
           .set({
             ...(input.watchedAt !== undefined
               ? { watchedAt: input.watchedAt === null ? null : new Date(input.watchedAt) }
+              : {}),
+            ...(input.watchedTimeKnown !== undefined
+              ? { watchedTimeKnown: input.watchedTimeKnown }
               : {}),
             ...(input.isRewatch !== undefined ? { isRewatch: input.isRewatch } : {}),
             ...(input.source !== undefined ? { source: input.source } : {}),
@@ -1083,6 +1088,8 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
               mediaItemId: item.mediaItemId,
               tvEpisodeId: item.tvEpisodeId ?? null,
               watchedAt: resolvedWatchedAt,
+              watchedTimeKnown:
+                resolvedWatchedAt === null ? false : (item.watchedTimeKnown ?? true),
               isRewatch: resolvedIsRewatch,
               source: item.source ?? null,
               notes: item.notes ?? null,

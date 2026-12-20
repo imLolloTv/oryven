@@ -5,6 +5,8 @@ import {
   exchangeGitHubOAuthCode,
   fetchGitHubPluginBundle,
   listGitHubRepositories,
+  parsePluginChangelogMarkdown,
+  refreshGitHubOAuthToken,
 } from "../installer.ts";
 
 const sampleManifest = {
@@ -178,12 +180,20 @@ describe("GitHub private repo plugin installer & update checker", () => {
     expect(filtered[0]?.fullName).toBe("alice/oryven-plugin-private");
   });
 
-  it("exchanges OAuth code for an access token", async () => {
+  it("exchanges OAuth code and refreshes expiring OAuth tokens (#154)", async () => {
     const mockFetch = (async () =>
-      new Response(JSON.stringify({ access_token: "gho_exchanged_123" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      })) as unknown as typeof fetch;
+      new Response(
+        JSON.stringify({
+          access_token: "gho_exchanged_123",
+          refresh_token: "ghr_refresh_456",
+          expires_in: 28800,
+          refresh_token_expires_in: 15897600,
+        }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      )) as unknown as typeof fetch;
 
     const token = await exchangeGitHubOAuthCode({
       clientId: "cid",
@@ -192,6 +202,29 @@ describe("GitHub private repo plugin installer & update checker", () => {
       redirectUri: "https://oryven.example/api/v1/admin/plugins/github/oauth/callback",
       fetchImpl: mockFetch,
     });
-    expect(token).toBe("gho_exchanged_123");
+    expect(token.accessToken).toBe("gho_exchanged_123");
+    expect(token.refreshToken).toBe("ghr_refresh_456");
+    expect(token.expiresIn).toBe(28800);
+
+    const rotated = await refreshGitHubOAuthToken({
+      clientId: "cid",
+      clientSecret: "csec",
+      refreshToken: "ghr_refresh_456",
+      fetchImpl: mockFetch,
+    });
+    expect(rotated.accessToken).toBe("gho_exchanged_123");
+    expect(rotated.refreshToken).toBe("ghr_refresh_456");
+  });
+
+  it("parses plugin CHANGELOG.md markdown into structured entries (#155)", () => {
+    const entries = parsePluginChangelogMarkdown(
+      "# Changelog\n\n## [1.2.0] - 2026-12-20\n- Added declarative UI\n\n## [1.1.0] - 2026-12-10\n- Initial release\n",
+    );
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toEqual({
+      version: "1.2.0",
+      date: "2026-12-20",
+      notes: "- Added declarative UI",
+    });
   });
 });

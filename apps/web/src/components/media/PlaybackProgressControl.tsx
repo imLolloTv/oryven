@@ -1,6 +1,6 @@
 import type { PlaybackProgressEntry } from "@oryven/shared";
-import { Badge, Button, Input, ProgressBar, useToast } from "@oryven/ui";
-import { Clock, Play, Trash2 } from "lucide-react";
+import { Button, Input, ProgressBar, useToast } from "@oryven/ui";
+import { Clock, Pencil, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 import { apiClient } from "../../lib/api.ts";
@@ -152,61 +152,87 @@ export function PlaybackProgressControl({
     }
   };
 
-  return (
-    <div
-      className={
-        compact
-          ? "space-y-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3"
-          : "space-y-2.5 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3.5"
-      }
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs">
-          <Play aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
-          <span className="font-medium text-ink">{label ?? t("detail.playbackProgressTitle")}</span>
-          {progress && progress.positionSeconds > 0 && (
-            <Badge variant="accent">
-              <Clock aria-hidden="true" className="h-2.5 w-2.5" />
-              {formatPlaybackTimestamp(progress.positionSeconds)}
-              {durationSeconds ? ` / ${formatPlaybackTimestamp(durationSeconds)}` : ""}
-              {progress.progressPercent > 0 ? ` · ${progress.progressPercent}%` : ""}
-            </Badge>
-          )}
-        </div>
+  const hasProgress = Boolean(progress && progress.positionSeconds > 0);
 
-        <div className="flex items-center gap-1.5">
-          {!editing && (
-            <Button type="button" size="sm" variant="secondary" onClick={openEditor}>
-              {progress ? t("detail.playbackUpdatePosition") : t("detail.playbackSetPosition")}
-            </Button>
-          )}
-          {progress && !editing && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={saving}
-              aria-label={t("common.clear")}
-              onClick={() => void handleClear()}
-              className="text-state-crimson-soft"
-            >
-              <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-            </Button>
-          )}
-        </div>
+  if (!hasProgress && !editing) {
+    return (
+      <div className="flex items-center">
+        <button
+          type="button"
+          onClick={openEditor}
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink"
+        >
+          <Clock aria-hidden="true" className="h-3.5 w-3.5" />
+          <span>
+            {label
+              ? `${label} · ${t("detail.playbackSetPosition")}`
+              : t("detail.playbackSetPosition")}
+          </span>
+        </button>
       </div>
+    );
+  }
 
-      {progress && progress.progressPercent > 0 && <ProgressBar value={progress.progressPercent} />}
+  return (
+    <div className={compact ? "space-y-1.5" : "space-y-2"}>
+      {hasProgress && progress && (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5 text-ink-secondary">
+              <Clock aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
+              <span className="font-medium tabular-nums text-ink">
+                {formatPlaybackTimestamp(progress.positionSeconds)}
+              </span>
+              {durationSeconds ? (
+                <span className="tabular-nums text-ink-muted">
+                  / {formatPlaybackTimestamp(durationSeconds)}
+                </span>
+              ) : null}
+              {progress.progressPercent > 0 ? (
+                <span className="tabular-nums text-ink-muted">· {progress.progressPercent}%</span>
+              ) : null}
+            </div>
+
+            {!editing && (
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={openEditor}
+                  aria-label={t("detail.playbackUpdatePosition")}
+                  title={t("detail.playbackUpdatePosition")}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink"
+                >
+                  <Pencil aria-hidden="true" className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleClear()}
+                  aria-label={t("common.clear")}
+                  title={t("common.clear")}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-state-crimson/15 hover:text-state-crimson-soft"
+                >
+                  <Trash2 aria-hidden="true" className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+          </div>
+          {progress.progressPercent > 0 && <ProgressBar value={progress.progressPercent} />}
+        </div>
+      )}
 
       {editing && (
-        <form onSubmit={(e) => void handleSave(e)} className="space-y-2 pt-1">
+        <form
+          onSubmit={(e) => void handleSave(e)}
+          className="space-y-2 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3"
+        >
           <div className="flex flex-wrap items-center gap-2">
             <Input
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               placeholder={t("detail.playbackPositionPlaceholder")}
               aria-label={t("detail.playbackProgressTitle")}
-              className="w-44"
+              className="w-40"
               autoFocus
             />
             <Button type="submit" size="sm" disabled={saving || !inputValue.trim()}>

@@ -31,6 +31,7 @@ export const mediaActivity = pgTable(
       .references(() => mediaItems.id, { onDelete: "restrict" }),
     tvEpisodeId: uuid("tv_episode_id").references(() => tvEpisodes.id, { onDelete: "restrict" }),
     watchedAt: timestamp("watched_at", { withTimezone: true }),
+    watchedTimeKnown: boolean("watched_time_known").default(true).notNull(),
     isRewatch: boolean("is_rewatch").default(false).notNull(),
     source: varchar("source", { length: 120 }),
     notes: text("notes"),

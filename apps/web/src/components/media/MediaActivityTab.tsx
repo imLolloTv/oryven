@@ -13,6 +13,7 @@ import {
 export interface ActivityTimelineItem {
   id: string;
   watchedAt: string | null;
+  watchedTimeKnown?: boolean;
   isRewatch: boolean;
   source?: string | null;
   notes: string | null;
@@ -173,7 +174,7 @@ export function MediaActivityTab({
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-medium text-ink tabular-nums">
-                                {formatDisplayDateTime(act.watchedAt)}
+                                {formatDisplayDateTime(act.watchedAt, act.watchedTimeKnown)}
                               </span>
                               {act.episode && (
                                 <Badge variant="info">

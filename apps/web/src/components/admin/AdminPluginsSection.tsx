@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
   ConfirmDialog,
+  Dialog,
   EmptyState,
   Input,
   Select,
@@ -15,11 +16,14 @@ import {
   useToast,
 } from "@oryven/ui";
 import {
+  AlertTriangle,
   ArrowUpCircle,
   Check,
   Copy,
+  ExternalLink,
   FolderGit2,
   GitBranch,
+  History,
   KeyRound,
   Lock,
   Power,
@@ -46,12 +50,19 @@ interface PluginSourceMeta {
   isPrivate?: boolean;
 }
 
+interface PluginChangelogEntry {
+  version: string;
+  date?: string;
+  notes: string;
+}
+
 interface PluginUpdateMeta {
   available: boolean;
   latestVersion: string | null;
   latestCommitSha: string | null;
   checkedAt: string | null;
   error: string | null;
+  changelog?: PluginChangelogEntry[];
 }
 
 interface InstalledPluginItem {
@@ -64,8 +75,10 @@ interface InstalledPluginItem {
   approvedPermissions: string[];
   source: PluginSourceMeta | null;
   update: PluginUpdateMeta | null;
+  changelog?: PluginChangelogEntry[];
   manifest: {
     permissions: string[];
+    repositoryUrl?: string;
     routes?: Array<{ id: string; method: string; path: string; auth?: string }>;
     allowedDomains?: string[];
   };
@@ -86,6 +99,9 @@ const SENSITIVE_PERMISSIONS = new Set([
 interface GitHubStatusResponse {
   connected: boolean;
   authType: "none" | "oauth" | "pat";
+  tokenStatus?: "none" | "valid" | "expired" | "refresh_failed";
+  tokenError?: string | null;
+  accessTokenExpiresAt?: string | null;
   accountLogin: string | null;
   accountAvatarUrl: string | null;
   connectedAt: string | null;
@@ -145,6 +161,8 @@ export function AdminPluginsSection() {
   const [pendingUninstallPlugin, setPendingUninstallPlugin] = useState<InstalledPluginItem | null>(
     null,
   );
+  const [changelogPlugin, setChangelogPlugin] = useState<InstalledPluginItem | null>(null);
+  const [pendingUpdatePlugin, setPendingUpdatePlugin] = useState<InstalledPluginItem | null>(null);
 
   const loadPlugins = useCallback(async () => {
     setPluginsLoading(true);
@@ -514,12 +532,25 @@ export function AdminPluginsSection() {
                         size="sm"
                       />
                       <div>
-                        <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-ink">
                           {t("admin.githubConnectedAs", { login: ghStatus.accountLogin })}
                           <Badge variant="success">
                             {ghStatus.authType === "oauth" ? "OAuth" : "PAT"}
                           </Badge>
+                          {ghStatus.tokenStatus &&
+                            ghStatus.tokenStatus !== "valid" &&
+                            ghStatus.tokenStatus !== "none" && (
+                              <Badge variant="danger">
+                                <AlertTriangle aria-hidden="true" className="h-2.5 w-2.5" />
+                                Session expired — reconnect
+                              </Badge>
+                            )}
                         </div>
+                        {ghStatus.tokenError && (
+                          <p className="text-[11px] text-state-crimson-soft">
+                            {ghStatus.tokenError}
+                          </p>
+                        )}
                         <p className="text-[11px] text-ink-muted">
                           {ghStatus.lastUpdateCheckAt
                             ? t("admin.pluginsLastChecked", {
@@ -914,6 +945,17 @@ export function AdminPluginsSection() {
                         {plugin.status}
                       </Badge>
                       <span className="text-xs text-ink-muted">v{plugin.version}</span>
+                      {(plugin.source?.repositoryUrl || plugin.manifest.repositoryUrl) && (
+                        <a
+                          href={plugin.source?.repositoryUrl ?? plugin.manifest.repositoryUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+                        >
+                          GitHub
+                          <ExternalLink aria-hidden="true" className="h-2.5 w-2.5" />
+                        </a>
+                      )}
                       {isGitHub && (
                         <Badge variant="neutral">
                           <GitBranch aria-hidden="true" className="h-2.5 w-2.5" />
@@ -962,11 +1004,15 @@ export function AdminPluginsSection() {
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Button size="sm" variant="ghost" onClick={() => setChangelogPlugin(plugin)}>
+                      <History aria-hidden="true" className="h-3.5 w-3.5" />
+                      Changelog
+                    </Button>
                     {isGitHub && hasUpdate && (
                       <Button
                         size="sm"
                         disabled={isUpdating}
-                        onClick={() => void handleUpdatePlugin(plugin)}
+                        onClick={() => setPendingUpdatePlugin(plugin)}
                       >
                         <ArrowUpCircle aria-hidden="true" className="h-3.5 w-3.5" />
                         {isUpdating ? t("admin.pluginsUpdating") : t("admin.pluginsUpdateNow")}
@@ -1003,6 +1049,104 @@ export function AdminPluginsSection() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog
+        open={Boolean(changelogPlugin)}
+        onClose={() => setChangelogPlugin(null)}
+        title={changelogPlugin ? `${changelogPlugin.name} — Changelog` : "Changelog"}
+        description={changelogPlugin ? `Installed version: v${changelogPlugin.version}` : undefined}
+      >
+        {changelogPlugin && (
+          <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+            {(changelogPlugin.changelog?.length ?? 0) === 0 ? (
+              <p className="text-xs text-ink-muted">No changelog was provided by this plugin.</p>
+            ) : (
+              changelogPlugin.changelog?.map((entry) => (
+                <div
+                  key={`${entry.version}-${entry.date ?? ""}`}
+                  className="space-y-1.5 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-ink">v{entry.version}</span>
+                    {entry.version === changelogPlugin.version && (
+                      <Badge variant="success">Current</Badge>
+                    )}
+                    {entry.date && <span className="text-[11px] text-ink-muted">{entry.date}</span>}
+                  </div>
+                  <p className="whitespace-pre-wrap text-xs text-ink-secondary">
+                    {entry.notes || "No release notes."}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(pendingUpdatePlugin)}
+        onClose={() => setPendingUpdatePlugin(null)}
+        title={
+          pendingUpdatePlugin ? `Update ${pendingUpdatePlugin.name}` : t("admin.pluginsUpdateNow")
+        }
+        description={
+          pendingUpdatePlugin
+            ? `v${pendingUpdatePlugin.version} → v${pendingUpdatePlugin.update?.latestVersion ?? pendingUpdatePlugin.version}`
+            : undefined
+        }
+      >
+        {pendingUpdatePlugin && (
+          <div className="space-y-4">
+            <div className="max-h-[45vh] space-y-2.5 overflow-y-auto pr-1">
+              {(pendingUpdatePlugin.update?.changelog?.length ?? 0) > 0 ? (
+                pendingUpdatePlugin.update?.changelog?.slice(0, 5).map((entry) => (
+                  <div
+                    key={`upd-${entry.version}-${entry.date ?? ""}`}
+                    className="space-y-1 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-ink">v{entry.version}</span>
+                      {entry.date && (
+                        <span className="text-[11px] text-ink-muted">{entry.date}</span>
+                      )}
+                    </div>
+                    <p className="whitespace-pre-wrap text-xs text-ink-secondary">
+                      {entry.notes || "No release notes."}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-ink-muted">
+                  No changelog entries were found for this update.
+                </p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setPendingUpdatePlugin(null)}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={updatingPluginId === pendingUpdatePlugin.id}
+                onClick={() => {
+                  const target = pendingUpdatePlugin;
+                  setPendingUpdatePlugin(null);
+                  void handleUpdatePlugin(target);
+                }}
+              >
+                <ArrowUpCircle aria-hidden="true" className="h-3.5 w-3.5" />
+                {t("admin.pluginsUpdateNow")}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
 
       <ConfirmDialog
         open={Boolean(pendingUninstallPlugin)}

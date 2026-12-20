@@ -29,6 +29,14 @@ const ACTIVITY_ID_1 = "55555555-5555-4555-8555-555555555555";
 const ACTIVITY_ID_2 = "66666666-6666-4666-8666-666666666666";
 
 test.describe("Oryven Complete UI/UX Flows", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.routeWebSocket(/\/api\/v1\/realtime\/ws/, (ws) => {
+      ws.send(
+        JSON.stringify({ kind: "welcome", clientId: "e2e-ws", seq: 0, resyncRequired: false }),
+      );
+    });
+  });
+
   test("redirects uninitialized instance to /setup and submits setup token", async ({ page }) => {
     let submittedToken = "";
     await page.route("**/api/v1/**", async (route) => {

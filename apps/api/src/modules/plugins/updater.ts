@@ -1,7 +1,12 @@
 import type { Logger } from "@oryven/config";
 import { installedPlugins, instanceGithubSettings, type OryvenDatabase } from "@oryven/database";
 import { eq } from "drizzle-orm";
-import { checkGitHubPluginUpdate, type GitHubPluginUpdateCheckResult } from "./installer.ts";
+import {
+  checkGitHubPluginUpdate,
+  type GitHubPluginUpdateCheckResult,
+  type PluginChangelogEntry,
+  refreshGitHubOAuthToken,
+} from "./installer.ts";
 
 export interface PluginSourceMeta {
   type: "github" | "zip" | "manifest";
@@ -21,6 +26,28 @@ export interface PluginUpdateMeta {
   latestCommitSha: string | null;
   checkedAt: string | null;
   error: string | null;
+  changelog?: PluginChangelogEntry[];
+}
+
+function parseChangelogArray(raw: unknown): PluginChangelogEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PluginChangelogEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.version !== "string") continue;
+    out.push({
+      version: rec.version,
+      ...(typeof rec.date === "string" ? { date: rec.date } : {}),
+      notes: typeof rec.notes === "string" ? rec.notes : "",
+    });
+  }
+  return out;
+}
+
+export function readPluginChangelog(configJson: unknown): PluginChangelogEntry[] {
+  if (!configJson || typeof configJson !== "object") return [];
+  return parseChangelogArray((configJson as Record<string, unknown>)._changelog);
 }
 
 export function readPluginSourceMeta(configJson: unknown): PluginSourceMeta | null {
@@ -48,12 +75,14 @@ export function readPluginUpdateMeta(configJson: unknown): PluginUpdateMeta | nu
   const raw = (configJson as Record<string, unknown>)._update;
   if (!raw || typeof raw !== "object") return null;
   const upd = raw as Record<string, unknown>;
+  const changelog = parseChangelogArray(upd.changelog);
   return {
     available: Boolean(upd.available),
     latestVersion: typeof upd.latestVersion === "string" ? upd.latestVersion : null,
     latestCommitSha: typeof upd.latestCommitSha === "string" ? upd.latestCommitSha : null,
     checkedAt: typeof upd.checkedAt === "string" ? upd.checkedAt : null,
     error: typeof upd.error === "string" ? upd.error : null,
+    ...(changelog.length > 0 ? { changelog } : {}),
   };
 }
 
@@ -64,6 +93,126 @@ export async function getStoredGitHubSettings(db: OryvenDatabase) {
     .where(eq(instanceGithubSettings.id, 1))
     .limit(1);
   return row ?? null;
+}
+
+// Serializes concurrent GitHub OAuth refresh calls so rotated refresh tokens are never burned (#154)
+let refreshInFlight: Promise<string | null> | null = null;
+const REFRESH_SKEW_MS = 5 * 60 * 1000; // refresh 5 minutes before expiry
+
+/**
+ * Returns a valid GitHub access token for the instance, transparently refreshing
+ * expiring OAuth user tokens (with single-flight serialization) and marking expired
+ * connections clearly in DB when refresh fails (#154).
+ */
+export async function getValidGitHubAccessToken(
+  db: OryvenDatabase,
+  options: {
+    envClientId?: string | null;
+    envClientSecret?: string | null;
+    forceRefresh?: boolean;
+    fetchImpl?: typeof fetch;
+    logger?: Logger;
+  } = {},
+): Promise<string | null> {
+  const stored = await getStoredGitHubSettings(db);
+  if (!stored?.accessToken) return null;
+  if (stored.authType !== "oauth") {
+    // PATs do not use OAuth refresh tokens
+    return stored.accessToken;
+  }
+
+  const expiresAtMs = stored.accessTokenExpiresAt?.getTime() ?? null;
+  const needsRefresh =
+    Boolean(options.forceRefresh) ||
+    (expiresAtMs !== null && Date.now() + REFRESH_SKEW_MS >= expiresAtMs);
+
+  if (!needsRefresh) {
+    return stored.accessToken;
+  }
+
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+
+  refreshInFlight = (async () => {
+    try {
+      const now = new Date();
+      const refreshExpiresAtMs = stored.refreshTokenExpiresAt?.getTime() ?? null;
+      if (
+        !stored.refreshToken ||
+        (refreshExpiresAtMs !== null && now.getTime() >= refreshExpiresAtMs)
+      ) {
+        await db
+          .update(instanceGithubSettings)
+          .set({
+            tokenStatus: "expired",
+            tokenError: "GitHub OAuth session expired. Please reconnect your GitHub account.",
+            updatedAt: now,
+          })
+          .where(eq(instanceGithubSettings.id, 1));
+        return null;
+      }
+
+      const clientId = options.envClientId?.trim() || stored.oauthClientId?.trim();
+      const clientSecret = options.envClientSecret?.trim() || stored.oauthClientSecret?.trim();
+      if (!clientId || !clientSecret) {
+        await db
+          .update(instanceGithubSettings)
+          .set({
+            tokenStatus: "refresh_failed",
+            tokenError: "OAuth client credentials missing; cannot refresh GitHub token.",
+            updatedAt: now,
+          })
+          .where(eq(instanceGithubSettings.id, 1));
+        return null;
+      }
+
+      const rotated = await refreshGitHubOAuthToken({
+        clientId,
+        clientSecret,
+        refreshToken: stored.refreshToken,
+        fetchImpl: options.fetchImpl,
+      });
+
+      const nextAccessExpiry = rotated.expiresIn
+        ? new Date(now.getTime() + rotated.expiresIn * 1000)
+        : null;
+      const nextRefreshExpiry = rotated.refreshTokenExpiresIn
+        ? new Date(now.getTime() + rotated.refreshTokenExpiresIn * 1000)
+        : stored.refreshTokenExpiresAt;
+
+      await db
+        .update(instanceGithubSettings)
+        .set({
+          accessToken: rotated.accessToken,
+          refreshToken: rotated.refreshToken ?? stored.refreshToken,
+          accessTokenExpiresAt: nextAccessExpiry,
+          refreshTokenExpiresAt: nextRefreshExpiry,
+          tokenStatus: "valid",
+          tokenError: null,
+          updatedAt: now,
+        })
+        .where(eq(instanceGithubSettings.id, 1));
+
+      return rotated.accessToken;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "GitHub OAuth refresh failed";
+      options.logger?.warn("plugins.github_token_refresh_failed", { error: message });
+      await db
+        .update(instanceGithubSettings)
+        .set({
+          tokenStatus: "refresh_failed",
+          tokenError: message,
+          updatedAt: new Date(),
+        })
+        .where(eq(instanceGithubSettings.id, 1));
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
 }
 
 export interface PluginUpdateSummaryItem {
@@ -79,7 +228,7 @@ export interface PluginUpdateSummaryItem {
 
 /**
  * Checks all GitHub-sourced installed plugins (public & private) for updates.
- * Uses the instance's connected GitHub OAuth token or PAT when available.
+ * Uses the instance's connected GitHub OAuth token (auto-refreshed) or PAT when available.
  */
 export async function checkAllGitHubPluginUpdates(
   db: OryvenDatabase,
@@ -88,6 +237,8 @@ export async function checkAllGitHubPluginUpdates(
     fetchImpl?: typeof fetch;
     onlyIfDue?: boolean;
     fallbackIntervalHours?: number;
+    envClientId?: string | null;
+    envClientSecret?: string | null;
   } = {},
 ): Promise<{
   skipped: boolean;
@@ -113,7 +264,13 @@ export async function checkAllGitHubPluginUpdates(
     }
   }
 
-  const token = settings?.accessToken ?? null;
+  let token = await getValidGitHubAccessToken(db, {
+    envClientId: options.envClientId,
+    envClientSecret: options.envClientSecret,
+    fetchImpl: options.fetchImpl,
+    logger: options.logger,
+  });
+
   const allPlugins = await db.select().from(installedPlugins);
   const githubPlugins = allPlugins.filter((p) => {
     const src = readPluginSourceMeta(p.configJson);
@@ -127,7 +284,7 @@ export async function checkAllGitHubPluginUpdates(
     const src = readPluginSourceMeta(plugin.configJson);
     if (!src?.repositoryUrl) continue;
 
-    const result: GitHubPluginUpdateCheckResult = await checkGitHubPluginUpdate({
+    let result: GitHubPluginUpdateCheckResult = await checkGitHubPluginUpdate({
       repositoryUrl: src.repositoryUrl,
       ref: src.ref,
       currentVersion: plugin.version,
@@ -135,6 +292,28 @@ export async function checkAllGitHubPluginUpdates(
       token,
       fetchImpl: options.fetchImpl,
     });
+
+    // Retry once with a forced OAuth refresh on HTTP 401
+    if (result.error?.includes("HTTP 401") && settings?.authType === "oauth") {
+      const refreshed = await getValidGitHubAccessToken(db, {
+        envClientId: options.envClientId,
+        envClientSecret: options.envClientSecret,
+        forceRefresh: true,
+        fetchImpl: options.fetchImpl,
+        logger: options.logger,
+      });
+      if (refreshed) {
+        token = refreshed;
+        result = await checkGitHubPluginUpdate({
+          repositoryUrl: src.repositoryUrl,
+          ref: src.ref,
+          currentVersion: plugin.version,
+          currentCommitSha: src.commitSha ?? null,
+          token,
+          fetchImpl: options.fetchImpl,
+        });
+      }
+    }
 
     if (result.updateAvailable) {
       updatesAvailable += 1;
@@ -152,6 +331,7 @@ export async function checkAllGitHubPluginUpdates(
         latestCommitSha: result.latestCommitSha,
         checkedAt: result.checkedAt,
         error: result.error,
+        ...(result.changelog && result.changelog.length > 0 ? { changelog: result.changelog } : {}),
       },
     };
 
@@ -175,7 +355,6 @@ export async function checkAllGitHubPluginUpdates(
     });
   }
 
-  // Record lastUpdateCheckAt on singleton settings row
   await db
     .insert(instanceGithubSettings)
     .values({
