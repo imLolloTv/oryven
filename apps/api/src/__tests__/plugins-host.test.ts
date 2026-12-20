@@ -57,6 +57,8 @@ const SAMPLE_PLUGIN_MANIFEST: PluginManifest = {
   configSchema: [],
   events: [],
   jobs: [],
+  routes: [],
+  allowedDomains: [],
   uiExtensions: [
     {
       id: "sample-importer-panel",
@@ -65,6 +67,7 @@ const SAMPLE_PLUGIN_MANIFEST: PluginManifest = {
       route: "/plugins",
     },
   ],
+  clientScripts: [],
   dependencies: [],
 };
 

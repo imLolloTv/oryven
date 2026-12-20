@@ -6,25 +6,28 @@
 export const ORYVEN_PLUGIN_THEME_CSS = `:root {
   color-scheme: dark;
   --oy-canvas: #0e0e10;
-  --oy-canvas-subtle: #131317;
-  --oy-surface: #18181d;
-  --oy-surface-hover: #202027;
+  --oy-canvas-subtle: #141417;
+  --oy-surface: #18181b;
+  --oy-surface-elevated: #222226;
+  --oy-surface-hover: #2a2a2f;
   --oy-border: rgba(244, 244, 245, 0.09);
   --oy-border-strong: rgba(244, 244, 245, 0.16);
   --oy-ink: #f4f4f5;
   --oy-ink-secondary: #a1a1aa;
-  --oy-ink-muted: #71717a;
+  --oy-ink-muted: #8e8e98;
   --oy-accent: #3b82f6;
-  --oy-accent-hover: #2563eb;
-  --oy-accent-soft: rgba(59, 130, 246, 0.14);
-  --oy-success: #22c55e;
-  --oy-success-soft: rgba(34, 197, 94, 0.14);
+  --oy-accent-hover: #60a5fa;
+  --oy-accent-active: #2563eb;
+  --oy-accent-soft: rgba(59, 130, 246, 0.16);
+  --oy-success: #34d399;
+  --oy-success-soft: rgba(52, 211, 153, 0.14);
   --oy-warning: #f59e0b;
   --oy-warning-soft: rgba(245, 158, 11, 0.14);
   --oy-danger: #ef4444;
   --oy-danger-soft: rgba(239, 68, 68, 0.14);
   --oy-radius: 12px;
   --oy-radius-sm: 8px;
+  --oy-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 *, *::before, *::after {
@@ -36,7 +39,7 @@ html, body {
   padding: 0;
   background: transparent;
   color: var(--oy-ink);
-  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--oy-font-sans);
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -94,6 +97,12 @@ html, body {
   gap: 12px;
 }
 
+label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--oy-ink);
+}
+
 .oy-btn {
   display: inline-flex;
   align-items: center;
@@ -130,6 +139,111 @@ html, body {
 .oy-btn-primary:hover:not(:disabled) {
   background: var(--oy-accent-hover);
   border-color: var(--oy-accent-hover);
+}
+
+.oy-btn-primary:active:not(:disabled) {
+  background: var(--oy-accent-active);
+  border-color: var(--oy-accent-active);
+}
+
+.oy-btn:focus-visible {
+  outline: 2px solid var(--oy-accent);
+  outline-offset: 2px;
+}
+
+.oy-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.oy-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--oy-ink-secondary);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+select,
+textarea,
+.oy-input,
+.oy-select,
+.oy-textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: var(--oy-radius-sm);
+  border: 1px solid rgba(244, 244, 245, 0.11);
+  background: var(--oy-canvas-subtle);
+  color: var(--oy-ink);
+  font-family: var(--oy-font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+textarea,
+.oy-textarea {
+  min-height: 88px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"])::placeholder,
+textarea::placeholder,
+.oy-input::placeholder,
+.oy-textarea::placeholder {
+  color: var(--oy-ink-muted);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled),
+.oy-input:hover:not(:disabled),
+.oy-select:hover:not(:disabled),
+.oy-textarea:hover:not(:disabled) {
+  border-color: rgba(244, 244, 245, 0.22);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
+select:focus,
+textarea:focus,
+.oy-input:focus,
+.oy-select:focus,
+.oy-textarea:focus {
+  outline: none;
+  border-color: rgba(59, 130, 246, 0.8);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):disabled,
+select:disabled,
+textarea:disabled,
+.oy-input:disabled,
+.oy-select:disabled,
+.oy-textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+input[readonly],
+.oy-input[readonly] {
+  color: var(--oy-ink-secondary);
+}
+
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"],
+.oy-input-error {
+  border-color: rgba(239, 68, 68, 0.65);
+}
+
+input[aria-invalid="true"]:focus,
+select[aria-invalid="true"]:focus,
+textarea[aria-invalid="true"]:focus,
+.oy-input-error:focus {
+  border-color: var(--oy-danger);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
 }
 
 .oy-dropzone {
@@ -265,4 +379,352 @@ html, body {
   color: var(--oy-ink-muted);
   font-size: 12px;
 }
+
+/* Custom Oryven dropdown widget for plugin iframe pages (#164) */
+.oy-cselect {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+}
+.oy-cselect-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: var(--oy-radius-sm);
+  border: 1px solid var(--oy-border-strong);
+  background: var(--oy-canvas-subtle);
+  color: var(--oy-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+.oy-cselect-trigger:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.oy-cselect-trigger:focus-visible {
+  outline: none;
+  border-color: var(--oy-accent);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.28);
+}
+.oy-cselect-caret {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+  flex-shrink: 0;
+  transition: transform 140ms ease;
+}
+.oy-cselect[data-open="true"] .oy-cselect-caret {
+  transform: rotate(180deg);
+}
+.oy-cselect-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 160px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--oy-radius-sm);
+  border: 1px solid var(--oy-border-strong);
+  background: var(--oy-surface);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+.oy-cselect-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--oy-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.oy-cselect-opt:hover,
+.oy-cselect-opt:focus-visible {
+  outline: none;
+  background: rgba(255, 255, 255, 0.08);
+}
+.oy-cselect-opt[aria-selected="true"] {
+  background: var(--oy-accent-soft);
+  color: #dbeafe;
+  font-weight: 600;
+}
+`;
+
+/**
+ * Lightweight zero-dependency progressive enhancement script for plugin iframe UIs (#164).
+ * Automatically upgrades native `<select>` elements into Oryven custom dark-themed dropdowns
+ * while preserving full native value sync, `change` events, label association, and keyboard navigation.
+ */
+export const ORYVEN_PLUGIN_UI_KIT_JS = `(() => {
+  if (window.__oryvenUiKitLoaded) return;
+  window.__oryvenUiKitLoaded = true;
+
+  // Self-inject resilient dropdown styles so cached/custom plugin stylesheets can never break SVG/button sizing (#164, pangolin-guard#1)
+  if (!document.getElementById("oy-cselect-inline-styles")) {
+    const style = document.createElement("style");
+    style.id = "oy-cselect-inline-styles";
+    style.textContent = \`
+      .oy-cselect { position: relative; display: inline-block; width: 100%; }
+      .oy-cselect-trigger {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        width: 100%; min-height: 38px; height: 38px; padding: 0 12px;
+        border-radius: var(--oy-radius-sm, 8px);
+        border: 1px solid var(--oy-border-strong, rgba(244,244,245,0.16));
+        background: var(--oy-canvas-subtle, #141417);
+        color: var(--oy-ink, #f4f4f5);
+        font: inherit; font-size: 13px; line-height: 1.3; text-align: left; cursor: pointer;
+        transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+      }
+      .oy-cselect-trigger:hover:not(:disabled) { border-color: rgba(255,255,255,0.24); }
+      .oy-cselect-trigger:focus-visible { outline: none; border-color: var(--oy-accent, #3b82f6); box-shadow: 0 0 0 2px rgba(59,130,246,0.28); }
+      .oy-cselect-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
+      .oy-cselect-caret {
+        width: 14px !important; height: 14px !important; min-width: 14px !important;
+        max-width: 14px !important; max-height: 14px !important;
+        opacity: 0.7; flex-shrink: 0 !important; display: block !important;
+        transition: transform 140ms ease;
+      }
+      .oy-cselect[data-open="true"] .oy-cselect-caret { transform: rotate(180deg); }
+      .oy-cselect-menu {
+        position: fixed; z-index: 99999; min-width: 140px; max-height: 240px; overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 4px; border-radius: var(--oy-radius-sm, 8px);
+        border: 1px solid var(--oy-border-strong, rgba(244,244,245,0.16));
+        background: var(--oy-surface, #18181b);
+        box-shadow: 0 14px 36px rgba(0,0,0,0.55);
+      }
+      .oy-cselect-opt {
+        display: flex; align-items: center; justify-content: space-between;
+        width: 100%; padding: 7px 10px; border: 0; border-radius: 6px;
+        background: transparent; color: var(--oy-ink, #f4f4f5);
+        font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+      }
+      .oy-cselect-opt:hover, .oy-cselect-opt:focus-visible { outline: none; background: rgba(255,255,255,0.08); }
+      .oy-cselect-opt[aria-selected="true"] { background: var(--oy-accent-soft, rgba(59,130,246,0.16)); color: #dbeafe; font-weight: 600; }
+    \`;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  const nativeValueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+
+  function upgradeSelect(sel) {
+    if (!(sel instanceof HTMLSelectElement) || sel.dataset.oyUpgraded === "1" || sel.multiple) return;
+    sel.dataset.oyUpgraded = "1";
+
+    const wrap = document.createElement("div");
+    wrap.className = "oy-cselect";
+    if (sel.style.width) wrap.style.width = sel.style.width;
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "oy-cselect-trigger";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    if (sel.disabled) trigger.disabled = true;
+
+    const labelSpan = document.createElement("span");
+    labelSpan.style.overflow = "hidden";
+    labelSpan.style.textOverflow = "ellipsis";
+    labelSpan.style.whiteSpace = "nowrap";
+    labelSpan.style.flex = "1";
+    labelSpan.style.minWidth = "0";
+
+    const caret = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    caret.setAttribute("width", "14");
+    caret.setAttribute("height", "14");
+    caret.setAttribute("viewBox", "0 0 24 24");
+    caret.setAttribute("fill", "none");
+    caret.setAttribute("stroke", "currentColor");
+    caret.setAttribute("stroke-width", "2");
+    caret.setAttribute("stroke-linecap", "round");
+    caret.setAttribute("stroke-linejoin", "round");
+    caret.setAttribute("class", "oy-cselect-caret");
+    caret.style.width = "14px";
+    caret.style.height = "14px";
+    caret.style.flexShrink = "0";
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "m6 9 6 6 6-6");
+    caret.appendChild(path);
+
+    trigger.appendChild(labelSpan);
+    trigger.appendChild(caret);
+
+    const menu = document.createElement("div");
+    menu.className = "oy-cselect-menu";
+    menu.setAttribute("role", "listbox");
+    menu.style.display = "none";
+
+    function syncLabel() {
+      const opt = sel.options[sel.selectedIndex];
+      labelSpan.textContent = opt ? opt.textContent : "";
+      trigger.disabled = Boolean(sel.disabled);
+    }
+
+    // Keep label synced when plugin scripts set sel.value programmatically
+    if (nativeValueDesc && nativeValueDesc.get && nativeValueDesc.set) {
+      try {
+        Object.defineProperty(sel, "value", {
+          configurable: true,
+          get() {
+            return nativeValueDesc.get.call(this);
+          },
+          set(v) {
+            nativeValueDesc.set.call(this, v);
+            syncLabel();
+          },
+        });
+      } catch {}
+    }
+
+    let prevFrameHeight = null;
+    const extId = new URLSearchParams(location.search).get("extensionId");
+
+    function closeMenu() {
+      wrap.dataset.open = "false";
+      trigger.setAttribute("aria-expanded", "false");
+      menu.style.display = "none";
+      if (menu.parentNode === document.body) {
+        document.body.removeChild(menu);
+      }
+      if (prevFrameHeight !== null && extId && window.parent !== window) {
+        window.parent.postMessage(
+          { type: "oryven:resize", extensionId: extId, height: prevFrameHeight },
+          location.origin,
+        );
+        prevFrameHeight = null;
+      }
+    }
+
+    function openMenu() {
+      if (sel.disabled) return;
+      menu.textContent = "";
+      const buttons = [];
+      Array.from(sel.options).forEach((opt) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "oy-cselect-opt";
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", opt.value === sel.value ? "true" : "false");
+        btn.textContent = opt.textContent || "";
+        if (opt.disabled) btn.disabled = true;
+        btn.onclick = () => {
+          sel.value = opt.value;
+          syncLabel();
+          sel.dispatchEvent(new Event("input", { bubbles: true }));
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          closeMenu();
+          trigger.focus();
+        };
+        btn.onkeydown = (e) => {
+          const idx = buttons.indexOf(btn);
+          if (e.key === "Escape") {
+            e.preventDefault();
+            closeMenu();
+            trigger.focus();
+          } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            buttons[(idx + 1) % buttons.length]?.focus();
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            buttons[(idx - 1 + buttons.length) % buttons.length]?.focus();
+          }
+        };
+        buttons.push(btn);
+        menu.appendChild(btn);
+      });
+      const rect = trigger.getBoundingClientRect();
+      const menuWidth = Math.max(rect.width, 140);
+      menu.style.width = menuWidth + "px";
+      menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8)) + "px";
+      const estimatedHeight = Math.min(240, sel.options.length * 34 + 12);
+      const neededBottom = Math.ceil(rect.bottom + estimatedHeight + 16);
+      // If inside a compact Oryven plugin iframe (e.g. Watch Providers), temporarily expand iframe height so the full menu is visible without clipping
+      if (extId && window.parent !== window && neededBottom > window.innerHeight) {
+        if (prevFrameHeight === null) prevFrameHeight = window.innerHeight;
+        window.parent.postMessage(
+          { type: "oryven:resize", extensionId: extId, height: neededBottom },
+          location.origin,
+        );
+        menu.style.maxHeight = "240px";
+        menu.style.top = (rect.bottom + 4) + "px";
+      } else {
+        const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 10);
+        const spaceAbove = Math.max(0, rect.top - 10);
+        if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
+          const clampedH = Math.max(76, Math.min(240, spaceAbove));
+          menu.style.maxHeight = clampedH + "px";
+          menu.style.top = Math.max(6, rect.top - Math.min(estimatedHeight, clampedH) - 4) + "px";
+        } else {
+          const clampedH = Math.max(76, Math.min(240, spaceBelow));
+          menu.style.maxHeight = clampedH + "px";
+          menu.style.top = (rect.bottom + 4) + "px";
+        }
+      }
+      document.body.appendChild(menu);
+      menu.style.display = "block";
+      wrap.dataset.open = "true";
+      trigger.setAttribute("aria-expanded", "true");
+      const activeBtn = buttons.find((b) => b.getAttribute("aria-selected") === "true") || buttons[0];
+      activeBtn?.focus();
+    }
+
+    trigger.onclick = () => {
+      if (wrap.dataset.open === "true") closeMenu();
+      else openMenu();
+    };
+    trigger.onkeydown = (e) => {
+      if (e.key === "Escape") closeMenu();
+      if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+        if (wrap.dataset.open !== "true") {
+          e.preventDefault();
+          openMenu();
+        }
+      }
+    };
+    document.addEventListener("mousedown", (e) => {
+      if (wrap.dataset.open === "true" && !wrap.contains(e.target) && !menu.contains(e.target)) {
+        closeMenu();
+      }
+    });
+    window.addEventListener("scroll", (e) => {
+      if (wrap.dataset.open === "true" && e.target !== menu && !menu.contains(e.target)) {
+        closeMenu();
+      }
+    }, true);
+    sel.addEventListener("change", syncLabel);
+
+    sel.style.position = "absolute";
+    sel.style.opacity = "0";
+    sel.style.pointerEvents = "none";
+    sel.style.width = "1px";
+    sel.style.height = "1px";
+    sel.tabIndex = -1;
+
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    wrap.appendChild(trigger);
+    syncLabel();
+  }
+
+  function scan() {
+    document.querySelectorAll("select").forEach(upgradeSelect);
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", scan);
+  } else {
+    scan();
+  }
+  new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+})();
 `;

@@ -4,30 +4,45 @@ import {
   Badge,
   Button,
   buttonVariants,
+  ConfirmDialog,
+  DatePicker,
   Dialog,
   EmptyState,
   Input,
   Pagination,
   Skeleton,
   Textarea,
+  TimePicker,
   useToast,
 } from "@oryven/ui";
-import { AlertCircle, Calendar, Clock, Compass, Pencil, Repeat, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  Calendar,
+  Clock,
+  Compass,
+  MonitorPlay,
+  Pencil,
+  Repeat,
+  Trash2,
+} from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
-  formatDisplayDate,
+  extractActivitySource,
+  formatDisplayDateTime,
   formatEpisodeCode,
   formatReleaseYear,
   localDateInputToIso,
   mediaDetailPath,
   normalizeDisplayMediaType,
   toLocalDateInputValue,
+  toLocalTimeInputValue,
 } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 function groupByMonth(
   items: readonly ActivityEntry[],
@@ -48,19 +63,32 @@ function groupByMonth(
 
 export function HistoryPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { notify } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [page, setPage] = useState(1);
+  const page = useMemo(() => {
+    const parsed = Number(searchParams.get("page"));
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  }, [searchParams]);
+
+  const setPage = (nextPage: number) => {
+    setSearchParams(nextPage > 1 ? { page: String(nextPage) } : {}, { replace: true });
+  };
+
   const [data, setData] = useState<PaginatedActivityResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDeleteEntry, setPendingDeleteEntry] = useState<ActivityEntry | null>(null);
 
   // Edit dialog state
   const [editingEntry, setEditingEntry] = useState<ActivityEntry | null>(null);
   const [editDate, setEditDate] = useState("");
+  const [editTime, setEditTime] = useState("");
+  const [editUnknownDate, setEditUnknownDate] = useState(false);
   const [editIsRewatch, setEditIsRewatch] = useState(false);
+  const [editSource, setEditSource] = useState("");
   const [editNotes, setEditNotes] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -85,12 +113,21 @@ export function HistoryPage() {
     void loadHistory();
   }, [loadHistory]);
 
+  useRealtimeRefresh(["activity"], loadHistory);
+
   const openEditDialog = (entry: ActivityEntry) => {
     setEditingEntry(entry);
     const parsed = entry.watchedAt ? new Date(entry.watchedAt) : null;
-    setEditDate(!parsed || Number.isNaN(parsed.getTime()) ? "" : toLocalDateInputValue(parsed));
+    const isUnknown = !parsed || Number.isNaN(parsed.getTime());
+    setEditUnknownDate(isUnknown);
+    setEditDate(isUnknown ? toLocalDateInputValue() : toLocalDateInputValue(parsed));
+    setEditTime(
+      !isUnknown && parsed && entry.watchedTimeKnown !== false ? toLocalTimeInputValue(parsed) : "",
+    );
     setEditIsRewatch(entry.isRewatch);
-    setEditNotes(entry.notes ?? "");
+    const { source, cleanNotes } = extractActivitySource(entry);
+    setEditSource(source ?? "");
+    setEditNotes(cleanNotes ?? "");
   };
 
   const handleSaveEdit = async (event: FormEvent) => {
@@ -100,8 +137,11 @@ export function HistoryPage() {
     setError(null);
     try {
       await apiClient.updateActivity(editingEntry.id, {
-        watchedAt: editDate.trim() ? localDateInputToIso(editDate) : null,
+        watchedAt:
+          editUnknownDate || !editDate.trim() ? null : localDateInputToIso(editDate, editTime),
+        watchedTimeKnown: !editUnknownDate && Boolean(editDate.trim()) && Boolean(editTime.trim()),
         isRewatch: editIsRewatch,
+        source: editSource.trim() ? editSource.trim() : null,
         notes: editNotes.trim() ? editNotes.trim() : null,
       });
       setEditingEntry(null);
@@ -154,7 +194,7 @@ export function HistoryPage() {
 
         <Link to="/discover" className={buttonVariants({ variant: "secondary" })}>
           <Compass className="h-4 w-4" />
-          Find a title to log
+          {t("history.findTitleToLog")}
         </Link>
       </header>
 
@@ -184,12 +224,12 @@ export function HistoryPage() {
       {!loading && !error && data && data.items.length === 0 && (
         <EmptyState
           icon={<Clock className="h-5 w-5" />}
-          title="No watch history yet"
-          description="Open any movie from Discover or your Library to log your first screening or rewatch."
+          title={t("history.emptyTitle")}
+          description={t("history.emptyDesc")}
           action={
             <Link to="/discover" className={buttonVariants({ size: "sm" })}>
               <Compass className="h-4 w-4" />
-              Explore Discover
+              {t("home.exploreDiscover")}
             </Link>
           }
         />
@@ -206,6 +246,7 @@ export function HistoryPage() {
               <ol className="relative space-y-3 border-l border-ink/[0.1] pl-5 sm:pl-6">
                 {group.entries.map((entry) => {
                   const year = formatReleaseYear(entry.mediaItem?.releaseDate);
+                  const { source, cleanNotes } = extractActivitySource(entry);
                   return (
                     <li
                       key={entry.id}
@@ -250,10 +291,16 @@ export function HistoryPage() {
                                   · {entry.episode.name}
                                 </Badge>
                               )}
+                              {source && (
+                                <Badge variant="neutral">
+                                  <MonitorPlay className="h-3 w-3" />
+                                  {source}
+                                </Badge>
+                              )}
                               {entry.isRewatch && (
                                 <Badge variant="accent">
                                   <Repeat className="h-3 w-3" />
-                                  Rewatch
+                                  {t("history.rewatch")}
                                 </Badge>
                               )}
                             </div>
@@ -262,14 +309,14 @@ export function HistoryPage() {
                               <Calendar className="h-3.5 w-3.5 text-ink-muted" />
                               <span>
                                 {entry.watchedAt
-                                  ? formatDisplayDate(entry.watchedAt)
-                                  : "Unknown date"}
+                                  ? formatDisplayDateTime(entry.watchedAt, entry.watchedTimeKnown)
+                                  : t("history.dateUnknown")}
                               </span>
                             </div>
 
-                            {entry.notes && (
+                            {cleanNotes && (
                               <p className="pt-0.5 text-xs leading-relaxed text-ink-subtle sm:text-sm">
-                                {entry.notes}
+                                {cleanNotes}
                               </p>
                             )}
                           </div>
@@ -279,21 +326,21 @@ export function HistoryPage() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            aria-label="Edit watch entry"
+                            aria-label={`Edit watch entry for ${entry.mediaItem?.title ?? "title"}`}
                             onClick={() => openEditDialog(entry)}
                           >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Edit
+                            <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                            {t("common.edit")}
                           </Button>
                           <Button
                             variant="danger"
                             size="sm"
-                            aria-label="Delete watch entry"
+                            aria-label={`${t("common.delete")} ${entry.mediaItem?.title ?? ""}`}
                             disabled={deletingId === entry.id}
-                            onClick={() => void handleDelete(entry.id)}
+                            onClick={() => setPendingDeleteEntry(entry)}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            {deletingId === entry.id ? "Removing…" : "Delete"}
+                            <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                            {deletingId === entry.id ? t("common.saving") : t("common.delete")}
                           </Button>
                         </div>
                       </div>
@@ -318,21 +365,46 @@ export function HistoryPage() {
       <Dialog
         open={Boolean(editingEntry)}
         onClose={() => setEditingEntry(null)}
-        title={`Edit watch — ${editingEntry?.mediaItem?.title ?? "Movie"}`}
-        description="Update the watch date, rewatch flag, or notes for this timeline entry."
+        title={`${t("history.editWatchTitle")} — ${editingEntry?.mediaItem?.title ?? t("common.movie")}`}
+        description={t("history.editWatchDesc")}
       >
         <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor="edit-watch-date" className="block text-xs font-medium text-ink-subtle">
-              Watch date
+          <div className="space-y-2">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
+              <input
+                type="checkbox"
+                checked={editUnknownDate}
+                onChange={(e) => setEditUnknownDate(e.target.checked)}
+                className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-accent"
+              />
+              {t("history.dateUnknown")}
             </label>
-            <Input
-              id="edit-watch-date"
-              type="date"
-              required
-              value={editDate}
-              onChange={(e) => setEditDate(e.target.value)}
-            />
+            {!editUnknownDate && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edit-watch-date"
+                  className="block text-xs font-medium text-ink-subtle"
+                >
+                  {t("history.watchedAtLabel")}
+                </label>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
+                  <DatePicker
+                    id="edit-watch-date"
+                    value={editDate}
+                    onChange={setEditDate}
+                    locale={locale}
+                    aria-label={t("history.watchedAtLabel")}
+                  />
+                  <TimePicker
+                    value={editTime}
+                    onChange={setEditTime}
+                    locale={locale}
+                    aria-label={locale === "it" ? "Ora (opzionale)" : "Time (optional)"}
+                    className="sm:w-32"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
@@ -342,12 +414,29 @@ export function HistoryPage() {
               onChange={(e) => setEditIsRewatch(e.target.checked)}
               className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
             />
-            Mark as rewatch
+            {t("logModal.isRewatch")}
           </label>
 
           <div className="space-y-1.5">
+            <label
+              htmlFor="edit-watch-source"
+              className="block text-xs font-medium text-ink-subtle"
+            >
+              {t("logModal.where")}
+            </label>
+            <Input
+              id="edit-watch-source"
+              type="text"
+              maxLength={120}
+              value={editSource}
+              onChange={(e) => setEditSource(e.target.value)}
+              placeholder={t("logModal.wherePlaceholder")}
+            />
+          </div>
+
+          <div className="space-y-1.5">
             <label htmlFor="edit-watch-notes" className="block text-xs font-medium text-ink-subtle">
-              Notes
+              {t("history.notesLabel")}
             </label>
             <Textarea
               id="edit-watch-notes"
@@ -355,20 +444,35 @@ export function HistoryPage() {
               maxLength={10000}
               value={editNotes}
               onChange={(e) => setEditNotes(e.target.value)}
-              placeholder="Viewing notes…"
+              placeholder={t("logModal.notesPlaceholder")}
             />
           </div>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <Button variant="ghost" onClick={() => setEditingEntry(null)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={savingEdit}>
-              {savingEdit ? "Saving…" : "Save changes"}
+              {savingEdit ? t("common.saving") : t("common.save")}
             </Button>
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteEntry)}
+        onClose={() => setPendingDeleteEntry(null)}
+        onConfirm={async () => {
+          if (!pendingDeleteEntry) return;
+          const targetId = pendingDeleteEntry.id;
+          setPendingDeleteEntry(null);
+          await handleDelete(targetId);
+        }}
+        title={t("history.deleteConfirmTitle")}
+        description={t("history.deleteConfirmDesc")}
+        confirmLabel={t("common.delete")}
+        busy={Boolean(deletingId)}
+      />
     </div>
   );
 }

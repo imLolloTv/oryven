@@ -8,9 +8,10 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmDialog,
+  cn,
   Input,
   Skeleton,
-  Tabs,
   useToast,
 } from "@oryven/ui";
 import {
@@ -31,6 +32,7 @@ import {
   Trash2,
   User,
 } from "lucide-react";
+import * as m from "motion/react-m";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { NotificationChannelsPanel } from "../components/notifications/NotificationChannelsPanel.tsx";
@@ -99,6 +101,10 @@ export function SettingsPage() {
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [confirmLogoutAllOpen, setConfirmLogoutAllOpen] = useState(false);
+  const [pendingRevokeKey, setPendingRevokeKey] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const [exportingData, setExportingData] = useState(false);
   const [restoringData, setRestoringData] = useState(false);
   const [restorePreview, setRestorePreview] = useState<{
@@ -354,487 +360,568 @@ export function SettingsPage() {
   };
 
   const tabs = [
-    { value: "account" as const, label: "Account", icon: <User className="h-3.5 w-3.5" /> },
-    { value: "privacy" as const, label: "Privacy", icon: <Lock className="h-3.5 w-3.5" /> },
+    {
+      value: "account" as const,
+      label: t("settings.tabAccount"),
+      icon: <User className="h-3.5 w-3.5" />,
+    },
+    {
+      value: "privacy" as const,
+      label: t("settings.tabPrivacy"),
+      icon: <Lock className="h-3.5 w-3.5" />,
+    },
     {
       value: "sessions" as const,
-      label: "Security & Sessions",
+      label: t("settings.tabSessions"),
       icon: <Shield className="h-3.5 w-3.5" />,
     },
     {
       value: "api-keys" as const,
-      label: "API Keys & Apps",
+      label: t("settings.tabApiKeys"),
       icon: <KeyRound className="h-3.5 w-3.5" />,
     },
     {
       value: "notifications" as const,
-      label: "Notifications",
+      label: t("settings.tabNotifications"),
       icon: <Bell className="h-3.5 w-3.5" />,
     },
   ];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-7">
+    <div className="mx-auto max-w-5xl space-y-7">
       <header className="space-y-1 border-b border-ink/[0.09] pb-5">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Settings</h1>
-        <p className="text-sm text-ink-secondary">
-          Manage your account identity, active sessions, and personal data exports.
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+          {t("settings.title")}
+        </h1>
+        <p className="text-sm text-ink-secondary">{t("settings.subtitle")}</p>
       </header>
 
-      <Tabs ariaLabel="Settings sections" items={tabs} value={activeTab} onChange={setActiveTab} />
-
-      {/* Account Tab */}
-      {activeTab === "account" && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Profile &amp; Username</CardTitle>
-            <CardDescription>
-              Update your unique Oryven username, display name, or avatar URL.
-            </CardDescription>
-          </CardHeader>
-
-          <CardContent>
-            <form onSubmit={(e) => void handleSaveProfile(e)} className="space-y-5">
-              <UsernameField
-                id="settings-username"
-                value={username}
-                currentUsername={user?.username}
-                onChange={(next) => {
-                  setUsername(next);
-                  setProfileSaved(false);
-                }}
-                onValidityChange={setUsernameValid}
-                disabled={savingProfile}
-              />
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="profile-display-name"
-                    className="block text-xs font-medium text-ink-subtle"
-                  >
-                    Display name
-                  </label>
-                  <Input
-                    id="profile-display-name"
-                    type="text"
-                    maxLength={128}
-                    value={displayName}
-                    onChange={(e) => {
-                      setDisplayName(e.target.value);
-                      setProfileSaved(false);
-                    }}
-                    placeholder="How your name appears in Oryven"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="profile-avatar-url"
-                    className="block text-xs font-medium text-ink-subtle"
-                  >
-                    Avatar URL
-                  </label>
-                  <Input
-                    id="profile-avatar-url"
-                    type="url"
-                    maxLength={2048}
-                    value={avatarUrl}
-                    onChange={(e) => {
-                      setAvatarUrl(e.target.value);
-                      setProfileSaved(false);
-                    }}
-                    placeholder="https://…"
-                  />
-                </div>
-              </div>
-
-              {profileError && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
-                  <span>{profileError}</span>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" disabled={savingProfile || !usernameValid}>
-                  {savingProfile ? "Saving…" : "Save profile"}
-                </Button>
-                {profileSaved && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
-                    <Check className="h-3.5 w-3.5" />
-                    Saved
-                  </span>
+      <div className="grid gap-6 lg:grid-cols-[230px_1fr] lg:items-start lg:gap-8">
+        {/* Responsive Settings Navigation: horizontal scroll on mobile, sticky vertical rail on desktop */}
+        <div
+          role="tablist"
+          aria-label={t("settings.title")}
+          className="shelf-scroll flex flex-nowrap items-center gap-1 overflow-x-auto rounded-xl border border-ink/[0.09] bg-canvas-subtle p-1.5 lg:sticky lg:top-20 lg:flex-col lg:items-stretch lg:overflow-visible"
+        >
+          {tabs.map((tab) => {
+            const active = tab.value === activeTab;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.value)}
+                className={cn(
+                  "relative inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium whitespace-nowrap transition-[background-color,color,transform] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:w-full lg:text-[13px]",
+                  active
+                    ? "text-accent-hover"
+                    : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
                 )}
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
-
-      {activeTab === "account" && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Globe className="h-4 w-4 text-accent" />
-              {t("settings.languageTitle")}
-            </CardTitle>
-            <CardDescription>{t("settings.languageDesc")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <fieldset className="flex flex-wrap gap-2 border-0 p-0">
-              <legend className="sr-only">{t("settings.languageLabel")}</legend>
-              {SUPPORTED_LOCALES.map((entry) => {
-                const selected = locale === entry.code;
-                return (
-                  <Button
-                    key={entry.code}
-                    type="button"
-                    aria-pressed={selected}
-                    variant={selected ? "primary" : "secondary"}
-                    size="sm"
-                    onClick={() => {
-                      const nextLocale = entry.code as SupportedLocale;
-                      setLocale(nextLocale);
-                      notify(t("settings.languageUpdated", { language: entry.label }), "success");
-                      void apiClient
-                        .updateMyProfile({ locale: nextLocale })
-                        .then((updated) => setUserProfile(updated))
-                        .catch(() => undefined);
-                    }}
-                  >
-                    {entry.label} ({entry.code.toUpperCase()})
-                  </Button>
-                );
-              })}
-            </fieldset>
-          </CardContent>
-        </Card>
-      )}
-
-      {activeTab === "account" && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Portable Data Export &amp; Restore</CardTitle>
-            <CardDescription>
-              Download your personal library, watch history, collections, and goals as a portable
-              JSON file (separated from shared catalog metadata), or restore an Oryven backup
-              idempotently.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                variant="secondary"
-                disabled={exportingData}
-                onClick={() => void handleExportPersonalData()}
               >
-                <Download className="h-4 w-4" />
-                {exportingData ? "Preparing export…" : "Export personal data (JSON)"}
-              </Button>
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-ink/[0.12] bg-surface-elevated px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover">
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  className="hidden"
-                  disabled={restoringData}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0] ?? null;
-                    void handleSelectBackupFile(file);
-                    e.target.value = "";
-                  }}
-                />
-                <span>{restoringData ? "Inspecting backup…" : "Restore from JSON backup…"}</span>
-              </label>
-            </div>
-
-            {restorePreview && (
-              <div className="space-y-2.5 rounded-xl border border-accent/35 bg-accent/10 p-3.5 text-xs">
-                <div className="font-medium text-ink">
-                  Ready to restore: <span className="font-mono">{restorePreview.filename}</span>
-                </div>
-                <div className="text-ink-secondary">
-                  {restorePreview.libraryRestored} matched library items ·{" "}
-                  {restorePreview.collectionsRestored} collections · {restorePreview.goalsRestored}{" "}
-                  goals
-                  {restorePreview.libraryUnmatched > 0
-                    ? ` (${restorePreview.libraryUnmatched} unmatched external IDs skipped)`
-                    : ""}
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    disabled={restoringData}
-                    onClick={() => void handleConfirmRestore()}
-                  >
-                    {restoringData ? "Restoring…" : "Confirm restore"}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setRestorePreview(null)}>
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Sessions Tab */}
-      {activeTab === "sessions" && (
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <CardTitle>Active sessions</CardTitle>
-                <CardDescription className="mt-1">
-                  Every device signed into your Oryven account. Revoking the current session signs
-                  you out immediately.
-                </CardDescription>
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={loggingOutAll || sessions.length === 0}
-                onClick={() => void handleLogoutAll()}
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                {loggingOutAll ? "Signing out…" : "Revoke all sessions"}
-              </Button>
-            </div>
-          </CardHeader>
-
-          <CardContent className="space-y-3">
-            {sessionsError && (
-              <div
-                role="alert"
-                className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
-              >
-                {sessionsError}
-              </div>
-            )}
-
-            {loadingSessions ? (
-              <div className="space-y-2.5">
-                <Skeleton className="h-16 w-full rounded-xl" />
-                <Skeleton className="h-16 w-full rounded-xl" />
-              </div>
-            ) : sessions.length === 0 ? (
-              <p className="text-sm text-ink-secondary">No active sessions found.</p>
-            ) : (
-              <ul className="space-y-2.5">
-                {sessions.map((item) => {
-                  const device = detectSessionDevice(item.userAgent);
-                  const DeviceIcon =
-                    device.type === "mobile"
-                      ? Smartphone
-                      : device.type === "tablet"
-                        ? Tablet
-                        : device.type === "desktop"
-                          ? Laptop
-                          : Globe;
-                  return (
-                    <li
-                      key={item.id}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <DeviceIcon
-                            aria-hidden="true"
-                            className="h-4 w-4 shrink-0 text-ink-secondary"
-                          />
-                          <span
-                            className="text-sm font-medium text-ink"
-                            title={item.userAgent ?? undefined}
-                          >
-                            {device.label}
-                          </span>
-                          {item.isCurrent && <Badge variant="success">Current session</Badge>}
-                        </div>
-                        <div className="text-xs text-ink-secondary tabular-nums">
-                          {item.ipAddress ? `IP ${item.ipAddress} · ` : ""}
-                          Last active {new Date(item.lastSeenAt).toLocaleString()} · Expires{" "}
-                          {new Date(item.expiresAt).toLocaleDateString()}
-                        </div>
-                        {item.userAgent && device.label !== item.userAgent && (
-                          <div className="truncate text-[11px] text-ink-muted">
-                            {item.userAgent}
-                          </div>
-                        )}
-                      </div>
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        disabled={revokingId === item.id}
-                        onClick={() => void handleRevokeSession(item.id)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        {revokingId === item.id ? "Revoking…" : "Revoke"}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Personal API Keys & Connected Apps Tab (#14) */}
-      {activeTab === "api-keys" && (
-        <div className="space-y-5">
-          <Card>
-            <CardHeader>
-              <CardTitle>Personal API Keys</CardTitle>
-              <CardDescription>
-                Create scoped, revocable Bearer tokens (<code>ory_pat_…</code>) for plugins,
-                scripts, webhooks, and MCP clients. Tokens are stored hashed with SHA-256 and shown
-                only once.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <form onSubmit={(e) => void handleCreateApiKey(e)} className="space-y-4">
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input
-                    value={newKeyName}
-                    onChange={(e) => setNewKeyName(e.target.value)}
-                    placeholder="Key label (e.g. MCP Client, Jellyfin Sync)"
-                    aria-label="API key name"
-                    maxLength={128}
-                    required
+                {active && (
+                  <m.span
+                    layoutId="settings-tab-active"
+                    transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.75 }}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-lg bg-accent/16 ring-1 ring-inset ring-accent/35"
                   />
-                  <Button type="submit" disabled={creatingKey || !newKeyName.trim()}>
-                    <Plus className="h-4 w-4" />
-                    {creatingKey ? "Creating…" : "Create API key"}
-                  </Button>
-                </div>
+                )}
+                <span
+                  className={cn(
+                    "relative z-10 shrink-0",
+                    active ? "text-accent-hover" : "text-ink-muted",
+                  )}
+                >
+                  {tab.icon}
+                </span>
+                <span className="relative z-10 truncate">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
 
-                <div className="flex flex-wrap gap-2">
-                  {API_KEY_SCOPES.map((scope) => {
-                    const checked = newKeyScopes.includes(scope);
-                    return (
+        <div className="min-w-0 space-y-6">
+          {/* Account Tab */}
+          {activeTab === "account" && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t("settings.profileCardTitle")}</CardTitle>
+                <CardDescription>{t("settings.profileCardDesc")}</CardDescription>
+              </CardHeader>
+
+              <CardContent>
+                <form onSubmit={(e) => void handleSaveProfile(e)} className="space-y-5">
+                  <UsernameField
+                    id="settings-username"
+                    value={username}
+                    currentUsername={user?.username}
+                    onChange={(next) => {
+                      setUsername(next);
+                      setProfileSaved(false);
+                    }}
+                    onValidityChange={setUsernameValid}
+                    disabled={savingProfile}
+                  />
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
                       <label
-                        key={scope}
-                        className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-ink/[0.09] bg-canvas-subtle px-2.5 py-1.5 text-xs text-ink-subtle"
+                        htmlFor="profile-display-name"
+                        className="block text-xs font-medium text-ink-subtle"
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setNewKeyScopes((prev) =>
-                              checked ? prev.filter((s) => s !== scope) : [...prev, scope],
-                            )
-                          }
-                          className="h-3.5 w-3.5 rounded accent-ink"
-                        />
-                        <code>{scope}</code>
+                        {t("settings.displayNameLabel")}
                       </label>
+                      <Input
+                        id="profile-display-name"
+                        type="text"
+                        maxLength={128}
+                        value={displayName}
+                        onChange={(e) => {
+                          setDisplayName(e.target.value);
+                          setProfileSaved(false);
+                        }}
+                        placeholder={t("onboarding.displayNamePlaceholder")}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="profile-avatar-url"
+                        className="block text-xs font-medium text-ink-subtle"
+                      >
+                        {t("settings.avatarUrlLabel")}
+                      </label>
+                      <Input
+                        id="profile-avatar-url"
+                        type="url"
+                        maxLength={2048}
+                        value={avatarUrl}
+                        onChange={(e) => {
+                          setAvatarUrl(e.target.value);
+                          setProfileSaved(false);
+                        }}
+                        placeholder="https://…"
+                      />
+                    </div>
+                  </div>
+
+                  {profileError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
+                      <span>{profileError}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button type="submit" disabled={savingProfile || !usernameValid}>
+                      {savingProfile ? t("common.saving") : t("settings.saveProfile")}
+                    </Button>
+                    {profileSaved && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
+                        <Check className="h-3.5 w-3.5" />
+                        {t("settings.saved")}
+                      </span>
+                    )}
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "account" && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-accent" />
+                  {t("settings.languageTitle")}
+                </CardTitle>
+                <CardDescription>{t("settings.languageDesc")}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <fieldset className="flex flex-wrap gap-2 border-0 p-0">
+                  <legend className="sr-only">{t("settings.languageLabel")}</legend>
+                  {SUPPORTED_LOCALES.map((entry) => {
+                    const selected = locale === entry.code;
+                    return (
+                      <Button
+                        key={entry.code}
+                        type="button"
+                        aria-pressed={selected}
+                        variant={selected ? "primary" : "secondary"}
+                        size="sm"
+                        onClick={() => {
+                          const nextLocale = entry.code as SupportedLocale;
+                          setLocale(nextLocale);
+                          notify(
+                            t("settings.languageUpdated", { language: entry.label }),
+                            "success",
+                          );
+                          void apiClient
+                            .updateMyProfile({ locale: nextLocale })
+                            .then((updated) => setUserProfile(updated))
+                            .catch(() => undefined);
+                        }}
+                      >
+                        {entry.label} ({entry.code.toUpperCase()})
+                      </Button>
                     );
                   })}
-                </div>
-              </form>
+                </fieldset>
+              </CardContent>
+            </Card>
+          )}
 
-              {latestCreatedToken && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-ink/40 bg-ink/12 p-3 text-xs text-ink">
-                  <code className="truncate">{latestCreatedToken}</code>
+          {activeTab === "account" && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t("settings.exportTitle")}</CardTitle>
+                <CardDescription>{t("settings.exportDesc")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex flex-wrap items-center gap-3">
                   <Button
-                    size="sm"
                     variant="secondary"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(latestCreatedToken);
-                      notify("API key copied to clipboard.", "success");
-                    }}
+                    disabled={exportingData}
+                    onClick={() => void handleExportPersonalData()}
                   >
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy
+                    <Download className="h-4 w-4" />
+                    {exportingData ? t("settings.exporting") : t("settings.exportBtn")}
+                  </Button>
+                  <label className="inline-flex min-h-11 sm:min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-ink/[0.12] bg-surface-elevated px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-within:ring-2 focus-within:ring-accent focus-within:ring-offset-2 focus-within:ring-offset-canvas">
+                    <input
+                      type="file"
+                      accept="application/json,.json"
+                      className="sr-only"
+                      disabled={restoringData}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] ?? null;
+                        void handleSelectBackupFile(file);
+                        e.target.value = "";
+                      }}
+                    />
+                    <span>
+                      {restoringData ? t("settings.inspectingBackup") : t("settings.restoreBtn")}
+                    </span>
+                  </label>
+                </div>
+
+                {restorePreview && (
+                  <div className="space-y-2.5 rounded-xl border border-accent/35 bg-accent/10 p-3.5 text-xs">
+                    <div className="font-medium text-ink">
+                      {t("settings.readyToRestore")}{" "}
+                      <span className="font-mono">{restorePreview.filename}</span>
+                    </div>
+                    <div className="text-ink-secondary">
+                      {restorePreview.libraryRestored} {t("nav.library")} ·{" "}
+                      {restorePreview.collectionsRestored} {t("nav.collections")} ·{" "}
+                      {restorePreview.goalsRestored} {t("statistics.goalsTitle")}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        disabled={restoringData}
+                        onClick={() => void handleConfirmRestore()}
+                      >
+                        {restoringData ? t("settings.restoring") : t("settings.confirmRestore")}
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setRestorePreview(null)}>
+                        {t("common.cancel")}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Sessions Tab */}
+          {activeTab === "sessions" && (
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <CardTitle>{t("settings.sessionsTitle")}</CardTitle>
+                    <CardDescription className="mt-1">{t("settings.sessionsDesc")}</CardDescription>
+                  </div>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={loggingOutAll || sessions.length === 0}
+                    onClick={() => setConfirmLogoutAllOpen(true)}
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    {loggingOutAll ? t("settings.signingOut") : t("settings.revokeAllSessions")}
                   </Button>
                 </div>
-              )}
+              </CardHeader>
 
-              {loadingKeys ? (
-                <Skeleton className="h-16 w-full rounded-xl" />
-              ) : apiKeys.length === 0 ? (
-                <p className="text-xs text-ink-secondary">No personal API keys created yet.</p>
-              ) : (
-                <ul className="space-y-2.5">
-                  {apiKeys.map((item) => (
-                    <li
-                      key={item.id}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 text-xs sm:flex-row sm:items-center"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-ink">{item.name}</span>
-                          <code className="text-ink-secondary">{item.keyPrefix}…</code>
-                          {item.revokedAt ? (
-                            <Badge variant="danger">Revoked</Badge>
-                          ) : (
-                            <Badge variant="success">Active</Badge>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {item.scopes.map((s) => (
-                            <Badge key={s} variant="neutral">
-                              {s}
-                            </Badge>
-                          ))}
-                        </div>
-                        <div className="text-[11px] text-ink-muted tabular-nums">
-                          Created {new Date(item.createdAt).toLocaleDateString()}
-                          {item.lastUsedAt
-                            ? ` · Last used ${new Date(item.lastUsedAt).toLocaleString()}`
-                            : " · Never used"}
-                        </div>
-                      </div>
+              <CardContent className="space-y-3">
+                {sessionsError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
+                  >
+                    {sessionsError}
+                  </div>
+                )}
 
-                      {!item.revokedAt && (
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() => void handleRevokeApiKey(item.id)}
+                {loadingSessions ? (
+                  <div className="space-y-2.5">
+                    <Skeleton className="h-16 w-full rounded-xl" />
+                    <Skeleton className="h-16 w-full rounded-xl" />
+                  </div>
+                ) : sessions.length === 0 ? (
+                  <p className="text-sm text-ink-secondary">{t("settings.noSessions")}</p>
+                ) : (
+                  <ul className="space-y-2.5">
+                    {sessions.map((item) => {
+                      const device = detectSessionDevice(item.userAgent);
+                      const DeviceIcon =
+                        device.type === "mobile"
+                          ? Smartphone
+                          : device.type === "tablet"
+                            ? Tablet
+                            : device.type === "desktop"
+                              ? Laptop
+                              : Globe;
+                      return (
+                        <li
+                          key={item.id}
+                          className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4 sm:flex-row sm:items-center"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Revoke
-                        </Button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <DeviceIcon
+                                aria-hidden="true"
+                                className="h-4 w-4 shrink-0 text-ink-secondary"
+                              />
+                              <span
+                                className="text-sm font-medium text-ink"
+                                title={item.userAgent ?? undefined}
+                              >
+                                {device.label}
+                              </span>
+                              {item.isCurrent && (
+                                <Badge variant="success">{t("settings.currentSession")}</Badge>
+                              )}
+                            </div>
+                            <div className="text-xs text-ink-secondary tabular-nums">
+                              {item.ipAddress ? `IP ${item.ipAddress} · ` : ""}
+                              Last active {new Date(item.lastSeenAt).toLocaleString()} · Expires{" "}
+                              {new Date(item.expiresAt).toLocaleDateString()}
+                            </div>
+                            {item.userAgent && device.label !== item.userAgent && (
+                              <div className="truncate text-[11px] text-ink-muted">
+                                {item.userAgent}
+                              </div>
+                            )}
+                          </div>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            disabled={revokingId === item.id}
+                            onClick={() => void handleRevokeSession(item.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {revokingId === item.id ? t("settings.revoking") : t("settings.revoke")}
+                          </Button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
-          {/* Connected Apps, OAuth & MCP Integration (#14) */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Connected Apps, OAuth &amp; MCP Clients</CardTitle>
-              <CardDescription>
-                Connect external scripts, importer plugins, or MCP assistants to your Oryven account
-                using a scoped Personal API Key above.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs text-ink-secondary">
-              <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 font-mono text-[11px] text-ink">
-                <div>
-                  Base URL:{" "}
-                  {typeof window !== "undefined" ? `${window.location.origin}/api/v1` : "/api/v1"}
-                </div>
-                <div>Header: Authorization: Bearer ory_pat_&lt;your-personal-key&gt;</div>
-              </div>
-              <p className="text-ink-muted">
-                Every Personal API Key is strictly isolated to your account via PostgreSQL RLS and
-                can be revoked immediately at any time.
-              </p>
-            </CardContent>
-          </Card>
+          {/* Personal API Keys & Connected Apps Tab (#14) */}
+          {activeTab === "api-keys" && (
+            <div className="space-y-5">
+              <Card>
+                <CardHeader>
+                  <CardTitle>{t("settings.apiKeysTitle")}</CardTitle>
+                  <CardDescription>{t("settings.apiKeysDesc")}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-5">
+                  <form onSubmit={(e) => void handleCreateApiKey(e)} className="space-y-4">
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Input
+                        value={newKeyName}
+                        onChange={(e) => setNewKeyName(e.target.value)}
+                        placeholder={t("settings.apiKeyPlaceholder")}
+                        aria-label={t("settings.apiKeysTitle")}
+                        maxLength={128}
+                        required
+                      />
+                      <Button type="submit" disabled={creatingKey || !newKeyName.trim()}>
+                        <Plus className="h-4 w-4" />
+                        {creatingKey ? t("settings.creatingKey") : t("settings.createApiKey")}
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {API_KEY_SCOPES.map((scope) => {
+                        const checked = newKeyScopes.includes(scope);
+                        return (
+                          <label
+                            key={scope}
+                            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-ink/[0.09] bg-canvas-subtle px-2.5 py-1.5 text-xs text-ink-subtle"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setNewKeyScopes((prev) =>
+                                  checked ? prev.filter((s) => s !== scope) : [...prev, scope],
+                                )
+                              }
+                              className="h-3.5 w-3.5 rounded accent-ink"
+                            />
+                            <code>{scope}</code>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </form>
+
+                  {latestCreatedToken && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-ink/40 bg-ink/12 p-3 text-xs text-ink">
+                      <code className="truncate">{latestCreatedToken}</code>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(latestCreatedToken);
+                          notify("API key copied to clipboard.", "success");
+                        }}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy
+                      </Button>
+                    </div>
+                  )}
+
+                  {loadingKeys ? (
+                    <Skeleton className="h-16 w-full rounded-xl" />
+                  ) : apiKeys.length === 0 ? (
+                    <p className="text-xs text-ink-secondary">No personal API keys created yet.</p>
+                  ) : (
+                    <ul className="space-y-2.5">
+                      {apiKeys.map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 text-xs sm:flex-row sm:items-center"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-ink">{item.name}</span>
+                              <code className="text-ink-secondary">{item.keyPrefix}…</code>
+                              {item.revokedAt ? (
+                                <Badge variant="danger">Revoked</Badge>
+                              ) : (
+                                <Badge variant="success">Active</Badge>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {item.scopes.map((s) => (
+                                <Badge key={s} variant="neutral">
+                                  {s}
+                                </Badge>
+                              ))}
+                            </div>
+                            <div className="text-[11px] text-ink-muted tabular-nums">
+                              Created {new Date(item.createdAt).toLocaleDateString()}
+                              {item.lastUsedAt
+                                ? ` · Last used ${new Date(item.lastUsedAt).toLocaleString()}`
+                                : " · Never used"}
+                            </div>
+                          </div>
+
+                          {!item.revokedAt && (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => setPendingRevokeKey({ id: item.id, name: item.name })}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Revoke
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Connected Apps, OAuth & MCP Integration (#14) */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">
+                    Connected Apps, OAuth &amp; MCP Clients
+                  </CardTitle>
+                  <CardDescription>
+                    Connect external scripts, importer plugins, or MCP assistants to your Oryven
+                    account using a scoped Personal API Key above.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-ink-secondary">
+                  <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 font-mono text-[11px] text-ink">
+                    <div>
+                      Base URL:{" "}
+                      {typeof window !== "undefined"
+                        ? `${window.location.origin}/api/v1`
+                        : "/api/v1"}
+                    </div>
+                    <div>Header: Authorization: Bearer ory_pat_&lt;your-personal-key&gt;</div>
+                  </div>
+                  <p className="text-ink-muted">
+                    Every Personal API Key is strictly isolated to your personal account and can be
+                    revoked immediately at any time.
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+          {activeTab === "privacy" && <PrivacySettingsPanel />}
+          {activeTab === "notifications" && <NotificationChannelsPanel />}
         </div>
-      )}
-      {activeTab === "privacy" && <PrivacySettingsPanel />}
-      {activeTab === "notifications" && <NotificationChannelsPanel />}
+      </div>
+
+      <ConfirmDialog
+        open={confirmLogoutAllOpen}
+        onClose={() => setConfirmLogoutAllOpen(false)}
+        onConfirm={async () => {
+          setConfirmLogoutAllOpen(false);
+          await handleLogoutAll();
+        }}
+        title={t("settings.revokeAllConfirmTitle")}
+        description={t("settings.revokeAllConfirmDesc")}
+        confirmLabel={t("settings.revokeAllSessions")}
+        busy={loggingOutAll}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingRevokeKey)}
+        onClose={() => setPendingRevokeKey(null)}
+        onConfirm={async () => {
+          if (!pendingRevokeKey) return;
+          const id = pendingRevokeKey.id;
+          setPendingRevokeKey(null);
+          await handleRevokeApiKey(id);
+        }}
+        title={
+          pendingRevokeKey
+            ? t("settings.revokeKeyConfirmTitleNamed", { name: pendingRevokeKey.name })
+            : t("settings.revokeKeyConfirmTitle")
+        }
+        description={t("settings.revokeKeyConfirmDesc")}
+        confirmLabel={t("settings.revokeKeyConfirmBtn")}
+      />
     </div>
   );
 }

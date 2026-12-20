@@ -1,14 +1,21 @@
 import type { TvSeasonSummary } from "@oryven/shared";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, ProgressBar } from "@oryven/ui";
-import { Clock, Repeat, Trash2 } from "lucide-react";
+import { Clock, MonitorPlay, Repeat, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import { useI18n } from "../../i18n/I18nContext.tsx";
-import { formatDisplayDate, formatEpisodeCode, formatRuntime } from "../../lib/media.ts";
+import {
+  extractActivitySource,
+  formatDisplayDateTime,
+  formatEpisodeCode,
+  formatRuntime,
+} from "../../lib/media.ts";
 
 export interface ActivityTimelineItem {
   id: string;
   watchedAt: string | null;
+  watchedTimeKnown?: boolean;
   isRewatch: boolean;
+  source?: string | null;
   notes: string | null;
   episode?: {
     seasonNumber: number;
@@ -157,50 +164,59 @@ export function MediaActivityTab({
                     {monthLabel} ({items.length})
                   </div>
                   <ul className="space-y-2">
-                    {items.map((act) => (
-                      <li
-                        key={act.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
-                      >
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-medium text-ink tabular-nums">
-                              {formatDisplayDate(act.watchedAt)}
-                            </span>
-                            {act.episode && (
-                              <Badge variant="info">
-                                {formatEpisodeCode(
-                                  act.episode.seasonNumber,
-                                  act.episode.episodeNumber,
-                                )}
-                              </Badge>
-                            )}
-                            {act.episode?.name && (
-                              <span className="truncate text-ink-secondary">
-                                {act.episode.name}
+                    {items.map((act) => {
+                      const { source, cleanNotes } = extractActivitySource(act);
+                      return (
+                        <li
+                          key={act.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-medium text-ink tabular-nums">
+                                {formatDisplayDateTime(act.watchedAt, act.watchedTimeKnown)}
                               </span>
-                            )}
-                            {act.isRewatch && (
-                              <Badge variant="accent">
-                                <Repeat className="h-2.5 w-2.5" />
-                                {t("history.rewatch")}
-                              </Badge>
-                            )}
+                              {act.episode && (
+                                <Badge variant="info">
+                                  {formatEpisodeCode(
+                                    act.episode.seasonNumber,
+                                    act.episode.episodeNumber,
+                                  )}
+                                </Badge>
+                              )}
+                              {act.episode?.name && (
+                                <span className="truncate text-ink-secondary">
+                                  {act.episode.name}
+                                </span>
+                              )}
+                              {source && (
+                                <Badge variant="neutral">
+                                  <MonitorPlay className="h-2.5 w-2.5" />
+                                  {source}
+                                </Badge>
+                              )}
+                              {act.isRewatch && (
+                                <Badge variant="accent">
+                                  <Repeat className="h-2.5 w-2.5" />
+                                  {t("history.rewatch")}
+                                </Badge>
+                              )}
+                            </div>
+                            {cleanNotes && <p className="text-ink-muted">{cleanNotes}</p>}
                           </div>
-                          {act.notes && <p className="text-ink-muted">{act.notes}</p>}
-                        </div>
-                        {onDeleteActivity && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label="Delete watch entry"
-                            onClick={() => void onDeleteActivity(act.id)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5 text-state-crimson-soft" />
-                          </Button>
-                        )}
-                      </li>
-                    ))}
+                          {onDeleteActivity && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label="Delete watch entry"
+                              onClick={() => void onDeleteActivity(act.id)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-state-crimson-soft" />
+                            </Button>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               ))}

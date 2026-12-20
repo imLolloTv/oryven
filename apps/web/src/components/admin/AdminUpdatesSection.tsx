@@ -1,0 +1,493 @@
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Select,
+  Skeleton,
+  useToast,
+} from "@oryven/ui";
+import {
+  AlertTriangle,
+  ArrowUpCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  History,
+  RefreshCw,
+  ShieldAlert,
+} from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useI18n } from "../../i18n/I18nContext.tsx";
+import { useRealtimeRefresh } from "../../realtime/RealtimeContext.tsx";
+
+interface ReleaseEntry {
+  version: string;
+  tagName: string;
+  name: string;
+  body: string;
+  url: string;
+  prerelease: boolean;
+  publishedAt: string;
+  isBreaking: boolean;
+}
+
+interface UpdateStatusResponse {
+  currentVersion: string;
+  channel: "stable" | "beta";
+  updateAvailable: boolean;
+  latestVersion: string | null;
+  latestReleaseUrl: string | null;
+  latestReleaseNotes: string | null;
+  latestPublishedAt: string | null;
+  latestIsBreaking: boolean;
+  checkIntervalHours: number;
+  lastCheckedAt: string | null;
+  autoUpdateEnabled: boolean;
+  autoUpdateWindowStart: number;
+  autoUpdateWindowEnd: number;
+  autoUpdateWebhookConfigured: boolean;
+  lastAutoUpdateAt: string | null;
+  lastAutoUpdateStatus: string | null;
+  lastAutoUpdateMessage: string | null;
+  releases: ReleaseEntry[];
+}
+
+const UTC_HOURS = [
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+] as const;
+
+function SafeReleaseNotes({ markdown }: { markdown: string }) {
+  const lines = markdown.split(/\r?\n/);
+  const keyed = lines.map((rawLine, pos) => ({
+    rawLine,
+    key: `ln-${pos}-${rawLine.slice(0, 24)}`,
+  }));
+  return (
+    <div className="space-y-1.5 text-xs text-ink-secondary">
+      {keyed.map(({ rawLine, key }) => {
+        const line = rawLine.trim();
+        if (!line) return null;
+        if (line.startsWith("### ")) {
+          return (
+            <h4 key={key} className="pt-1 text-xs font-semibold text-ink">
+              {line.slice(4)}
+            </h4>
+          );
+        }
+        if (line.startsWith("## ")) {
+          return (
+            <h3 key={key} className="pt-1.5 text-xs font-semibold text-ink">
+              {line.slice(3)}
+            </h3>
+          );
+        }
+        if (line.startsWith("- ") || line.startsWith("* ")) {
+          return (
+            <div key={key} className="flex gap-2 pl-2">
+              <span className="text-ink-muted">•</span>
+              <span>{line.slice(2)}</span>
+            </div>
+          );
+        }
+        return <p key={key}>{line}</p>;
+      })}
+    </div>
+  );
+}
+
+export function AdminUpdatesSection() {
+  const { formatDate } = useI18n();
+  const { notify } = useToast();
+
+  const [status, setStatus] = useState<UpdateStatusResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [checking, setChecking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [triggering, setTriggering] = useState(false);
+  const [expandedTag, setExpandedTag] = useState<string | null>(null);
+
+  const [channel, setChannel] = useState<"stable" | "beta">("stable");
+  const [intervalHours, setIntervalHours] = useState("24");
+  const [autoUpdateEnabled, setAutoUpdateEnabled] = useState(false);
+  const [windowStart, setWindowStart] = useState("3");
+  const [windowEnd, setWindowEnd] = useState("5");
+
+  const loadStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/v1/admin/updates/status", { credentials: "include" });
+      if (!res.ok) return;
+      const data = (await res.json()) as UpdateStatusResponse;
+      setStatus(data);
+      setChannel(data.channel);
+      setIntervalHours(String(data.checkIntervalHours));
+      setAutoUpdateEnabled(data.autoUpdateEnabled);
+      setWindowStart(String(data.autoUpdateWindowStart));
+      setWindowEnd(String(data.autoUpdateWindowEnd));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStatus();
+  }, [loadStatus]);
+
+  useRealtimeRefresh(["system"], loadStatus);
+
+  const handleCheckNow = async () => {
+    setChecking(true);
+    try {
+      const res = await fetch("/api/v1/admin/updates/check", {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Failed to check for updates");
+      const data = (await res.json()) as {
+        updateAvailable: boolean;
+        latestVersion: string | null;
+      };
+      notify(
+        data.updateAvailable && data.latestVersion
+          ? `New version v${data.latestVersion} available`
+          : "Oryven is up to date",
+        data.updateAvailable ? "info" : "success",
+      );
+      await loadStatus();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Update check failed", "error");
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const handleSaveSettings = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/api/v1/admin/updates/settings", {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel,
+          checkIntervalHours: Number(intervalHours),
+          autoUpdateEnabled,
+          autoUpdateWindowStart: Number(windowStart),
+          autoUpdateWindowEnd: Number(windowEnd),
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to save update settings");
+      notify("Update settings saved", "success");
+      await loadStatus();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to save settings", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTriggerUpdate = async () => {
+    if (!status?.latestVersion) return;
+    if (
+      status.latestIsBreaking &&
+      !window.confirm(
+        `v${status.latestVersion} includes breaking changes or a major version bump. Have you backed up your database and reviewed the changelog?`,
+      )
+    ) {
+      return;
+    }
+    setTriggering(true);
+    try {
+      const res = await fetch("/api/v1/admin/updates/trigger", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmBreaking: status.latestIsBreaking }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        throw new Error(body.error?.message ?? "Failed to trigger update");
+      }
+      notify(body.message ?? "Update triggered", "success");
+      await loadStatus();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Update trigger failed", "error");
+    } finally {
+      setTriggering(false);
+    }
+  };
+
+  if (loading) {
+    return <Skeleton className="h-44 w-full rounded-xl" />;
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <ArrowUpCircle className="h-4 w-4 text-accent" />
+              Updates &amp; Changelog
+            </CardTitle>
+            <CardDescription className="mt-1">
+              Check GitHub Releases for new Oryven versions, review changelogs, and optionally
+              enable non-breaking automatic updates.
+            </CardDescription>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={checking}
+            onClick={() => void handleCheckNow()}
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={`h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`}
+            />
+            {checking ? "Checking…" : "Check for updates"}
+          </Button>
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-5">
+        {/* Version Banner */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-ink">
+                Current: v{status?.currentVersion ?? "1.0.0"}
+              </span>
+              {status?.updateAvailable && status.latestVersion ? (
+                <Badge variant={status.latestIsBreaking ? "warning" : "accent"}>
+                  <ArrowUpCircle aria-hidden="true" className="h-3 w-3" />v{status.latestVersion}{" "}
+                  available
+                </Badge>
+              ) : (
+                <Badge variant="success">
+                  <CheckCircle2 aria-hidden="true" className="h-3 w-3" />
+                  Up to date
+                </Badge>
+              )}
+              {status?.latestIsBreaking && status.updateAvailable && (
+                <Badge variant="danger">
+                  <ShieldAlert aria-hidden="true" className="h-3 w-3" />
+                  Breaking changes
+                </Badge>
+              )}
+            </div>
+            <p className="text-[11px] text-ink-muted">
+              {status?.lastCheckedAt
+                ? `Last checked ${formatDate(status.lastCheckedAt, {
+                    month: "short",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}`
+                : "Not checked yet"}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {status?.updateAvailable && status.latestReleaseUrl && (
+              <a
+                href={status.latestReleaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+              >
+                Release notes
+                <ExternalLink aria-hidden="true" className="h-3 w-3" />
+              </a>
+            )}
+            {status?.updateAvailable && status.autoUpdateWebhookConfigured && (
+              <Button
+                size="sm"
+                variant={status.latestIsBreaking ? "danger" : "primary"}
+                disabled={triggering}
+                onClick={() => void handleTriggerUpdate()}
+              >
+                {triggering ? "Triggering…" : "Update now"}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Settings Form */}
+        <form
+          onSubmit={(e) => void handleSaveSettings(e)}
+          className="space-y-4 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <label htmlFor="upd-channel" className="text-[11px] font-medium text-ink-secondary">
+                Release channel
+              </label>
+              <Select
+                id="upd-channel"
+                value={channel}
+                onChange={(e) => setChannel(e.target.value === "beta" ? "beta" : "stable")}
+              >
+                <option value="stable">Stable (recommended)</option>
+                <option value="beta">Beta / Pre-releases</option>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="upd-interval" className="text-[11px] font-medium text-ink-secondary">
+                Check interval
+              </label>
+              <Select
+                id="upd-interval"
+                value={intervalHours}
+                onChange={(e) => setIntervalHours(e.target.value)}
+              >
+                <option value="0">Manual only</option>
+                <option value="6">Every 6 hours</option>
+                <option value="24">Daily (recommended)</option>
+                <option value="168">Weekly</option>
+              </Select>
+            </div>
+          </div>
+
+          <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-ink/[0.08] bg-surface p-3">
+            <div className="space-y-0.5">
+              <div className="text-xs font-medium text-ink">
+                Enable opt-in automatic updates (non-breaking only)
+              </div>
+              <p className="text-[11px] text-ink-muted">
+                Off by default. Automatically triggers minor/patch updates during the maintenance
+                window when <code>ORYVEN_AUTO_UPDATE_WEBHOOK_URL</code> (e.g. Watchtower / Portainer
+                / Dockhand) is configured. Major/breaking releases always require manual
+                confirmation.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={autoUpdateEnabled}
+              onChange={(e) => setAutoUpdateEnabled(e.target.checked)}
+              className="mt-1 h-4 w-4 accent-accent"
+            />
+          </label>
+
+          {autoUpdateEnabled && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label
+                  htmlFor="upd-win-start"
+                  className="text-[11px] font-medium text-ink-secondary"
+                >
+                  Maintenance window start (UTC hour)
+                </label>
+                <Select
+                  id="upd-win-start"
+                  value={windowStart}
+                  onChange={(e) => setWindowStart(e.target.value)}
+                >
+                  {UTC_HOURS.map((h) => (
+                    <option key={h} value={String(h)}>
+                      {String(h).padStart(2, "0")}:00 UTC
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="upd-win-end" className="text-[11px] font-medium text-ink-secondary">
+                  Maintenance window end (UTC hour)
+                </label>
+                <Select
+                  id="upd-win-end"
+                  value={windowEnd}
+                  onChange={(e) => setWindowEnd(e.target.value)}
+                >
+                  {UTC_HOURS.map((h) => (
+                    <option key={h} value={String(h)}>
+                      {String(h).padStart(2, "0")}:00 UTC
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+          )}
+
+          {autoUpdateEnabled && !status?.autoUpdateWebhookConfigured && (
+            <div className="flex items-start gap-2 rounded-lg border border-state-amber/30 bg-state-amber/10 p-2.5 text-[11px] text-ink">
+              <AlertTriangle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                No update webhook configured yet. Set <code>ORYVEN_AUTO_UPDATE_WEBHOOK_URL</code> in
+                your container environment to connect Watchtower, Portainer, or Dockhand.
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2">
+            <Button type="submit" size="sm" disabled={saving}>
+              {saving ? "Saving…" : "Save update settings"}
+            </Button>
+            {status?.lastAutoUpdateMessage && (
+              <span className="text-[11px] text-ink-muted">{status.lastAutoUpdateMessage}</span>
+            )}
+          </div>
+        </form>
+
+        {/* Changelog History */}
+        {status?.releases && status.releases.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <History aria-hidden="true" className="h-3.5 w-3.5 text-ink-muted" />
+              Changelog history
+            </div>
+            <div className="divide-y divide-ink/[0.08] rounded-xl border border-ink/[0.09] bg-canvas-subtle">
+              {status.releases.slice(0, 8).map((rel) => {
+                const isExpanded = expandedTag === rel.tagName;
+                return (
+                  <div key={rel.tagName} className="p-3">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTag(isExpanded ? null : rel.tagName)}
+                      className="flex w-full items-center justify-between gap-2 text-left"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-ink">{rel.tagName}</span>
+                        {rel.prerelease && <Badge variant="neutral">Pre-release</Badge>}
+                        {rel.isBreaking && <Badge variant="danger">Breaking</Badge>}
+                        <span className="text-[11px] text-ink-muted">
+                          {formatDate(rel.publishedAt, {
+                            year: "numeric",
+                            month: "short",
+                            day: "numeric",
+                          })}
+                        </span>
+                      </div>
+                      {isExpanded ? (
+                        <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 text-ink-muted" />
+                      ) : (
+                        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-ink-muted" />
+                      )}
+                    </button>
+                    {isExpanded && (
+                      <div className="mt-3 border-t border-ink/[0.08] pt-2.5">
+                        {rel.body ? (
+                          <SafeReleaseNotes markdown={rel.body} />
+                        ) : (
+                          <p className="text-xs text-ink-muted">No release notes provided.</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

@@ -1,6 +1,6 @@
 {
   "name": "oryven",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "Self-hosted, open-source, multi-user media tracking platform",
@@ -26,9 +26,9 @@
     "db:migrate": "bun --filter @oryven/database db:migrate"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@types/bun": "1.4.5",
-    "typescript": "5.8.3",
+    "typescript": "7.0.2",
     "vitest": "5.1.2"
   }
 }

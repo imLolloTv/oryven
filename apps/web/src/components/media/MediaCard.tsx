@@ -1,6 +1,6 @@
 import type { LibraryStatus } from "@oryven/shared";
 import { cn, ProgressBar } from "@oryven/ui";
-import { Bookmark, Check, Star, Tv } from "lucide-react";
+import { Bookmark, Database, Star, Tv } from "lucide-react";
 import { Link } from "react-router-dom";
 import { LIBRARY_STATUS_LABELS } from "../../lib/media.ts";
 import { MediaPoster } from "./MediaPoster.tsx";
@@ -12,6 +12,7 @@ export interface MediaCardProps {
   posterUrl?: string | null;
   mediaType?: "movie" | "tv_show" | "anime";
   rating?: number | null;
+  ratingSource?: "personal" | "catalog";
   status?: LibraryStatus | null;
   inWatchlist?: boolean;
   isLocal?: boolean;
@@ -35,6 +36,7 @@ export function MediaCard({
   posterUrl,
   mediaType = "movie",
   rating,
+  ratingSource,
   status,
   inWatchlist,
   isLocal,
@@ -42,6 +44,17 @@ export function MediaCard({
   onClick,
   className,
 }: MediaCardProps) {
+  const effectiveRatingSource = ratingSource ?? (status ? "personal" : "catalog");
+  const normalizedRating =
+    rating !== null && rating !== undefined && rating > 0
+      ? rating > 10
+        ? rating / 10
+        : rating
+      : null;
+  const hasProgress = progressPercent !== null && progressPercent !== undefined;
+  const fallbackSubtitle =
+    mediaType === "tv_show" ? "TV Show" : mediaType === "anime" ? "Anime" : "Movie";
+
   return (
     <Link
       to={to}
@@ -51,8 +64,8 @@ export function MediaCard({
         className,
       )}
     >
-      <div className="relative overflow-hidden rounded-xl border border-ink/[0.09] bg-surface transition-all duration-200 ease-out group-hover:-translate-y-1 group-hover:border-accent/45 group-hover:shadow-[0_14px_32px_rgba(0,0,0,0.58),0_0_0_1px_rgba(59,130,246,0.2)]">
-        <div className="transition-transform duration-300 ease-out group-hover:scale-[1.04]">
+      <div className="relative overflow-hidden rounded-xl border border-ink/[0.09] bg-surface transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-1 group-hover:border-accent/50 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.62)]">
+        <div className="transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.035]">
           <MediaPoster
             src={posterUrl}
             alt={title}
@@ -63,40 +76,60 @@ export function MediaCard({
         {/* Edge-riding metadata indicators — poster stays untinted */}
         <div className="absolute top-2 left-2 flex items-center gap-1.5">
           {(mediaType === "tv_show" || mediaType === "anime") && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.12] bg-canvas/88 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-ink uppercase">
-              <Tv className="h-2.5 w-2.5 text-ink" />
+            <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.14] bg-canvas/78 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-ink uppercase backdrop-blur-sm">
+              <Tv aria-hidden="true" className="h-2.5 w-2.5 text-ink" />
               {mediaType === "anime" ? "ANIME" : "TV"}
             </span>
           )}
           {inWatchlist && (
             <span
-              title="In Watchlist"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/90 text-accent-hover"
+              role="img"
+              title="In your watchlist"
+              aria-label="In your watchlist"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/80 text-accent-hover backdrop-blur-sm"
             >
-              <Bookmark className="h-3.5 w-3.5 fill-current" />
+              <Bookmark aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
             </span>
           )}
-          {isLocal && !inWatchlist && (
+          {isLocal && !inWatchlist && !status && (
             <span
-              title="In local catalog"
-              className="inline-flex items-center gap-1 rounded-md border border-state-emerald/30 bg-canvas/88 px-1.5 py-0.5 text-[10px] font-medium text-state-emerald-soft"
+              title="Synced in instance catalog"
+              className="inline-flex items-center gap-1 rounded-md border border-ink/[0.16] bg-canvas/78 px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle backdrop-blur-sm"
             >
-              <Check className="h-2.5 w-2.5" />
+              <Database aria-hidden="true" className="h-2.5 w-2.5 text-ink-secondary" />
               Catalog
             </span>
           )}
         </div>
 
-        {rating !== null && rating !== undefined && rating > 0 && (
-          <div className="absolute right-2 bottom-2">
-            <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.12] bg-canvas/90 px-1.5 py-0.5 text-[11px] font-semibold text-ink tabular-nums">
-              <Star className="h-3 w-3 fill-state-amber text-state-amber" />
-              {rating.toFixed(1)}
+        {normalizedRating !== null && (
+          <div className={cn("absolute right-2", hasProgress ? "bottom-6" : "bottom-2")}>
+            <span
+              title={
+                effectiveRatingSource === "personal" ? "Your personal rating" : "Catalog rating"
+              }
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-sm",
+                effectiveRatingSource === "personal"
+                  ? "border-accent/50 bg-canvas/84 text-ink"
+                  : "border-ink/[0.14] bg-canvas/78 text-ink-subtle",
+              )}
+            >
+              <Star
+                aria-hidden="true"
+                className={cn(
+                  "h-3 w-3",
+                  effectiveRatingSource === "personal"
+                    ? "fill-state-amber text-state-amber"
+                    : "fill-ink-secondary/70 text-ink-secondary",
+                )}
+              />
+              {normalizedRating.toFixed(1)}
             </span>
           </div>
         )}
 
-        {progressPercent !== null && progressPercent !== undefined && (
+        {hasProgress && (
           <div className="absolute inset-x-2 bottom-2">
             <ProgressBar value={progressPercent} label={`${title} progress`} />
           </div>
@@ -108,12 +141,13 @@ export function MediaCard({
           {title}
         </h3>
         <div className="flex items-center justify-between gap-2 text-xs text-ink-secondary tabular-nums">
-          <span className="truncate">
-            {subtitle ?? (mediaType === "tv_show" ? "TV Show" : "Movie")}
-          </span>
+          <span className="truncate">{subtitle ?? fallbackSubtitle}</span>
           {status && (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] text-ink-subtle">
-              <span className={cn("h-1.5 w-1.5 rounded-full", statusDotColor[status])} />
+              <span
+                aria-hidden="true"
+                className={cn("h-1.5 w-1.5 rounded-full", statusDotColor[status])}
+              />
               {LIBRARY_STATUS_LABELS[status]}
             </span>
           )}

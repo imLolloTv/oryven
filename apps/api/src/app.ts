@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Logger } from "@oryven/config";
 import type { OryvenDatabase } from "@oryven/database";
@@ -10,10 +11,15 @@ import { createRateLimitMiddleware } from "./middleware/rate-limit.ts";
 import { createRequestLoggerMiddleware } from "./middleware/request-logger.ts";
 import { registerActivityRoutes } from "./modules/activity/routes.ts";
 import { registerAnimeRoutes } from "./modules/anime/routes.ts";
+import { createAuditMiddleware } from "./modules/audit/middleware.ts";
+import { registerAuditRoutes } from "./modules/audit/routes.ts";
 import type { OidcProviderClient } from "./modules/auth/oidc.ts";
 import { registerAuthRoutes } from "./modules/auth/routes.ts";
 import { AuthService } from "./modules/auth/service.ts";
-import { createRequireAuthMiddleware } from "./modules/authorization/middleware.ts";
+import {
+  createRequireAuthMiddleware,
+  extractRawSessionToken,
+} from "./modules/authorization/middleware.ts";
 import { registerCalendarRoutes } from "./modules/calendar/routes.ts";
 import { registerCatalogRoutes } from "./modules/catalog/routes.ts";
 import { registerCollectionsRoutes } from "./modules/collections/routes.ts";
@@ -26,8 +32,11 @@ import { registerMoviesRoutes } from "./modules/movies/routes.ts";
 import { type TmdbAdapterClient, TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
 import { registerNotificationsRoutes } from "./modules/notifications/routes.ts";
 import { registerPluginsRoutes } from "./modules/plugins/routes.ts";
+import { createRealtimeMutationMiddleware } from "./modules/realtime/middleware.ts";
+import { registerRealtimeRoutes } from "./modules/realtime/routes.ts";
 import { registerStatisticsRoutes } from "./modules/statistics/routes.ts";
 import { registerTvRoutes } from "./modules/tv/routes.ts";
+import { registerUpdatesRoutes } from "./modules/updates/routes.ts";
 import { registerUsersRoutes } from "./modules/users/routes.ts";
 import type { AppEnv } from "./types.ts";
 
@@ -50,6 +59,8 @@ export interface CreateAppOptions {
   sessionCookieName?: string;
   sessionCookieSecure?: boolean;
   sessionTtlSeconds?: number;
+  githubOAuthClientId?: string;
+  githubOAuthClientSecret?: string;
 }
 
 /**
@@ -92,6 +103,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
         "X-Request-Id",
         "Idempotency-Key",
         "X-Oryven-Locale",
+        "X-Oryven-Import",
       ],
       exposeHeaders: [
         "X-Request-Id",
@@ -108,11 +120,12 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     createRateLimitMiddleware({
       maxRequests: options.rateLimitMax,
       windowMs: options.rateLimitWindowMs,
+      importMaxRequests: Math.max(options.rateLimitMax * 5, 1500),
     }),
   );
 
   app.notFound(createNotFoundHandler(options.appUrl));
-  app.onError(createErrorHandler(options.logger, options.appUrl));
+  app.onError(createErrorHandler(options.logger, options.appUrl, options.db));
 
   registerHealthRoutes(app, {
     version: options.version,
@@ -142,6 +155,24 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
         allowedOrigins: [options.appUrl, ...corsOrigins],
       }),
     );
+    app.use(
+      "/api/v1/*",
+      createRealtimeMutationMiddleware({
+        db: options.db,
+        pluginsRootDir: resolve(
+          options.dataDir ?? process.env.DATA_DIR ?? "/var/lib/oryven",
+          "plugins",
+        ),
+        logger: options.logger,
+      }),
+    );
+    app.use(
+      "/api/v1/*",
+      createAuditMiddleware({
+        db: options.db,
+        logger: options.logger,
+      }),
+    );
 
     const authService = new AuthService({
       db: options.db,
@@ -159,12 +190,21 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       sessionCookieSecure: options.sessionCookieSecure ?? false,
       oidcRedirectUri: options.oidcRedirectUri ?? `${options.appUrl}/api/v1/auth/callback`,
       appUrl: options.appUrl,
+      db: options.db,
+      logger: options.logger,
     });
 
     registerUsersRoutes(app, {
       db: options.db,
       requireAuth,
       publicRegistrationEnabled: options.publicRegistrationEnabled,
+      logger: options.logger,
+      appUrl: options.appUrl,
+    });
+
+    registerAuditRoutes(app, {
+      db: options.db,
+      requireAuth,
     });
 
     registerCatalogRoutes(app, {
@@ -199,6 +239,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     registerActivityRoutes(app, {
       db: options.db,
       requireAuth,
+      tmdb,
     });
 
     registerCollectionsRoutes(app, {
@@ -238,11 +279,33 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       requireAuth,
     });
 
+    registerRealtimeRoutes(app, {
+      requireAuth,
+    });
+
+    registerUpdatesRoutes(app, {
+      db: options.db,
+      currentVersion: options.version,
+      logger: options.logger,
+      requireAuth,
+    });
+
     registerPluginsRoutes(app, {
       db: options.db,
       tmdb,
       requireAuth,
+      resolveOptionalAuth: async (c) => {
+        const raw = extractRawSessionToken(c, cookieName);
+        if (!raw) return null;
+        const resolved = await authService.authenticateToken(raw);
+        if (!resolved) return null;
+        return { userId: resolved.user.id, role: resolved.user.role };
+      },
       dataDir: options.dataDir,
+      appUrl: options.appUrl,
+      githubOAuthClientId: options.githubOAuthClientId,
+      githubOAuthClientSecret: options.githubOAuthClientSecret,
+      sessionCookieSecure: options.sessionCookieSecure,
     });
   }
 

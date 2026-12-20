@@ -86,6 +86,12 @@ export const libraryListQuerySchema = z.object({
     .optional()
     .transform((value) => (value === undefined ? undefined : value === "true")),
   q: z.string().trim().max(200).optional(),
+  minRating: z.coerce.number().min(0).max(10).optional(),
+  unrated: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === "true")),
+  releaseYear: z.coerce.number().int().min(1870).max(2100).optional(),
   sort: librarySortSchema.default("updated_desc"),
 });
 export type LibraryListQuery = z.infer<typeof libraryListQuerySchema>;

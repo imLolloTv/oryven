@@ -21,12 +21,13 @@ import {
   Tv,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { MediaRemindersPanel } from "../components/notifications/MediaRemindersPanel.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { mediaDetailPath } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 type CalendarView = "agenda" | "month";
 
@@ -60,11 +61,36 @@ function formatDayHeading(iso: string): string {
 export function CalendarPage() {
   const { markSessionExpired } = useAuth();
   const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
   const now = useMemo(() => new Date(), []);
 
-  const [view, setView] = useState<CalendarView>("agenda");
-  const [cursorYear, setCursorYear] = useState(now.getFullYear());
-  const [cursorMonth, setCursorMonth] = useState(now.getMonth());
+  const view: CalendarView = searchParams.get("view") === "month" ? "month" : "agenda";
+  const cursorYear = useMemo(() => {
+    const parsed = Number(searchParams.get("year"));
+    return Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2100
+      ? parsed
+      : now.getFullYear();
+  }, [searchParams, now]);
+  const cursorMonth = useMemo(() => {
+    const parsed = Number(searchParams.get("month"));
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 12 ? parsed - 1 : now.getMonth();
+  }, [searchParams, now]);
+
+  const updateCalendarParams = (next: { view?: CalendarView; year?: number; month?: number }) => {
+    const nextView = next.view ?? view;
+    const nextYear = next.year ?? cursorYear;
+    const nextMonth = next.month ?? cursorMonth;
+    const params: Record<string, string> = {};
+    if (nextView !== "agenda") params.view = nextView;
+    if (nextYear !== now.getFullYear() || nextMonth !== now.getMonth()) {
+      params.year = String(nextYear);
+      params.month = String(nextMonth + 1);
+    }
+    setSearchParams(params, { replace: true });
+  };
+
+  const setView = (nextView: CalendarView) => updateCalendarParams({ view: nextView });
+
   const [items, setItems] = useState<CalendarReleaseItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -92,16 +118,16 @@ export function CalendarPage() {
     void loadCalendar();
   }, [loadCalendar]);
 
+  useRealtimeRefresh(["calendar", "library"], loadCalendar);
+
   const shiftMonth = (delta: number) => {
     const d = new Date(cursorYear, cursorMonth + delta, 1);
-    setCursorYear(d.getFullYear());
-    setCursorMonth(d.getMonth());
+    updateCalendarParams({ year: d.getFullYear(), month: d.getMonth() });
   };
 
   const resetToday = () => {
     const today = new Date();
-    setCursorYear(today.getFullYear());
-    setCursorMonth(today.getMonth());
+    updateCalendarParams({ year: today.getFullYear(), month: today.getMonth() });
   };
 
   const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString("en-US", {
@@ -153,20 +179,26 @@ export function CalendarPage() {
       <header className="flex flex-col justify-between gap-4 border-b border-ink/[0.09] pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Release Calendar
+            {t("calendar.releasesTab")}
           </h1>
-          <p className="text-sm text-ink-secondary">
-            Upcoming episodes and movie releases for titles in your personal library.
-          </p>
+          <p className="text-sm text-ink-secondary">{t("calendar.subtitle")}</p>
         </div>
 
         <Tabs
-          ariaLabel="Calendar view mode"
+          ariaLabel={t("calendar.title")}
           value={view}
           onChange={setView}
           items={[
-            { value: "agenda", label: "Agenda", icon: <List className="h-3.5 w-3.5" /> },
-            { value: "month", label: "Month", icon: <CalendarIcon className="h-3.5 w-3.5" /> },
+            {
+              value: "agenda",
+              label: t("calendar.agendaView"),
+              icon: <List className="h-3.5 w-3.5" />,
+            },
+            {
+              value: "month",
+              label: t("calendar.monthView"),
+              icon: <CalendarIcon className="h-3.5 w-3.5" />,
+            },
           ]}
         />
       </header>
@@ -177,7 +209,7 @@ export function CalendarPage() {
           <Button
             size="sm"
             variant="ghost"
-            aria-label="Previous month"
+            aria-label={t("calendar.prevMonth")}
             onClick={() => shiftMonth(-1)}
           >
             <ChevronLeft className="h-4 w-4" />
@@ -185,7 +217,12 @@ export function CalendarPage() {
           <span className="min-w-[160px] text-center text-sm font-semibold capitalize text-ink">
             {monthLabel}
           </span>
-          <Button size="sm" variant="ghost" aria-label="Next month" onClick={() => shiftMonth(1)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={t("calendar.nextMonth")}
+            onClick={() => shiftMonth(1)}
+          >
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
@@ -203,9 +240,12 @@ export function CalendarPage() {
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-xs text-state-crimson-pale"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-xs text-state-crimson-pale"
         >
-          {error}
+          <span>{error}</span>
+          <Button size="sm" variant="secondary" onClick={() => void loadCalendar()}>
+            {t("common.retry")}
+          </Button>
         </div>
       )}
 

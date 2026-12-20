@@ -7,18 +7,20 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
+  DateTimePicker,
   Skeleton,
   useToast,
 } from "@oryven/ui";
 import { Bell, CalendarClock, Check, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 
 type ReminderBucket = "upcoming" | "needs_scheduling" | "history";
 
 export function MediaRemindersPanel() {
   const { notify } = useToast();
+  const { t, locale } = useI18n();
   const [bucket, setBucket] = useState<ReminderBucket>("upcoming");
   const [reminders, setReminders] = useState<MediaReminderDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,10 +54,10 @@ export function MediaRemindersPanel() {
       body: JSON.stringify({ remindAt: iso, status: "upcoming" }),
     });
     if (res.ok) {
-      notify("Reminder scheduled.", "success");
+      notify(t("reminders.scheduledToast"), "success");
       await loadReminders();
     } else {
-      notify("Failed to schedule reminder.", "error");
+      notify(t("reminders.scheduleFailed"), "error");
     }
   };
 
@@ -67,7 +69,7 @@ export function MediaRemindersPanel() {
       body: JSON.stringify({ status: "dismissed" }),
     });
     if (res.ok) {
-      notify("Reminder moved to history.", "info");
+      notify(t("reminders.dismissedToast"), "info");
       await loadReminders();
     }
   };
@@ -78,7 +80,7 @@ export function MediaRemindersPanel() {
       credentials: "include",
     });
     if (res.ok) {
-      notify("Reminder deleted.", "info");
+      notify(t("reminders.deletedToast"), "info");
       await loadReminders();
     }
   };
@@ -90,12 +92,12 @@ export function MediaRemindersPanel() {
           <div>
             <CardTitle className="flex items-center gap-2">
               <Bell className="h-4 w-4 text-accent" />
-              Media Reminders
+              {t("reminders.title")}
             </CardTitle>
             <CardDescription>
-              Schedule personal reminders on movies and TV shows. Manage notification channels in{" "}
+              {t("reminders.descPrefix")}{" "}
               <Link to="/settings" className="text-accent hover:underline">
-                Settings
+                {t("nav.settings")}
               </Link>
               .
             </CardDescription>
@@ -103,9 +105,9 @@ export function MediaRemindersPanel() {
           <div className="inline-flex gap-1 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-1">
             {(
               [
-                { id: "upcoming", label: "Upcoming" },
-                { id: "needs_scheduling", label: "Needs scheduling" },
-                { id: "history", label: "History" },
+                { id: "upcoming", label: t("reminders.tabUpcoming") },
+                { id: "needs_scheduling", label: t("reminders.tabNeedsScheduling") },
+                { id: "history", label: t("reminders.tabHistory") },
               ] as const
             ).map((tab) => (
               <button
@@ -131,10 +133,10 @@ export function MediaRemindersPanel() {
         ) : reminders.length === 0 ? (
           <p className="text-xs text-ink-muted">
             {bucket === "upcoming"
-              ? "No upcoming reminders scheduled."
+              ? t("reminders.emptyUpcoming")
               : bucket === "needs_scheduling"
-                ? "No unscheduled reminders waiting for a date."
-                : "No past or dismissed reminders yet."}
+                ? t("reminders.emptyNeedsScheduling")
+                : t("reminders.emptyHistory")}
           </p>
         ) : (
           <div className="space-y-2.5">
@@ -164,13 +166,19 @@ export function MediaRemindersPanel() {
                             : "neutral"
                       }
                     >
-                      {rem.status.replace("_", " ")}
+                      {rem.status === "upcoming"
+                        ? t("reminders.tabUpcoming")
+                        : rem.status === "needs_scheduling"
+                          ? t("reminders.tabNeedsScheduling")
+                          : t("reminders.tabHistory")}
                     </Badge>
                   </div>
                   {rem.note && <p className="text-ink-subtle">{rem.note}</p>}
                   {rem.remindAt && (
                     <p className="text-ink-muted tabular-nums">
-                      Scheduled: {new Date(rem.remindAt).toLocaleString()}
+                      {t("reminders.scheduledAt", {
+                        date: new Date(rem.remindAt).toLocaleString(),
+                      })}
                     </p>
                   )}
                 </div>
@@ -178,14 +186,13 @@ export function MediaRemindersPanel() {
                 <div className="flex flex-wrap items-center gap-2">
                   {rem.status === "needs_scheduling" && (
                     <>
-                      <Input
-                        type="datetime-local"
-                        aria-label={`Schedule reminder for ${rem.mediaItem.title}`}
+                      <DateTimePicker
+                        aria-label={t("reminders.scheduleAria", { title: rem.mediaItem.title })}
                         value={scheduleInputs[rem.id] ?? ""}
-                        onChange={(e) =>
-                          setScheduleInputs((prev) => ({ ...prev, [rem.id]: e.target.value }))
+                        locale={locale}
+                        onChange={(val) =>
+                          setScheduleInputs((prev) => ({ ...prev, [rem.id]: val }))
                         }
-                        className="h-8 w-48 text-xs"
                       />
                       <Button
                         type="button"
@@ -194,7 +201,7 @@ export function MediaRemindersPanel() {
                         onClick={() => void handleSchedule(rem.id)}
                       >
                         <CalendarClock className="h-3.5 w-3.5" />
-                        Schedule
+                        {t("reminders.scheduleBtn")}
                       </Button>
                     </>
                   )}
@@ -206,7 +213,7 @@ export function MediaRemindersPanel() {
                       onClick={() => void handleDismiss(rem.id)}
                     >
                       <Check className="h-3.5 w-3.5" />
-                      Dismiss
+                      {t("reminders.dismissBtn")}
                     </Button>
                   )}
                   <Button
@@ -214,7 +221,7 @@ export function MediaRemindersPanel() {
                     size="sm"
                     variant="ghost"
                     className="text-state-crimson-soft"
-                    aria-label={`Delete reminder for ${rem.mediaItem.title}`}
+                    aria-label={t("reminders.deleteAria", { title: rem.mediaItem.title })}
                     onClick={() => void handleDelete(rem.id)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />

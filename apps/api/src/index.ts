@@ -5,13 +5,23 @@ import { createLogger, parseApiEnv } from "@oryven/config";
 import { createDatabase, instanceState } from "@oryven/database";
 import { eq } from "drizzle-orm";
 import { createApp } from "./app.ts";
+import { recordAuditLog } from "./modules/audit/service.ts";
 import { ensureInstanceBootstrapState } from "./modules/auth/bootstrap.ts";
 import { OpenIdClientProvider } from "./modules/auth/oidc.ts";
+import { AuthService } from "./modules/auth/service.ts";
 import { TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
+import { checkAllGitHubPluginUpdates } from "./modules/plugins/updater.ts";
+import { realtimeHub } from "./modules/realtime/hub.ts";
+import {
+  authenticateRealtimeUpgrade,
+  type RealtimeWsData,
+  realtimeWebSocketHandlers,
+} from "./modules/realtime/routes.ts";
 import {
   buildAnonymousTelemetryPayload,
   dispatchTelemetryIfEnabled,
 } from "./modules/telemetry/service.ts";
+import { checkForCoreUpdate } from "./modules/updates/service.ts";
 
 const env = parseApiEnv();
 const logger = createLogger({
@@ -63,13 +73,55 @@ const app = createApp({
   sessionCookieName: env.SESSION_COOKIE_NAME,
   sessionCookieSecure: env.SESSION_COOKIE_SECURE ?? env.NODE_ENV === "production",
   sessionTtlSeconds: env.SESSION_TTL_SECONDS,
+  githubOAuthClientId: env.GITHUB_OAUTH_CLIENT_ID,
+  githubOAuthClientSecret: env.GITHUB_OAUTH_CLIENT_SECRET,
 });
 
-const server = Bun.serve({
+const realtimeAuthService = new AuthService({
+  db: database.db,
+  oidcProvider,
+  publicRegistrationEnabled: env.PUBLIC_REGISTRATION_ENABLED,
+  sessionTtlSeconds: env.SESSION_TTL_SECONDS,
+  dataDir: env.ORYVEN_DATA_DIR,
+});
+
+const server = Bun.serve<RealtimeWsData>({
   hostname: env.API_HOST,
   port: env.API_PORT,
-  fetch: app.fetch,
+  async fetch(req, srv) {
+    const url = new URL(req.url);
+    if (
+      url.pathname === "/api/v1/realtime/ws" &&
+      req.headers.get("upgrade")?.toLowerCase() === "websocket"
+    ) {
+      const wsData = await authenticateRealtimeUpgrade(
+        req,
+        realtimeAuthService,
+        env.SESSION_COOKIE_NAME,
+      );
+      if (!wsData) {
+        return new Response("Unauthorized", { status: 401 });
+      }
+      if (srv.upgrade(req, { data: wsData })) {
+        return undefined;
+      }
+      return new Response("WebSocket upgrade failed", { status: 400 });
+    }
+    return app.fetch(req);
+  },
+  websocket: realtimeWebSocketHandlers,
 });
+
+const realtimeHeartbeatTimer = setInterval(() => {
+  if (realtimeHub.getStats().connectedClients > 0) {
+    realtimeHub.publish({
+      type: "system.ping",
+      userId: null,
+      payload: { ts: Date.now() },
+    });
+  }
+}, 25_000);
+realtimeHeartbeatTimer.unref?.();
 
 logger.info("api.started", {
   host: server.hostname,
@@ -77,6 +129,19 @@ logger.info("api.started", {
   environment: env.NODE_ENV,
   version: env.APP_VERSION,
   oidcConfigured: oidcProvider.isConfigured,
+});
+
+void recordAuditLog(database.db, {
+  logType: "system",
+  category: "system",
+  action: "system.startup",
+  severity: "info",
+  message: `Oryven API started (v${env.APP_VERSION}, env=${env.NODE_ENV})`,
+  metadata: {
+    version: env.APP_VERSION,
+    environment: env.NODE_ENV,
+    oidcConfigured: oidcProvider.isConfigured,
+  },
 });
 
 function getOrCreateAnonymousInstanceId(dataDir: string): string {
@@ -128,6 +193,47 @@ const telemetryTimer = setInterval(
 telemetryTimer.unref?.();
 void emitTelemetryHeartbeat();
 
+const fallbackUpdateHours =
+  env.PLUGIN_UPDATE_CHECK_INTERVAL_MINUTES > 0
+    ? Math.max(1, Math.round(env.PLUGIN_UPDATE_CHECK_INTERVAL_MINUTES / 60))
+    : 0;
+
+async function runPeriodicPluginUpdateCheck(): Promise<void> {
+  try {
+    await checkAllGitHubPluginUpdates(database.db, {
+      logger,
+      onlyIfDue: true,
+      fallbackIntervalHours: fallbackUpdateHours,
+      envClientId: env.GITHUB_OAUTH_CLIENT_ID,
+      envClientSecret: env.GITHUB_OAUTH_CLIENT_SECRET,
+    });
+  } catch {
+    // Strictly fail-silent so network/GitHub outages never affect API availability
+  }
+  try {
+    await checkForCoreUpdate({
+      db: database.db,
+      currentVersion: env.APP_VERSION,
+      onlyIfDue: true,
+      logger,
+    });
+  } catch {
+    // Strictly fail-silent
+  }
+}
+
+const pluginUpdatePollTimer = setInterval(
+  () => {
+    void runPeriodicPluginUpdateCheck();
+  },
+  30 * 60 * 1000,
+);
+pluginUpdatePollTimer.unref?.();
+const pluginUpdateStartupTimer = setTimeout(() => {
+  void runPeriodicPluginUpdateCheck();
+}, 60 * 1000);
+pluginUpdateStartupTimer.unref?.();
+
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) {
@@ -135,6 +241,9 @@ async function shutdown(signal: string): Promise<void> {
   }
   shuttingDown = true;
   clearInterval(telemetryTimer);
+  clearInterval(pluginUpdatePollTimer);
+  clearTimeout(pluginUpdateStartupTimer);
+  clearInterval(realtimeHeartbeatTimer);
   logger.info("api.shutting_down", { signal });
   server.stop(true);
   await database.close();

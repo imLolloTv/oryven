@@ -1,7 +1,14 @@
-import { mediaItemLocalizations, type OryvenDatabase } from "@oryven/database";
+import {
+  mediaExternalIds,
+  mediaItemLocalizations,
+  type OryvenDatabase,
+  tvEpisodeLocalizations,
+  tvEpisodes,
+} from "@oryven/database";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../../types.ts";
+import type { TmdbAdapterClient } from "./tmdb.ts";
 
 const LOCALE_TO_TMDB: Record<string, { language: string; imageLanguage: string }> = {
   en: { language: "en-US", imageLanguage: "en,null" },
@@ -140,4 +147,172 @@ export async function upsertMediaLocalization(
         updatedAt: now,
       },
     });
+}
+
+export interface LocalizableEpisodeFields {
+  name: string;
+  overview: string | null;
+}
+
+export async function loadEpisodeLocalizationMap(
+  db: OryvenDatabase,
+  tvEpisodeIds: string[],
+  locale?: string | null,
+): Promise<Map<string, LocalizableEpisodeFields>> {
+  const normalized = normalizeLocaleCode(locale);
+  const result = new Map<string, LocalizableEpisodeFields>();
+  if (normalized === "en" || tvEpisodeIds.length === 0) {
+    return result;
+  }
+
+  const uniqueIds = Array.from(new Set(tvEpisodeIds));
+  const rows = await db
+    .select({
+      tvEpisodeId: tvEpisodeLocalizations.tvEpisodeId,
+      name: tvEpisodeLocalizations.name,
+      overview: tvEpisodeLocalizations.overview,
+    })
+    .from(tvEpisodeLocalizations)
+    .where(
+      and(
+        eq(tvEpisodeLocalizations.locale, normalized),
+        inArray(tvEpisodeLocalizations.tvEpisodeId, uniqueIds),
+      ),
+    );
+
+  for (const row of rows) {
+    result.set(row.tvEpisodeId, {
+      name: row.name,
+      overview: row.overview,
+    });
+  }
+  return result;
+}
+
+export async function upsertEpisodeLocalizations(
+  db: OryvenDatabase,
+  locale: string,
+  entries: Array<{ tvEpisodeId: string; name: string; overview?: string | null }>,
+): Promise<void> {
+  const normalized = normalizeLocaleCode(locale);
+  if (normalized === "en" || entries.length === 0) return;
+
+  const now = new Date();
+  for (const entry of entries) {
+    if (!entry.name.trim()) continue;
+    await db
+      .insert(tvEpisodeLocalizations)
+      .values({
+        tvEpisodeId: entry.tvEpisodeId,
+        locale: normalized,
+        name: entry.name.trim(),
+        overview: entry.overview ?? null,
+        syncedAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [tvEpisodeLocalizations.tvEpisodeId, tvEpisodeLocalizations.locale],
+        set: {
+          name: entry.name.trim(),
+          overview: entry.overview ?? null,
+          syncedAt: now,
+          updatedAt: now,
+        },
+      });
+  }
+}
+
+/**
+ * Loads localized episode titles/overviews from `tv_episode_localizations`, and for any
+ * cache misses lazily fetches the corresponding TMDB season in `locale` (fail-silent)
+ * and persists all episodes of that season into `tv_episode_localizations`.
+ */
+export async function ensureEpisodesLocalizedFromTmdb(
+  db: OryvenDatabase,
+  tmdb: TmdbAdapterClient | undefined,
+  targets: Array<{ tvEpisodeId: string; mediaItemId: string; seasonNumber: number }>,
+  locale?: string | null,
+): Promise<Map<string, LocalizableEpisodeFields>> {
+  const normalized = normalizeLocaleCode(locale);
+  const locMap = await loadEpisodeLocalizationMap(
+    db,
+    targets.map((t) => t.tvEpisodeId),
+    normalized,
+  );
+  if (normalized === "en" || !tmdb?.getTvSeasonDetails || targets.length === 0) {
+    return locMap;
+  }
+
+  const missingSeasons = new Map<string, { mediaItemId: string; seasonNumber: number }>();
+  for (const target of targets) {
+    if (!locMap.has(target.tvEpisodeId)) {
+      missingSeasons.set(`${target.mediaItemId}:${target.seasonNumber}`, {
+        mediaItemId: target.mediaItemId,
+        seasonNumber: target.seasonNumber,
+      });
+    }
+  }
+  if (missingSeasons.size === 0) {
+    return locMap;
+  }
+
+  const mediaIds = Array.from(
+    new Set(Array.from(missingSeasons.values()).map((s) => s.mediaItemId)),
+  );
+  const extRows = await db
+    .select({
+      mediaItemId: mediaExternalIds.mediaItemId,
+      externalId: mediaExternalIds.externalId,
+    })
+    .from(mediaExternalIds)
+    .where(
+      and(
+        inArray(mediaExternalIds.mediaItemId, mediaIds),
+        eq(mediaExternalIds.provider, "tmdb"),
+        eq(mediaExternalIds.namespace, "tv"),
+      ),
+    );
+  const tmdbByMediaId = new Map(extRows.map((r) => [r.mediaItemId, r.externalId]));
+
+  for (const { mediaItemId, seasonNumber } of missingSeasons.values()) {
+    const tmdbId = tmdbByMediaId.get(mediaItemId);
+    if (!tmdbId) continue;
+
+    const localizedSeason = await tmdb
+      .getTvSeasonDetails(tmdbId, seasonNumber, normalized)
+      .catch(() => null);
+    if (!localizedSeason?.episodes?.length) continue;
+
+    const dbEpisodes = await db
+      .select({
+        id: tvEpisodes.id,
+        episodeNumber: tvEpisodes.episodeNumber,
+      })
+      .from(tvEpisodes)
+      .where(
+        and(eq(tvEpisodes.mediaItemId, mediaItemId), eq(tvEpisodes.seasonNumber, seasonNumber)),
+      );
+
+    const epByNum = new Map(localizedSeason.episodes.map((e) => [e.episodeNumber, e]));
+    const toUpsert: Array<{ tvEpisodeId: string; name: string; overview?: string | null }> = [];
+    for (const dbEp of dbEpisodes) {
+      const locEp = epByNum.get(dbEp.episodeNumber);
+      if (locEp?.name?.trim()) {
+        toUpsert.push({
+          tvEpisodeId: dbEp.id,
+          name: locEp.name.trim(),
+          overview: locEp.overview ?? null,
+        });
+        locMap.set(dbEp.id, {
+          name: locEp.name.trim(),
+          overview: locEp.overview ?? null,
+        });
+      }
+    }
+    if (toUpsert.length > 0) {
+      await upsertEpisodeLocalizations(db, normalized, toUpsert).catch(() => {});
+    }
+  }
+
+  return locMap;
 }

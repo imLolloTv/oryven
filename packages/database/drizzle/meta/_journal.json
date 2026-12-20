@@ -190,6 +190,55 @@
       "when": 1797163200000,
       "tag": "0026_admin_email_and_push_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797195600000,
+      "tag": "0027_github_plugins_and_updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797199200000,
+      "tag": "0028_episode_localizations_and_playback_progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797279600000,
+      "tag": "0029_instance_default_locale",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797330000000,
+      "tag": "0030_system_audit_logs",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797760000000,
+      "tag": "0031_media_activity_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797846400000,
+      "tag": "0032_plugin_kv_and_system_updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797932800000,
+      "tag": "0033_github_oauth_refresh_and_activity_time",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+export { AnimatedNumber, type AnimatedNumberProps } from "./components/animated-number.tsx";
 export { Avatar, type AvatarProps } from "./components/avatar.tsx";
 export { Badge, type BadgeProps } from "./components/badge.tsx";
 export { Breadcrumb, type BreadcrumbItem, type BreadcrumbProps } from "./components/breadcrumb.tsx";
@@ -10,11 +11,20 @@ export {
   type CardProps,
   CardTitle,
 } from "./components/card.tsx";
+export { ConfirmDialog, type ConfirmDialogProps } from "./components/confirm-dialog.tsx";
 export {
   ContextMenu,
   type ContextMenuAction,
   type ContextMenuProps,
 } from "./components/context-menu.tsx";
+export {
+  DatePicker,
+  type DatePickerProps,
+  DateTimePicker,
+  type DateTimePickerProps,
+  TimePicker,
+  type TimePickerProps,
+} from "./components/date-picker.tsx";
 export { Dialog, type DialogProps } from "./components/dialog.tsx";
 export {
   DropdownItem,

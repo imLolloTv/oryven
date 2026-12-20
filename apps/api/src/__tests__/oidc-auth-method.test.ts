@@ -1,6 +1,11 @@
 import type * as client from "openid-client";
 import { describe, expect, it } from "vitest";
-import { createAdaptiveOidcClientAuth, selectOidcClientAuthMethod } from "../modules/auth/oidc.ts";
+import {
+  createAdaptiveOidcClientAuth,
+  OidcConfigurationError,
+  OpenIdClientProvider,
+  selectOidcClientAuthMethod,
+} from "../modules/auth/oidc.ts";
 
 describe("OIDC client authentication method selection", () => {
   it("respects provider order in token_endpoint_auth_methods_supported when confidential client is configured", () => {
@@ -73,5 +78,20 @@ describe("OIDC client authentication method selection", () => {
     );
     expect(postHeaders.get("authorization")).toBeNull();
     expect(postBody.get("client_secret")).toBe("top-secret-value");
+  });
+
+  it("rejects non-HTTPS OIDC issuer URLs with a clear OidcConfigurationError (#190)", async () => {
+    const provider = new OpenIdClientProvider({
+      issuerUrl: "http://idp.local:9000",
+      clientId: "oryven-client",
+      clientSecret: "secret",
+      redirectUri: "http://localhost:8080/api/v1/auth/callback",
+      scopes: "openid profile email",
+    });
+
+    await expect(provider.createAuthorizationRequest()).rejects.toBeInstanceOf(
+      OidcConfigurationError,
+    );
+    await expect(provider.createAuthorizationRequest()).rejects.toThrow(/must use HTTPS/i);
   });
 });

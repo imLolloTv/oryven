@@ -17,8 +17,10 @@ import {
   useToast,
 } from "@oryven/ui";
 import {
+  Ban,
   CheckCircle2,
   Copy,
+  KeyRound,
   Link2,
   Plus,
   RefreshCw,
@@ -36,7 +38,7 @@ import { apiClient } from "../../lib/api.ts";
 
 export function AdminUsersSection() {
   const { user, markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { notify } = useToast();
 
   // Users table state
@@ -52,6 +54,9 @@ export function AdminUsersSection() {
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [latestResetUrl, setLatestResetUrl] = useState<{ username: string; url: string } | null>(
+    null,
+  );
 
   // Registration & Invites state (consolidated from System tab per #79)
   const [regMode, setRegMode] = useState<RegistrationMode>("open");
@@ -60,9 +65,14 @@ export function AdminUsersSection() {
     Awaited<ReturnType<typeof apiClient.listRegistrationInvites>>["items"]
   >([]);
   const [inviteLabel, setInviteLabel] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
   const [inviteMaxUses, setInviteMaxUses] = useState("1");
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [latestInviteUrl, setLatestInviteUrl] = useState<string | null>(null);
+  const [deleteInviteTarget, setDeleteInviteTarget] = useState<
+    Awaited<ReturnType<typeof apiClient.listRegistrationInvites>>["items"][number] | null
+  >(null);
+  const [deletingInvite, setDeletingInvite] = useState(false);
 
   const loadUsers = useCallback(async () => {
     setLoadingUsers(true);
@@ -157,6 +167,42 @@ export function AdminUsersSection() {
     }
   };
 
+  const handleAdminPasswordReset = async (target: UserProfile) => {
+    setUpdatingUserId(target.id);
+    setLatestResetUrl(null);
+    try {
+      const res = await fetch(
+        `/api/v1/admin/users/${encodeURIComponent(target.id)}/password-reset`,
+        {
+          method: "POST",
+          credentials: "include",
+        },
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        delivered?: boolean;
+        resetUrl?: string;
+        error?: string | { message?: string };
+      };
+      if (!res.ok) {
+        const msg =
+          typeof data.error === "object" && data.error?.message
+            ? data.error.message
+            : t("admin.resetPasswordFailed");
+        throw new Error(msg);
+      }
+      if (data.delivered) {
+        notify(t("admin.resetPasswordSentToast", { username: target.username }), "success");
+      } else if (data.resetUrl) {
+        setLatestResetUrl({ username: target.username, url: data.resetUrl });
+        notify(t("admin.resetPasswordLinkCreatedToast", { username: target.username }), "info");
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("admin.resetPasswordFailed"), "error");
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
   const handleCreateInvite = async (e: FormEvent) => {
     e.preventDefault();
     setCreatingInvite(true);
@@ -167,8 +213,32 @@ export function AdminUsersSection() {
       });
       const url = `${window.location.origin}/login?invite=${encodeURIComponent(created.token)}`;
       setLatestInviteUrl(url);
+
+      const recipient = inviteEmail.trim();
+      if (recipient) {
+        const mailRes = await fetch("/api/v1/admin/email/send-invite", {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            to: recipient,
+            inviteUrl: url,
+            label: inviteLabel.trim() || null,
+            locale,
+          }),
+        });
+        const mailData = (await mailRes.json().catch(() => ({}))) as { delivered?: boolean };
+        if (mailRes.ok && mailData.delivered) {
+          notify(t("admin.inviteCreatedAndEmailedToast", { email: recipient }), "success");
+        } else {
+          notify(t("admin.inviteCreatedEmailFallbackToast"), "info");
+        }
+      } else {
+        notify(t("admin.inviteCreatedToast"), "success");
+      }
+
       setInviteLabel("");
-      notify("Invite link created.", "success");
+      setInviteEmail("");
       await loadRegistration();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to create invite.", "error");
@@ -180,10 +250,25 @@ export function AdminUsersSection() {
   const handleRevokeInvite = async (inviteId: string) => {
     try {
       await apiClient.revokeRegistrationInvite(inviteId);
-      notify("Invite revoked.", "info");
+      notify(t("admin.inviteRevokedToast"), "info");
       await loadRegistration();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to revoke invite.", "error");
+    }
+  };
+
+  const handleConfirmDeleteInvite = async () => {
+    if (!deleteInviteTarget) return;
+    setDeletingInvite(true);
+    try {
+      await apiClient.deleteRegistrationInvite(deleteInviteTarget.id);
+      notify(t("admin.inviteDeletedToast"), "info");
+      setDeleteInviteTarget(null);
+      await loadRegistration();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to delete invite.", "error");
+    } finally {
+      setDeletingInvite(false);
     }
   };
 
@@ -226,27 +311,27 @@ export function AdminUsersSection() {
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Search username, name, email…"
-                aria-label="Search users"
+                placeholder={t("admin.usersSearchPlaceholder")}
+                aria-label={t("admin.usersSearchPlaceholder")}
                 className="pl-9"
               />
             </div>
             <Select
-              aria-label="Filter by status"
+              aria-label={t("admin.usersColStatus")}
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
             >
-              <option value="all">All statuses</option>
-              <option value="pending">Pending approval</option>
-              <option value="approved">Active</option>
-              <option value="inactive">Suspended</option>
-              <option value="rejected">Rejected</option>
+              <option value="all">{t("admin.usersAllStatuses")}</option>
+              <option value="pending">{t("admin.usersFilterPending")}</option>
+              <option value="approved">{t("admin.usersStatusActive")}</option>
+              <option value="inactive">{t("admin.usersStatusSuspended")}</option>
+              <option value="rejected">{t("admin.usersFilterRejected")}</option>
             </Select>
             <Select
-              aria-label="Filter by role"
+              aria-label={t("admin.usersColRole")}
               value={roleFilter}
               onChange={(e) => {
                 setRoleFilter(e.target.value);
@@ -259,15 +344,15 @@ export function AdminUsersSection() {
               <option value="USER">USER</option>
             </Select>
             <Select
-              aria-label="Sort users"
+              aria-label={t("library.sortByLabel")}
               value={sortBy}
               onChange={(e) => {
                 setSortBy(e.target.value);
                 setPage(1);
               }}
             >
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
+              <option value="newest">{t("admin.usersSortNewest")}</option>
+              <option value="oldest">{t("admin.usersSortOldest")}</option>
               <option value="username_asc">Username (A–Z)</option>
             </Select>
           </div>
@@ -424,9 +509,19 @@ export function AdminUsersSection() {
                                 </>
                               )}
 
-                              {/* Approved & Active: Promote/Demote & Suspend */}
+                              {/* Approved & Active: Reset Password, Promote/Demote & Suspend */}
                               {isApprovedActive && (
                                 <>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={isBusy}
+                                    title={t("admin.resetPasswordBtn")}
+                                    onClick={() => void handleAdminPasswordReset(member)}
+                                  >
+                                    <KeyRound className="h-3.5 w-3.5" />
+                                    {t("admin.resetPasswordBtn")}
+                                  </Button>
                                   <Button
                                     size="sm"
                                     variant="ghost"
@@ -501,6 +596,28 @@ export function AdminUsersSection() {
             </div>
           )}
 
+          {latestResetUrl && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-state-amber/30 bg-state-amber/10 px-3.5 py-2.5 text-xs">
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-medium text-ink">
+                  {t("admin.resetLinkFallbackTitle", { username: latestResetUrl.username })}
+                </div>
+                <code className="block truncate text-ink-secondary">{latestResetUrl.url}</code>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  void navigator.clipboard.writeText(latestResetUrl.url);
+                  notify(t("admin.resetLinkCopiedToast"), "success");
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {t("admin.copyLink")}
+              </Button>
+            </div>
+          )}
+
           {totalPages > 1 && (
             <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
           )}
@@ -521,35 +638,41 @@ export function AdminUsersSection() {
         <CardContent className="space-y-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
-              <div className="text-xs font-semibold text-ink">Registration Mode</div>
-              <p className="text-xs text-ink-secondary">
-                Choose open sign-up, invite-only links, or administrator approval.
-              </p>
+              <div className="text-xs font-semibold text-ink">{t("admin.regModeTitle")}</div>
+              <p className="text-xs text-ink-secondary">{t("admin.regModeDesc")}</p>
             </div>
             <div className="flex items-center gap-2">
               <Select
-                aria-label="Registration mode"
+                aria-label={t("admin.regModeTitle")}
                 value={regMode}
                 disabled={savingRegMode}
                 onChange={(e) => void handleSaveRegMode(e.target.value as RegistrationMode)}
                 className="w-52"
               >
-                <option value="open">Open registration</option>
-                <option value="invite_only">Invite only</option>
-                <option value="approval_required">Admin approval required</option>
+                <option value="open">{t("admin.regModeOpen")}</option>
+                <option value="invite_only">{t("admin.regModeInviteOnly")}</option>
+                <option value="approval_required">{t("admin.regModeApprovalRequired")}</option>
               </Select>
             </div>
           </div>
 
           <form
             onSubmit={(e) => void handleCreateInvite(e)}
-            className="grid gap-2 border-t border-ink/[0.08] pt-4 sm:grid-cols-4"
+            className="grid gap-2 border-t border-ink/[0.08] pt-4 sm:grid-cols-6"
           >
             <Input
               value={inviteLabel}
               onChange={(e) => setInviteLabel(e.target.value)}
-              placeholder="Invite label (e.g. Friends)"
-              aria-label="Invite label"
+              placeholder={t("admin.inviteLabelPlaceholder")}
+              aria-label={t("admin.inviteLabelPlaceholder")}
+              className="sm:col-span-2"
+            />
+            <Input
+              type="email"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder={t("admin.inviteEmailPlaceholder")}
+              aria-label={t("admin.inviteEmailPlaceholder")}
               className="sm:col-span-2"
             />
             <Input
@@ -558,12 +681,12 @@ export function AdminUsersSection() {
               max={100}
               value={inviteMaxUses}
               onChange={(e) => setInviteMaxUses(e.target.value)}
-              placeholder="Max uses"
-              aria-label="Max uses"
+              placeholder={t("admin.inviteMaxUsesPlaceholder")}
+              aria-label={t("admin.inviteMaxUsesPlaceholder")}
             />
             <Button type="submit" size="sm" disabled={creatingInvite}>
               <Plus className="h-3.5 w-3.5" />
-              {creatingInvite ? "Creating…" : "Create invite"}
+              {creatingInvite ? t("admin.creatingInvite") : t("admin.createInvite")}
             </Button>
           </form>
 
@@ -586,35 +709,61 @@ export function AdminUsersSection() {
 
           {invites.length > 0 && (
             <div className="space-y-2">
-              {invites.map((inv) => (
-                <div
-                  key={inv.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
-                >
-                  <div className="space-y-0.5">
-                    <div className="font-medium text-ink">{inv.label || "Untitled invite"}</div>
-                    <div className="text-[11px] text-ink-secondary tabular-nums">
-                      Uses: {inv.useCount} / {inv.maxUses} · Created{" "}
-                      {new Date(inv.createdAt).toLocaleDateString()}
+              {invites.map((inv) => {
+                const isUsed = inv.useCount >= inv.maxUses;
+                const isRevoked = Boolean(inv.revokedAt);
+                const isExpired = Boolean(
+                  inv.expiresAt && new Date(inv.expiresAt).getTime() <= Date.now(),
+                );
+                const canRevoke = !isUsed && !isRevoked && !isExpired;
+
+                const badgeVariant = isUsed
+                  ? "neutral"
+                  : isRevoked
+                    ? "danger"
+                    : isExpired
+                      ? "warning"
+                      : "success";
+                const statusLabel = isUsed
+                  ? t("admin.inviteStatusUsed")
+                  : isRevoked
+                    ? t("admin.inviteStatusRevoked")
+                    : isExpired
+                      ? t("admin.inviteStatusExpired")
+                      : t("admin.inviteStatusActive");
+
+                return (
+                  <div
+                    key={inv.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-medium text-ink">{inv.label || "Untitled invite"}</div>
+                      <div className="text-[11px] text-ink-secondary tabular-nums">
+                        Uses: {inv.useCount} / {inv.maxUses} · Created{" "}
+                        {new Date(inv.createdAt).toLocaleDateString()}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant={badgeVariant}>{statusLabel}</Badge>
+                      {canRevoke && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleRevokeInvite(inv.id)}
+                        >
+                          <Ban className="h-3.5 w-3.5 text-state-amber-soft" />
+                          {t("admin.inviteRevokeBtn")}
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => setDeleteInviteTarget(inv)}>
+                        <Trash2 className="h-3.5 w-3.5 text-state-crimson-soft" />
+                        {t("admin.inviteDeleteBtn")}
+                      </Button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={inv.revokedAt ? "danger" : "success"}>
-                      {inv.revokedAt ? "Revoked" : "Active"}
-                    </Badge>
-                    {!inv.revokedAt && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void handleRevokeInvite(inv.id)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-state-crimson-soft" />
-                        Revoke
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -633,6 +782,26 @@ export function AdminUsersSection() {
           </Button>
           <Button variant="danger" disabled={deleting} onClick={() => void handleConfirmDelete()}>
             {deleting ? "Deleting…" : "Confirm delete"}
+          </Button>
+        </div>
+      </Dialog>
+      {/* Delete Invite Confirmation Dialog */}
+      <Dialog
+        open={Boolean(deleteInviteTarget)}
+        onClose={() => setDeleteInviteTarget(null)}
+        title={t("admin.inviteDeleteTitle")}
+        description={t("admin.inviteDeleteDesc")}
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="ghost" onClick={() => setDeleteInviteTarget(null)}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            variant="danger"
+            disabled={deletingInvite}
+            onClick={() => void handleConfirmDeleteInvite()}
+          >
+            {deletingInvite ? "Deleting…" : t("admin.inviteDeleteBtn")}
           </Button>
         </div>
       </Dialog>

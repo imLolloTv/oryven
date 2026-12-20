@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "../utils.ts";
 
 export interface DropdownMenuProps {
@@ -9,6 +10,16 @@ export interface DropdownMenuProps {
   className?: string;
 }
 
+const MENU_ITEM_SELECTOR =
+  '[role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled])';
+
+interface MenuPosition {
+  top?: number;
+  bottom?: number;
+  left: number;
+  maxHeight: number;
+}
+
 export function DropdownMenu({
   trigger,
   children,
@@ -17,43 +28,138 @@ export function DropdownMenu({
   className,
 }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<MenuPosition | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const triggerElRef = useRef<HTMLElement | null>(null);
+
+  const updatePosition = useCallback(() => {
+    const anchor = containerRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const menuWidth = menuRef.current?.offsetWidth ?? 224;
+    const gap = 8;
+    const margin = 8;
+    const viewportW = window.innerWidth;
+    const viewportH = window.innerHeight;
+
+    const preferredLeft = align === "right" ? rect.right - menuWidth : rect.left;
+    const left = Math.max(margin, Math.min(preferredLeft, viewportW - menuWidth - margin));
+
+    const spaceBelow = viewportH - rect.bottom - gap - margin;
+    const spaceAbove = rect.top - gap - margin;
+    const shouldOpenUp =
+      side === "top"
+        ? spaceAbove >= 160 || spaceAbove > spaceBelow
+        : spaceBelow < 220 && spaceAbove > spaceBelow;
+
+    if (shouldOpenUp) {
+      setCoords({
+        bottom: viewportH - rect.top + gap,
+        left,
+        maxHeight: Math.max(120, Math.min(360, spaceAbove)),
+      });
+    } else {
+      setCoords({
+        top: rect.bottom + gap,
+        left,
+        maxHeight: Math.max(120, Math.min(360, spaceBelow)),
+      });
+    }
+  }, [align, side]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+  }, [open, updatePosition]);
 
   useEffect(() => {
     if (!open) return;
-    const handlePointerDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+    triggerElRef.current = document.activeElement as HTMLElement | null;
+    const rafId = window.requestAnimationFrame(() => {
+      updatePosition();
+      const menu = menuRef.current;
+      const items = menu ? Array.from(menu.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)) : [];
+      items[0]?.focus();
+    });
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && !containerRef.current?.contains(target) && !menuRef.current?.contains(target)) {
         setOpen(false);
       }
+    };
+    const handleScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && menuRef.current?.contains(target)) return;
+      updatePosition();
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setOpen(false);
+        triggerElRef.current?.focus();
+        return;
+      }
+      const menu = menuRef.current;
+      if (!menu) return;
+      const focusables = Array.from(menu.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR));
+      if (focusables.length === 0) return;
+      const currentIdx = focusables.indexOf(document.activeElement as HTMLElement);
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        focusables[(currentIdx + 1) % focusables.length]?.focus();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        focusables[(currentIdx - 1 + focusables.length) % focusables.length]?.focus();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        focusables[0]?.focus();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        focusables[focusables.length - 1]?.focus();
       }
     };
-    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("pointerdown", handlePointerDown, true);
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", handleScroll, true);
     return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
+      window.cancelAnimationFrame(rafId);
+      document.removeEventListener("pointerdown", handlePointerDown, true);
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", handleScroll, true);
     };
-  }, [open]);
+  }, [open, updatePosition]);
 
   return (
     <div ref={containerRef} className={cn("relative", className)}>
       {trigger({ open, toggle: () => setOpen((prev) => !prev) })}
-      {open && (
-        <div
-          role="menu"
-          className={cn(
-            "animate-scale-in absolute z-50 min-w-[208px] rounded-xl border border-ink/[0.12] bg-surface p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.62)]",
-            side === "top" ? "bottom-full mb-2" : "top-full mt-2",
-            align === "right" ? "right-0" : "left-0",
-          )}
-        >
-          {children(() => setOpen(false))}
-        </div>
-      )}
+      {open &&
+        coords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{
+              position: "fixed",
+              top: coords.top,
+              bottom: coords.bottom,
+              left: coords.left,
+              maxHeight: coords.maxHeight,
+              maxWidth: "calc(100vw - 16px)",
+            }}
+            className="animate-scale-in oryven-glass-panel z-[80] min-w-[208px] overflow-y-auto overscroll-contain rounded-xl p-1.5"
+          >
+            {children(() => {
+              setOpen(false);
+              triggerElRef.current?.focus();
+            })}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -73,7 +179,7 @@ export function DropdownItem({ onClick, icon, children, danger, className }: Dro
       role="menuitem"
       onClick={onClick}
       className={cn(
-        "flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink",
+        "flex min-h-11 sm:min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         danger
           ? "text-state-crimson-soft hover:bg-state-crimson/15 hover:text-ink"
           : "text-ink-subtle hover:bg-ink/[0.07] hover:text-ink",

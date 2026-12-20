@@ -17,6 +17,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv, AuthenticatedUser } from "../../types.ts";
+import { extractRequestIp, recordAuditLog } from "../audit/service.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
 import type { AuthService } from "./service.ts";
 
@@ -38,6 +39,9 @@ function mapAuthErrorToUiStatus(statusCode: number, message: string): string {
   if (lower.includes("invite link is invalid") || lower.includes("invite")) return "invite_invalid";
   if (lower.includes("public registration is disabled")) return "invite_required";
   if (lower.includes("not configured")) return "oidc_not_configured";
+  if (lower.includes("must use https") || lower.includes("oidc_issuer_url")) {
+    return "oidc_insecure_issuer";
+  }
   if (lower.includes("state") || lower.includes("expired") || statusCode === 400) {
     return "invalid_state";
   }
@@ -87,6 +91,15 @@ export function toUserProfileDto(user: AuthenticatedUser) {
   };
 }
 
+import type { Logger } from "@oryven/config";
+import type { OryvenDatabase } from "@oryven/database";
+import {
+  getInstanceDefaultLocale,
+  renderLocalizedEmail,
+  resolveEffectiveLocale,
+  sendInstanceEmail,
+} from "../email/service.ts";
+
 export interface AuthRoutesDeps {
   authService: AuthService;
   requireAuth: MiddlewareHandler<AppEnv>;
@@ -94,6 +107,8 @@ export interface AuthRoutesDeps {
   sessionCookieSecure: boolean;
   oidcRedirectUri: string;
   appUrl: string;
+  db?: OryvenDatabase;
+  logger?: Logger;
 }
 
 export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDeps): void {
@@ -186,6 +201,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
       c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? null;
     const result = await deps.authService.bootstrapLocalAdmin({
       ...body,
+      acceptLanguage: c.req.header("accept-language") ?? null,
       userAgent: c.req.header("user-agent") ?? null,
       ipAddress,
     });
@@ -215,7 +231,10 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
   });
 
   app.openapi(providersRoute, async (c) => {
-    const registrationMode = await deps.authService.getEffectiveRegistrationMode();
+    const [registrationMode, defaultLocale] = await Promise.all([
+      deps.authService.getEffectiveRegistrationMode(),
+      deps.db ? getInstanceDefaultLocale(deps.db) : Promise.resolve("en" as const),
+    ]);
     return c.json(
       {
         oidcEnabled: deps.authService.isOidcConfigured,
@@ -225,6 +244,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
         localAuthEnabled: true,
         publicRegistrationEnabled: registrationMode === "open",
         registrationMode,
+        defaultLocale,
         loginPath: "/api/v1/auth/login",
       },
       200,
@@ -276,6 +296,21 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
       expires: result.expiresAt,
     });
 
+    if (deps.db) {
+      void recordAuditLog(deps.db, {
+        category: "auth",
+        action: "auth.login",
+        actorUserId: result.user.id,
+        actorUsername: result.user.username,
+        targetType: "user",
+        targetId: result.user.id,
+        message: `User @${result.user.username} signed in (local)`,
+        metadata: { method: "local" },
+        ipAddress,
+        requestId: c.get("requestId"),
+      });
+    }
+
     return c.json({ user: toUserProfileDto(result.user), pendingApproval: false }, 200);
   });
 
@@ -312,6 +347,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
       c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? null;
     const result = await deps.authService.registerLocal({
       ...body,
+      acceptLanguage: c.req.header("accept-language") ?? null,
       userAgent: c.req.header("user-agent") ?? null,
       ipAddress,
     });
@@ -324,6 +360,49 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
         secure: deps.sessionCookieSecure,
         expires: result.expiresAt,
       });
+    }
+
+    if (!result.pendingApproval && result.user.email && deps.db && deps.logger) {
+      const effectiveLocale = await resolveEffectiveLocale(deps.db, result.user.locale);
+      const rendered = renderLocalizedEmail(
+        { kind: "welcome", username: result.user.username, appUrl: deps.appUrl },
+        effectiveLocale,
+      );
+      void sendInstanceEmail(deps.db, deps.logger, {
+        to: result.user.email,
+        ...rendered,
+      }).catch(() => undefined);
+    }
+
+    if (deps.db) {
+      void recordAuditLog(deps.db, {
+        category: "auth",
+        action: "auth.register",
+        actorUserId: result.user.id,
+        actorUsername: result.user.username,
+        targetType: "user",
+        targetId: result.user.id,
+        message: `User @${result.user.username} registered${result.pendingApproval ? " (pending approval)" : ""}`,
+        metadata: {
+          pendingApproval: result.pendingApproval,
+          usedInvite: Boolean(body.inviteToken),
+        },
+        ipAddress,
+        requestId: c.get("requestId"),
+      });
+      if (body.inviteToken) {
+        void recordAuditLog(deps.db, {
+          category: "invites",
+          action: "invite.used",
+          actorUserId: result.user.id,
+          actorUsername: result.user.username,
+          targetType: "user",
+          targetId: result.user.id,
+          message: `Registration invite redeemed by @${result.user.username}`,
+          ipAddress,
+          requestId: c.get("requestId"),
+        });
+      }
     }
 
     return c.json(
@@ -449,6 +528,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
       result = await deps.authService.handleCallback({
         callbackUrl,
         state: query.state,
+        acceptLanguage: c.req.header("accept-language") ?? null,
         userAgent: c.req.header("user-agent") ?? null,
         ipAddress,
       });
@@ -616,6 +696,19 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     const auth = getAuthContext(c);
     await deps.authService.revokeSession(auth.user.id, auth.sessionId);
     deleteCookie(c, deps.sessionCookieName, { path: "/" });
+    if (deps.db) {
+      void recordAuditLog(deps.db, {
+        category: "auth",
+        action: "auth.logout",
+        actorUserId: auth.user.id,
+        actorUsername: auth.user.username,
+        targetType: "user",
+        targetId: auth.user.id,
+        message: `User @${auth.user.username} signed out`,
+        ipAddress: extractRequestIp(c),
+        requestId: c.get("requestId"),
+      });
+    }
     return c.body(null, 204);
   });
 
@@ -640,6 +733,20 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
     const auth = getAuthContext(c);
     const revokedCount = await deps.authService.revokeAllUserSessions(auth.user.id);
     deleteCookie(c, deps.sessionCookieName, { path: "/" });
+    if (deps.db) {
+      void recordAuditLog(deps.db, {
+        category: "auth",
+        action: "auth.logout_all",
+        actorUserId: auth.user.id,
+        actorUsername: auth.user.username,
+        targetType: "user",
+        targetId: auth.user.id,
+        message: `User @${auth.user.username} revoked all sessions (${revokedCount})`,
+        metadata: { revokedCount },
+        ipAddress: extractRequestIp(c),
+        requestId: c.get("requestId"),
+      });
+    }
     return c.json({ revokedCount }, 200);
   });
 }

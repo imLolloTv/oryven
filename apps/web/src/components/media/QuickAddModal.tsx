@@ -1,7 +1,7 @@
 import type { DiscoverItem } from "@oryven/shared";
-import { Button, Dialog, Input, Skeleton, useToast } from "@oryven/ui";
-import { BookmarkPlus, Check, ExternalLink, Film, Plus, Search, Tv, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Button, Dialog, Input, Skeleton, Tabs, useToast } from "@oryven/ui";
+import { BookmarkPlus, Check, ExternalLink, Film, Search, Tv, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 import { apiClient } from "../../lib/api.ts";
@@ -26,36 +26,47 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
   const [filter, setFilter] = useState<QuickAddFilter>("all");
   const [results, setResults] = useState<DiscoverItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [addedKeys, setAddedKeys] = useState<
     Record<string, { id: string; mediaType: "movie" | "tv_show" }>
   >({});
+  const searchSeqRef = useRef(0);
 
   useEffect(() => {
     if (open) {
       setQuery(initialQuery);
+      setSearchError(null);
     }
   }, [open, initialQuery]);
 
   const runSearch = useCallback(async (q: string, type: QuickAddFilter) => {
+    const seq = ++searchSeqRef.current;
     const trimmed = q.trim();
     if (trimmed.length < 2) {
       setResults([]);
+      setSearchError(null);
       setLoading(false);
       return;
     }
     setLoading(true);
+    setSearchError(null);
     try {
       const res = await apiClient.searchDiscover({
         q: trimmed,
         type,
         page: 1,
       });
+      if (seq !== searchSeqRef.current) return;
       setResults(res.items.slice(0, 12));
-    } catch {
+    } catch (err) {
+      if (seq !== searchSeqRef.current) return;
       setResults([]);
+      setSearchError(err instanceof Error ? err.message : "Search failed. Please try again.");
     } finally {
-      setLoading(false);
+      if (seq === searchSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -127,56 +138,57 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
     >
       <div className="space-y-4">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+          />
           <Input
-            autoFocus
+            data-autofocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("quickAdd.searchPlaceholder")}
             aria-label={t("quickAdd.searchPlaceholder")}
-            className="pl-9 pr-9"
+            className="pl-9 pr-11"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
               aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-ink-muted hover:text-ink"
+              className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              ["all", t("common.all")],
-              ["movie", t("common.movies")],
-              ["tv_show", t("common.tvShows")],
-            ] as const
-          ).map(([val, label]) => (
-            <button
-              key={val}
-              type="button"
-              onClick={() => setFilter(val)}
-              className={
-                filter === val
-                  ? "rounded-lg bg-accent-active px-3 py-1.5 text-xs font-medium text-accent-ink"
-                  : "rounded-lg border border-ink/[0.1] bg-canvas-subtle px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
-              }
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          ariaLabel="Filter quick-add media type"
+          value={filter}
+          onChange={setFilter}
+          items={[
+            { value: "all", label: t("common.all") },
+            { value: "movie", label: t("common.movies") },
+            { value: "tv_show", label: t("common.tvShows") },
+          ]}
+        />
 
-        <div className="max-h-[52vh] space-y-2 overflow-y-auto pr-1">
+        <div aria-live="polite" className="max-h-[52vh] space-y-2 overflow-y-auto pr-1">
           {loading ? (
             <div className="space-y-2">
               {["qa1", "qa2", "qa3", "qa4"].map((sk) => (
                 <Skeleton key={sk} className="h-16 w-full rounded-xl" />
               ))}
+            </div>
+          ) : searchError ? (
+            <div
+              role="alert"
+              className="flex flex-col items-center gap-2 rounded-xl border border-state-crimson/35 bg-state-crimson/10 px-4 py-6 text-center text-xs text-state-crimson-pale"
+            >
+              <span>{searchError}</span>
+              <Button size="sm" variant="secondary" onClick={() => void runSearch(query, filter)}>
+                {t("common.retry")}
+              </Button>
             </div>
           ) : query.trim().length < 2 ? (
             <div className="rounded-xl border border-dashed border-ink/[0.12] px-4 py-8 text-center text-xs text-ink-muted">
@@ -189,7 +201,7 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
           ) : (
             results.map((item) => {
               const key = `${item.mediaType}:${item.tmdbId}`;
-              const isAdded = Boolean(addedKeys[key] || item.localMediaItemId);
+              const isAdded = Boolean(addedKeys[key]);
               const isBusy = busyKey === key;
               const year = formatReleaseYear(item.releaseDate);
               return (
@@ -200,7 +212,7 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
                   <button
                     type="button"
                     onClick={() => handleOpenDetail(item)}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     <div className="w-10 shrink-0">
                       <MediaPoster
@@ -214,14 +226,17 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
                       <div className="truncate text-sm font-medium text-ink">{item.title}</div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
                         {item.mediaType === "tv_show" ? (
-                          <Tv className="h-3 w-3 shrink-0" />
+                          <Tv aria-hidden="true" className="h-3 w-3 shrink-0" />
                         ) : (
-                          <Film className="h-3 w-3 shrink-0" />
+                          <Film aria-hidden="true" className="h-3 w-3 shrink-0" />
                         )}
                         <span>
                           {item.mediaType === "tv_show" ? t("common.tvShow") : t("common.movie")}
                         </span>
-                        {year && <span>· {year}</span>}
+                        {year && <span className="tabular-nums">· {year}</span>}
+                        {item.localMediaItemId && !isAdded && (
+                          <span className="text-[11px] text-ink-secondary">· Catalog</span>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -229,7 +244,7 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
                   <div className="flex shrink-0 items-center gap-1.5">
                     {isAdded ? (
                       <Button size="sm" variant="subtle" onClick={() => handleOpenDetail(item)}>
-                        <Check className="h-3.5 w-3.5 text-state-emerald" />
+                        <Check aria-hidden="true" className="h-3.5 w-3.5 text-state-emerald" />
                         {t("quickAdd.added")}
                       </Button>
                     ) : (
@@ -240,18 +255,18 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
                           disabled={isBusy}
                           onClick={() => void handleAddToWatchlist(item)}
                         >
-                          <BookmarkPlus className="h-3.5 w-3.5" />
+                          <BookmarkPlus aria-hidden="true" className="h-3.5 w-3.5" />
                           {t("quickAdd.addToWatchlist")}
                         </Button>
                         <Button
-                          size="sm"
+                          size="icon-sm"
                           variant="ghost"
                           disabled={isBusy}
                           onClick={() => handleOpenDetail(item)}
+                          aria-label={t("quickAdd.openDetail")}
                           title={t("quickAdd.openDetail")}
                         >
-                          <Plus className="h-3.5 w-3.5" />
-                          <ExternalLink className="h-3 w-3" />
+                          <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
                         </Button>
                       </>
                     )}

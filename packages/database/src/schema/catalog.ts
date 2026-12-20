@@ -245,6 +245,29 @@ export const tvEpisodes = pgTable(
   ],
 );
 
+/**
+ * Localized episode names and overviews cached per locale (e.g. "it", "es", "fr")
+ * while keeping `tv_episodes` in canonical English.
+ */
+export const tvEpisodeLocalizations = pgTable(
+  "tv_episode_localizations",
+  {
+    tvEpisodeId: uuid("tv_episode_id")
+      .notNull()
+      .references(() => tvEpisodes.id, { onDelete: "cascade" }),
+    locale: varchar("locale", { length: 16 }).notNull(),
+    name: varchar("name", { length: 512 }).notNull(),
+    overview: text("overview"),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tvEpisodeId, table.locale] }),
+    index("tv_episode_localizations_locale_idx").on(table.locale),
+  ],
+);
+
 export type TvShowDetailsRow = typeof tvShowDetails.$inferSelect;
 export type TvSeasonRow = typeof tvSeasons.$inferSelect;
 export type TvEpisodeRow = typeof tvEpisodes.$inferSelect;
+export type TvEpisodeLocalizationRow = typeof tvEpisodeLocalizations.$inferSelect;

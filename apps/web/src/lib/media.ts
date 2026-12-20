@@ -74,6 +74,47 @@ export function formatDisplayDate(value?: string | null): string {
   });
 }
 
+export function formatDisplayDateTime(value?: string | null, timeKnown = true): string {
+  if (!value) {
+    return "Unknown";
+  }
+  if (!timeKnown) {
+    return formatDisplayDate(value);
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  const datePart = parsed.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+  const timePart = parsed.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${datePart} · ${timePart}`;
+}
+
+export function extractActivitySource(entry: { source?: string | null; notes?: string | null }): {
+  source: string | null;
+  cleanNotes: string | null;
+} {
+  const explicit = entry.source?.trim();
+  const rawNotes = entry.notes?.trim() ?? "";
+  if (explicit) {
+    return { source: explicit, cleanNotes: rawNotes || null };
+  }
+  const match = /^Via ([^·]+?)(?:\s*·\s*(.*))?$/s.exec(rawNotes);
+  if (match) {
+    const parsedSource = match[1]?.trim() || null;
+    const rest = match[2]?.trim() || null;
+    return { source: parsedSource, cleanNotes: rest };
+  }
+  return { source: null, cleanNotes: rawNotes || null };
+}
+
 export function toLocalDateInputValue(date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -81,7 +122,18 @@ export function toLocalDateInputValue(date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-export function localDateInputToIso(dateValue: string): string {
+export function toLocalTimeInputValue(date: Date): string {
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Converts a YYYY-MM-DD date string (and optional HH:MM local time) to ISO 8601.
+ * When no explicit time is provided, uses 12:00:00Z (neutral noon UTC so the date
+ * never shifts across timezones) instead of fabricating the current clock time (#157).
+ */
+export function localDateInputToIso(dateValue: string, timeValue?: string): string {
   const trimmed = dateValue.trim();
   if (!trimmed) {
     return new Date().toISOString();
@@ -90,14 +142,19 @@ export function localDateInputToIso(dateValue: string): string {
   if (!year || !month || !day) {
     return new Date().toISOString();
   }
-  const now = new Date();
-  const combined = new Date(
-    year,
-    month - 1,
-    day,
-    now.getHours(),
-    now.getMinutes(),
-    now.getSeconds(),
-  );
-  return combined.toISOString();
+  const cleanTime = timeValue?.trim();
+  if (cleanTime && /^\d{2}:\d{2}$/.test(cleanTime)) {
+    const [hours, minutes] = cleanTime.split(":").map(Number);
+    if (
+      hours !== undefined &&
+      minutes !== undefined &&
+      hours >= 0 &&
+      hours <= 23 &&
+      minutes >= 0 &&
+      minutes <= 59
+    ) {
+      return new Date(year, month - 1, day, hours, minutes, 0).toISOString();
+    }
+  }
+  return new Date(Date.UTC(year, month - 1, day, 12, 0, 0)).toISOString();
 }

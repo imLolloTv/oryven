@@ -1,55 +1,85 @@
-import type { ActivityEntry } from "@oryven/shared";
-import { Badge, Card, CardContent, CardHeader, CardTitle } from "@oryven/ui";
-import { ArrowRight, Flame, LayoutGrid, Table2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import type { ActivityEntry, StatisticsDailyActivityBucket } from "@oryven/shared";
+import { AnimatedNumber, Badge, Card, CardContent, CardHeader, CardTitle } from "@oryven/ui";
+import { ArrowRight, Flame } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 
+export interface ActivityHeatmapServerStats {
+  totalMinutes: number;
+  currentStreakDays: number;
+  longestStreakDays: number;
+  activeDays: number;
+}
+
 export interface ActivityHeatmapCardProps {
   activities: ActivityEntry[];
+  dailyActivity?: StatisticsDailyActivityBucket[] | null;
   completedCount: number;
+  serverStats?: ActivityHeatmapServerStats | null;
   loading?: boolean;
 }
 
 interface DayCell {
   dateKey: string;
   count: number;
+  minutes: number;
   label: string;
 }
 
-function toLocalDateKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
+function toUtcDateKey(date: Date): string {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
 
 export function ActivityHeatmapCard({
   activities,
+  dailyActivity = null,
   completedCount,
+  serverStats = null,
   loading = false,
 }: ActivityHeatmapCardProps) {
   const { t } = useI18n();
-  const [viewMode, setViewMode] = useState<"chart" | "table">("chart");
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [hoveredDay, setHoveredDay] = useState<DayCell | null>(null);
+
+  useEffect(() => {
+    if (!loading && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollLeft = scrollContainerRef.current.scrollWidth;
+    }
+  }, [loading]);
 
   const stats = useMemo(() => {
     const countByDay = new Map<string, number>();
+    const minutesByDay = new Map<string, number>();
     let totalMinutes = 0;
 
-    for (const act of activities) {
-      if (act.watchedAt) {
-        const dt = new Date(act.watchedAt);
-        if (!Number.isNaN(dt.getTime())) {
-          const key = toLocalDateKey(dt);
-          countByDay.set(key, (countByDay.get(key) ?? 0) + 1);
-        }
+    if (dailyActivity && dailyActivity.length > 0) {
+      for (const bucket of dailyActivity) {
+        countByDay.set(bucket.date, (countByDay.get(bucket.date) ?? 0) + bucket.watches);
+        minutesByDay.set(bucket.date, (minutesByDay.get(bucket.date) ?? 0) + bucket.minutes);
+        totalMinutes += bucket.minutes;
       }
-      totalMinutes += act.episode ? 45 : 110;
+    } else if (!dailyActivity) {
+      for (const act of activities) {
+        const mins = act.episode ? 45 : 110;
+        if (act.watchedAt) {
+          const dt = new Date(act.watchedAt);
+          if (!Number.isNaN(dt.getTime())) {
+            const key = toUtcDateKey(dt);
+            countByDay.set(key, (countByDay.get(key) ?? 0) + 1);
+            minutesByDay.set(key, (minutesByDay.get(key) ?? 0) + mins);
+          }
+        }
+        totalMinutes += mins;
+      }
     }
 
-    // Build last 52 weeks (364 days) ending today
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    // Build last 52 weeks (364 days) ending today (UTC aligned with server daily buckets)
+    const now = new Date();
+    const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const totalDays = 364;
     const days: DayCell[] = [];
     let activeDays = 0;
@@ -57,10 +87,11 @@ export function ActivityHeatmapCard({
     let runningStreak = 0;
 
     for (let i = totalDays - 1; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - i);
-      const key = toLocalDateKey(d);
+      const d = new Date(todayUtc);
+      d.setUTCDate(todayUtc.getUTCDate() - i);
+      const key = toUtcDateKey(d);
       const count = countByDay.get(key) ?? 0;
+      const minutes = minutesByDay.get(key) ?? 0;
       if (count > 0) {
         activeDays += 1;
         runningStreak += 1;
@@ -71,6 +102,7 @@ export function ActivityHeatmapCard({
       days.push({
         dateKey: key,
         count,
+        minutes,
         label: `${key}: ${count}`,
       });
     }
@@ -91,27 +123,20 @@ export function ActivityHeatmapCard({
       weeks.push(days.slice(w * 7, w * 7 + 7));
     }
 
-    const recentActiveDays = days
-      .filter((d) => d.count > 0)
-      .slice(-14)
-      .reverse();
-
     return {
       weeks,
-      activeDays,
-      longestStreak,
-      currentStreak,
-      totalHours: Math.round(totalMinutes / 60),
-      totalLogs: activities.length,
-      recentActiveDays,
+      activeDays: dailyActivity ? activeDays : serverStats ? serverStats.activeDays : activeDays,
+      longestStreak: serverStats ? serverStats.longestStreakDays : longestStreak,
+      currentStreak: serverStats ? serverStats.currentStreakDays : currentStreak,
+      totalHours: Math.round((serverStats ? serverStats.totalMinutes : totalMinutes) / 60),
     };
-  }, [activities]);
+  }, [activities, dailyActivity, serverStats]);
 
   const cellTone = (count: number) => {
-    if (count <= 0) return "bg-ink/[0.06]";
-    if (count === 1) return "bg-accent/35";
-    if (count <= 3) return "bg-accent/65";
-    return "bg-accent";
+    if (count <= 0) return "bg-ink/[0.06] hover:bg-ink/[0.14]";
+    if (count === 1) return "bg-accent/35 hover:bg-accent/50";
+    if (count <= 3) return "bg-accent/65 hover:bg-accent/80";
+    return "bg-accent hover:bg-accent-hover";
   };
 
   return (
@@ -122,126 +147,109 @@ export function ActivityHeatmapCard({
             <CardTitle className="text-base">{t("home.yourActivity")}</CardTitle>
             {stats.currentStreak > 0 && (
               <Badge variant="accent">
-                <Flame className="h-3 w-3" />
+                <Flame aria-hidden="true" className="h-3 w-3" />
                 {stats.currentStreak}d
               </Badge>
             )}
           </div>
-          <div className="flex items-center gap-3">
-            <div className="inline-flex rounded-lg border border-ink/[0.1] bg-canvas-subtle p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setViewMode("chart")}
-                className={
-                  viewMode === "chart"
-                    ? "inline-flex items-center gap-1 rounded-md bg-accent-active px-2.5 py-1 font-medium text-accent-ink"
-                    : "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-ink-secondary hover:text-ink"
-                }
-              >
-                <LayoutGrid className="h-3 w-3" />
-                {t("home.chart")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                className={
-                  viewMode === "table"
-                    ? "inline-flex items-center gap-1 rounded-md bg-accent-active px-2.5 py-1 font-medium text-accent-ink"
-                    : "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-ink-secondary hover:text-ink"
-                }
-              >
-                <Table2 className="h-3 w-3" />
-                {t("home.table")}
-              </button>
-            </div>
-            <Link
-              to="/statistics"
-              className="inline-flex items-center gap-1 text-xs font-medium text-ink transition-colors hover:text-accent-hover"
-            >
-              <span>{t("nav.statistics")}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
+          <Link
+            to="/statistics"
+            className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-ink transition-colors hover:text-accent-hover"
+          >
+            <span>{t("nav.statistics")}</span>
+            <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+          </Link>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5">
+          <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 transition-colors hover:border-ink/[0.14]">
             <div className="text-[11px] text-ink-secondary">{t("home.finished")}</div>
             <div className="mt-0.5 text-lg font-semibold text-ink tabular-nums">
-              {loading ? "—" : completedCount.toLocaleString()}
+              {loading ? "—" : <AnimatedNumber value={completedCount} />}
             </div>
           </div>
-          <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5">
+          <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 transition-colors hover:border-ink/[0.14]">
             <div className="text-[11px] text-ink-secondary">{t("home.hoursLogged")}</div>
             <div className="mt-0.5 text-lg font-semibold text-ink tabular-nums">
-              {loading ? "—" : `${stats.totalHours}h`}
+              {loading ? (
+                "—"
+              ) : (
+                <AnimatedNumber value={stats.totalHours} format={(n) => `${Math.round(n)}h`} />
+              )}
             </div>
           </div>
-          <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5">
+          <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 transition-colors hover:border-ink/[0.14]">
             <div className="text-[11px] text-ink-secondary">{t("home.activeDays")}</div>
             <div className="mt-0.5 text-lg font-semibold text-ink tabular-nums">
-              {loading ? "—" : `${stats.activeDays} / 364`}
+              {loading ? (
+                "—"
+              ) : (
+                <>
+                  <AnimatedNumber value={stats.activeDays} /> / 364
+                </>
+              )}
             </div>
           </div>
-          <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5">
+          <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 transition-colors hover:border-ink/[0.14]">
             <div className="text-[11px] text-ink-secondary">{t("home.longestStreak")}</div>
             <div className="mt-0.5 text-lg font-semibold text-ink tabular-nums">
-              {loading ? "—" : `${stats.longestStreak}d`}
+              {loading ? (
+                "—"
+              ) : (
+                <AnimatedNumber value={stats.longestStreak} format={(n) => `${Math.round(n)}d`} />
+              )}
             </div>
           </div>
         </div>
 
-        {viewMode === "chart" ? (
-          <div className="space-y-2">
-            <div className="overflow-x-auto pb-1">
-              <div className="inline-grid grid-flow-col gap-1">
-                {stats.weeks.map((week, wIdx) => (
-                  <div key={week[0]?.dateKey ?? wIdx} className="grid grid-rows-7 gap-1">
-                    {week.map((day) => (
-                      <div
-                        key={day.dateKey}
-                        title={day.label}
-                        className={`h-2.5 w-2.5 rounded-[2px] ${cellTone(day.count)}`}
-                      />
-                    ))}
-                  </div>
-                ))}
-              </div>
+        <div className="space-y-2">
+          <div
+            ref={scrollContainerRef}
+            role="img"
+            aria-label={`Activity heatmap over the past 52 weeks: ${stats.activeDays} active days, ${stats.totalHours} hours logged, longest streak ${stats.longestStreak} days.`}
+            onMouseLeave={() => setHoveredDay(null)}
+            className="overflow-x-auto pb-1"
+          >
+            <div className="inline-grid grid-flow-col gap-1">
+              {stats.weeks.map((week, wIdx) => (
+                <div key={week[0]?.dateKey ?? wIdx} className="grid grid-rows-7 gap-1">
+                  {week.map((day) => (
+                    <button
+                      key={day.dateKey}
+                      type="button"
+                      title={day.label}
+                      aria-label={day.label}
+                      onMouseEnter={() => setHoveredDay(day)}
+                      onFocus={() => setHoveredDay(day)}
+                      className={`h-2.5 w-2.5 cursor-pointer rounded-[2px] transition-[transform,background-color] duration-150 hover:scale-125 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${cellTone(day.count)}`}
+                    />
+                  ))}
+                </div>
+              ))}
             </div>
-            <div className="flex items-center justify-end gap-1.5 text-[11px] text-ink-muted">
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
+            <div className="min-h-[16px] tabular-nums text-ink-secondary">
+              {hoveredDay ? (
+                <span>
+                  <span className="font-medium text-ink">{hoveredDay.dateKey}</span>
+                  {" · "}
+                  {hoveredDay.count} {hoveredDay.count === 1 ? "watch" : "watches"}
+                  {hoveredDay.minutes > 0 ? ` · ${Math.round(hoveredDay.minutes)}m` : ""}
+                </span>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-1.5">
               <span>{t("home.less")}</span>
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-ink/[0.06]" />
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-accent/35" />
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-accent/65" />
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-accent" />
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-ink/[0.06]" />
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-accent/35" />
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-accent/65" />
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-accent" />
               <span>{t("home.more")}</span>
             </div>
           </div>
-        ) : stats.recentActiveDays.length === 0 ? (
-          <p className="text-xs text-ink-muted">{t("home.noRecentActivityDays")}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-ink/[0.08] text-ink-muted">
-                  <th className="py-1.5 font-medium">{t("home.date")}</th>
-                  <th className="py-1.5 text-right font-medium">{t("home.watchesCount")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ink/[0.06]">
-                {stats.recentActiveDays.map((row) => (
-                  <tr key={row.dateKey}>
-                    <td className="py-1.5 text-ink tabular-nums">{row.dateKey}</td>
-                    <td className="py-1.5 text-right font-medium text-ink tabular-nums">
-                      {row.count}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        </div>
       </CardContent>
     </Card>
   );

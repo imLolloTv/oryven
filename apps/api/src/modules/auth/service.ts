@@ -14,6 +14,7 @@ import { type InstallationStatus, RESERVED_USERNAMES, type RegistrationMode } fr
 import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { AuthenticatedUser } from "../../types.ts";
+import { resolveEffectiveLocale } from "../email/service.ts";
 import { removeSetupTokenFile } from "./bootstrap.ts";
 import {
   constantTimeEqual,
@@ -23,7 +24,11 @@ import {
   sha256Hex,
   verifyPassword,
 } from "./crypto.ts";
-import type { OidcIdentityClaims, OidcProviderClient } from "./oidc.ts";
+import {
+  OidcConfigurationError,
+  type OidcIdentityClaims,
+  type OidcProviderClient,
+} from "./oidc.ts";
 
 export interface AuthServiceOptions {
   db: OryvenDatabase;
@@ -154,7 +159,15 @@ export class AuthService {
       });
     }
 
-    const authReq = await this.options.oidcProvider.createAuthorizationRequest();
+    let authReq: Awaited<ReturnType<OidcProviderClient["createAuthorizationRequest"]>>;
+    try {
+      authReq = await this.options.oidcProvider.createAuthorizationRequest();
+    } catch (err) {
+      if (err instanceof OidcConfigurationError) {
+        throw new HTTPException(400, { message: err.message });
+      }
+      throw err;
+    }
     const redirectTo = sanitizeRedirectPath(rawRedirectTo);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
@@ -226,7 +239,15 @@ export class AuthService {
       inviteTokenHash = candidateHash;
     }
 
-    const authReq = await this.options.oidcProvider.createAuthorizationRequest();
+    let authReq: Awaited<ReturnType<OidcProviderClient["createAuthorizationRequest"]>>;
+    try {
+      authReq = await this.options.oidcProvider.createAuthorizationRequest();
+    } catch (err) {
+      if (err instanceof OidcConfigurationError) {
+        throw new HTTPException(400, { message: err.message });
+      }
+      throw err;
+    }
     const redirectTo = sanitizeRedirectPath(rawRedirectTo);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
@@ -249,6 +270,7 @@ export class AuthService {
     state: string;
     userAgent: string | null;
     ipAddress: string | null;
+    acceptLanguage?: string | null;
   }): Promise<CallbackCompletionResult> {
     if (!this.options.oidcProvider.isConfigured) {
       throw new HTTPException(503, {
@@ -343,6 +365,11 @@ export class AuthService {
         }
 
         const username = await allocateUniqueUsername(tx, claims);
+        const resolvedLocale = await resolveEffectiveLocale(
+          this.options.db,
+          null,
+          params.acceptLanguage,
+        );
         const insertedAdmins = await tx
           .insert(users)
           .values({
@@ -351,6 +378,7 @@ export class AuthService {
             displayName: claims.displayName ?? username,
             email: claims.email,
             avatarUrl: claims.avatarUrl,
+            locale: resolvedLocale,
             role: "OWNER",
             isActive: true,
           })
@@ -513,6 +541,11 @@ export class AuthService {
 
           const requiresApproval = !usedValidInvite && effectiveMode === "approval_required";
           const username = await allocateUniqueUsername(tx, claims);
+          const resolvedLocale = await resolveEffectiveLocale(
+            this.options.db,
+            null,
+            params.acceptLanguage,
+          );
           const insertedUsers = await tx
             .insert(users)
             .values({
@@ -521,6 +554,7 @@ export class AuthService {
               displayName: claims.displayName ?? username,
               email: claims.email,
               avatarUrl: claims.avatarUrl,
+              locale: resolvedLocale,
               role: "USER",
               isActive: !requiresApproval,
               approvalStatus: requiresApproval ? "pending" : "approved",
@@ -744,6 +778,7 @@ export class AuthService {
     password: string;
     displayName?: string | null;
     email?: string | null;
+    acceptLanguage?: string | null;
     userAgent: string | null;
     ipAddress: string | null;
   }): Promise<{ rawToken: string; expiresAt: Date; user: AuthenticatedUser }> {
@@ -785,6 +820,11 @@ export class AuthService {
         throw new HTTPException(409, { message: "Username is already taken" });
       }
 
+      const resolvedLocale = await resolveEffectiveLocale(
+        this.options.db,
+        null,
+        input.acceptLanguage,
+      );
       const inserted = await tx
         .insert(users)
         .values({
@@ -793,6 +833,7 @@ export class AuthService {
           displayName: input.displayName?.trim() || input.username,
           email: input.email?.trim() || null,
           passwordHash,
+          locale: resolvedLocale,
           role: "OWNER",
           isActive: true,
           approvalStatus: "approved",
@@ -916,6 +957,8 @@ export class AuthService {
     displayName?: string | null;
     email?: string | null;
     inviteToken?: string | null;
+    locale?: string | null;
+    acceptLanguage?: string | null;
     userAgent: string | null;
     ipAddress: string | null;
   }): Promise<{
@@ -991,6 +1034,11 @@ export class AuthService {
 
       const pendingApproval = registrationMode === "approval_required" && !consumedInvite;
 
+      const resolvedLocale = await resolveEffectiveLocale(
+        this.options.db,
+        input.locale,
+        input.acceptLanguage,
+      );
       const inserted = await tx
         .insert(users)
         .values({
@@ -999,6 +1047,7 @@ export class AuthService {
           displayName: input.displayName?.trim() || input.username,
           email: input.email?.trim() || null,
           passwordHash,
+          locale: resolvedLocale,
           role: "USER",
           isActive: true,
           approvalStatus: pendingApproval ? "pending" : "approved",

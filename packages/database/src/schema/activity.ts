@@ -1,6 +1,9 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -28,7 +31,9 @@ export const mediaActivity = pgTable(
       .references(() => mediaItems.id, { onDelete: "restrict" }),
     tvEpisodeId: uuid("tv_episode_id").references(() => tvEpisodes.id, { onDelete: "restrict" }),
     watchedAt: timestamp("watched_at", { withTimezone: true }),
+    watchedTimeKnown: boolean("watched_time_known").default(true).notNull(),
     isRewatch: boolean("is_rewatch").default(false).notNull(),
+    source: varchar("source", { length: 120 }),
     notes: text("notes"),
     idempotencyKey: varchar("idempotency_key", { length: 255 }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -51,5 +56,40 @@ export const mediaActivity = pgTable(
   ],
 );
 
+/**
+ * Per-user exact playback/resume position for movies and individual TV episodes.
+ * Protected by server-side ownership checks AND PostgreSQL Row Level Security.
+ * Cleared automatically when a full watch is logged for the same movie or episode.
+ */
+export const userPlaybackProgress = pgTable(
+  "user_playback_progress",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    mediaItemId: uuid("media_item_id")
+      .notNull()
+      .references(() => mediaItems.id, { onDelete: "cascade" }),
+    tvEpisodeId: uuid("tv_episode_id").references(() => tvEpisodes.id, { onDelete: "cascade" }),
+    positionSeconds: integer("position_seconds").default(0).notNull(),
+    durationSeconds: integer("duration_seconds"),
+    progressPercent: integer("progress_percent").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("user_playback_progress_user_updated_idx").on(table.userId, table.updatedAt),
+    index("user_playback_progress_user_media_idx").on(table.userId, table.mediaItemId),
+    check("user_playback_progress_position_chk", sql`${table.positionSeconds} >= 0`),
+    check(
+      "user_playback_progress_percent_chk",
+      sql`${table.progressPercent} >= 0 AND ${table.progressPercent} <= 100`,
+    ),
+  ],
+);
+
 export type MediaActivityRow = typeof mediaActivity.$inferSelect;
 export type NewMediaActivityRow = typeof mediaActivity.$inferInsert;
+export type UserPlaybackProgressRow = typeof userPlaybackProgress.$inferSelect;
+export type NewUserPlaybackProgressRow = typeof userPlaybackProgress.$inferInsert;

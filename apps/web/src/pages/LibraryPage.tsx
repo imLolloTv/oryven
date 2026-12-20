@@ -11,6 +11,7 @@ import {
   Badge,
   Button,
   buttonVariants,
+  ConfirmDialog,
   ContextMenu,
   type ContextMenuAction,
   cn,
@@ -20,6 +21,7 @@ import {
   Pagination,
   PosterSkeleton,
   Select,
+  Skeleton,
   Tabs,
   useToast,
 } from "@oryven/ui";
@@ -49,7 +51,7 @@ import {
   Tv,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MediaCard } from "../components/media/MediaCard.tsx";
 import { QuickAddModal } from "../components/media/QuickAddModal.tsx";
@@ -63,6 +65,7 @@ import {
   mediaDetailPath,
   normalizeDisplayMediaType,
 } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 type ViewMode = "grid" | "list" | "table";
 type RatingFilter = "any" | "9" | "8" | "7" | "unrated";
@@ -111,12 +114,34 @@ export function LibraryPage() {
   const mediaTypeFilter = parseMediaTypeFilter(searchParams.get("type"));
   const watchlistOnly = searchParams.get("watchlist") === "true";
 
-  const [searchText, setSearchText] = useState("");
-  const [sort, setSort] = useState<LibrarySort>("updated_desc");
-  const [ratingFilter, setRatingFilter] = useState<RatingFilter>("any");
-  const [yearFilter, setYearFilter] = useState("");
+  const [searchText, setSearchText] = useState(() => searchParams.get("q") ?? "");
+  const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get("q") ?? "");
+  const [sort, setSort] = useState<LibrarySort>(() => {
+    const raw = searchParams.get("sort");
+    if (
+      raw === "updated_desc" ||
+      raw === "created_desc" ||
+      raw === "rating_desc" ||
+      raw === "title_asc"
+    ) {
+      return raw;
+    }
+    return "updated_desc";
+  });
+  const [ratingFilter, setRatingFilter] = useState<RatingFilter>(() => {
+    const raw = searchParams.get("rating");
+    if (raw === "9" || raw === "8" || raw === "7" || raw === "unrated") return raw;
+    return "any";
+  });
+  const [yearFilter, setYearFilter] = useState(() => searchParams.get("year") ?? "");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => {
+    const parsed = Number(searchParams.get("page"));
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  });
+  const [pendingRemoveEntry, setPendingRemoveEntry] = useState<LibraryEntry | null>(null);
+  const [confirmBatchRemoveOpen, setConfirmBatchRemoveOpen] = useState(false);
+  const fetchSeqRef = useRef(0);
 
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
@@ -164,9 +189,47 @@ export function LibraryPage() {
     setPage(1);
   };
 
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setDebouncedSearch(searchText);
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [searchText]);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (statusFilter !== "all") params.set("status", statusFilter);
+    if (mediaTypeFilter !== "all") params.set("type", mediaTypeFilter);
+    if (watchlistOnly) params.set("watchlist", "true");
+    if (debouncedSearch.trim()) params.set("q", debouncedSearch.trim());
+    if (sort !== "updated_desc") params.set("sort", sort);
+    if (ratingFilter !== "any") params.set("rating", ratingFilter);
+    if (yearFilter.trim()) params.set("year", yearFilter.trim());
+    if (page > 1) params.set("page", String(page));
+    const nextStr = params.toString();
+    const currStr = searchParams.toString();
+    if (nextStr !== currStr) {
+      setSearchParams(params, { replace: true });
+    }
+  }, [
+    statusFilter,
+    mediaTypeFilter,
+    watchlistOnly,
+    debouncedSearch,
+    sort,
+    ratingFilter,
+    yearFilter,
+    page,
+    searchParams,
+    setSearchParams,
+  ]);
+
   const fetchLibrary = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setError(null);
+    const trimmedYear = yearFilter.trim();
+    const parsedYear = /^\d{4}$/.test(trimmedYear) ? Number(trimmedYear) : undefined;
     try {
       const response = await apiClient.listLibrary({
         page,
@@ -174,24 +237,46 @@ export function LibraryPage() {
         mediaType: mediaTypeFilter === "all" ? undefined : mediaTypeFilter,
         status: statusFilter === "all" ? undefined : statusFilter,
         inWatchlist: watchlistOnly ? true : undefined,
-        q: searchText.trim() ? searchText.trim() : undefined,
+        q: debouncedSearch.trim() ? debouncedSearch.trim() : undefined,
+        minRating:
+          ratingFilter === "9" || ratingFilter === "8" || ratingFilter === "7"
+            ? Number(ratingFilter)
+            : undefined,
+        unrated: ratingFilter === "unrated" ? true : undefined,
+        releaseYear: parsedYear,
         sort,
       });
+      if (seq !== fetchSeqRef.current) return;
       setData(response);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
       setError(err instanceof Error ? err.message : "Failed to load your library.");
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [page, mediaTypeFilter, statusFilter, watchlistOnly, searchText, sort, markSessionExpired]);
+  }, [
+    page,
+    mediaTypeFilter,
+    statusFilter,
+    watchlistOnly,
+    debouncedSearch,
+    ratingFilter,
+    yearFilter,
+    sort,
+    markSessionExpired,
+  ]);
 
   useEffect(() => {
     void fetchLibrary();
   }, [fetchLibrary]);
+
+  useRealtimeRefresh(["library", "activity"], fetchLibrary);
 
   useEffect(() => {
     if (selectMode && collections.length === 0) {
@@ -205,18 +290,14 @@ export function LibraryPage() {
   const filteredItems = useMemo(() => {
     const items = data?.items ?? [];
     const trimmedYear = yearFilter.trim();
+    if (!trimmedYear || /^\d{4}$/.test(trimmedYear)) {
+      return items;
+    }
     return items.filter((entry) => {
-      if (ratingFilter === "unrated" && entry.rating !== null) return false;
-      if (ratingFilter === "9" && (entry.rating === null || entry.rating < 9)) return false;
-      if (ratingFilter === "8" && (entry.rating === null || entry.rating < 8)) return false;
-      if (ratingFilter === "7" && (entry.rating === null || entry.rating < 7)) return false;
-      if (trimmedYear) {
-        const yr = entry.mediaItem?.releaseDate?.slice(0, 4) ?? "";
-        if (!yr.startsWith(trimmedYear)) return false;
-      }
-      return true;
+      const yr = entry.mediaItem?.releaseDate?.slice(0, 4) ?? "";
+      return yr.startsWith(trimmedYear);
     });
-  }, [data?.items, ratingFilter, yearFilter]);
+  }, [data?.items, yearFilter]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -339,7 +420,7 @@ export function LibraryPage() {
       },
       {
         id: "dropped",
-        label: "Mark as dropped",
+        label: t("library.markDropped"),
         icon: <X className="h-3.5 w-3.5" />,
         disabled: entry.status === "dropped",
         onSelect: () =>
@@ -351,7 +432,7 @@ export function LibraryPage() {
       },
       {
         id: "watchlist",
-        label: entry.inWatchlist ? "Remove from watchlist" : "Add to watchlist",
+        label: entry.inWatchlist ? t("library.removeFromWatchlist") : t("library.addToWatchlist"),
         icon: <Bookmark className="h-3.5 w-3.5" />,
         onSelect: () =>
           void handleQuickUpdate(
@@ -362,7 +443,7 @@ export function LibraryPage() {
       },
       {
         id: "copy",
-        label: "Copy link",
+        label: t("discover.copyLink"),
         icon: <Copy className="h-3.5 w-3.5" />,
         separatorBefore: true,
         onSelect: () => {
@@ -372,11 +453,11 @@ export function LibraryPage() {
       },
       {
         id: "remove",
-        label: "Remove from library",
+        label: t("library.removeFromLibrary"),
         icon: <Trash2 className="h-3.5 w-3.5" />,
         danger: true,
         separatorBefore: true,
-        onSelect: () => void handleQuickRemove(entry),
+        onSelect: () => setPendingRemoveEntry(entry),
       },
     ];
   };
@@ -404,7 +485,10 @@ export function LibraryPage() {
           </h1>
           <p className="text-sm text-ink-secondary tabular-nums">
             {data && !loading
-              ? `${filteredItems.length.toLocaleString()} shown (${data.pagination.totalItems.toLocaleString()} total)`
+              ? t("library.shownOfTotal", {
+                  shown: filteredItems.length.toLocaleString(),
+                  total: data.pagination.totalItems.toLocaleString(),
+                })
               : t("library.subtitle")}
           </p>
         </div>
@@ -415,14 +499,14 @@ export function LibraryPage() {
             {t("quickAdd.button")}
           </Button>
           <fieldset
-            aria-label="Library layout"
+            aria-label={t("library.title")}
             className="inline-flex rounded-xl border border-ink/[0.09] bg-canvas-subtle p-0.5"
           >
             {(
               [
-                { mode: "grid", label: "Grid view", icon: LayoutGrid },
-                { mode: "list", label: "List view", icon: List },
-                { mode: "table", label: "Table view", icon: Table2 },
+                { mode: "grid", label: t("library.gridView"), icon: LayoutGrid },
+                { mode: "list", label: t("library.listView"), icon: List },
+                { mode: "table", label: t("library.tableView"), icon: Table2 },
               ] as const
             ).map(({ mode, label, icon: Icon }) => (
               <button
@@ -432,9 +516,9 @@ export function LibraryPage() {
                 aria-pressed={viewMode === mode}
                 onClick={() => setAndPersistView(mode)}
                 className={cn(
-                  "inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg transition-all duration-150 active:scale-95 sm:h-8 sm:w-8",
+                  "inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg transition-[background-color,color,box-shadow,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-8 sm:w-8",
                   viewMode === mode
-                    ? "bg-accent text-accent-ink shadow-[0_2px_8px_rgba(59,130,246,0.3)]"
+                    ? "bg-accent-solid text-accent-ink shadow-[0_2px_10px_rgba(37,99,235,0.34)]"
                     : "text-ink-secondary hover:text-ink",
                 )}
               >
@@ -454,7 +538,7 @@ export function LibraryPage() {
             }}
           >
             <CheckSquare className="h-4 w-4" />
-            {selectMode ? "Done selecting" : "Select"}
+            {selectMode ? t("library.doneSelecting") : t("library.selectBtn")}
           </Button>
 
           <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
@@ -467,13 +551,13 @@ export function LibraryPage() {
       {selectMode && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/35 bg-ink/10 px-4 py-3">
           <div className="flex items-center gap-3 text-xs font-medium text-ink tabular-nums">
-            <span>{selectedIds.size} selected</span>
+            <span>{t("library.selectedCount", { count: selectedIds.size })}</span>
             <button
               type="button"
               onClick={selectAllVisible}
               className="cursor-pointer text-ink hover:underline"
             >
-              Select all ({filteredItems.length})
+              {t("library.selectAllVisible", { count: filteredItems.length })}
             </button>
             {selectedIds.size > 0 && (
               <button
@@ -488,7 +572,7 @@ export function LibraryPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             <Select
-              aria-label="Batch change status"
+              aria-label={t("library.setStatusPlaceholder")}
               disabled={batchBusy || selectedIds.size === 0}
               value=""
               onChange={(e) => {
@@ -496,7 +580,7 @@ export function LibraryPage() {
               }}
               className="min-h-9 w-40 text-xs sm:min-h-8"
             >
-              <option value="">Set status…</option>
+              <option value="">{t("library.setStatusPlaceholder")}</option>
               {LIBRARY_STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -508,7 +592,7 @@ export function LibraryPage() {
               <div className="flex items-center gap-1.5">
                 <FolderPlus className="h-3.5 w-3.5 text-ink" />
                 <Select
-                  aria-label="Batch add to collection"
+                  aria-label={t("library.addToCollectionPlaceholder")}
                   disabled={batchBusy || selectedIds.size === 0}
                   value={batchCollectionId}
                   onChange={(e) => {
@@ -517,7 +601,7 @@ export function LibraryPage() {
                   }}
                   className="min-h-9 w-44 text-xs sm:min-h-8"
                 >
-                  <option value="">Add to collection…</option>
+                  <option value="">{t("library.addToCollectionPlaceholder")}</option>
                   {collections.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -531,10 +615,10 @@ export function LibraryPage() {
               size="sm"
               variant="danger"
               disabled={batchBusy || selectedIds.size === 0}
-              onClick={() => void handleBatchRemove()}
+              onClick={() => setConfirmBatchRemoveOpen(true)}
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Remove
+              {t("library.removeBtn")}
             </Button>
           </div>
         </div>
@@ -600,26 +684,26 @@ export function LibraryPage() {
           {/* Desktop / tablet inline secondary filters */}
           <div className="hidden flex-wrap items-center gap-2.5 sm:flex">
             <Select
-              aria-label="Filter by rating"
+              aria-label={t("library.filterRatingAria")}
               value={ratingFilter}
               onChange={(e) => setRatingFilter(e.target.value as RatingFilter)}
               className="w-36"
             >
-              <option value="any">Any rating</option>
-              <option value="9">Rated 9+</option>
-              <option value="8">Rated 8+</option>
-              <option value="7">Rated 7+</option>
-              <option value="unrated">Unrated</option>
+              <option value="any">{t("library.ratingAny")}</option>
+              <option value="9">{t("library.rating9Plus")}</option>
+              <option value="8">{t("library.rating8Plus")}</option>
+              <option value="7">{t("library.rating7Plus")}</option>
+              <option value="unrated">{t("library.ratingUnrated")}</option>
             </Select>
 
             <Input
               type="text"
               inputMode="numeric"
               maxLength={4}
-              aria-label="Filter by release year"
+              aria-label={t("library.filterYearAria")}
               value={yearFilter}
               onChange={(e) => setYearFilter(e.target.value.replace(/[^0-9]/g, ""))}
-              placeholder="Year (e.g. 2024)"
+              placeholder={t("library.yearPlaceholder")}
               className="w-36"
             />
 
@@ -639,7 +723,7 @@ export function LibraryPage() {
             </button>
 
             <Select
-              aria-label="Sort library"
+              aria-label={t("library.sortAria")}
               value={sort}
               onChange={(e) => {
                 setSort(e.target.value as LibrarySort);
@@ -648,7 +732,7 @@ export function LibraryPage() {
               className="w-44"
             >
               <option value="updated_desc">{t("library.sortRecent")}</option>
-              <option value="created_desc">Recently added</option>
+              <option value="created_desc">{t("library.sortCreated")}</option>
               <option value="rating_desc">{t("library.sortRating")}</option>
               <option value="title_asc">{t("library.sortTitle")}</option>
             </Select>
@@ -663,7 +747,7 @@ export function LibraryPage() {
                 }}
               >
                 <X className="h-3.5 w-3.5" />
-                Reset filters
+                {t("library.resetFilters")}
               </Button>
             )}
           </div>
@@ -674,8 +758,8 @@ export function LibraryPage() {
       <Dialog
         open={mobileFiltersOpen}
         onClose={() => setMobileFiltersOpen(false)}
-        title="Filter & Sort Library"
-        description="Refine your personal archive by rating, year, watchlist, or sort order."
+        title={t("library.filterSortTitle")}
+        description={t("library.filterSortDesc")}
       >
         <div className="space-y-4">
           <div className="space-y-1.5">
@@ -683,18 +767,18 @@ export function LibraryPage() {
               htmlFor="mobile-filter-rating"
               className="block text-xs font-medium text-ink-subtle"
             >
-              Rating
+              {t("common.rating")}
             </label>
             <Select
               id="mobile-filter-rating"
               value={ratingFilter}
               onChange={(e) => setRatingFilter(e.target.value as RatingFilter)}
             >
-              <option value="any">Any rating</option>
-              <option value="9">Rated 9+</option>
-              <option value="8">Rated 8+</option>
-              <option value="7">Rated 7+</option>
-              <option value="unrated">Unrated</option>
+              <option value="any">{t("library.ratingAny")}</option>
+              <option value="9">{t("library.rating9Plus")}</option>
+              <option value="8">{t("library.rating8Plus")}</option>
+              <option value="7">{t("library.rating7Plus")}</option>
+              <option value="unrated">{t("library.ratingUnrated")}</option>
             </Select>
           </div>
 
@@ -703,7 +787,7 @@ export function LibraryPage() {
               htmlFor="mobile-filter-year"
               className="block text-xs font-medium text-ink-subtle"
             >
-              Release year
+              {t("library.releaseYearLabel")}
             </label>
             <Input
               id="mobile-filter-year"
@@ -712,7 +796,7 @@ export function LibraryPage() {
               maxLength={4}
               value={yearFilter}
               onChange={(e) => setYearFilter(e.target.value.replace(/[^0-9]/g, ""))}
-              placeholder="e.g. 2024"
+              placeholder={t("library.yearExamplePlaceholder")}
             />
           </div>
 
@@ -721,7 +805,7 @@ export function LibraryPage() {
               htmlFor="mobile-filter-sort"
               className="block text-xs font-medium text-ink-subtle"
             >
-              Sort by
+              {t("library.sortByLabel")}
             </label>
             <Select
               id="mobile-filter-sort"
@@ -732,7 +816,7 @@ export function LibraryPage() {
               }}
             >
               <option value="updated_desc">{t("library.sortRecent")}</option>
-              <option value="created_desc">Recently added</option>
+              <option value="created_desc">{t("library.sortCreated")}</option>
               <option value="rating_desc">{t("library.sortRating")}</option>
               <option value="title_asc">{t("library.sortTitle")}</option>
             </Select>
@@ -787,13 +871,20 @@ export function LibraryPage() {
         </div>
       )}
 
-      {loading && (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10"].map((key) => (
-            <PosterSkeleton key={key} />
-          ))}
-        </div>
-      )}
+      {loading &&
+        (viewMode === "grid" ? (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10"].map((key) => (
+              <PosterSkeleton key={key} />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {["lr1", "lr2", "lr3", "lr4", "lr5", "lr6"].map((key) => (
+              <Skeleton key={key} className="h-20 w-full rounded-xl" />
+            ))}
+          </div>
+        ))}
 
       {!loading && !error && data && filteredItems.length === 0 && (
         <EmptyState
@@ -810,9 +901,32 @@ export function LibraryPage() {
               : t("library.emptyDesc")
           }
           action={
-            <Link to="/discover" className={buttonVariants({ size: "sm" })}>
-              Discover titles
-            </Link>
+            searchText ||
+            statusFilter !== "all" ||
+            mediaTypeFilter !== "all" ||
+            watchlistOnly ||
+            ratingFilter !== "any" ||
+            yearFilter ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSearchText("");
+                  setDebouncedSearch("");
+                  setRatingFilter("any");
+                  setYearFilter("");
+                  setSort("updated_desc");
+                  setPage(1);
+                  setSearchParams({}, { replace: true });
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : (
+              <Link to="/discover" className={buttonVariants({ size: "sm" })}>
+                Discover titles
+              </Link>
+            )
           }
         />
       )}
@@ -855,6 +969,7 @@ export function LibraryPage() {
                     mediaType={normalizeDisplayMediaType(media?.mediaType)}
                     subtitle={subtitle}
                     rating={entry.rating}
+                    ratingSource="personal"
                     status={entry.status}
                     inWatchlist={entry.inWatchlist}
                   />
@@ -884,7 +999,7 @@ export function LibraryPage() {
                           aria-label={selected ? `Deselect ${title}` : `Select ${title}`}
                           onClick={() => toggleSelect(entry.id)}
                           className={cn(
-                            "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border",
+                            "inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border sm:h-7 sm:w-7",
                             selected
                               ? "border-accent-active bg-accent-active text-accent-ink"
                               : "border-ink/20 text-ink-secondary",
@@ -1023,6 +1138,39 @@ export function LibraryPage() {
         open={quickAddOpen}
         onClose={() => setQuickAddOpen(false)}
         onAdded={() => void fetchLibrary()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingRemoveEntry)}
+        onClose={() => setPendingRemoveEntry(null)}
+        onConfirm={async () => {
+          if (!pendingRemoveEntry) return;
+          const target = pendingRemoveEntry;
+          setPendingRemoveEntry(null);
+          await handleQuickRemove(target);
+        }}
+        title={t("library.removeConfirmTitle")}
+        description={
+          pendingRemoveEntry
+            ? t("library.removeConfirmDesc", {
+                title: pendingRemoveEntry.mediaItem?.title ?? t("library.thisTitle"),
+              })
+            : undefined
+        }
+        confirmLabel={t("library.removeBtn")}
+      />
+
+      <ConfirmDialog
+        open={confirmBatchRemoveOpen}
+        onClose={() => setConfirmBatchRemoveOpen(false)}
+        onConfirm={async () => {
+          setConfirmBatchRemoveOpen(false);
+          await handleBatchRemove();
+        }}
+        title={t("library.batchRemoveConfirmTitle", { count: selectedIds.size })}
+        description={t("library.batchRemoveConfirmDesc")}
+        confirmLabel={t("library.removeSelectedBtn")}
+        busy={batchBusy}
       />
     </div>
   );

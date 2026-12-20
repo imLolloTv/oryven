@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  buttonVariants,
   Card,
   CardContent,
   CardDescription,
@@ -9,7 +10,7 @@ import {
   EmptyState,
   Skeleton,
 } from "@oryven/ui";
-import { ArrowRight, History, Puzzle, Shield } from "lucide-react";
+import { AlertCircle, ArrowRight, History, Puzzle, Shield } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
@@ -28,32 +29,53 @@ interface ImportJobItem {
   createdAt: string;
 }
 
+function statusBadgeVariant(status: string): "success" | "danger" | "accent" | "neutral" {
+  const s = status.toLowerCase();
+  if (s === "completed" || s === "succeeded") return "success";
+  if (s === "failed" || s === "error") return "danger";
+  if (s === "running" || s === "processing" || s === "pending") return "accent";
+  return "neutral";
+}
+
 export function PluginsImportPage() {
   const { user } = useAuth();
-  const { t } = useI18n();
+  const { t, formatDate } = useI18n();
   const { extensions, loading: loadingExtensions } = usePluginUiExtensions();
 
   const [jobs, setJobs] = useState<ImportJobItem[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
+  const [jobsError, setJobsError] = useState<string | null>(null);
 
   const loadJobs = useCallback(async () => {
     setLoadingJobs(true);
+    setJobsError(null);
     try {
       const jobsRes = await fetch("/api/v1/imports/jobs", { credentials: "include" });
       if (jobsRes.ok) {
         const data = (await jobsRes.json()) as { items: ImportJobItem[] };
         setJobs(data.items);
+      } else {
+        setJobsError(t("plugins.importHistoryLoadError"));
       }
+    } catch {
+      setJobsError(t("errors.SERVICE_UNAVAILABLE"));
     } finally {
       setLoadingJobs(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void loadJobs();
   }, [loadJobs]);
 
   const isAdmin = user?.role === "ADMIN" || (user?.role as string | undefined) === "OWNER";
+  // List standalone plugin pages (settings pages and navigation pages with a renderable UI),
+  // excluding contextual slots like media.detail.section or dashboard.widget (#165, #188).
+  const visibleExtensions = extensions.filter(
+    (ext) =>
+      (ext.point === "settings.page" || ext.point === "navigation.item") &&
+      Boolean(ext.declarativeUi || ext.entryPath || ext.entryUrl),
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-7">
@@ -67,18 +89,15 @@ export function PluginsImportPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Puzzle className="h-4 w-4 text-accent" />
-            Active Plugin Pages
+            <Puzzle aria-hidden="true" className="h-4 w-4 text-accent" />
+            {t("plugins.activePagesTitle")}
           </CardTitle>
-          <CardDescription>
-            Plugins with approved <code>ui.register</code> permissions appear here with their own
-            dedicated workspace.
-          </CardDescription>
+          <CardDescription>{t("plugins.activePagesDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           {loadingExtensions ? (
             <Skeleton className="h-24 w-full rounded-xl" />
-          ) : extensions.length === 0 ? (
+          ) : visibleExtensions.length === 0 ? (
             <EmptyState
               compact
               icon={<Puzzle className="h-5 w-5" />}
@@ -86,30 +105,28 @@ export function PluginsImportPage() {
               description={t("plugins.emptyDesc")}
               action={
                 isAdmin ? (
-                  <Link to="/admin?section=plugins">
-                    <Button size="sm" variant="secondary">
-                      <Shield className="h-3.5 w-3.5" />
-                      Manage Plugins in Admin
-                    </Button>
+                  <Link
+                    to="/admin/plugins"
+                    className={buttonVariants({ size: "sm", variant: "secondary" })}
+                  >
+                    <Shield aria-hidden="true" className="h-3.5 w-3.5" />
+                    {t("plugins.manageInAdmin")}
                   </Link>
                 ) : undefined
               }
             />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              {extensions.map((ext) => {
+              {visibleExtensions.map((ext) => {
                 const targetPath = `/plugins/${encodeURIComponent(ext.pluginId)}/${encodeURIComponent(ext.id)}`;
                 return (
                   <Link
                     key={`${ext.pluginId}:${ext.id}`}
                     to={targetPath}
-                    className="group flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 transition-colors hover:border-accent/40 hover:bg-surface-hover"
+                    className="group flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 transition-colors hover:border-accent/40 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-ink">{ext.title}</span>
-                        <Badge variant="neutral">{ext.point}</Badge>
-                      </div>
+                      <span className="block text-sm font-semibold text-ink">{ext.title}</span>
                       <p className="text-xs text-ink-secondary">
                         {ext.description ?? ext.pluginDescription ?? ext.pluginName}
                       </p>
@@ -119,9 +136,9 @@ export function PluginsImportPage() {
                         {ext.pluginName}
                         {ext.pluginVersion ? ` v${ext.pluginVersion}` : ""}
                       </span>
-                      <span className="inline-flex items-center gap-1 font-medium text-accent group-hover:translate-x-0.5 transition-transform">
-                        Open
-                        <ArrowRight className="h-3.5 w-3.5" />
+                      <span className="inline-flex items-center gap-1 font-medium text-accent transition-transform group-hover:translate-x-0.5">
+                        {t("plugins.openAction")}
+                        <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
                       </span>
                     </div>
                   </Link>
@@ -136,18 +153,32 @@ export function PluginsImportPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <History className="h-4 w-4 text-ink-secondary" />
-            Import History
+            <History aria-hidden="true" className="h-4 w-4 text-ink-secondary" />
+            {t("plugins.importHistoryTitle")}
           </CardTitle>
-          <CardDescription>
-            Idempotent import runs executed by installed importer plugins for your account.
-          </CardDescription>
+          <CardDescription>{t("plugins.importHistoryDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
-          {loadingJobs ? (
+          {jobsError ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
+            >
+              <div className="flex items-center gap-2">
+                <AlertCircle
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-state-crimson-soft"
+                />
+                <span>{jobsError}</span>
+              </div>
+              <Button size="sm" variant="secondary" onClick={() => void loadJobs()}>
+                {t("common.retry")}
+              </Button>
+            </div>
+          ) : loadingJobs ? (
             <Skeleton className="h-24 w-full rounded-xl" />
           ) : jobs.length === 0 ? (
-            <p className="text-xs text-ink-muted">No import jobs recorded yet.</p>
+            <p className="text-xs text-ink-muted">{t("plugins.importHistoryEmpty")}</p>
           ) : (
             <div className="space-y-2">
               {jobs.map((job) => (
@@ -155,16 +186,31 @@ export function PluginsImportPage() {
                   key={job.id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-xs"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="neutral">{job.source}</Badge>
-                    {job.dryRun && <Badge variant="warning">Dry run</Badge>}
+                    <Badge variant={statusBadgeVariant(job.status)}>{job.status}</Badge>
+                    {job.dryRun && <Badge variant="warning">{t("plugins.dryRun")}</Badge>}
                     <span className="text-ink-subtle tabular-nums">
-                      {job.importedItems} imported · {job.skippedItems} skipped · {job.failedItems}{" "}
-                      failed
+                      {t("plugins.importedCount", { count: job.importedItems })} ·{" "}
+                      {t("plugins.skippedCount", { count: job.skippedItems })}
+                      {job.failedItems > 0 ? (
+                        <span className="font-medium text-state-crimson-soft">
+                          {" "}
+                          · {t("plugins.failedCount", { count: job.failedItems })}
+                        </span>
+                      ) : (
+                        <span> · {t("plugins.failedCount", { count: 0 })}</span>
+                      )}
                     </span>
                   </div>
                   <span className="text-ink-muted tabular-nums">
-                    {new Date(job.createdAt).toLocaleString()}
+                    {formatDate(job.createdAt, {
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
                   </span>
                 </div>
               ))}

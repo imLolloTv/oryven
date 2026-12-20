@@ -17,6 +17,7 @@ export interface ContextMenuProps {
   children: ReactNode;
   items: readonly ContextMenuAction[];
   title?: string;
+  cancelLabel?: string;
   disabled?: boolean;
   className?: string;
 }
@@ -34,6 +35,7 @@ export function ContextMenu({
   children,
   items,
   title,
+  cancelLabel = "Cancel",
   disabled = false,
   className,
 }: ContextMenuProps) {
@@ -58,26 +60,66 @@ export function ContextMenu({
 
   useEffect(() => {
     if (!menu) return;
-    const onPointerDown = (event: MouseEvent) => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const container = menuRef.current;
+    const itemSelector = '[role="menuitem"]:not([disabled]), button:not([disabled])';
+    const initialFocusables = container
+      ? Array.from(container.querySelectorAll<HTMLElement>(itemSelector))
+      : [];
+    initialFocusables[0]?.focus();
+
+    const onPointerDown = (event: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         close();
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         close();
+        return;
+      }
+      if (!container) return;
+      const focusables = Array.from(container.querySelectorAll<HTMLElement>(itemSelector));
+      if (focusables.length === 0) return;
+      const currentIdx = focusables.indexOf(document.activeElement as HTMLElement);
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        focusables[(currentIdx + 1) % focusables.length]?.focus();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        focusables[(currentIdx - 1 + focusables.length) % focusables.length]?.focus();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        focusables[0]?.focus();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        focusables[focusables.length - 1]?.focus();
+      } else if (event.key === "Tab" && menu.mode === "sheet") {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey) {
+          if (document.activeElement === first || !container.contains(document.activeElement)) {
+            event.preventDefault();
+            last?.focus();
+          }
+        } else if (document.activeElement === last || !container.contains(document.activeElement)) {
+          event.preventDefault();
+          first?.focus();
+        }
       }
     };
     const onScroll = () => {
       if (menu.mode === "desktop") close();
     };
-    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     window.addEventListener("scroll", onScroll, true);
     return () => {
-      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", onScroll, true);
+      previouslyFocused?.focus();
     };
   }, [menu, close]);
 
@@ -135,7 +177,7 @@ export function ContextMenu({
             role="menu"
             aria-label={title ?? "Context menu"}
             style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
-            className="animate-fade-in fixed z-50 w-58 overflow-hidden rounded-xl border border-ink/[0.12] bg-surface p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.68)]"
+            className="animate-scale-in oryven-glass-panel fixed z-50 w-58 overflow-hidden rounded-xl p-1.5"
           >
             {title && (
               <div className="truncate border-b border-ink/[0.08] px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary">
@@ -155,14 +197,21 @@ export function ContextMenu({
                       item.onSelect();
                     }}
                     className={cn(
-                      "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+                      "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-45",
                       item.danger
                         ? "text-state-crimson-soft hover:bg-state-crimson/15 hover:text-ink"
                         : "text-ink-subtle hover:bg-ink/[0.07] hover:text-ink",
                     )}
                   >
                     {item.icon && <span className="shrink-0 opacity-80">{item.icon}</span>}
-                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{item.label}</span>
+                      {item.description && (
+                        <span className="block truncate text-[11px] font-normal text-ink-muted">
+                          {item.description}
+                        </span>
+                      )}
+                    </span>
                   </button>
                 </div>
               ))}
@@ -184,7 +233,7 @@ export function ContextMenu({
               ref={menuRef}
               role="menu"
               aria-label={title ?? "Actions"}
-              className="animate-sheet-up pb-safe w-full max-w-md overflow-hidden rounded-2xl border border-ink/[0.12] bg-surface p-2 shadow-2xl"
+              className="animate-sheet-up oryven-glass-panel pb-safe max-h-[85dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl p-2"
             >
               {title && (
                 <div className="truncate border-b border-ink/[0.08] px-3 py-2.5 text-xs font-semibold text-ink-secondary">
@@ -219,9 +268,9 @@ export function ContextMenu({
               <button
                 type="button"
                 onClick={close}
-                className="mt-1 min-h-11 w-full rounded-xl bg-ink/[0.07] py-2.5 text-center text-sm font-medium text-ink-subtle hover:bg-ink/[0.12]"
+                className="mt-1 min-h-11 w-full cursor-pointer rounded-xl bg-ink/[0.07] py-2.5 text-center text-sm font-medium text-ink-subtle transition-colors hover:bg-ink/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                Cancel
+                {cancelLabel}
               </button>
             </div>
           </dialog>,

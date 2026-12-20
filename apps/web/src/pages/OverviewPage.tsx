@@ -5,8 +5,11 @@ import {
   isDateInFuture,
   type LibraryEntry,
   type NextUpItem,
+  type PlaybackProgressEntry,
+  type StatisticsOverviewResponse,
 } from "@oryven/shared";
 import {
+  AnimatedNumber,
   Badge,
   Button,
   buttonVariants,
@@ -26,6 +29,7 @@ import {
   Compass,
   Film,
   Library,
+  MonitorPlay,
   PlayCircle,
   Plus,
   Repeat,
@@ -37,24 +41,31 @@ import { Link, useNavigate } from "react-router-dom";
 import { ActivityHeatmapCard } from "../components/home/ActivityHeatmapCard.tsx";
 import { MediaCard } from "../components/media/MediaCard.tsx";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
+import { formatPlaybackTimestamp } from "../components/media/PlaybackProgressControl.tsx";
 import { QuickAddModal } from "../components/media/QuickAddModal.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
+  extractActivitySource,
   formatDisplayDate,
+  formatDisplayDateTime,
   formatEpisodeCode,
   formatReleaseYear,
   formatRuntime,
   mediaDetailPath,
   normalizeDisplayMediaType,
 } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
-function getGreeting(): string {
+function getGreetingKey():
+  | "home.greetingMorning"
+  | "home.greetingAfternoon"
+  | "home.greetingEvening" {
   const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
+  if (hour < 12) return "home.greetingMorning";
+  if (hour < 18) return "home.greetingAfternoon";
+  return "home.greetingEvening";
 }
 
 function ProgrammeSectionHeader({
@@ -96,6 +107,7 @@ export function OverviewPage() {
   const [quickQuery, setQuickQuery] = useState("");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [homeError, setHomeError] = useState<string | null>(null);
   const [inProgressItems, setInProgressItems] = useState<LibraryEntry[]>([]);
   const [nextUpItems, setNextUpItems] = useState<NextUpItem[]>([]);
   const [upcomingNextUp, setUpcomingNextUp] = useState<NextUpItem[]>([]);
@@ -103,6 +115,8 @@ export function OverviewPage() {
   const [watchlistItems, setWatchlistItems] = useState<LibraryEntry[]>([]);
   const [recentWatches, setRecentWatches] = useState<ActivityEntry[]>([]);
   const [allActivities, setAllActivities] = useState<ActivityEntry[]>([]);
+  const [playbackProgressItems, setPlaybackProgressItems] = useState<PlaybackProgressEntry[]>([]);
+  const [yearStats, setYearStats] = useState<StatisticsOverviewResponse | null>(null);
   const [trendingItems, setTrendingItems] = useState<DiscoverItem[]>([]);
   const [trendingLoading, setTrendingLoading] = useState(true);
   const [counts, setCounts] = useState({
@@ -114,21 +128,32 @@ export function OverviewPage() {
 
   const loadHome = useCallback(async () => {
     setLoading(true);
+    setHomeError(null);
     try {
-      const [allLib, inProgressRes, nextUpRes, completedRes, watchlistRes, activityRes] =
-        await Promise.all([
-          apiClient.listLibrary({ page: 1, pageSize: 1 }),
-          apiClient.listLibrary({
-            page: 1,
-            pageSize: 6,
-            status: "in_progress",
-            sort: "updated_desc",
-          }),
-          apiClient.getNextUp(),
-          apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
-          apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
-          apiClient.listActivities({ page: 1, pageSize: 100 }),
-        ]);
+      const [
+        allLib,
+        inProgressRes,
+        nextUpRes,
+        completedRes,
+        watchlistRes,
+        activityRes,
+        statsRes,
+        progressRes,
+      ] = await Promise.all([
+        apiClient.listLibrary({ page: 1, pageSize: 1 }),
+        apiClient.listLibrary({
+          page: 1,
+          pageSize: 24,
+          status: "in_progress",
+          sort: "updated_desc",
+        }),
+        apiClient.getNextUp(),
+        apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
+        apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
+        apiClient.listActivities({ page: 1, pageSize: 12 }),
+        apiClient.getStatistics({ range: "365d" }).catch(() => null),
+        apiClient.listPlaybackProgress().catch(() => ({ items: [] })),
+      ]);
 
       setInProgressItems(inProgressRes.items);
       setNextUpItems(nextUpRes.items);
@@ -136,6 +161,8 @@ export function OverviewPage() {
       setWatchlistItems(watchlistRes.items.filter((item) => item.status !== "dropped"));
       setAllActivities(activityRes.items);
       setRecentWatches(activityRes.items.slice(0, 6));
+      setYearStats(statsRes);
+      setPlaybackProgressItems(progressRes.items);
       setCounts({
         total: allLib.pagination.totalItems,
         completed: completedRes.pagination.totalItems,
@@ -145,7 +172,9 @@ export function OverviewPage() {
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
+        return;
       }
+      setHomeError(err instanceof Error ? err.message : "Failed to load your dashboard.");
     } finally {
       setLoading(false);
     }
@@ -170,6 +199,8 @@ export function OverviewPage() {
     }
   }, [user, loadHome, loadTrending]);
 
+  useRealtimeRefresh(["activity", "library", "upcoming", "statistics"], loadHome, Boolean(user));
+
   const handleQuickSearch = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = quickQuery.trim();
@@ -188,10 +219,11 @@ export function OverviewPage() {
         tvEpisodeId: item.nextEpisode.id,
       });
       notify(
-        `Marked watched: ${item.title} ${formatEpisodeCode(
-          item.nextEpisode.seasonNumber,
-          item.nextEpisode.episodeNumber,
-        )}`,
+        t("home.loggedToast", {
+          title: item.title,
+          season: String(item.nextEpisode.seasonNumber).padStart(2, "0"),
+          episode: String(item.nextEpisode.episodeNumber).padStart(2, "0"),
+        }),
         "success",
       );
       await loadHome();
@@ -207,51 +239,154 @@ export function OverviewPage() {
   };
 
   const displayName = user?.displayName ?? user?.username ?? "there";
-  const isLibraryCompletelyEmpty = !loading && counts.total === 0 && recentWatches.length === 0;
+  const isLibraryCompletelyEmpty =
+    !loading && !homeError && counts.total === 0 && recentWatches.length === 0;
+
+  const nextUpByMediaId = new Map(nextUpItems.map((item) => [item.mediaItemId, item]));
+  const movieProgressByMediaId = new Map<string, PlaybackProgressEntry>();
+  for (const p of playbackProgressItems) {
+    if (!p.tvEpisodeId) {
+      movieProgressByMediaId.set(p.mediaItemId, p);
+    }
+  }
+  const continuableInProgress = inProgressItems
+    .filter((entry) => {
+      if (entry.status === "dropped") return false;
+      if (isDateInFuture(entry.mediaItem?.releaseDate)) return false;
+      if (entry.mediaItem?.mediaType === "tv_show") {
+        return nextUpByMediaId.has(entry.mediaItemId);
+      }
+      return true;
+    })
+    .slice(0, 8);
+  const upcomingTrackedMedia = [
+    ...inProgressItems.filter((entry) => isDateInFuture(entry.mediaItem?.releaseDate)),
+    ...watchlistItems.filter(
+      (entry) =>
+        entry.status !== "dropped" &&
+        isDateInFuture(entry.mediaItem?.releaseDate) &&
+        !inProgressItems.some((ip) => ip.mediaItemId === entry.mediaItemId),
+    ),
+  ];
+
+  const archiveStats = [
+    {
+      label: t("home.inLibraryStat"),
+      value: counts.total,
+      to: "/library",
+      icon: Library,
+      tone: "text-ink",
+    },
+    {
+      label: t("common.completed"),
+      value: counts.completed,
+      to: "/library?status=completed",
+      icon: CheckCircle2,
+      tone: "text-state-emerald",
+    },
+    {
+      label: t("common.inProgress"),
+      value: counts.inProgress,
+      to: "/library?status=in_progress",
+      icon: PlayCircle,
+      tone: "text-state-sky",
+    },
+    {
+      label: t("common.watchlist"),
+      value: counts.watchlist,
+      to: "/library?watchlist=true",
+      icon: Bookmark,
+      tone: "text-ink",
+    },
+  ];
 
   return (
-    <div className="space-y-9">
-      {/* Programme Header + Quick Search */}
-      <header className="flex flex-col gap-5 border-b border-ink/[0.09] pb-6 md:flex-row md:items-end md:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            {getGreeting()}, {displayName}
-          </h1>
-          <p className="text-sm text-ink-secondary">
-            {t("app.tagline")} {t("home.subtitle")}
-          </p>
+    <div className="space-y-8">
+      {/* Top Personal Command Band + Inline Archive Telemetry */}
+      <header className="space-y-5 border-b border-ink/[0.09] pb-6">
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+              {t(getGreetingKey())}, {displayName}
+            </h1>
+            <p className="text-sm text-ink-secondary">
+              {t("app.tagline")} {t("home.subtitle")}
+            </p>
+          </div>
+
+          <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
+            <form onSubmit={handleQuickSearch} className="flex w-full flex-1 gap-2 md:w-80 lg:w-96">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                <Input
+                  type="search"
+                  aria-label={t("nav.searchAria")}
+                  value={quickQuery}
+                  onChange={(e) => setQuickQuery(e.target.value)}
+                  placeholder={t("home.quickSearchPlaceholder")}
+                  className="pl-10"
+                />
+              </div>
+              <Button type="submit" variant="secondary" className="shrink-0">
+                {t("common.search")}
+              </Button>
+            </form>
+            <Button type="button" onClick={() => setQuickAddOpen(true)} className="lg:hidden">
+              <Plus className="h-4 w-4" />
+              {t("quickAdd.button")}
+            </Button>
+          </div>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
-          <form onSubmit={handleQuickSearch} className="flex flex-1 gap-2 md:w-72">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-              <Input
-                type="search"
-                aria-label={t("nav.searchAria")}
-                value={quickQuery}
-                onChange={(e) => setQuickQuery(e.target.value)}
-                placeholder={t("nav.searchPlaceholder")}
-                className="pl-10"
-              />
-            </div>
-            <Button type="submit" variant="secondary">
-              {t("common.search")}
-            </Button>
-          </form>
-          <Button type="button" onClick={() => setQuickAddOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {t("quickAdd.button")}
+        {/* Inline Archive Telemetry Strip */}
+        <section
+          aria-label={t("home.yourArchive")}
+          className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+        >
+          {archiveStats.map((stat) => {
+            const Icon = stat.icon;
+            return (
+              <Link
+                key={stat.label}
+                to={stat.to}
+                className="group flex items-center justify-between rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 transition-[border-color,background-color] duration-150 hover:border-accent/35 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-[11px] font-medium text-ink-secondary">
+                    {stat.label}
+                  </div>
+                  <div className="mt-0.5 text-lg font-semibold tracking-tight text-ink tabular-nums">
+                    {loading ? "—" : <AnimatedNumber value={stat.value} />}
+                  </div>
+                </div>
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${stat.tone} opacity-75 transition-opacity group-hover:opacity-100`}
+                />
+              </Link>
+            );
+          })}
+        </section>
+      </header>
+
+      {/* Error banner with retry */}
+      {homeError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 px-4 py-3 text-sm text-state-crimson-pale"
+        >
+          <span>{homeError}</span>
+          <Button size="sm" variant="secondary" onClick={() => void loadHome()}>
+            {t("common.retry")}
           </Button>
         </div>
-      </header>
+      )}
 
       {/* First-time Personal Welcome Empty State */}
       {isLibraryCompletelyEmpty && (
         <EmptyState
           icon={<Film className="h-5 w-5" />}
-          title="Start building your personal cinema archive"
-          description="Search for films and series to track, organize your watchlist, and log every screening and rewatch."
+          title={t("home.onboardingTitle")}
+          description={t("home.onboardingDesc")}
           action={
             <Link to="/discover" className={buttonVariants()}>
               <Compass className="h-4 w-4" />
@@ -261,150 +396,177 @@ export function OverviewPage() {
         />
       )}
 
-      {/* Next Up Episodes — Signature Programme Queue */}
-      {(loading || nextUpItems.length > 0) && (
-        <section aria-label={t("home.nextUp")} className="space-y-4">
-          <ProgrammeSectionHeader
-            title={t("home.nextUp")}
-            subtitle="Ready-to-watch episodes from your active series"
-            actionTo="/library?type=tv_show&status=in_progress"
-            actionLabel="All TV in progress"
-          />
-
-          {loading ? (
-            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-              {["nu1", "nu2", "nu3"].map((key) => (
-                <Skeleton key={key} className="h-32 w-full rounded-xl" />
-              ))}
-            </div>
-          ) : (
-            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-              {nextUpItems.map((item) => {
-                const episodeCode = formatEpisodeCode(
-                  item.nextEpisode.seasonNumber,
-                  item.nextEpisode.episodeNumber,
-                );
-                return (
-                  <div
-                    key={item.mediaItemId}
-                    className="flex items-start gap-3.5 rounded-xl border border-ink/[0.09] bg-surface p-3.5 transition-colors hover:border-ink/[0.16]"
-                  >
-                    <Link
-                      to={`/tv/${item.mediaItemId}`}
-                      className="w-16 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
-                    >
-                      <MediaPoster
-                        src={item.posterUrl}
-                        alt={item.title}
-                        mediaType="tv_show"
-                        size="compact"
-                      />
-                    </Link>
-
-                    <div className="min-w-0 flex-1 space-y-2.5">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <Badge variant="accent">{episodeCode}</Badge>
-                          <span className="text-[11px] text-ink-secondary tabular-nums">
-                            {item.watchedRegularEpisodes}/{item.totalRegularEpisodes}
-                          </span>
-                        </div>
-                        <Link
-                          to={`/tv/${item.mediaItemId}`}
-                          className="block truncate text-sm font-semibold text-ink hover:text-accent-hover"
-                        >
-                          {item.title}
-                        </Link>
-                        <p className="truncate text-xs text-ink-secondary">
-                          {item.nextEpisode.name}
-                        </p>
-                      </div>
-
-                      <ProgressBar
-                        value={item.completionPercentage}
-                        label={`${item.title} progress`}
-                      />
-
-                      <div className="flex items-center justify-end pt-0.5">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={loggingNextUpId === item.nextEpisode.id}
-                          onClick={() => void handleQuickLogNextEpisode(item)}
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          {loggingNextUpId === item.nextEpisode.id
-                            ? t("home.logging")
-                            : t("common.markWatched")}
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Continue Watching */}
-      {(() => {
-        const upcomingShowIds = new Set(upcomingNextUp.map((u) => u.mediaItemId));
-        const continuableInProgress = inProgressItems.filter(
-          (entry) =>
-            entry.status !== "dropped" &&
-            !upcomingShowIds.has(entry.mediaItemId) &&
-            !isDateInFuture(entry.mediaItem?.releaseDate),
-        );
-        const upcomingTrackedMedia = [
-          ...inProgressItems.filter((entry) => isDateInFuture(entry.mediaItem?.releaseDate)),
-          ...watchlistItems.filter(
-            (entry) =>
-              entry.status !== "dropped" &&
-              isDateInFuture(entry.mediaItem?.releaseDate) &&
-              !inProgressItems.some((ip) => ip.mediaItemId === entry.mediaItemId),
-          ),
-        ];
-
-        return (
-          <>
-            {(loading || continuableInProgress.length > 0) && (
-              <section aria-label="Continue Watching" className="space-y-4">
+      {/* Primary Two-Column Personal Media Workspace */}
+      {!isLibraryCompletelyEmpty && (
+        <div className="grid gap-8 xl:grid-cols-12 xl:items-start">
+          {/* Left Primary Stage: Active Queue & Shelves */}
+          <div className="space-y-8 xl:col-span-8">
+            {/* Next Up Episodes — Compact Horizontal Cinema Queue */}
+            {(loading || nextUpItems.length > 0) && (
+              <section aria-label={t("home.nextUp")} className="space-y-3.5">
                 <ProgrammeSectionHeader
-                  title="Continue Watching"
-                  subtitle="Titles currently in progress in your library"
-                  actionTo="/library?status=in_progress"
-                  actionLabel="All in progress"
+                  title={t("home.nextUp")}
+                  subtitle={t("home.nextUpSubtitle")}
+                  actionTo="/library?type=tv_show&status=in_progress"
+                  actionLabel={t("home.allTvInProgress")}
                 />
 
                 {loading ? (
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                    {["cw1", "cw2", "cw3", "cw4", "cw5", "cw6"].map((key) => (
+                  <div className="space-y-2.5">
+                    {["nu1", "nu2", "nu3"].map((key) => (
+                      <Skeleton key={key} className="h-24 w-full rounded-xl" />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {nextUpItems.map((item) => {
+                      const episodeCode = formatEpisodeCode(
+                        item.nextEpisode.seasonNumber,
+                        item.nextEpisode.episodeNumber,
+                      );
+                      return (
+                        <div
+                          key={item.mediaItemId}
+                          className="group flex flex-col gap-3 rounded-xl border border-ink/[0.09] bg-surface p-3 shadow-[inset_0_1px_0_rgba(244,244,245,0.04)] transition-[border-color,background-color] duration-150 hover:border-accent/35 hover:bg-surface-elevated sm:flex-row sm:items-center sm:gap-4"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                            <Link
+                              to={`/tv/${item.mediaItemId}`}
+                              className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                            >
+                              <MediaPoster
+                                src={item.posterUrl}
+                                alt={item.title}
+                                mediaType="tv_show"
+                                size="compact"
+                              />
+                            </Link>
+
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Link
+                                  to={`/tv/${item.mediaItemId}`}
+                                  className="truncate text-sm font-semibold text-ink hover:text-accent-hover"
+                                >
+                                  {item.title}
+                                </Link>
+                                <Badge variant="accent">{episodeCode}</Badge>
+                                <span className="text-[11px] text-ink-muted tabular-nums">
+                                  {item.watchedRegularEpisodes}/{item.totalRegularEpisodes}
+                                </span>
+                              </div>
+                              <p className="truncate text-xs text-ink-secondary">
+                                {item.nextEpisode.name}
+                              </p>
+
+                              {item.nextEpisode.playbackProgress &&
+                                item.nextEpisode.playbackProgress.positionSeconds > 0 && (
+                                  <div className="max-w-xs space-y-1 pt-1">
+                                    <div className="flex items-center justify-between text-[11px] text-ink-secondary tabular-nums">
+                                      <span>
+                                        {t("detail.playbackResumeAt", {
+                                          time: formatPlaybackTimestamp(
+                                            item.nextEpisode.playbackProgress.positionSeconds,
+                                          ),
+                                        })}
+                                      </span>
+                                      {item.nextEpisode.playbackProgress.progressPercent > 0 && (
+                                        <span>
+                                          {item.nextEpisode.playbackProgress.progressPercent}%
+                                        </span>
+                                      )}
+                                    </div>
+                                    {item.nextEpisode.playbackProgress.progressPercent > 0 && (
+                                      <ProgressBar
+                                        value={item.nextEpisode.playbackProgress.progressPercent}
+                                      />
+                                    )}
+                                  </div>
+                                )}
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center justify-end">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              disabled={loggingNextUpId === item.nextEpisode.id}
+                              onClick={() => void handleQuickLogNextEpisode(item)}
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              {loggingNextUpId === item.nextEpisode.id
+                                ? t("home.logging")
+                                : t("common.markWatched")}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Continue Watching */}
+            {(loading || continuableInProgress.length > 0) && (
+              <section aria-label={t("home.continueWatching")} className="space-y-4">
+                <ProgrammeSectionHeader
+                  title={t("home.continueWatching")}
+                  subtitle={t("home.continueWatchingSubtitle")}
+                  actionTo="/library?status=in_progress"
+                  actionLabel={t("home.allInProgress")}
+                />
+
+                {loading ? (
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+                    {["cw1", "cw2", "cw3", "cw4"].map((key) => (
                       <PosterSkeleton key={key} />
                     ))}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                  <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
                     {continuableInProgress.map((entry) => {
                       const media = entry.mediaItem;
                       const year = formatReleaseYear(media?.releaseDate);
+                      const nextUpMatch = nextUpByMediaId.get(entry.mediaItemId);
+                      const epProgressPct =
+                        nextUpMatch?.nextEpisode.playbackProgress?.progressPercent ?? 0;
+                      const movieProgressPct =
+                        movieProgressByMediaId.get(entry.mediaItemId)?.progressPercent ?? 0;
+                      const cardProgressPercent =
+                        media?.mediaType === "tv_show"
+                          ? epProgressPct > 0
+                            ? epProgressPct
+                            : (entry.progress?.completionPercentage ?? undefined)
+                          : movieProgressPct > 0
+                            ? movieProgressPct
+                            : undefined;
                       const subtitle =
                         media?.mediaType === "tv_show" && entry.progress
-                          ? `${entry.progress.watchedEpisodes}/${entry.progress.totalEpisodes} eps`
+                          ? epProgressPct > 0
+                            ? `${formatEpisodeCode(
+                                nextUpMatch?.nextEpisode.seasonNumber ?? 1,
+                                nextUpMatch?.nextEpisode.episodeNumber ?? 1,
+                              )} · ${epProgressPct}%`
+                            : t("home.epsShort", {
+                                watched: entry.progress.watchedEpisodes,
+                                total: entry.progress.totalEpisodes,
+                              })
                           : [year, formatRuntime(media?.runtimeMinutes)]
                               .filter(Boolean)
-                              .join(" · ") || "In Progress";
+                              .join(" · ") || t("common.inProgress");
                       return (
                         <MediaCard
                           key={entry.id}
                           to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
-                          title={media?.title ?? "Untitled"}
+                          title={media?.title ?? t("home.untitled")}
                           subtitle={subtitle}
                           posterUrl={media?.posterUrl}
                           mediaType={normalizeDisplayMediaType(media?.mediaType)}
                           rating={entry.rating}
                           status={entry.status}
                           inWatchlist={entry.inWatchlist}
+                          progressPercent={cardProgressPercent}
                         />
                       );
                     })}
@@ -415,15 +577,15 @@ export function OverviewPage() {
 
             {/* Upcoming Releases & Future Episodes (#70) */}
             {!loading && (upcomingNextUp.length > 0 || upcomingTrackedMedia.length > 0) && (
-              <section aria-label="Upcoming" className="space-y-4">
+              <section aria-label={t("home.upcomingTitle")} className="space-y-4">
                 <ProgrammeSectionHeader
-                  title="Upcoming"
-                  subtitle="Future episodes and unreleased titles you are tracking"
+                  title={t("home.upcomingTitle")}
+                  subtitle={t("home.upcomingSubtitle")}
                   actionTo="/calendar"
-                  actionLabel="Release calendar"
+                  actionLabel={t("home.releaseCalendarLink")}
                 />
 
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
                   {upcomingNextUp.map((item) => (
                     <MediaCard
                       key={`upcoming-tv-${item.mediaItemId}`}
@@ -444,11 +606,13 @@ export function OverviewPage() {
                       <MediaCard
                         key={`upcoming-media-${entry.id}`}
                         to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
-                        title={media?.title ?? "Untitled"}
+                        title={media?.title ?? t("home.untitled")}
                         subtitle={
                           media?.releaseDate
-                            ? `Releases ${formatDisplayDate(media.releaseDate)}`
-                            : "Upcoming"
+                            ? t("home.releasesOn", {
+                                date: formatDisplayDate(media.releaseDate),
+                              })
+                            : t("home.upcomingTitle")
                         }
                         posterUrl={media?.posterUrl}
                         mediaType={normalizeDisplayMediaType(media?.mediaType)}
@@ -460,222 +624,187 @@ export function OverviewPage() {
                 </div>
               </section>
             )}
-          </>
-        );
-      })()}
 
-      {/* Recently Watched */}
-      {!isLibraryCompletelyEmpty && (
-        <section aria-label="Recently Watched" className="space-y-4">
-          <ProgrammeSectionHeader
-            title="Recently Watched"
-            subtitle="Your latest logged viewings and rewatches"
-            actionTo="/history"
-            actionLabel="Full history"
-          />
+            {/* From Your Watchlist */}
+            <section aria-label={t("home.fromWatchlist")} className="space-y-4">
+              <ProgrammeSectionHeader
+                title={t("home.fromWatchlist")}
+                subtitle={t("home.fromWatchlistSubtitle")}
+                actionTo="/library?watchlist=true"
+                actionLabel={t("home.allWatchlist")}
+              />
 
-          {loading ? (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {["rw1", "rw2", "rw3"].map((key) => (
-                <Skeleton key={key} className="h-24 w-full rounded-xl" />
-              ))}
-            </div>
-          ) : recentWatches.length === 0 ? (
-            <EmptyState
-              compact
-              icon={<Clock className="h-5 w-5" />}
-              title="No watches logged yet"
-              description="Open any movie or series from your library or Discover to record your first screening."
-              action={
-                <Link
-                  to="/library"
-                  className={buttonVariants({ variant: "secondary", size: "sm" })}
-                >
-                  Open Library
-                </Link>
-              }
-            />
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {recentWatches.map((entry) => (
-                <Link
-                  key={entry.id}
-                  to={mediaDetailPath(entry.mediaItemId, entry.mediaItem?.mediaType)}
-                  className="group flex items-center gap-3.5 rounded-xl border border-ink/[0.08] bg-surface p-3 transition-colors duration-150 hover:border-ink/[0.16] hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
-                >
-                  <div className="w-12 shrink-0">
-                    <MediaPoster
-                      src={entry.mediaItem?.posterUrl}
-                      alt={entry.mediaItem?.title ?? "Media poster"}
-                      mediaType={normalizeDisplayMediaType(entry.mediaItem?.mediaType)}
-                      size="compact"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="truncate text-sm font-medium text-ink group-hover:text-accent-hover">
-                        {entry.mediaItem?.title ?? "Title"}
-                      </h3>
-                      {entry.episode && (
-                        <Badge variant="info">
-                          {formatEpisodeCode(
-                            entry.episode.seasonNumber,
-                            entry.episode.episodeNumber,
-                          )}
-                        </Badge>
-                      )}
-                      {entry.isRewatch && (
-                        <Badge variant="accent">
-                          <Repeat className="h-2.5 w-2.5" />
-                          {t("history.rewatch")}
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-ink-secondary tabular-nums">
-                      {formatDisplayDate(entry.watchedAt)}
-                    </p>
-                    {entry.notes && (
-                      <p className="truncate text-xs text-ink-muted">{entry.notes}</p>
-                    )}
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* From Your Watchlist */}
-      {!isLibraryCompletelyEmpty && (
-        <section aria-label="From Your Watchlist" className="space-y-4">
-          <ProgrammeSectionHeader
-            title="From Your Watchlist"
-            subtitle="Planned titles waiting for screening"
-            actionTo="/library?watchlist=true"
-            actionLabel="All watchlist"
-          />
-
-          {loading ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-              {["wl1", "wl2", "wl3", "wl4", "wl5", "wl6"].map((key) => (
-                <PosterSkeleton key={key} />
-              ))}
-            </div>
-          ) : watchlistItems.length === 0 ? (
-            <EmptyState
-              compact
-              icon={<Bookmark className="h-5 w-5" />}
-              title="Your watchlist is empty"
-              description="Bookmark films and series from Discover to keep a curated queue of what to watch next."
-              action={
-                <Link
-                  to="/discover"
-                  className={buttonVariants({ variant: "secondary", size: "sm" })}
-                >
-                  Browse Discover
-                </Link>
-              }
-            />
-          ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-              {watchlistItems.map((entry) => {
-                const media = entry.mediaItem;
-                const year = formatReleaseYear(media?.releaseDate);
-                const runtime = formatRuntime(media?.runtimeMinutes);
-                return (
-                  <MediaCard
-                    key={entry.id}
-                    to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
-                    title={media?.title ?? "Untitled"}
-                    subtitle={[year, runtime].filter(Boolean).join(" · ") || "Watchlist"}
-                    posterUrl={media?.posterUrl}
-                    mediaType={normalizeDisplayMediaType(media?.mediaType)}
-                    rating={entry.rating}
-                    inWatchlist
-                  />
-                );
-              })}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Archive Summary Strip */}
-      <section aria-label="Archive Summary" className="space-y-4">
-        <ProgrammeSectionHeader
-          title="Your Archive"
-          actionTo="/library"
-          actionLabel="Open library"
-        />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[
-            {
-              label: "In Library",
-              value: counts.total,
-              to: "/library",
-              icon: Library,
-              tone: "text-ink",
-            },
-            {
-              label: "Completed",
-              value: counts.completed,
-              to: "/library?status=completed",
-              icon: CheckCircle2,
-              tone: "text-state-emerald",
-            },
-            {
-              label: "In Progress",
-              value: counts.inProgress,
-              to: "/library?status=in_progress",
-              icon: PlayCircle,
-              tone: "text-state-sky",
-            },
-            {
-              label: "Watchlist",
-              value: counts.watchlist,
-              to: "/library?watchlist=true",
-              icon: Bookmark,
-              tone: "text-ink",
-            },
-          ].map((stat) => {
-            const Icon = stat.icon;
-            return (
-              <Link
-                key={stat.label}
-                to={stat.to}
-                className="group flex min-h-[72px] items-center justify-between rounded-xl border border-ink/[0.08] bg-surface px-4 py-3.5 transition-colors hover:border-ink/[0.16] hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
-              >
-                <div>
-                  <div className="text-xs text-ink-secondary">{stat.label}</div>
-                  <div className="mt-0.5 text-xl font-semibold tracking-tight text-ink tabular-nums">
-                    {loading ? "—" : stat.value.toLocaleString()}
-                  </div>
+              {loading ? (
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+                  {["wl1", "wl2", "wl3", "wl4"].map((key) => (
+                    <PosterSkeleton key={key} />
+                  ))}
                 </div>
-                <Icon className={`h-4 w-4 ${stat.tone} opacity-85 group-hover:opacity-100`} />
-              </Link>
-            );
-          })}
+              ) : watchlistItems.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<Bookmark className="h-5 w-5" />}
+                  title={t("home.watchlistEmptyTitle")}
+                  description={t("home.watchlistEmptyDesc")}
+                  action={
+                    <Link
+                      to="/discover"
+                      className={buttonVariants({ variant: "secondary", size: "sm" })}
+                    >
+                      {t("home.browseDiscover")}
+                    </Link>
+                  }
+                />
+              ) : (
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+                  {watchlistItems.map((entry) => {
+                    const media = entry.mediaItem;
+                    const year = formatReleaseYear(media?.releaseDate);
+                    const runtime = formatRuntime(media?.runtimeMinutes);
+                    return (
+                      <MediaCard
+                        key={entry.id}
+                        to={mediaDetailPath(entry.mediaItemId, media?.mediaType)}
+                        title={media?.title ?? t("home.untitled")}
+                        subtitle={
+                          [year, runtime].filter(Boolean).join(" · ") || t("common.watchlist")
+                        }
+                        posterUrl={media?.posterUrl}
+                        mediaType={normalizeDisplayMediaType(media?.mediaType)}
+                        rating={entry.rating}
+                        inWatchlist
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Right Personal Pulse Rail: Recently Watched Diary */}
+          <aside
+            aria-label={t("home.recentlyWatched")}
+            className="xl:sticky xl:top-20 xl:col-span-4"
+          >
+            <div className="space-y-4 rounded-2xl border border-ink/[0.08] bg-canvas-subtle p-4 sm:p-5">
+              <ProgrammeSectionHeader
+                title={t("home.recentlyWatched")}
+                subtitle={t("home.recentlyWatchedSubtitle")}
+                actionTo="/history"
+                actionLabel={t("home.fullHistory")}
+              />
+
+              {loading ? (
+                <div className="space-y-2.5">
+                  {["rw1", "rw2", "rw3", "rw4"].map((key) => (
+                    <Skeleton key={key} className="h-20 w-full rounded-xl" />
+                  ))}
+                </div>
+              ) : recentWatches.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<Clock className="h-5 w-5" />}
+                  title={t("home.noWatchesTitle")}
+                  description={t("home.noWatchesDesc")}
+                  action={
+                    <Link
+                      to="/library"
+                      className={buttonVariants({ variant: "secondary", size: "sm" })}
+                    >
+                      {t("home.openLibrary")}
+                    </Link>
+                  }
+                />
+              ) : (
+                <div className="space-y-2.5">
+                  {recentWatches.map((entry) => {
+                    const { source, cleanNotes } = extractActivitySource(entry);
+                    return (
+                      <Link
+                        key={entry.id}
+                        to={mediaDetailPath(entry.mediaItemId, entry.mediaItem?.mediaType)}
+                        className="group flex items-center gap-3 rounded-xl border border-ink/[0.07] bg-surface p-2.5 transition-[border-color,background-color] duration-150 hover:border-accent/35 hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        <div className="w-10 shrink-0">
+                          <MediaPoster
+                            src={entry.mediaItem?.posterUrl}
+                            alt={entry.mediaItem?.title ?? t("home.untitled")}
+                            mediaType={normalizeDisplayMediaType(entry.mediaItem?.mediaType)}
+                            size="compact"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h3 className="truncate text-sm font-medium text-ink group-hover:text-accent-hover">
+                              {entry.mediaItem?.title ?? t("home.untitled")}
+                            </h3>
+                            {entry.episode && (
+                              <Badge variant="info">
+                                {formatEpisodeCode(
+                                  entry.episode.seasonNumber,
+                                  entry.episode.episodeNumber,
+                                )}
+                              </Badge>
+                            )}
+                            {source && (
+                              <Badge variant="neutral">
+                                <MonitorPlay className="h-2.5 w-2.5" />
+                                {source}
+                              </Badge>
+                            )}
+                            {entry.isRewatch && (
+                              <Badge variant="accent">
+                                <Repeat className="h-2.5 w-2.5" />
+                                {t("history.rewatch")}
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-ink-secondary tabular-nums">
+                            {formatDisplayDateTime(entry.watchedAt, entry.watchedTimeKnown)}
+                          </p>
+                          {cleanNotes && (
+                            <p className="truncate text-xs text-ink-muted">{cleanNotes}</p>
+                          )}
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </aside>
         </div>
-      </section>
+      )}
 
       {/* Your Activity — 52-Week Heatmap & Streak */}
       {!isLibraryCompletelyEmpty && (
         <section aria-label={t("home.yourActivity")}>
           <ActivityHeatmapCard
             activities={allActivities}
+            dailyActivity={yearStats?.dailyActivity ?? null}
             completedCount={counts.completed}
+            serverStats={
+              yearStats
+                ? {
+                    totalMinutes: yearStats.watchTime.totalMinutes,
+                    currentStreakDays: yearStats.streaks.currentStreakDays,
+                    longestStreakDays: yearStats.streaks.longestStreakDays,
+                    activeDays: yearStats.streaks.activeDays,
+                  }
+                : null
+            }
             loading={loading}
           />
         </section>
       )}
 
       {/* Discover — Trending from TMDB */}
-      <section aria-label="Discover" className="space-y-4">
+      <section aria-label={t("discover.title")} className="space-y-4">
         <ProgrammeSectionHeader
-          title="Trending on TMDB"
-          subtitle="Notable films and series this week"
+          title={t("home.trendingOnTmdb")}
+          subtitle={t("home.trendingOnTmdbSubtitle")}
           actionTo="/discover"
-          actionLabel="Explore all"
+          actionLabel={t("home.exploreAll")}
         />
 
         {trendingLoading ? (
@@ -700,17 +829,21 @@ export function OverviewPage() {
                 <div key={`${item.mediaType}-${item.tmdbId}`} className="relative">
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-2 left-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-canvas/85 text-[11px] font-bold text-ink ring-1 ring-ink/15 backdrop-blur-sm tabular-nums"
+                    className="pointer-events-none absolute top-2 right-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-canvas/85 text-[11px] font-bold text-ink ring-1 ring-ink/15 backdrop-blur-sm tabular-nums"
                   >
                     {idx + 1}
                   </span>
                   <MediaCard
                     to={href}
                     title={item.title}
-                    subtitle={year ?? (item.mediaType === "tv_show" ? "TV Show" : "Movie")}
+                    subtitle={
+                      year ??
+                      (item.mediaType === "tv_show" ? t("common.tvShow") : t("common.movie"))
+                    }
                     posterUrl={item.posterUrl}
                     mediaType={item.mediaType}
                     rating={item.voteAverage}
+                    ratingSource="catalog"
                     isLocal={Boolean(item.localMediaItemId)}
                   />
                 </div>
@@ -721,8 +854,8 @@ export function OverviewPage() {
           <EmptyState
             compact
             icon={<Sparkles className="h-5 w-5" />}
-            title="Search the TMDB catalog"
-            description="Find movies and TV shows by title or release year in Discover."
+            title={t("home.searchCatalogTitle")}
+            description={t("home.searchCatalogDesc")}
             action={
               <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                 <Compass className="h-4 w-4" />

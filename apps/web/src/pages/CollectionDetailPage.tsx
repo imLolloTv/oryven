@@ -11,6 +11,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   Input,
@@ -58,6 +59,7 @@ export function CollectionDetailPage() {
   const [editDescription, setEditDescription] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingCollection, setDeletingCollection] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [removingItemId, setRemovingItemId] = useState<string | null>(null);
   const [collaborators, setCollaborators] = useState<
@@ -271,9 +273,14 @@ export function CollectionDetailPage() {
             <AlertCircle className="h-4 w-4 text-state-crimson-soft" />
             <span>{error ?? "Collection not found."}</span>
           </div>
-          <Link to="/collections" className={buttonVariants({ variant: "secondary", size: "sm" })}>
-            {t("collections.backToCollections")}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => void loadCollection()}>
+              {t("common.retry")}
+            </Button>
+            <Link to="/collections" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              {t("collections.backToCollections")}
+            </Link>
+          </div>
         </CardContent>
       </Card>
     );
@@ -326,7 +333,7 @@ export function CollectionDetailPage() {
               variant="danger"
               size="sm"
               disabled={deletingCollection}
-              onClick={() => void handleDeleteCollection()}
+              onClick={() => setConfirmDeleteOpen(true)}
             >
               <Trash2 className="h-3.5 w-3.5" />
               {deletingCollection ? "Deleting…" : "Delete"}
@@ -338,17 +345,17 @@ export function CollectionDetailPage() {
       {items.length === 0 ? (
         <EmptyState
           icon={<Compass className="h-5 w-5" />}
-          title="This collection has no titles yet"
-          description="Open any movie or TV series and click “Add to collection” to start adding items here."
+          title={t("collections.emptyCollectionTitle")}
+          description={t("collections.emptyCollectionDesc")}
           action={
             <Link to="/discover" className={buttonVariants({ size: "sm" })}>
               <Compass className="h-4 w-4" />
-              Explore Discover
+              {t("profile.exploreDiscover")}
             </Link>
           }
         />
       ) : (
-        <ol className="space-y-3" aria-label="Ordered collection items">
+        <ol className="space-y-3" aria-label={t("collections.orderedItemsAria")}>
           {items.map((item, index) => {
             const detailPath = mediaDetailPath(item.mediaItem.id, item.mediaItem.mediaType);
             const year = formatReleaseYear(item.mediaItem.releaseDate);
@@ -511,13 +518,13 @@ export function CollectionDetailPage() {
       <Dialog
         open={editOpen}
         onClose={() => setEditOpen(false)}
-        title="Edit collection"
-        description="Rename your private collection or update its description."
+        title={t("collections.editCollection")}
+        description={t("collections.editCollectionDesc")}
       >
         <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="edit-coll-name" className="block text-xs font-medium text-ink-subtle">
-              Name
+              {t("collections.nameLabel")}
             </label>
             <Input
               id="edit-coll-name"
@@ -530,7 +537,7 @@ export function CollectionDetailPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="edit-coll-desc" className="block text-xs font-medium text-ink-subtle">
-              Description
+              {t("collections.descriptionLabel")}
             </label>
             <Textarea
               id="edit-coll-desc"
@@ -551,6 +558,19 @@ export function CollectionDetailPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={async () => {
+          setConfirmDeleteOpen(false);
+          await handleDeleteCollection();
+        }}
+        title={`Delete "${collection.name}"?`}
+        description="This permanently deletes the collection and its ordering. Titles remain in your personal library."
+        confirmLabel="Delete collection"
+        busy={deletingCollection}
+      />
     </div>
   );
 }

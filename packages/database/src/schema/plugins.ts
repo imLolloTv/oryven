@@ -4,6 +4,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -100,3 +101,27 @@ export const importErrors = pgTable(
 export type InstalledPluginRow = typeof installedPlugins.$inferSelect;
 export type ImportJobRow = typeof importJobs.$inferSelect;
 export type ImportErrorRow = typeof importErrors.$inferSelect;
+
+/**
+ * Isolated key-value storage per plugin (#137).
+ * Each plugin can only read/write rows under its own `plugin_id` namespace,
+ * optionally scoped to a specific user (`scope_key = 'user:<uuid>'` or `'global'`).
+ */
+export const pluginKvStorage = pgTable(
+  "plugin_kv_storage",
+  {
+    pluginId: varchar("plugin_id", { length: 64 })
+      .notNull()
+      .references(() => installedPlugins.id, { onDelete: "cascade" }),
+    scopeKey: varchar("scope_key", { length: 128 }).default("global").notNull(),
+    key: varchar("key", { length: 128 }).notNull(),
+    valueJson: jsonb("value_json").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.pluginId, table.scopeKey, table.key] }),
+    index("plugin_kv_storage_plugin_scope_idx").on(table.pluginId, table.scopeKey),
+  ],
+);
+
+export type PluginKvStorageRow = typeof pluginKvStorage.$inferSelect;

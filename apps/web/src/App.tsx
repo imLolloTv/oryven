@@ -12,9 +12,11 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell.tsx";
+import { PluginClientScripts } from "./components/plugins/PluginClientScripts.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
 import { RouteDocumentTitle } from "./hooks/useDocumentTitle.ts";
 import { I18nProvider, useI18n } from "./i18n/I18nContext.tsx";
+import { RealtimeProvider } from "./realtime/RealtimeContext.tsx";
 
 const AdminPage = lazy(() =>
   import("./pages/AdminPage.tsx").then((m) => ({ default: m.AdminPage })),
@@ -132,15 +134,16 @@ function ProtectedShell({ children }: { children: ReactNode }) {
 
 function AdminShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const { t } = useI18n();
   if (user && !isAdminRole(user.role)) {
     return (
       <EmptyState
         icon={<Compass className="h-5 w-5" />}
-        title="Administrator access required"
-        description="This section is restricted to instance administrators."
+        title={t("pages.adminRequiredTitle")}
+        description={t("pages.adminRequiredDesc")}
         action={
           <Link to="/" className={buttonVariants({ size: "sm" })}>
-            Return Home
+            {t("pages.returnHome")}
           </Link>
         }
       />
@@ -150,14 +153,15 @@ function AdminShell({ children }: { children: ReactNode }) {
 }
 
 function NotFoundView() {
+  const { t } = useI18n();
   return (
     <EmptyState
       icon={<Compass className="h-5 w-5" />}
-      title="Page not found"
-      description="The route you requested does not exist in Oryven."
+      title={t("pages.notFound")}
+      description={t("pages.notFoundDesc")}
       action={
         <Link to="/" className={buttonVariants({ size: "sm" })}>
-          Return Home
+          {t("pages.returnHome")}
         </Link>
       }
     />
@@ -386,11 +390,14 @@ export function App() {
   return (
     <I18nProvider>
       <BrowserRouter>
+        <PluginClientScripts />
         <ScrollToTop />
         <RouteDocumentTitle />
         <ToastProvider>
           <AuthProvider>
-            <AppRoutes />
+            <RealtimeProvider>
+              <AppRoutes />
+            </RealtimeProvider>
           </AuthProvider>
         </ToastProvider>
       </BrowserRouter>

@@ -51,6 +51,7 @@ export const collectionSummarySchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   visibility: collectionVisibilitySchema,
+  collaboratorRole: z.enum(["owner", "editor", "viewer"]).optional(),
   itemCount: z.number().int().nonnegative(),
   previewPosters: z.array(z.string().nullable()),
   containsMediaItem: z.boolean().optional(),

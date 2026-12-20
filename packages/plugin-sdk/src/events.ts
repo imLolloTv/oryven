@@ -5,11 +5,20 @@ export const CORE_EVENT_TYPES = [
   "media.updated",
   "library.item.added",
   "library.item.updated",
+  "library.item.removed",
   "activity.created",
   "activity.updated",
+  "activity.deleted",
+  "playback.progress",
   "collection.created",
+  "collection.updated",
+  "notification.created",
   "user.created",
   "plugin.activated",
+  "plugin.deactivated",
+  "plugin.updated",
+  "plugin.event",
+  "system.update.available",
 ] as const;
 
 export const coreEventTypeSchema = z.enum(CORE_EVENT_TYPES);

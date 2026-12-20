@@ -29,6 +29,14 @@ const ACTIVITY_ID_1 = "55555555-5555-4555-8555-555555555555";
 const ACTIVITY_ID_2 = "66666666-6666-4666-8666-666666666666";
 
 test.describe("Oryven Complete UI/UX Flows", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.routeWebSocket(/\/api\/v1\/realtime\/ws/, (ws) => {
+      ws.send(
+        JSON.stringify({ kind: "welcome", clientId: "e2e-ws", seq: 0, resyncRequired: false }),
+      );
+    });
+  });
+
   test("redirects uninitialized instance to /setup and submits setup token", async ({ page }) => {
     let submittedToken = "";
     await page.route("**/api/v1/**", async (route) => {
@@ -548,6 +556,12 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/watches/next-up") {
         return route.fulfill({ json: { items: [] } });
       }
+      if (url.pathname === "/api/v1/watches/progress" && method === "GET") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/admin/plugins" && method === "GET") {
+        return route.fulfill({ json: { items: [], auditLogs: [] } });
+      }
       if (url.pathname === "/api/v1/watches" && method === "GET") {
         return route.fulfill({
           json: {
@@ -646,28 +660,31 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await expect(page.getByText("Christopher Nolan")).toBeVisible();
     await expect(page.getByText("Leonardo DiCaprio")).toBeVisible();
 
-    await page.getByLabel(/Personal rating/i).fill("9");
-    await page.getByLabel(/Private notes/i).fill("Must watch in IMAX");
-    await page.getByRole("button", { name: /Add to library/i }).click();
+    await page.getByRole("button", { name: "9 / 10", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/movies/${MOVIE_ID}$`));
-    await expect(page.getByText("Saved to your personal library.").first()).toBeVisible();
+    await expect(page.getByText(/Rating saved \(9\/10\)/i).first()).toBeVisible();
 
-    // Log Watch via Dialog
+    await page.getByRole("button", { name: /Private Notes/i }).click();
+    const notesBox = page.getByPlaceholder(/Write private thoughts/i);
+    await notesBox.fill("Must watch in IMAX");
+    await notesBox.blur();
+
+    // Log Watch via unified LogActivityModal (#189)
     await page
       .getByRole("button", { name: /^Log watch$/i })
       .first()
       .click();
-    await page.getByLabel(/Watch notes/i).fill("First screening");
-    await page.getByRole("button", { name: /Save watch/i }).click();
+    await page.getByPlaceholder(/Optional note/i).fill("First screening");
+    await page.getByRole("button", { name: /Log finished/i }).click();
     await expect(page.getByText("1 watch")).toBeVisible();
 
-    // Log Rewatch via Dialog
+    // Log Rewatch via unified LogActivityModal (#189)
     await page
       .getByRole("button", { name: /^Log rewatch$/i })
       .first()
       .click();
-    await page.getByLabel(/Watch notes/i).fill("Rewatch at home");
-    await page.getByRole("button", { name: /Save rewatch/i }).click();
+    await page.getByPlaceholder(/Optional note/i).fill("Rewatch at home");
+    await page.getByRole("button", { name: /Log finished/i }).click();
     await expect(page.getByText("2 watches")).toBeVisible();
 
     // 4. Library page
@@ -926,7 +943,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/auth/me") {
         return route.fulfill({ json: { user: BASE_USER, session: SAMPLE_SESSION } });
       }
-      if (url.pathname === "/api/v1/plugins/ui-extensions") {
+      if (
+        url.pathname === "/api/v1/plugins/ui-extensions" ||
+        url.pathname === "/api/v1/plugins/client-scripts"
+      ) {
         return route.fulfill({ json: { items: [] } });
       }
       if (
@@ -1092,6 +1112,12 @@ test.describe("Oryven Complete UI/UX Flows", () => {
             ],
           },
         });
+      }
+      if (url.pathname === "/api/v1/watches/progress" && method === "GET") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/admin/plugins" && method === "GET") {
+        return route.fulfill({ json: { items: [], auditLogs: [] } });
       }
       if (url.pathname === "/api/v1/watches" && method === "GET") {
         return route.fulfill({
@@ -1489,7 +1515,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/imports/jobs") {
         return route.fulfill({ json: { items: [] } });
       }
-      if (url.pathname === "/api/v1/plugins/ui-extensions") {
+      if (
+        url.pathname === "/api/v1/plugins/ui-extensions" ||
+        url.pathname === "/api/v1/plugins/client-scripts"
+      ) {
         return route.fulfill({ json: { items: [] } });
       }
       return route.fulfill({ status: 404, json: {} });

@@ -5,12 +5,65 @@ import {
   authActionTokens,
   type InstanceEmailSettingsRow,
   instanceEmailSettings,
+  instanceState,
   type OryvenDatabase,
 } from "@oryven/database";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
+import { ORYVEN_LOGO_CID, ORYVEN_LOGO_PNG_BASE64 } from "./logo-asset.ts";
+
+export {
+  type EmailTemplatePayload,
+  escapeHtml,
+  type RenderedEmail,
+  renderLocalizedEmail,
+} from "./templates.ts";
 
 export type EmailTemplateLocale = "en" | "it";
+
+const SUPPORTED_LOCALES = new Set<EmailTemplateLocale>(["en", "it"]);
+
+/**
+ * Parses a locale code or Accept-Language header into a supported Oryven locale,
+ * or returns null when no supported language is matched.
+ */
+export function parseSupportedLocale(raw?: string | null): EmailTemplateLocale | null {
+  if (!raw) return null;
+  for (const part of raw.split(",")) {
+    const token = part.split(";")[0]?.trim().toLowerCase();
+    if (!token) continue;
+    const base = token.split("-")[0] as EmailTemplateLocale;
+    if (SUPPORTED_LOCALES.has(base)) {
+      return base;
+    }
+  }
+  return null;
+}
+
+export async function getInstanceDefaultLocale(db: OryvenDatabase): Promise<EmailTemplateLocale> {
+  try {
+    const rows = await db
+      .select({ defaultLocale: instanceState.defaultLocale })
+      .from(instanceState)
+      .where(eq(instanceState.id, 1))
+      .limit(1);
+    return parseSupportedLocale(rows[0]?.defaultLocale) ?? "en";
+  } catch {
+    return "en";
+  }
+}
+
+export async function resolveEffectiveLocale(
+  db: OryvenDatabase,
+  preferred?: string | null,
+  acceptLanguage?: string | null,
+): Promise<EmailTemplateLocale> {
+  return (
+    parseSupportedLocale(preferred) ??
+    parseSupportedLocale(acceptLanguage) ??
+    (await getInstanceDefaultLocale(db))
+  );
+}
 
 export interface EmailMessage {
   to: string;
@@ -23,77 +76,6 @@ export interface EmailSendResult {
   delivered: boolean;
   provider: string;
   error?: string;
-}
-
-export function renderLocalizedEmail(
-  template:
-    | { kind: "password_reset"; resetUrl: string; expiresMinutes: number }
-    | { kind: "invite"; inviteUrl: string; label?: string | null }
-    | { kind: "approval"; approved: boolean; loginUrl: string }
-    | { kind: "test"; appUrl: string },
-  locale?: string | null,
-): { subject: string; text: string; html: string } {
-  const isIt = (locale ?? "en").toLowerCase().startsWith("it");
-
-  if (template.kind === "password_reset") {
-    const subject = isIt ? "Reimposta la tua password Oryven" : "Reset your Oryven password";
-    const text = isIt
-      ? `Hai richiesto la reimpostazione della password su Oryven.\n\nApri questo link entro ${template.expiresMinutes} minuti:\n${template.resetUrl}\n\nSe non hai richiesto tu questa operazione, ignora questa email.`
-      : `You requested a password reset on Oryven.\n\nOpen this link within ${template.expiresMinutes} minutes:\n${template.resetUrl}\n\nIf you did not request this, you can safely ignore this email.`;
-    const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${
-      isIt
-        ? `Usa il pulsante qui sotto per scegliere una nuova password (valido per ${template.expiresMinutes} minuti).`
-        : `Use the button below to choose a new password (valid for ${template.expiresMinutes} minutes).`
-    }</p><p style="margin:20px 0"><a href="${template.resetUrl}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${
-      isIt ? "Reimposta password" : "Reset password"
-    }</a></p><p style="font-size:12px;color:#8e8e98">${
-      isIt
-        ? "Se non hai richiesto tu il reset, ignora questo messaggio."
-        : "If you did not request a reset, ignore this message."
-    }</p></div>`;
-    return { subject, text, html };
-  }
-
-  if (template.kind === "invite") {
-    const subject = isIt ? "Sei stato invitato su Oryven" : "You have been invited to Oryven";
-    const text = isIt
-      ? `Sei stato invitato a creare un account su Oryven${template.label ? ` (${template.label})` : ""}.\n\nRegistrati qui:\n${template.inviteUrl}`
-      : `You have been invited to create an account on Oryven${template.label ? ` (${template.label})` : ""}.\n\nRegister here:\n${template.inviteUrl}`;
-    const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${
-      isIt
-        ? "Usa il link di invito personale per completare la registrazione."
-        : "Use your personal invite link to complete registration."
-    }</p><p style="margin:20px 0"><a href="${template.inviteUrl}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${
-      isIt ? "Accetta invito" : "Accept invite"
-    }</a></p></div>`;
-    return { subject, text, html };
-  }
-
-  if (template.kind === "approval") {
-    const subject = template.approved
-      ? isIt
-        ? "Il tuo account Oryven è stato approvato"
-        : "Your Oryven account has been approved"
-      : isIt
-        ? "Aggiornamento sulla tua richiesta di registrazione Oryven"
-        : "Update on your Oryven registration request";
-    const text = template.approved
-      ? isIt
-        ? `Il tuo account Oryven è stato approvato. Puoi ora accedere qui:\n${template.loginUrl}`
-        : `Your Oryven account has been approved. You can now sign in here:\n${template.loginUrl}`
-      : isIt
-        ? "La tua richiesta di registrazione su questa istanza Oryven non è stata approvata."
-        : "Your registration request on this Oryven instance was not approved.";
-    const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${text.replace(/\n/g, "<br/>")}</p></div>`;
-    return { subject, text, html };
-  }
-
-  const subject = isIt ? "Email di test da Oryven" : "Test email from Oryven";
-  const text = isIt
-    ? `La configurazione email della tua istanza Oryven (${template.appUrl}) funziona correttamente.`
-    : `Your Oryven instance (${template.appUrl}) email configuration is working properly.`;
-  const html = `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0e0e10;color:#f4f4f5;border-radius:12px"><h2 style="margin:0 0 12px">${subject}</h2><p style="color:#a1a1aa;line-height:1.5">${text}</p></div>`;
-  return { subject, text, html };
 }
 
 export async function createAuthActionToken(
@@ -187,8 +169,88 @@ export function extractSmtpResponse(
   }
 }
 
-function dotStuff(content: string): string {
-  return content.replace(/\r?\n/g, "\r\n").replace(/(^|\r\n)\./g, "$1..");
+function encodeMimeHeader(value: string): string {
+  // RFC 2047 UTF-8 Base64 encoding when header contains non-ASCII characters
+  if (/^[\x20-\x7e]*$/.test(value)) return value;
+  return `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
+}
+
+function wrapBase64(b64: string): string {
+  const lines: string[] = [];
+  for (let i = 0; i < b64.length; i += 76) {
+    lines.push(b64.slice(i, i + 76));
+  }
+  return lines.join("\r\n");
+}
+
+function encodeBase64Body(content: string): string {
+  return wrapBase64(Buffer.from(content, "utf8").toString("base64"));
+}
+
+export function buildSmtpMimeMessage(params: {
+  fromName: string;
+  fromAddress: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  ehloHost: string;
+}): string {
+  const altBoundary = `oryven-alt-${generateRandomToken(8)}`;
+  const messageId = `<${generateRandomToken(12)}@${params.ehloHost}>`;
+  const hasInlineLogo = params.html.includes(`cid:${ORYVEN_LOGO_CID}`);
+  const commonHeaders = [
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: ${messageId}`,
+    `From: "${params.fromName.replace(/"/g, "")}" <${params.fromAddress}>`,
+    `To: <${params.to}>`,
+    `Subject: ${encodeMimeHeader(params.subject)}`,
+    "MIME-Version: 1.0",
+  ];
+
+  const alternativeBody = [
+    `--${altBoundary}`,
+    'Content-Type: text/plain; charset="utf-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodeBase64Body(params.text),
+    `--${altBoundary}`,
+    'Content-Type: text/html; charset="utf-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodeBase64Body(params.html),
+    `--${altBoundary}--`,
+  ];
+
+  if (!hasInlineLogo) {
+    return [
+      ...commonHeaders,
+      `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+      "",
+      ...alternativeBody,
+      ".",
+    ].join("\r\n");
+  }
+
+  const relBoundary = `oryven-rel-${generateRandomToken(8)}`;
+  return [
+    ...commonHeaders,
+    `Content-Type: multipart/related; boundary="${relBoundary}"`,
+    "",
+    `--${relBoundary}`,
+    `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+    "",
+    ...alternativeBody,
+    `--${relBoundary}`,
+    'Content-Type: image/png; name="oryven-logo.png"',
+    "Content-Transfer-Encoding: base64",
+    `Content-ID: <${ORYVEN_LOGO_CID}>`,
+    'Content-Disposition: inline; filename="oryven-logo.png"',
+    "",
+    wrapBase64(ORYVEN_LOGO_PNG_BASE64),
+    `--${relBoundary}--`,
+    ".",
+  ].join("\r\n");
 }
 
 async function sendViaSmtp(
@@ -199,6 +261,7 @@ async function sendViaSmtp(
     return { delivered: false, provider: "smtp", error: "SMTP host or fromAddress missing" };
   }
 
+  const fromAddress = settings.fromAddress.trim();
   const host = settings.smtpHost.trim();
   const port = settings.smtpPort || 587;
   const implicitTls = shouldUseImplicitTls(port, settings.smtpSecure);
@@ -363,28 +426,15 @@ async function sendViaSmtp(
       const dataRes = await sendCommand("DATA");
       assertCode(dataRes, [354], "DATA");
 
-      const boundary = `oryven-${generateRandomToken(8)}`;
-      const messageId = `<${generateRandomToken(12)}@${ehloHost}>`;
-      const mimePayload = [
-        `Date: ${new Date().toUTCString()}`,
-        `Message-ID: ${messageId}`,
-        `From: "${settings.fromName.replace(/"/g, "")}" <${settings.fromAddress}>`,
-        `To: <${msg.to}>`,
-        `Subject: ${msg.subject}`,
-        "MIME-Version: 1.0",
-        `Content-Type: multipart/alternative; boundary="${boundary}"`,
-        "",
-        `--${boundary}`,
-        'Content-Type: text/plain; charset="utf-8"',
-        "",
-        dotStuff(msg.text),
-        `--${boundary}`,
-        'Content-Type: text/html; charset="utf-8"',
-        "",
-        dotStuff(msg.html),
-        `--${boundary}--`,
-        ".",
-      ].join("\r\n");
+      const mimePayload = buildSmtpMimeMessage({
+        fromName: settings.fromName,
+        fromAddress,
+        to: msg.to,
+        subject: msg.subject,
+        text: msg.text,
+        html: msg.html,
+        ehloHost,
+      });
 
       const bodyRes = await sendCommand(mimePayload);
       assertCode(bodyRes, [250], "DATA commit");

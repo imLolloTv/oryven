@@ -20,6 +20,7 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatDisplayDate } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 export function CollectionsPage() {
   const { markSessionExpired } = useAuth();
@@ -56,6 +57,8 @@ export function CollectionsPage() {
   useEffect(() => {
     void loadCollections();
   }, [loadCollections]);
+
+  useRealtimeRefresh(["collections"], loadCollections);
 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault();
@@ -150,19 +153,19 @@ export function CollectionsPage() {
               items={[
                 {
                   id: "open",
-                  label: "Open collection",
+                  label: t("collections.openCollection"),
                   icon: <ExternalLink className="h-3.5 w-3.5" />,
                   onSelect: () => navigate(`/collections/${collection.id}`),
                 },
                 {
                   id: "copy",
-                  label: "Copy link",
+                  label: t("collections.copyLink"),
                   icon: <Copy className="h-3.5 w-3.5" />,
                   onSelect: () => {
                     void navigator.clipboard.writeText(
                       `${window.location.origin}/collections/${collection.id}`,
                     );
-                    notify("Collection link copied.", "success");
+                    notify(t("collections.linkCopied"), "success");
                   },
                 },
               ]}
@@ -190,7 +193,7 @@ export function CollectionsPage() {
                       </h2>
                       <Badge variant="neutral">
                         <Lock className="h-2.5 w-2.5" />
-                        Private
+                        {t("common.private")}
                       </Badge>
                     </div>
                     {collection.description && (
@@ -202,10 +205,8 @@ export function CollectionsPage() {
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-ink/[0.08] pt-3 text-xs text-ink-secondary tabular-nums">
-                  <span>
-                    {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
-                  </span>
-                  <span>Updated {formatDisplayDate(collection.updatedAt)}</span>
+                  <span>{t("collections.itemsCount", { count: collection.itemCount })}</span>
+                  <span>{formatDisplayDate(collection.updatedAt)}</span>
                 </div>
               </Link>
             </ContextMenu>
@@ -216,13 +217,13 @@ export function CollectionsPage() {
       <Dialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Create private collection"
-        description="Collections stay private to your account unless you invite collaborators."
+        title={t("collections.createModalTitle")}
+        description={t("collections.createModalDesc")}
       >
         <form onSubmit={(e) => void handleCreate(e)} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="collection-name" className="block text-xs font-medium text-ink-subtle">
-              Name
+              {t("collections.nameLabel")}
             </label>
             <Input
               id="collection-name"
@@ -230,7 +231,7 @@ export function CollectionsPage() {
               maxLength={128}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Autumn Sci-Fi Rewatch"
+              placeholder={t("collections.namePlaceholder")}
             />
           </div>
 
@@ -239,7 +240,7 @@ export function CollectionsPage() {
               htmlFor="collection-description"
               className="block text-xs font-medium text-ink-subtle"
             >
-              Description (optional)
+              {t("collections.descriptionLabel")}
             </label>
             <Textarea
               id="collection-description"
@@ -247,16 +248,16 @@ export function CollectionsPage() {
               maxLength={2000}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="What belongs in this list?"
+              placeholder={t("collections.descriptionPlaceholder")}
             />
           </div>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <Button variant="ghost" onClick={() => setCreateOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={creating || !name.trim()}>
-              {creating ? "Creating…" : "Create collection"}
+              {creating ? t("common.saving") : t("collections.newCollection")}
             </Button>
           </div>
         </form>

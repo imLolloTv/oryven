@@ -7,6 +7,7 @@ import {
   tvSeasons,
   tvShowDetails,
   userMedia,
+  userPlaybackProgress,
   withUserContext,
 } from "@oryven/database";
 import {
@@ -20,7 +21,7 @@ import {
   type TvShowCreator,
   type TvShowDetailResponse,
 } from "@oryven/shared";
-import { and, asc, eq, gte, isNotNull, max, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { toCatalogItemDto } from "../catalog/routes.ts";
 import {
@@ -31,8 +32,10 @@ import {
   upsertCatalogGenres,
 } from "../movies/catalog-upsert.ts";
 import {
+  loadEpisodeLocalizationMap,
   loadMediaLocalizationMap,
   normalizeLocaleCode,
+  upsertEpisodeLocalizations,
   upsertMediaLocalization,
 } from "../movies/localization.ts";
 import type { TmdbAdapterClient, TmdbTvSeasonData, TmdbTvShowData } from "../movies/tmdb.ts";
@@ -562,21 +565,17 @@ export class TvService {
     const normalizedLocale = normalizeLocaleCode(locale);
 
     if (season.syncedAt && (existingEpisodes.length > 0 || season.episodeCount === 0)) {
-      if (normalizedLocale !== "en" && tmdbId && this.tmdb.getTvSeasonDetails) {
-        const localized = await this.tmdb
-          .getTvSeasonDetails(tmdbId, seasonNumber, normalizedLocale)
-          .catch(() => null);
-        if (localized) {
-          const epByNumber = new Map(localized.episodes.map((ep) => [ep.episodeNumber, ep]));
+      if (normalizedLocale !== "en" && existingEpisodes.length > 0) {
+        const cachedLocs = await loadEpisodeLocalizationMap(
+          this.db,
+          existingEpisodes.map((ep) => ep.id),
+          normalizedLocale,
+        );
+        if (cachedLocs.size === existingEpisodes.length) {
           return {
-            season: {
-              ...season,
-              name: localized.name || season.name,
-              overview: localized.overview ?? season.overview,
-              posterUrl: localized.posterUrl ?? season.posterUrl,
-            },
+            season,
             episodes: existingEpisodes.map((ep) => {
-              const loc = epByNumber.get(ep.episodeNumber);
+              const loc = cachedLocs.get(ep.id);
               return loc
                 ? {
                     ...ep,
@@ -586,6 +585,44 @@ export class TvService {
                 : ep;
             }),
           };
+        }
+        if (tmdbId && this.tmdb.getTvSeasonDetails) {
+          const localized = await this.tmdb
+            .getTvSeasonDetails(tmdbId, seasonNumber, normalizedLocale)
+            .catch(() => null);
+          if (localized) {
+            const epByNumber = new Map(localized.episodes.map((ep) => [ep.episodeNumber, ep]));
+            const toUpsert: Array<{ tvEpisodeId: string; name: string; overview?: string | null }> =
+              [];
+            const localizedEpisodes = existingEpisodes.map((ep) => {
+              const loc = epByNumber.get(ep.episodeNumber);
+              if (loc?.name?.trim()) {
+                toUpsert.push({
+                  tvEpisodeId: ep.id,
+                  name: loc.name.trim(),
+                  overview: loc.overview ?? null,
+                });
+                return {
+                  ...ep,
+                  name: loc.name.trim(),
+                  overview: loc.overview ?? ep.overview,
+                };
+              }
+              return ep;
+            });
+            if (toUpsert.length > 0) {
+              await upsertEpisodeLocalizations(this.db, normalizedLocale, toUpsert).catch(() => {});
+            }
+            return {
+              season: {
+                ...season,
+                name: localized.name || season.name,
+                overview: localized.overview ?? season.overview,
+                posterUrl: localized.posterUrl ?? season.posterUrl,
+              },
+              episodes: localizedEpisodes,
+            };
+          }
         }
       }
       return { season, episodes: existingEpisodes };
@@ -681,34 +718,71 @@ export class TvService {
       return null;
     }
 
-    const stats = await withUserContext(this.db, userId, async (tx) => {
-      const rows = await tx
-        .select({
-          tvEpisodeId: mediaActivity.tvEpisodeId,
-          watchCount: sql<number>`count(*)::int`,
-          lastWatchedAt: max(mediaActivity.watchedAt),
-        })
-        .from(mediaActivity)
-        .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
-        .where(
-          and(
-            eq(mediaActivity.userId, userId),
-            eq(mediaActivity.mediaItemId, mediaItemId),
-            eq(tvEpisodes.seasonNumber, seasonNumber),
-          ),
-        )
-        .groupBy(mediaActivity.tvEpisodeId);
+    const episodeIds = synced.episodes.map((ep) => ep.id);
+    const { stats, progressByEpisodeId } = await withUserContext(this.db, userId, async (tx) => {
+      const [rows, progressRows] = await Promise.all([
+        tx
+          .select({
+            tvEpisodeId: mediaActivity.tvEpisodeId,
+            watchCount: sql<number>`count(*)::int`,
+            lastWatchedAt: max(mediaActivity.watchedAt),
+          })
+          .from(mediaActivity)
+          .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
+          .where(
+            and(
+              eq(mediaActivity.userId, userId),
+              eq(mediaActivity.mediaItemId, mediaItemId),
+              eq(tvEpisodes.seasonNumber, seasonNumber),
+            ),
+          )
+          .groupBy(mediaActivity.tvEpisodeId),
+        episodeIds.length > 0
+          ? tx
+              .select()
+              .from(userPlaybackProgress)
+              .where(
+                and(
+                  eq(userPlaybackProgress.userId, userId),
+                  eq(userPlaybackProgress.mediaItemId, mediaItemId),
+                  inArray(userPlaybackProgress.tvEpisodeId, episodeIds),
+                ),
+              )
+          : Promise.resolve([]),
+      ]);
 
-      const map = new Map<string, { watchCount: number; lastWatchedAt: string | null }>();
+      const statsMap = new Map<string, { watchCount: number; lastWatchedAt: string | null }>();
       for (const r of rows) {
         if (r.tvEpisodeId) {
-          map.set(r.tvEpisodeId, {
+          statsMap.set(r.tvEpisodeId, {
             watchCount: Number(r.watchCount),
             lastWatchedAt: r.lastWatchedAt ? r.lastWatchedAt.toISOString() : null,
           });
         }
       }
-      return map;
+
+      const progressMap = new Map<
+        string,
+        {
+          positionSeconds: number;
+          durationSeconds: number | null;
+          progressPercent: number;
+          updatedAt: string;
+        }
+      >();
+      for (const p of progressRows) {
+        if (!p.tvEpisodeId) continue;
+        const existing = progressMap.get(p.tvEpisodeId);
+        if (!existing || p.updatedAt.toISOString() > existing.updatedAt) {
+          progressMap.set(p.tvEpisodeId, {
+            positionSeconds: p.positionSeconds,
+            durationSeconds: p.durationSeconds ?? null,
+            progressPercent: p.progressPercent,
+            updatedAt: p.updatedAt.toISOString(),
+          });
+        }
+      }
+      return { stats: statsMap, progressByEpisodeId: progressMap };
     });
 
     let watchedInSeason = 0;
@@ -730,6 +804,7 @@ export class TvService {
         stillUrl: ep.stillUrl,
         watchCount: countVal,
         lastWatchedAt: st?.lastWatchedAt ?? null,
+        playbackProgress: progressByEpisodeId.get(ep.id) ?? null,
       };
     });
 

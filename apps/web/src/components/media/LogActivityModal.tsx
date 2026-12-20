@@ -1,7 +1,17 @@
 import type { LibraryStatus, TvEpisode, TvSeasonSummary } from "@oryven/shared";
-import { Badge, Button, Dialog, Input, Select, useToast } from "@oryven/ui";
+import {
+  Badge,
+  Button,
+  DatePicker,
+  Dialog,
+  Input,
+  Select,
+  Skeleton,
+  TimePicker,
+  useToast,
+} from "@oryven/ui";
 import { Calendar, Check, Clock, HelpCircle, Repeat } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 import { formatEpisodeCode, localDateInputToIso, toLocalDateInputValue } from "../../lib/media.ts";
 
@@ -26,12 +36,16 @@ export interface LogActivityModalProps {
   seasons?: TvSeasonSummary[];
   selectedSeasonNumber?: number | null;
   episodes?: TvEpisode[];
+  loadingEpisodes?: boolean;
   defaultEpisodeId?: string | null;
+  defaultIsRewatch?: boolean;
   onSeasonChange?: (seasonNumber: number) => void;
   onLogWatch: (payload: {
     tvEpisodeId?: string;
     watchedAt?: string | null;
     dateUnknown?: boolean;
+    watchedTimeKnown?: boolean;
+    source?: string;
     notes?: string;
     isRewatch?: boolean;
   }) => Promise<void>;
@@ -49,25 +63,29 @@ export function LogActivityModal({
   seasons = [],
   selectedSeasonNumber = null,
   episodes = [],
+  loadingEpisodes = false,
   defaultEpisodeId = null,
+  defaultIsRewatch = false,
   onSeasonChange,
   onLogWatch,
   onChangeStatus,
 }: LogActivityModalProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { notify } = useToast();
 
   const [tab, setTab] = useState<"watch" | "status">("watch");
   const [episodeId, setEpisodeId] = useState<string>(defaultEpisodeId ?? "");
   const [whenMode, setWhenMode] = useState<WhenOption>("now");
   const [dateValue, setDateValue] = useState<string>(() => toLocalDateInputValue());
+  const [timeValue, setTimeValue] = useState<string>("");
   const [whereProvider, setWhereProvider] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
-  const [isRewatch, setIsRewatch] = useState<boolean>(false);
+  const [isRewatch, setIsRewatch] = useState<boolean>(defaultIsRewatch);
   const [selectedStatus, setSelectedStatus] = useState<LibraryStatus>(
     currentStatus === "paused" || currentStatus === "dropped" ? currentStatus : "planned",
   );
   const [submitting, setSubmitting] = useState(false);
+  const episodeListRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -76,20 +94,31 @@ export function LogActivityModal({
     setDateValue(toLocalDateInputValue());
     setWhereProvider("");
     setNotes("");
-    setIsRewatch(false);
+    setIsRewatch(defaultIsRewatch);
     setSelectedStatus(
       currentStatus === "paused" || currentStatus === "dropped" ? currentStatus : "planned",
     );
-  }, [open, currentStatus]);
+  }, [open, currentStatus, defaultIsRewatch]);
 
   useEffect(() => {
-    if (defaultEpisodeId) {
+    if (!open || episodes.length === 0) return;
+    if (defaultEpisodeId && episodes.some((ep) => ep.id === defaultEpisodeId)) {
       setEpisodeId(defaultEpisodeId);
-    } else if (episodes.length > 0 && !episodes.some((ep) => ep.id === episodeId)) {
+      return;
+    }
+    if (!episodes.some((ep) => ep.id === episodeId)) {
       const nextUnwatched = episodes.find((ep) => ep.watchCount === 0);
       setEpisodeId(nextUnwatched?.id ?? episodes[0]?.id ?? "");
     }
-  }, [defaultEpisodeId, episodes, episodeId]);
+  }, [open, defaultEpisodeId, episodes, episodeId]);
+
+  useEffect(() => {
+    if (!open || !episodeId || episodes.length === 0 || !episodeListRef.current) return;
+    const selectedEl = episodeListRef.current.querySelector<HTMLElement>(
+      `[data-episode-id="${episodeId}"]`,
+    );
+    selectedEl?.scrollIntoView({ block: "nearest" });
+  }, [open, episodeId, episodes.length]);
 
   const activeEpisode = episodes.find((ep) => ep.id === episodeId) ?? null;
 
@@ -107,18 +136,21 @@ export function LogActivityModal({
         return;
       }
 
-      const noteParts: string[] = [];
-      if (whereProvider.trim()) noteParts.push(`Via ${whereProvider.trim()}`);
-      if (notes.trim()) noteParts.push(notes.trim());
+      const trimmedSource = whereProvider.trim();
+      const trimmedNotes = notes.trim();
 
       await onLogWatch({
         ...(mode === "tv" ? { tvEpisodeId: episodeId } : {}),
         ...(whenMode === "unknown"
-          ? { watchedAt: null, dateUnknown: true }
+          ? { watchedAt: null, dateUnknown: true, watchedTimeKnown: false }
           : whenMode === "date" && dateValue
-            ? { watchedAt: localDateInputToIso(dateValue) }
-            : {}),
-        ...(noteParts.length > 0 ? { notes: noteParts.join(" · ") } : {}),
+            ? {
+                watchedAt: localDateInputToIso(dateValue, timeValue),
+                watchedTimeKnown: Boolean(timeValue.trim()),
+              }
+            : { watchedTimeKnown: true }),
+        ...(trimmedSource ? { source: trimmedSource } : {}),
+        ...(trimmedNotes ? { notes: trimmedNotes } : {}),
         ...(isRewatch ? { isRewatch: true } : {}),
       });
       onClose();
@@ -201,37 +233,49 @@ export function LogActivityModal({
                   <div className="text-xs font-medium text-ink-secondary">
                     {t("logModal.episode")}
                   </div>
-                  <div className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-ink/[0.08] bg-canvas-subtle p-1.5">
-                    {episodes.map((ep) => {
-                      const isSelected = ep.id === episodeId;
-                      return (
-                        <button
-                          key={ep.id}
-                          type="button"
-                          onClick={() => setEpisodeId(ep.id)}
-                          className={
-                            isSelected
-                              ? "flex w-full items-center justify-between gap-2 rounded-lg bg-accent/15 px-2.5 py-2 text-left text-xs font-medium text-ink ring-1 ring-accent/40"
-                              : "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink"
-                          }
-                        >
-                          <span className="truncate">
-                            <span className="mr-1.5 font-mono text-[11px] text-ink-muted">
-                              E{ep.episodeNumber}
+                  <div
+                    ref={episodeListRef}
+                    className="max-h-40 space-y-1 overflow-y-auto overscroll-contain rounded-xl border border-ink/[0.08] bg-canvas-subtle p-1.5"
+                  >
+                    {loadingEpisodes && episodes.length === 0 ? (
+                      <div className="space-y-1.5 p-1">
+                        <Skeleton className="h-9 w-full rounded-lg" />
+                        <Skeleton className="h-9 w-full rounded-lg" />
+                        <Skeleton className="h-9 w-full rounded-lg" />
+                      </div>
+                    ) : (
+                      episodes.map((ep) => {
+                        const isSelected = ep.id === episodeId;
+                        return (
+                          <button
+                            key={ep.id}
+                            data-episode-id={ep.id}
+                            type="button"
+                            onClick={() => setEpisodeId(ep.id)}
+                            className={
+                              isSelected
+                                ? "flex w-full items-center justify-between gap-2 rounded-lg bg-accent/15 px-2.5 py-2 text-left text-xs font-medium text-ink ring-1 ring-accent/40"
+                                : "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                            }
+                          >
+                            <span className="truncate">
+                              <span className="mr-1.5 font-mono text-[11px] text-ink-muted">
+                                E{ep.episodeNumber}
+                              </span>
+                              {ep.name}
                             </span>
-                            {ep.name}
-                          </span>
-                          <div className="flex shrink-0 items-center gap-1">
-                            {ep.watchCount > 0 && (
-                              <Badge variant="success">{t("logModal.watchedBadge")}</Badge>
-                            )}
-                            {ep.watchCount === 0 && ep.id === defaultEpisodeId && (
-                              <Badge variant="accent">{t("logModal.nextUpBadge")}</Badge>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
+                            <div className="flex shrink-0 items-center gap-1">
+                              {ep.watchCount > 0 && (
+                                <Badge variant="success">{t("logModal.watchedBadge")}</Badge>
+                              )}
+                              {ep.watchCount === 0 && ep.id === defaultEpisodeId && (
+                                <Badge variant="accent">{t("logModal.nextUpBadge")}</Badge>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
               </div>
@@ -264,12 +308,22 @@ export function LogActivityModal({
                 ))}
               </div>
               {whenMode === "date" && (
-                <Input
-                  type="date"
-                  value={dateValue}
-                  onChange={(e) => setDateValue(e.target.value)}
-                  aria-label={t("logModal.pickDate")}
-                />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
+                  <DatePicker
+                    value={dateValue}
+                    onChange={setDateValue}
+                    locale={locale}
+                    aria-label={t("logModal.pickDate")}
+                  />
+                  <TimePicker
+                    value={timeValue}
+                    onChange={setTimeValue}
+                    locale={locale}
+                    aria-label={locale === "it" ? "Ora (opzionale)" : "Time (optional)"}
+                    placeholder="HH:MM"
+                    className="sm:w-32"
+                  />
+                </div>
               )}
             </div>
 
@@ -279,7 +333,7 @@ export function LogActivityModal({
               <Input
                 value={whereProvider}
                 onChange={(e) => setWhereProvider(e.target.value)}
-                placeholder="Netflix, Plex, Cinema…"
+                placeholder={t("logModal.wherePlaceholder")}
                 aria-label={t("logModal.where")}
               />
               <div className="flex flex-wrap gap-1.5">

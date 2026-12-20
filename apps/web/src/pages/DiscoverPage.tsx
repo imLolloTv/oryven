@@ -5,7 +5,9 @@ import {
   TMDB_ATTRIBUTION_TEXT,
 } from "@oryven/shared";
 import {
+  Badge,
   Button,
+  buttonVariants,
   ContextMenu,
   EmptyState,
   Input,
@@ -16,18 +18,21 @@ import {
 } from "@oryven/ui";
 import {
   AlertCircle,
+  ArrowRight,
   Compass,
   Copy,
   ExternalLink,
   Film,
   Search,
   Sparkles,
+  Star,
   Tv,
   X,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MediaCard } from "../components/media/MediaCard.tsx";
+import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
@@ -52,13 +57,6 @@ interface AnimeDiscoverResponse {
   pagination: { page: number; pageSize: number; totalItems: number; totalPages: number };
   attribution: string;
 }
-
-const MEDIA_TYPE_TABS = [
-  { value: "all" as const, label: "All", icon: <Sparkles className="h-3.5 w-3.5" /> },
-  { value: "movie" as const, label: "Movies", icon: <Film className="h-3.5 w-3.5" /> },
-  { value: "tv_show" as const, label: "TV Shows", icon: <Tv className="h-3.5 w-3.5" /> },
-  { value: "anime" as const, label: "Anime", icon: <Sparkles className="h-3.5 w-3.5" /> },
-];
 
 function parseMediaType(raw: string | null): DiscoverTabFilter {
   if (raw === "movie" || raw === "tv_show" || raw === "anime") return raw;
@@ -222,14 +220,14 @@ export function DiscoverPage() {
         <p className="text-sm text-ink-secondary">{t("discover.subtitle")}</p>
       </header>
 
-      <div className="space-y-4">
+      <div className="space-y-4 rounded-2xl border border-ink/[0.08] bg-canvas-subtle/80 p-4 shadow-[inset_0_1px_0_rgba(245,245,247,0.04)] sm:p-5">
         <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-1.5">
             <label
               htmlFor="discover-query"
               className="block text-xs font-medium text-ink-secondary"
             >
-              Search movies and TV shows
+              {t("discover.searchLabel")}
             </label>
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -257,7 +255,7 @@ export function DiscoverPage() {
 
           <div className="w-full space-y-1.5 sm:w-28">
             <label htmlFor="discover-year" className="block text-xs font-medium text-ink-secondary">
-              Year
+              {t("discover.yearLabel")}
             </label>
             <Input
               id="discover-year"
@@ -267,32 +265,71 @@ export function DiscoverPage() {
               max={2100}
               value={yearInput}
               onChange={(e) => setYearInput(e.target.value)}
-              placeholder="Any"
+              placeholder={t("discover.yearPlaceholder")}
             />
           </div>
 
           <Button type="submit" size="lg" disabled={loading}>
             <Search className="h-4 w-4" />
-            {loading ? "Searching…" : t("common.search")}
+            {loading ? t("discover.searching") : t("common.search")}
           </Button>
         </form>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Tabs
-            ariaLabel="Filter by media type"
-            items={MEDIA_TYPE_TABS}
+            ariaLabel={t("discover.title")}
+            items={[
+              {
+                value: "all" as const,
+                label: t("common.all"),
+                icon: <Sparkles className="h-3.5 w-3.5" />,
+              },
+              {
+                value: "movie" as const,
+                label: t("common.movies"),
+                icon: <Film className="h-3.5 w-3.5" />,
+              },
+              {
+                value: "tv_show" as const,
+                label: t("common.tvShows"),
+                icon: <Tv className="h-3.5 w-3.5" />,
+              },
+              {
+                value: "anime" as const,
+                label: t("common.anime"),
+                icon: <Sparkles className="h-3.5 w-3.5" />,
+              },
+            ]}
             value={activeType}
             onChange={(nextType) => updateParams({ type: nextType, page: 1 })}
           />
 
-          {!loading && results && results.items.length > 0 && (
+          {!loading && activeType !== "anime" && results && results.items.length > 0 && (
             <p className="text-xs text-ink-secondary tabular-nums">
               {isTrendingView ? (
-                <span>Trending this week</span>
+                <span>{t("discover.trendingThisWeek")}</span>
               ) : (
                 <span>
-                  {results.pagination.totalItems.toLocaleString()} results for “{activeQuery}”
+                  {t("discover.resultsFor", {
+                    count: results.pagination.totalItems.toLocaleString(),
+                    query: activeQuery,
+                  })}
                 </span>
+              )}
+            </p>
+          )}
+
+          {!loading && activeType === "anime" && animeResults && animeResults.items.length > 0 && (
+            <p className="text-xs text-ink-secondary tabular-nums">
+              {activeQuery ? (
+                <span>
+                  {t("discover.resultsFor", {
+                    count: animeResults.pagination.totalItems.toLocaleString(),
+                    query: activeQuery,
+                  })}
+                </span>
+              ) : (
+                <span>{t("discover.trendingAnime")}</span>
               )}
             </p>
           )}
@@ -333,18 +370,12 @@ export function DiscoverPage() {
       {!loading && !error && results && results.items.length === 0 && (
         <EmptyState
           icon={<Compass className="h-5 w-5" />}
-          title={
-            activeQuery ? `No results found for “${activeQuery}”` : t("discover.noResultsTitle")
-          }
-          description={
-            activeQuery
-              ? "Try a different title, switch media type, or clear the release year filter."
-              : "Enter a movie or TV show title above to explore the TMDB catalog."
-          }
+          title={t("discover.noResultsTitle")}
+          description={t("discover.noResultsDesc")}
           action={
             activeQuery ? (
               <Button variant="secondary" size="sm" onClick={clearSearch}>
-                Clear filters
+                {t("discover.clearFilters")}
               </Button>
             ) : undefined
           }
@@ -353,8 +384,90 @@ export function DiscoverPage() {
 
       {!loading && results && results.items.length > 0 && (
         <div className="space-y-6">
+          {/* Featured #1 Trending Spotlight (when browsing page 1 trending without search query) */}
+          {isTrendingView &&
+            activePage === 1 &&
+            results.items.length > 1 &&
+            (() => {
+              const featured = results.items[0];
+              if (!featured) return null;
+              const featuredYear = formatReleaseYear(featured.releaseDate);
+              const featuredHref =
+                featured.mediaType === "tv_show"
+                  ? featured.localMediaItemId
+                    ? `/tv/${featured.localMediaItemId}`
+                    : `/tv/tmdb/${featured.tmdbId}`
+                  : featured.localMediaItemId
+                    ? `/movies/${featured.localMediaItemId}`
+                    : `/movies/tmdb/${featured.tmdbId}`;
+              return (
+                <section
+                  aria-label="Featured trending title"
+                  className="relative overflow-hidden rounded-2xl border border-ink/[0.09] bg-surface p-4 sm:p-6"
+                >
+                  <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                    <Link
+                      to={featuredHref}
+                      className="w-28 shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-32"
+                    >
+                      <MediaPoster
+                        src={featured.posterUrl}
+                        alt={featured.title}
+                        mediaType={featured.mediaType}
+                        size="default"
+                        className="shadow-[0_12px_32px_rgba(0,0,0,0.55)] ring-1 ring-ink/[0.12]"
+                      />
+                    </Link>
+                    <div className="min-w-0 flex-1 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="accent">#1 {t("discover.trendingThisWeek")}</Badge>
+                        <Badge variant="neutral">
+                          {featured.mediaType === "tv_show"
+                            ? t("common.tvShow")
+                            : t("common.movie")}
+                        </Badge>
+                        {featuredYear && (
+                          <span className="text-xs text-ink-secondary tabular-nums">
+                            {featuredYear}
+                          </span>
+                        )}
+                        {featured.voteAverage && featured.voteAverage > 0 && (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink tabular-nums">
+                            <Star className="h-3.5 w-3.5 fill-state-amber text-state-amber" />
+                            {featured.voteAverage.toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+                        <Link to={featuredHref} className="hover:text-accent-hover">
+                          {featured.title}
+                        </Link>
+                      </h2>
+                      {featured.overview && (
+                        <p className="line-clamp-2 max-w-2xl text-sm leading-relaxed text-ink-secondary">
+                          {featured.overview}
+                        </p>
+                      )}
+                      <div className="pt-1">
+                        <Link
+                          to={featuredHref}
+                          className={buttonVariants({ variant: "primary", size: "sm" })}
+                        >
+                          <span>Open details</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              );
+            })()}
+
           <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {results.items.map((item) => {
+            {(isTrendingView && activePage === 1 && results.items.length > 1
+              ? results.items.slice(1)
+              : results.items
+            ).map((item) => {
               const year = formatReleaseYear(item.releaseDate);
               const targetHref =
                 item.mediaType === "tv_show"
@@ -396,6 +509,7 @@ export function DiscoverPage() {
                     posterUrl={item.posterUrl}
                     mediaType={item.mediaType}
                     rating={item.voteAverage}
+                    ratingSource="catalog"
                     isLocal={Boolean(item.localMediaItemId)}
                   />
                 </ContextMenu>
@@ -412,6 +526,27 @@ export function DiscoverPage() {
           />
         </div>
       )}
+
+      {!loading &&
+        !error &&
+        activeType === "anime" &&
+        animeResults &&
+        animeResults.items.length === 0 && (
+          <EmptyState
+            icon={<Compass className="h-5 w-5" />}
+            title={
+              activeQuery ? `No anime found for “${activeQuery}”` : t("discover.noResultsTitle")
+            }
+            description="Try a different anime title or clear your filters."
+            action={
+              activeQuery ? (
+                <Button variant="secondary" size="sm" onClick={clearSearch}>
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
 
       {!loading && activeType === "anime" && animeResults && animeResults.items.length > 0 && (
         <div className="space-y-6">
@@ -440,6 +575,7 @@ export function DiscoverPage() {
                   posterUrl={item.posterUrl}
                   mediaType="anime"
                   rating={item.averageScore}
+                  ratingSource="catalog"
                   isLocal={Boolean(item.localMediaItemId)}
                   className={importingAnilistId === item.anilistId ? "opacity-60" : undefined}
                 />

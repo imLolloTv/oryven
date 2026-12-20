@@ -82,6 +82,13 @@ function getAuthStatusBanner(status: string | null): AuthStatusBanner | null {
         message:
           "Single sign-on is not currently configured on this instance. Sign in with local credentials instead.",
       };
+    case "oidc_insecure_issuer":
+      return {
+        tone: "danger",
+        title: "OIDC configuration error",
+        message:
+          "The configured OIDC_ISSUER_URL must use HTTPS. Ask your instance administrator to update the issuer URL to an https:// endpoint.",
+      };
     case "oidc_error":
       return {
         tone: "danger",
@@ -96,18 +103,24 @@ function getAuthStatusBanner(status: string | null): AuthStatusBanner | null {
 export function LoginPage() {
   const { loading, bootstrapStatus, authProviders, user, authError, sessionExpired, refreshAuth } =
     useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
 
   const initialInvite = searchParams.get("invite") ?? "";
-  const [mode, setMode] = useState<"signin" | "register">(initialInvite ? "register" : "signin");
+  const initialResetToken = searchParams.get("resetToken") ?? "";
+  const [mode, setMode] = useState<"signin" | "register" | "forgot" | "reset">(
+    initialResetToken ? "reset" : initialInvite ? "register" : "signin",
+  );
   const [identifier, setIdentifier] = useState("");
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetToken, setResetToken] = useState(initialResetToken);
   const [inviteToken, setInviteToken] = useState(initialInvite);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -140,7 +153,8 @@ export function LoginPage() {
     Boolean(initialInvite.trim()) ||
     (Boolean(authProviders) &&
       (registrationMode === "open" || registrationMode === "approval_required"));
-  const effectiveMode: "signin" | "register" = canSignup ? mode : "signin";
+  const effectiveMode: "signin" | "register" | "forgot" | "reset" =
+    mode === "register" && !canSignup ? "signin" : mode;
   const loginHref = `${authProviders?.loginPath ?? "/api/v1/auth/login"}?redirectTo=${encodeURIComponent(fromPath)}${
     inviteToken.trim() ? `&invite=${encodeURIComponent(inviteToken.trim())}` : ""
   }`;
@@ -188,6 +202,7 @@ export function LoginPage() {
         displayName: displayName.trim() || null,
         email: email.trim() || null,
         inviteToken: inviteToken.trim() || null,
+        locale,
       });
       if (result.pendingApproval) {
         setPendingNotice(
@@ -201,31 +216,103 @@ export function LoginPage() {
       await refreshAuth();
       navigate(fromPath, { replace: true });
     } catch (err) {
-      setFormError(err instanceof OryvenApiError ? err.message : "Unable to create account.");
+      setFormError(err instanceof OryvenApiError ? err.message : t("auth.createAccountFailed"));
+      setSubmitting(false);
+    }
+  };
+
+  const handleRequestPasswordReset = async (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setFormError(null);
+    setPendingNotice(null);
+    try {
+      const res = await fetch("/api/v1/auth/password-reset/request", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: resetEmail.trim(), locale }),
+      });
+      if (!res.ok) {
+        throw new Error(t("auth.resetRequestFailed"));
+      }
+      setPendingNotice(t("auth.resetRequestSent"));
+      setResetEmail("");
+      setMode("signin");
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : t("auth.resetRequestFailed"));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmPasswordReset = async (event: FormEvent) => {
+    event.preventDefault();
+    if (password.length < 10) {
+      setFormError(t("auth.resetPasswordMinLength"));
+      return;
+    }
+    if (password !== confirmPassword) {
+      setFormError(t("auth.resetPasswordMismatch"));
+      return;
+    }
+    setSubmitting(true);
+    setFormError(null);
+    setPendingNotice(null);
+    try {
+      const res = await fetch("/api/v1/auth/password-reset/confirm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: resetToken.trim(), newPassword: password }),
+      });
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        throw new Error(errBody?.error?.message ?? t("auth.resetConfirmFailed"));
+      }
+      setPendingNotice(t("auth.resetConfirmSuccess"));
+      setPassword("");
+      setConfirmPassword("");
+      setResetToken("");
+      setMode("signin");
+      navigate("/login", { replace: true });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : t("auth.resetConfirmFailed"));
+    } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-12 text-ink">
-      <div className="w-full max-w-md space-y-6">
+    <div className="oryven-auth-backdrop flex min-h-dvh items-center justify-center px-4 py-12 text-ink">
+      <div className="animate-page-enter w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-ink/[0.12] bg-surface">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/30 bg-accent/12 shadow-[inset_0_1px_0_rgba(244,244,245,0.1),0_8px_24px_rgba(59,130,246,0.18)]">
             <img src="/favicon.svg" alt="" className="h-7 w-7" />
           </div>
           <div>
             <div className="text-xl font-semibold tracking-tight text-ink">Oryven</div>
-            <div className="text-xs text-ink-secondary">Your media, your universe.</div>
+            <div className="text-xs text-ink-secondary">{t("app.tagline")}</div>
           </div>
         </div>
 
-        <Card elevated>
+        <Card elevated className="oryven-glass-panel rounded-2xl">
           <CardHeader className="space-y-1.5">
             <CardTitle className="text-xl">
-              {effectiveMode === "signin" ? "Sign in to Oryven" : "Create your Oryven account"}
+              {effectiveMode === "forgot"
+                ? t("auth.forgotPasswordTitle")
+                : effectiveMode === "reset"
+                  ? t("auth.resetPasswordTitle")
+                  : effectiveMode === "signin"
+                    ? t("auth.signInToOryven")
+                    : t("auth.createAccountTitle")}
             </CardTitle>
             <CardDescription>
-              Your library, watchlist, ratings, and watch history stay private to your account.
+              {effectiveMode === "forgot"
+                ? t("auth.forgotPasswordDesc")
+                : effectiveMode === "reset"
+                  ? t("auth.resetPasswordDesc")
+                  : t("auth.privacySubtitle")}
             </CardDescription>
           </CardHeader>
 
@@ -365,14 +452,110 @@ export function LoginPage() {
               </div>
             )}
 
-            {effectiveMode === "signin" ? (
+            {effectiveMode === "forgot" ? (
+              <form onSubmit={(e) => void handleRequestPasswordReset(e)} className="space-y-3.5">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="forgot-email"
+                    className="block text-xs font-medium text-ink-subtle"
+                  >
+                    {t("auth.emailLabel")}
+                  </label>
+                  <Input
+                    id="forgot-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    placeholder={t("auth.resetEmailPlaceholder")}
+                  />
+                </div>
+
+                <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+                  {submitting ? t("auth.sendingReset") : t("auth.sendResetLink")}
+                </Button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("signin");
+                    setFormError(null);
+                  }}
+                  className="block w-full cursor-pointer text-center text-xs text-ink-secondary hover:text-ink"
+                >
+                  {t("auth.backToSignIn")}
+                </button>
+              </form>
+            ) : effectiveMode === "reset" ? (
+              <form onSubmit={(e) => void handleConfirmPasswordReset(e)} className="space-y-3.5">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="reset-new-password"
+                    className="block text-xs font-medium text-ink-subtle"
+                  >
+                    {t("auth.newPasswordLabel")}
+                  </label>
+                  <Input
+                    id="reset-new-password"
+                    name="newPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={10}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t("auth.newPasswordPlaceholder")}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="reset-confirm-password"
+                    className="block text-xs font-medium text-ink-subtle"
+                  >
+                    {t("auth.confirmPasswordLabel")}
+                  </label>
+                  <Input
+                    id="reset-confirm-password"
+                    name="confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={10}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={t("auth.confirmPasswordPlaceholder")}
+                  />
+                </div>
+
+                <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+                  {submitting ? t("auth.resettingPassword") : t("auth.saveNewPassword")}
+                </Button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("signin");
+                    setFormError(null);
+                    navigate("/login", { replace: true });
+                  }}
+                  className="block w-full cursor-pointer text-center text-xs text-ink-secondary hover:text-ink"
+                >
+                  {t("auth.backToSignIn")}
+                </button>
+              </form>
+            ) : effectiveMode === "signin" ? (
               <form onSubmit={(e) => void handleLocalLogin(e)} className="space-y-3.5">
                 <div className="space-y-1.5">
                   <label
                     htmlFor="login-identifier"
                     className="block text-xs font-medium text-ink-subtle"
                   >
-                    Username or email
+                    {t("auth.usernameOrEmail")}
                   </label>
                   <div className="relative">
                     <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -380,22 +563,37 @@ export function LoginPage() {
                       id="login-identifier"
                       name="identifier"
                       autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       required
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="username or email"
+                      placeholder={t("auth.usernameOrEmailPlaceholder")}
                       className="pl-10"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label
-                    htmlFor="login-password"
-                    className="block text-xs font-medium text-ink-subtle"
-                  >
-                    Password
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="login-password"
+                      className="block text-xs font-medium text-ink-subtle"
+                    >
+                      {t("auth.password")}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("forgot");
+                        setFormError(null);
+                        setPendingNotice(null);
+                      }}
+                      className="cursor-pointer text-xs text-accent-hover hover:underline"
+                    >
+                      {t("auth.forgotPasswordLink")}
+                    </button>
+                  </div>
                   <div className="relative">
                     <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                     <Input
@@ -406,7 +604,7 @@ export function LoginPage() {
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Your password"
+                      placeholder={t("auth.passwordPlaceholder")}
                       className="pl-10"
                     />
                   </div>
@@ -414,7 +612,7 @@ export function LoginPage() {
 
                 <Button type="submit" size="lg" className="w-full" disabled={loading || submitting}>
                   <LogIn className="h-4 w-4" />
-                  {submitting ? "Signing in…" : "Sign in"}
+                  {submitting ? t("auth.signingIn") : t("auth.signIn")}
                 </Button>
               </form>
             ) : (
@@ -424,16 +622,18 @@ export function LoginPage() {
                     htmlFor="register-username"
                     className="block text-xs font-medium text-ink-subtle"
                   >
-                    Username
+                    {t("detail.usernameLabel")}
                   </label>
                   <Input
                     id="register-username"
                     name="username"
                     autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="lowercase_handle"
+                    placeholder={t("auth.usernamePlaceholder")}
                   />
                 </div>
 
@@ -443,14 +643,15 @@ export function LoginPage() {
                       htmlFor="register-display-name"
                       className="block text-xs font-medium text-ink-subtle"
                     >
-                      Display name
+                      {t("settings.displayNameLabel")}
                     </label>
                     <Input
                       id="register-display-name"
                       name="displayName"
+                      autoComplete="name"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="Optional"
+                      placeholder={t("auth.optionalPlaceholder")}
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -458,16 +659,18 @@ export function LoginPage() {
                       htmlFor="register-email"
                       className="block text-xs font-medium text-ink-subtle"
                     >
-                      Email
+                      {t("auth.emailLabel")}
                     </label>
                     <Input
                       id="register-email"
                       name="email"
                       type="email"
                       autoComplete="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="Optional"
+                      placeholder={t("auth.optionalPlaceholder")}
                     />
                   </div>
                 </div>
@@ -477,7 +680,7 @@ export function LoginPage() {
                     htmlFor="register-password"
                     className="block text-xs font-medium text-ink-subtle"
                   >
-                    Password (min 8 characters)
+                    {t("auth.passwordMin8")}
                   </label>
                   <Input
                     id="register-password"
@@ -488,7 +691,7 @@ export function LoginPage() {
                     minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Choose a strong password"
+                    placeholder={t("auth.chooseStrongPassword")}
                   />
                 </div>
 
@@ -498,32 +701,37 @@ export function LoginPage() {
                       htmlFor="register-invite"
                       className="block text-xs font-medium text-ink-subtle"
                     >
-                      Invite token{" "}
-                      {registrationMode === "invite_only" ? "(required)" : "(optional)"}
+                      {t("auth.inviteTokenLabel")}{" "}
+                      {registrationMode === "invite_only"
+                        ? t("auth.requiredSuffix")
+                        : t("auth.optionalSuffix")}
                     </label>
                     <Input
                       id="register-invite"
                       name="inviteToken"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       required={registrationMode === "invite_only"}
                       value={inviteToken}
                       onChange={(e) => setInviteToken(e.target.value)}
-                      placeholder="Paste your invite token"
+                      placeholder={t("auth.pasteInvitePlaceholder")}
                     />
                   </div>
                 )}
 
                 <Button type="submit" size="lg" className="w-full" disabled={loading || submitting}>
-                  {submitting ? "Creating account…" : "Create account"}
+                  {submitting ? t("auth.creatingAccount") : t("auth.createAccount")}
                 </Button>
               </form>
             )}
 
-            {oidcEnabled && (
+            {oidcEnabled && effectiveMode !== "forgot" && effectiveMode !== "reset" && (
               <>
                 <div className="relative flex items-center py-1">
                   <div className="flex-grow border-t border-ink/[0.09]" />
                   <span className="mx-3 shrink text-[11px] tracking-wider text-ink-muted uppercase">
-                    or
+                    {t("auth.orDivider")}
                   </span>
                   <div className="flex-grow border-t border-ink/[0.09]" />
                 </div>
@@ -536,13 +744,13 @@ export function LoginPage() {
               </>
             )}
 
-            {authProviders && (
+            {authProviders && effectiveMode !== "forgot" && effectiveMode !== "reset" && (
               <p className="text-center text-xs text-ink-muted">
                 {registrationMode === "open"
-                  ? "Open registration is enabled on this instance."
+                  ? t("auth.regModeOpenNote")
                   : registrationMode === "approval_required"
-                    ? "New registrations require administrator approval."
-                    : "Invite-only registration. Ask your administrator for an invite token."}
+                    ? t("auth.regModeApprovalNote")
+                    : t("auth.regModeInviteNote")}
               </p>
             )}
           </CardContent>

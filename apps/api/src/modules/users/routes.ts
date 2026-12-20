@@ -1,4 +1,5 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import type { Logger } from "@oryven/config";
 import {
   instanceState,
   type OryvenDatabase,
@@ -25,15 +26,25 @@ import {
 import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
+import { extractRequestIp, recordAuditLog } from "../audit/service.ts";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { probeOidcDiscovery } from "../auth/oidc-wizard.ts";
 import { toUserProfileDto } from "../auth/routes.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
+import {
+  getInstanceDefaultLocale,
+  parseSupportedLocale,
+  renderLocalizedEmail,
+  resolveEffectiveLocale,
+  sendInstanceEmail,
+} from "../email/service.ts";
 
 export interface UsersRoutesDeps {
   db: OryvenDatabase;
   requireAuth: MiddlewareHandler<AppEnv>;
   publicRegistrationEnabled?: boolean;
+  logger?: Logger;
+  appUrl?: string;
 }
 
 export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesDeps): void {
@@ -522,6 +533,51 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       );
     }
 
+    if (input.approvalStatus !== undefined && outcome.user.email && deps.logger && deps.appUrl) {
+      const loginUrl = `${deps.appUrl.replace(/\/+$/, "")}/login`;
+      const effectiveLocale = await resolveEffectiveLocale(deps.db, outcome.user.locale);
+      const rendered = renderLocalizedEmail(
+        { kind: "approval", approved: input.approvalStatus === "approved", loginUrl },
+        effectiveLocale,
+      );
+      void sendInstanceEmail(deps.db, deps.logger, {
+        to: outcome.user.email,
+        ...rendered,
+      }).catch(() => undefined);
+    }
+
+    const action =
+      input.approvalStatus === "approved"
+        ? "user.approved"
+        : input.approvalStatus === "rejected"
+          ? "user.rejected"
+          : input.isActive === false
+            ? "user.suspended"
+            : input.isActive === true
+              ? "user.reactivated"
+              : input.role !== undefined
+                ? "user.role_changed"
+                : "user.updated";
+
+    const actor = getAuthContext(c);
+    void recordAuditLog(deps.db, {
+      category: "users",
+      action,
+      actorUserId: actor.user.id,
+      actorUsername: actor.user.username,
+      targetType: "user",
+      targetId: outcome.user.id,
+      message: `Updated user @${outcome.user.username} (${action})`,
+      metadata: {
+        targetUsername: outcome.user.username,
+        role: input.role,
+        isActive: input.isActive,
+        approvalStatus: input.approvalStatus,
+      },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
     return c.json(toUserProfileDto(outcome.user), 200);
   });
 
@@ -567,7 +623,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         }
       }
       await tx.delete(users).where(eq(users.id, userId));
-      return { kind: "deleted" as const };
+      return { kind: "deleted" as const, targetUsername: target.username };
     });
 
     if (outcome.kind === "not_found") {
@@ -606,6 +662,19 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         409,
       );
     }
+    void recordAuditLog(deps.db, {
+      category: "users",
+      action: "user.deleted",
+      severity: "warn",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "user",
+      targetId: userId,
+      message: `Deleted user account @${outcome.targetUsername}`,
+      metadata: { targetUsername: outcome.targetUsername },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
     return c.body(null, 204);
   });
 
@@ -663,11 +732,24 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   });
 
   app.openapi(updateRegistrationSettingsRoute, async (c) => {
+    const auth = getAuthContext(c);
     const { registrationMode } = c.req.valid("json");
     await deps.db
       .update(instanceState)
       .set({ registrationMode, updatedAt: new Date() })
       .where(eq(instanceState.id, 1));
+    void recordAuditLog(deps.db, {
+      category: "instance",
+      action: "instance.registration_mode_updated",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "instance",
+      targetId: "1",
+      message: `Changed registration mode to "${registrationMode}"`,
+      metadata: { registrationMode },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
     return c.json({ registrationMode }, 200);
   });
 
@@ -749,6 +831,19 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       throw new Error("Failed to create registration invite");
     }
 
+    void recordAuditLog(deps.db, {
+      category: "invites",
+      action: "invite.created",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "invite",
+      targetId: created.id,
+      message: `Created registration invite "${created.label ?? "Untitled"}" (max uses: ${created.maxUses})`,
+      metadata: { label: created.label, maxUses: created.maxUses },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
     return c.json(
       {
         invite: {
@@ -768,8 +863,8 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   });
 
   const revokeInviteRoute = createRoute({
-    method: "delete",
-    path: "/api/v1/admin/invites/{inviteId}",
+    method: "post",
+    path: "/api/v1/admin/invites/{inviteId}/revoke",
     tags: ["Admin"],
     summary: "Revoke an active registration invite (ADMIN only)",
     request: {
@@ -781,18 +876,22 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         description: "Invite not found",
         content: { "application/json": { schema: apiErrorSchema } },
       },
+      409: {
+        description: "Invite cannot be revoked (already used or already revoked)",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
     },
   });
 
   app.openapi(revokeInviteRoute, async (c) => {
     const { inviteId } = c.req.valid("param");
-    const updated = await deps.db
-      .update(registrationInvites)
-      .set({ revokedAt: new Date() })
+    const [existing] = await deps.db
+      .select()
+      .from(registrationInvites)
       .where(eq(registrationInvites.id, inviteId))
-      .returning({ id: registrationInvites.id });
+      .limit(1);
 
-    if (updated.length === 0) {
+    if (!existing) {
       return c.json(
         {
           error: {
@@ -804,6 +903,105 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         404,
       );
     }
+
+    if (existing.useCount >= existing.maxUses) {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT" as const,
+            message: "Invite has already been used and cannot be revoked",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
+      );
+    }
+
+    if (existing.revokedAt) {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT" as const,
+            message: "Invite is already revoked",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
+      );
+    }
+
+    const auth = getAuthContext(c);
+    await deps.db
+      .update(registrationInvites)
+      .set({ revokedAt: new Date() })
+      .where(eq(registrationInvites.id, inviteId));
+
+    void recordAuditLog(deps.db, {
+      category: "invites",
+      action: "invite.revoked",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "invite",
+      targetId: inviteId,
+      message: `Revoked registration invite "${existing.label ?? inviteId}"`,
+      metadata: { label: existing.label },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
+    return c.body(null, 204);
+  });
+
+  const deleteInviteRoute = createRoute({
+    method: "delete",
+    path: "/api/v1/admin/invites/{inviteId}",
+    tags: ["Admin"],
+    summary: "Permanently delete a registration invite (ADMIN only)",
+    request: {
+      params: z.object({ inviteId: z.string().uuid() }),
+    },
+    responses: {
+      204: { description: "Invite permanently deleted" },
+      404: {
+        description: "Invite not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(deleteInviteRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const { inviteId } = c.req.valid("param");
+    const deleted = await deps.db
+      .delete(registrationInvites)
+      .where(eq(registrationInvites.id, inviteId))
+      .returning({ id: registrationInvites.id, label: registrationInvites.label });
+
+    if (deleted.length === 0) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Invite not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    void recordAuditLog(deps.db, {
+      category: "invites",
+      action: "invite.deleted",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "invite",
+      targetId: inviteId,
+      message: `Deleted registration invite "${deleted[0]?.label ?? inviteId}"`,
+      metadata: { label: deleted[0]?.label ?? null },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
 
     return c.body(null, 204);
   });
@@ -877,6 +1075,19 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       throw new Error("Failed to create personal API key");
     }
 
+    void recordAuditLog(deps.db, {
+      category: "auth",
+      action: "api_key.created",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "api_key",
+      targetId: created.id,
+      message: `Created personal API key "${created.name}" (${created.keyPrefix}…)`,
+      metadata: { name: created.name, keyPrefix: created.keyPrefix, scopes: created.scopes },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
     return c.json(
       {
         apiKey: {
@@ -908,6 +1119,17 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     if (updated.length === 0) {
       return c.json({ error: { code: "NOT_FOUND", message: "API key not found" } }, 404);
     }
+    void recordAuditLog(deps.db, {
+      category: "auth",
+      action: "api_key.revoked",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "api_key",
+      targetId: keyId,
+      message: `Revoked personal API key ${keyId}`,
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
     return c.body(null, 204);
   });
 
@@ -922,6 +1144,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   });
 
   app.patch("/api/v1/admin/telemetry", async (c) => {
+    const auth = getAuthContext(c);
     const body = (await c.req.json()) as { telemetryEnabled?: boolean };
     if (typeof body.telemetryEnabled !== "boolean") {
       return c.json(
@@ -933,6 +1156,58 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       .update(instanceState)
       .set({ telemetryEnabled: body.telemetryEnabled, updatedAt: new Date() })
       .where(eq(instanceState.id, 1));
+    void recordAuditLog(deps.db, {
+      category: "instance",
+      action: "instance.telemetry_updated",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "instance",
+      targetId: "1",
+      message: `${body.telemetryEnabled ? "Enabled" : "Disabled"} anonymous telemetry`,
+      metadata: { telemetryEnabled: body.telemetryEnabled },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
     return c.json({ telemetryEnabled: body.telemetryEnabled }, 200);
+  });
+
+  // ── Instance Default Language (fallback for new users & emails) ────────────
+  app.get("/api/v1/admin/locale", async (c) => {
+    const defaultLocale = await getInstanceDefaultLocale(deps.db);
+    return c.json({ defaultLocale }, 200);
+  });
+
+  app.patch("/api/v1/admin/locale", async (c) => {
+    const auth = getAuthContext(c);
+    const body = (await c.req.json().catch(() => ({}))) as { defaultLocale?: string };
+    const parsed = parseSupportedLocale(body.defaultLocale);
+    if (!parsed) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "defaultLocale must be a supported locale (en or it)",
+          },
+        },
+        400,
+      );
+    }
+    await deps.db
+      .update(instanceState)
+      .set({ defaultLocale: parsed, updatedAt: new Date() })
+      .where(eq(instanceState.id, 1));
+    void recordAuditLog(deps.db, {
+      category: "instance",
+      action: "instance.default_locale_updated",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "instance",
+      targetId: "1",
+      message: `Updated default instance language to "${parsed}"`,
+      metadata: { defaultLocale: parsed },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+    return c.json({ defaultLocale: parsed }, 200);
   });
 }

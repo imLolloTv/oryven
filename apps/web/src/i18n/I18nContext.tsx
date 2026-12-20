@@ -39,7 +39,7 @@ interface I18nContextValue {
   setLocale: (locale: SupportedLocale) => void;
   t: (key: TranslationKey, params?: TranslationParams) => string;
   formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string;
-  formatDate: (value: Date | string | number, options?: Intl.NumberFormatOptions) => string;
+  formatDate: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => string;
   formatDuration: (totalMinutes: number) => string;
   translateApiError: (code?: string | null, fallback?: string) => string;
 }
@@ -148,7 +148,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   );
 
   const formatDate = useCallback(
-    (value: Date | string | number, options?: Intl.NumberFormatOptions) => {
+    (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => {
       const date = value instanceof Date ? value : new Date(value);
       if (Number.isNaN(date.getTime())) return "";
       return new Intl.DateTimeFormat(locale, options).format(date);

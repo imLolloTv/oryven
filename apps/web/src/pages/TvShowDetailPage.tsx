@@ -19,11 +19,9 @@ import {
   cn,
   Dialog,
   EmptyState,
-  Input,
   ProgressBar,
-  Select,
   Skeleton,
-  Textarea,
+  Tabs,
   useToast,
 } from "@oryven/ui";
 import {
@@ -37,31 +35,39 @@ import {
   FolderPlus,
   Layers,
   Play,
-  Plus,
   Repeat,
   Star,
-  Trash2,
   Tv,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog.tsx";
 import { LogActivityModal } from "../components/media/LogActivityModal.tsx";
 import { MediaActivityTab } from "../components/media/MediaActivityTab.tsx";
 import { MediaCastSection, MediaDetailHero } from "../components/media/MediaDetailLayout.tsx";
 import { MediaExtrasSection } from "../components/media/MediaExtrasSection.tsx";
+import {
+  CompactPersonalControls,
+  QuickStatusMenu,
+} from "../components/media/PersonalTrackingControls.tsx";
+import {
+  formatPlaybackTimestamp,
+  PlaybackProgressControl,
+} from "../components/media/PlaybackProgressControl.tsx";
+import { PluginMediaDetailSections } from "../components/plugins/PluginMediaDetailSections.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
   formatDisplayDate,
+  formatDisplayDateTime,
   formatEpisodeCode,
   formatReleaseYear,
   LIBRARY_STATUS_BADGE,
   LIBRARY_STATUS_LABELS,
-  LIBRARY_STATUS_OPTIONS,
 } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 function pickDefaultSeason(seasons: TvShowDetailResponse["seasons"]): number | null {
   const firstRegular = seasons.find((season) => season.seasonNumber > 0);
@@ -84,13 +90,12 @@ export function TvShowDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const skipNextLoadForIdRef = useRef<string | null>(null);
 
-  // Personal library form state
+  // Personal library state
   const [status, setStatus] = useState<LibraryStatus>("planned");
   const [inWatchlist, setInWatchlist] = useState(false);
-  const [ratingInput, setRatingInput] = useState("");
+  const [ratingValue, setRatingValue] = useState<number | null>(null);
   const [notesInput, setNotesInput] = useState("");
   const [savingLibrary, setSavingLibrary] = useState(false);
-  const [libraryFeedback, setLibraryFeedback] = useState<string | null>(null);
   const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [logModalEpisodeId, setLogModalEpisodeId] = useState<string | null>(null);
@@ -112,12 +117,12 @@ export function TvShowDetailPage() {
     if (loaded.libraryEntry) {
       setStatus(loaded.libraryEntry.status);
       setInWatchlist(loaded.libraryEntry.inWatchlist);
-      setRatingInput(loaded.libraryEntry.rating !== null ? String(loaded.libraryEntry.rating) : "");
+      setRatingValue(loaded.libraryEntry.rating);
       setNotesInput(loaded.libraryEntry.notes ?? "");
     } else {
       setStatus("planned");
       setInWatchlist(false);
-      setRatingInput("");
+      setRatingValue(null);
       setNotesInput("");
     }
   }, []);
@@ -198,6 +203,13 @@ export function TvShowDetailPage() {
     }
   }, [detail, selectedSeasonNumber, seasonCache, loadSeason]);
 
+  useRealtimeRefresh(["activity", "library", "media"], () => {
+    void loadShow();
+    if (detail?.item.id && selectedSeasonNumber !== null) {
+      void loadSeason(detail.item.id, selectedSeasonNumber, true);
+    }
+  });
+
   const ensureImportedLocalId = async (): Promise<string> => {
     if (detail) {
       return detail.item.id;
@@ -239,46 +251,75 @@ export function TvShowDetailPage() {
     }
   };
 
-  const parseRatingValue = (): number | null => {
-    const trimmed = ratingInput.trim();
-    if (!trimmed) return null;
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 10) {
-      throw new Error("Rating must be between 0 and 10.");
+  const statusDisplayLabel = (s: LibraryStatus) => {
+    switch (s) {
+      case "in_progress":
+        return t("common.inProgress");
+      case "completed":
+        return t("common.completed");
+      case "paused":
+        return t("common.onHold");
+      case "dropped":
+        return t("common.dropped");
+      default:
+        return t("common.planned");
     }
-    return Math.round(parsed * 10) / 10;
   };
 
-  const handleSaveLibrary = async (event: FormEvent) => {
-    event.preventDefault();
+  const handleQuickStatusChange = async (nextStatus: LibraryStatus) => {
     setSavingLibrary(true);
     setError(null);
-    setLibraryFeedback(null);
+    const prevEntry = detail?.libraryEntry ?? null;
     try {
-      const rating = parseRatingValue();
       const targetId = await ensureImportedLocalId();
-      if (detail?.libraryEntry) {
-        await apiClient.updateLibraryEntry(detail.libraryEntry.id, {
-          status,
-          inWatchlist,
-          rating,
-          notes: notesInput.trim() ? notesInput.trim() : null,
+      const nextWatchlist = nextStatus === "dropped" ? false : inWatchlist;
+      let entryId = prevEntry?.id ?? null;
+      if (prevEntry) {
+        await apiClient.updateLibraryEntry(prevEntry.id, {
+          status: nextStatus,
+          inWatchlist: nextWatchlist,
         });
       } else {
-        await apiClient.addLibraryEntry({
+        const created = await apiClient.addLibraryEntry({
           mediaItemId: targetId,
-          status,
-          inWatchlist,
-          rating,
-          notes: notesInput.trim() ? notesInput.trim() : null,
+          status: nextStatus,
+          inWatchlist: nextWatchlist,
         });
+        entryId = created.id;
       }
 
       const refreshed = await apiClient.getTvShowDetails(targetId);
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
-      setLibraryFeedback("Saved to your personal library.");
-      notify("Saved to your personal library.", "success");
+      notify(
+        t("detail.statusUpdatedToast", { status: statusDisplayLabel(nextStatus) }),
+        "success",
+        {
+          action: {
+            label: t("detail.undo"),
+            onClick: () => {
+              void (async () => {
+                try {
+                  if (prevEntry) {
+                    await apiClient.updateLibraryEntry(prevEntry.id, {
+                      status: prevEntry.status,
+                      inWatchlist: prevEntry.inWatchlist,
+                    });
+                  } else if (entryId) {
+                    await apiClient.deleteLibraryEntry(entryId);
+                  }
+                  const restored = await apiClient.getTvShowDetails(targetId);
+                  setDetail(restored);
+                  syncFormFromDetail(restored);
+                  notify(t("detail.statusRestoredToast"), "info");
+                } catch {
+                  // ignore undo failure
+                }
+              })();
+            },
+          },
+        },
+      );
       if (tmdbId && !mediaItemId) {
         skipNextLoadForIdRef.current = targetId;
         navigate(`/tv/${targetId}`, { replace: true });
@@ -288,7 +329,83 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to save library entry.";
+      const message = err instanceof Error ? err.message : "Failed to update status.";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setSavingLibrary(false);
+    }
+  };
+
+  const handleInlineRatingSave = async (nextRating: number | null) => {
+    setSavingLibrary(true);
+    setError(null);
+    try {
+      const targetId = await ensureImportedLocalId();
+      if (detail?.libraryEntry) {
+        await apiClient.updateLibraryEntry(detail.libraryEntry.id, { rating: nextRating });
+      } else {
+        await apiClient.addLibraryEntry({
+          mediaItemId: targetId,
+          status,
+          inWatchlist,
+          rating: nextRating,
+        });
+      }
+      const refreshed = await apiClient.getTvShowDetails(targetId);
+      setDetail(refreshed);
+      syncFormFromDetail(refreshed);
+      notify(
+        nextRating !== null
+          ? t("detail.ratingSavedToast", { rating: nextRating })
+          : t("detail.ratingClearedToast"),
+        "success",
+      );
+      if (tmdbId && !mediaItemId) {
+        skipNextLoadForIdRef.current = targetId;
+        navigate(`/tv/${targetId}`, { replace: true });
+      }
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Failed to save rating.";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setSavingLibrary(false);
+    }
+  };
+
+  const handleInlineNotesSave = async (nextNotes: string | null) => {
+    setSavingLibrary(true);
+    setError(null);
+    try {
+      const targetId = await ensureImportedLocalId();
+      if (detail?.libraryEntry) {
+        await apiClient.updateLibraryEntry(detail.libraryEntry.id, { notes: nextNotes });
+      } else {
+        await apiClient.addLibraryEntry({
+          mediaItemId: targetId,
+          status,
+          inWatchlist,
+          notes: nextNotes,
+        });
+      }
+      const refreshed = await apiClient.getTvShowDetails(targetId);
+      setDetail(refreshed);
+      syncFormFromDetail(refreshed);
+      if (tmdbId && !mediaItemId) {
+        skipNextLoadForIdRef.current = targetId;
+        navigate(`/tv/${targetId}`, { replace: true });
+      }
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Failed to save notes.";
       setError(message);
       notify(message, "error");
     } finally {
@@ -299,7 +416,6 @@ export function TvShowDetailPage() {
   const handleQuickWatchlist = async () => {
     setSavingLibrary(true);
     setError(null);
-    setLibraryFeedback(null);
     try {
       const targetId = await ensureImportedLocalId();
       const nextWatchlist = !inWatchlist;
@@ -318,8 +434,9 @@ export function TvShowDetailPage() {
       const refreshed = await apiClient.getTvShowDetails(targetId);
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
-      const msg = nextWatchlist ? "Added to watchlist." : "Removed from watchlist.";
-      setLibraryFeedback(msg);
+      const msg = nextWatchlist
+        ? t("detail.addedToWatchlistToast")
+        : t("detail.removedFromWatchlistToast");
       notify(msg, "success");
       if (tmdbId && !mediaItemId) {
         skipNextLoadForIdRef.current = targetId;
@@ -342,13 +459,12 @@ export function TvShowDetailPage() {
     if (!detail?.libraryEntry) return;
     setSavingLibrary(true);
     setError(null);
-    setLibraryFeedback(null);
     try {
       await apiClient.deleteLibraryEntry(detail.libraryEntry.id);
       const refreshed = await apiClient.getTvShowDetails(detail.item.id);
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
-      notify("Removed from your personal library.", "info");
+      notify(t("detail.removedFromLibraryToast"), "info");
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
@@ -620,12 +736,16 @@ export function TvShowDetailPage() {
                       void handleLogEpisode(ep);
                     } else if (detail.progress.nextEpisode?.id) {
                       const next = detail.progress.nextEpisode;
-                      void apiClient
-                        .logActivity({
-                          mediaItemId: detail.item.id,
-                          tvEpisodeId: next.id ?? undefined,
-                        })
-                        .then(async () => {
+                      const nextId = next.id;
+                      if (!nextId) return;
+                      setLoggingEpisodeId(nextId);
+                      void (async () => {
+                        try {
+                          await apiClient.logActivity({
+                            mediaItemId: detail.item.id,
+                            tvEpisodeId: nextId,
+                            idempotencyKey: `hero-ep:${nextId}:${Math.floor(Date.now() / 5000)}`,
+                          });
                           const refreshed = await apiClient.getTvShowDetails(detail.item.id);
                           setDetail(refreshed);
                           syncFormFromDetail(refreshed);
@@ -634,7 +754,19 @@ export function TvShowDetailPage() {
                             `Marked watched: ${formatEpisodeCode(next.seasonNumber, next.episodeNumber)}`,
                             "success",
                           );
-                        });
+                        } catch (err) {
+                          if (err instanceof OryvenApiError && err.status === 401) {
+                            markSessionExpired();
+                            return;
+                          }
+                          notify(
+                            err instanceof Error ? err.message : "Failed to log episode watch.",
+                            "error",
+                          );
+                        } finally {
+                          setLoggingEpisodeId(null);
+                        }
+                      })();
                     }
                   }}
                 >
@@ -650,7 +782,12 @@ export function TvShowDetailPage() {
                   aria-label="More logging options"
                   className="rounded-l-none border-l border-accent-ink/20 px-2.5"
                   onClick={() => {
-                    setLogModalEpisodeId(detail.progress.nextEpisode?.id ?? null);
+                    if (detail.progress.nextEpisode) {
+                      setSelectedSeasonNumber(detail.progress.nextEpisode.seasonNumber);
+                      setLogModalEpisodeId(detail.progress.nextEpisode.id ?? null);
+                    } else {
+                      setLogModalEpisodeId(null);
+                    }
                     setLogModalOpen(true);
                   }}
                 >
@@ -691,6 +828,12 @@ export function TvShowDetailPage() {
                     : "Mark series watched"}
               </Button>
             )}
+            <QuickStatusMenu
+              currentStatus={detail?.libraryEntry?.status ?? null}
+              disabled={savingLibrary}
+              onSelectStatus={handleQuickStatusChange}
+              onRemoveFromLibrary={detail?.libraryEntry ? handleRemoveFromLibrary : undefined}
+            />
             <Button
               variant={inWatchlist ? "subtle" : "secondary"}
               disabled={savingLibrary}
@@ -709,35 +852,35 @@ export function TvShowDetailPage() {
 
       {/* Detail View Switcher (Overview / Activity) */}
       {detail && (
-        <div className="flex items-center gap-1.5 border-b border-ink/[0.08] pb-2">
-          {(
-            [
-              ["overview", t("detail.tabOverview")],
-              ["activity", t("detail.tabActivity")],
-            ] as const
-          ).map(([tabKey, label]) => (
-            <button
-              key={tabKey}
-              type="button"
-              onClick={() => {
-                setDetailTab(tabKey);
-                if (tabKey === "activity" && detail) {
-                  setLoadingActivities(true);
-                  void apiClient
-                    .listActivities({ mediaItemId: detail.item.id, pageSize: 100 })
-                    .then((res) => setShowActivities(res.items))
-                    .finally(() => setLoadingActivities(false));
-                }
-              }}
-              className={
-                detailTab === tabKey
-                  ? "rounded-lg bg-accent-active px-3.5 py-1.5 text-xs font-semibold text-accent-ink"
-                  : "rounded-lg px-3.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+        <div className="border-b border-ink/[0.08] pb-3">
+          <Tabs
+            ariaLabel="TV show detail sections"
+            value={detailTab}
+            onChange={(tabKey) => {
+              setDetailTab(tabKey);
+              if (tabKey === "activity" && detail) {
+                setLoadingActivities(true);
+                void apiClient
+                  .listActivities({ mediaItemId: detail.item.id, pageSize: 100 })
+                  .then((res) => setShowActivities(res.items))
+                  .catch((err) => {
+                    if (err instanceof OryvenApiError && err.status === 401) {
+                      markSessionExpired();
+                      return;
+                    }
+                    notify(
+                      err instanceof Error ? err.message : "Failed to load activity history.",
+                      "error",
+                    );
+                  })
+                  .finally(() => setLoadingActivities(false));
               }
-            >
-              {label}
-            </button>
-          ))}
+            }}
+            items={[
+              { value: "overview", label: t("detail.tabOverview") },
+              { value: "activity", label: t("detail.tabActivity") },
+            ]}
+          />
         </div>
       )}
 
@@ -763,131 +906,22 @@ export function TvShowDetailPage() {
         )
       ) : (
         <>
-          {/* Overall Progress & Personal Library */}
+          {/* Overall Progress & Lightweight Personal Controls */}
           <div className="grid gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <CardTitle>{t("detail.personalTracking")}</CardTitle>
-                    <CardDescription className="mt-0.5">
-                      Private series status, rating, and personal notes.
-                    </CardDescription>
-                  </div>
-                  {detail?.libraryEntry && (
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      disabled={savingLibrary}
-                      onClick={() => void handleRemoveFromLibrary()}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Remove
-                    </Button>
-                  )}
-                </div>
-              </CardHeader>
-
-              <CardContent>
-                <form onSubmit={(e) => void handleSaveLibrary(e)} className="space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="tv-library-status"
-                        className="block text-xs font-medium text-ink-subtle"
-                      >
-                        Status
-                      </label>
-                      <Select
-                        id="tv-library-status"
-                        value={status}
-                        onChange={(e) => setStatus(e.target.value as LibraryStatus)}
-                      >
-                        {LIBRARY_STATUS_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="tv-library-rating"
-                        className="block text-xs font-medium text-ink-subtle"
-                      >
-                        Personal rating (0–10)
-                      </label>
-                      <div className="relative">
-                        <Star className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink" />
-                        <Input
-                          id="tv-library-rating"
-                          type="number"
-                          min={0}
-                          max={10}
-                          step={0.5}
-                          value={ratingInput}
-                          onChange={(e) => setRatingInput(e.target.value)}
-                          placeholder="e.g. 9.0"
-                          className="pl-10"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
-                    <input
-                      type="checkbox"
-                      checked={inWatchlist}
-                      onChange={(e) => setInWatchlist(e.target.checked)}
-                      className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
-                    />
-                    Keep on Watchlist
-                  </label>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="tv-library-notes"
-                      className="block text-xs font-medium text-ink-subtle"
-                    >
-                      Private notes
-                    </label>
-                    <Textarea
-                      id="tv-library-notes"
-                      rows={3}
-                      maxLength={10000}
-                      value={notesInput}
-                      onChange={(e) => setNotesInput(e.target.value)}
-                      placeholder="Write private notes or favorite episodes…"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Button type="submit" disabled={savingLibrary}>
-                      <Plus className="h-4 w-4" />
-                      {savingLibrary
-                        ? "Saving…"
-                        : detail?.libraryEntry
-                          ? "Save changes"
-                          : "Add to library"}
-                    </Button>
-                    {libraryFeedback && (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
-                        <Check className="h-3.5 w-3.5" />
-                        {libraryFeedback}
-                      </span>
-                    )}
-                  </div>
-                </form>
-              </CardContent>
-            </Card>
+            <div className="lg:col-span-2">
+              <CompactPersonalControls
+                rating={ratingValue}
+                notes={notesInput}
+                disabled={savingLibrary}
+                onSaveRating={handleInlineRatingSave}
+                onSaveNotes={handleInlineNotesSave}
+              />
+            </div>
 
             <Card>
               <CardHeader>
-                <CardTitle>Series Progress</CardTitle>
-                <CardDescription>
-                  Regular seasons count toward automatic completion. Season 0 Specials are optional.
-                </CardDescription>
+                <CardTitle>{t("detail.seriesProgressTitle")}</CardTitle>
+                <CardDescription>{t("detail.seriesProgressDesc")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {detail ? (
@@ -923,6 +957,16 @@ export function TvShowDetailPage() {
                         {detail.progress.nextEpisode.airDate && (
                           <div className="mt-0.5 text-xs text-ink-secondary tabular-nums">
                             Aired {formatDisplayDate(detail.progress.nextEpisode.airDate)}
+                          </div>
+                        )}
+                        {detail.progress.nextEpisode.id && (
+                          <div className="mt-3">
+                            <PlaybackProgressControl
+                              compact
+                              mediaItemId={detail.item.id}
+                              tvEpisodeId={detail.progress.nextEpisode.id}
+                              durationMinutes={detail.tvDetails.episodeRunTimeMinutes ?? null}
+                            />
                           </div>
                         )}
                       </div>
@@ -962,11 +1006,9 @@ export function TvShowDetailPage() {
               <div className="flex flex-col justify-between gap-3 border-b border-ink/[0.08] pb-3 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="text-lg font-semibold tracking-tight text-ink">
-                    Seasons &amp; Episodes
+                    {t("detail.seasonsAndEpisodes")}
                   </h2>
-                  <p className="text-xs text-ink-secondary">
-                    Episodes are synced on demand as you open each season.
-                  </p>
+                  <p className="text-xs text-ink-secondary">{t("detail.seasonsSyncHint")}</p>
                 </div>
               </div>
 
@@ -974,8 +1016,8 @@ export function TvShowDetailPage() {
                 <EmptyState
                   compact
                   icon={<Tv className="h-5 w-5" />}
-                  title="No seasons listed on TMDB"
-                  description="This series currently has no season metadata available from TMDB."
+                  title={t("detail.noSeasonsTitle")}
+                  description={t("detail.noSeasonsDesc")}
                 />
               ) : (
                 <>
@@ -1010,9 +1052,20 @@ export function TvShowDetailPage() {
                   {seasonError && (
                     <div
                       role="alert"
-                      className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
                     >
-                      {seasonError}
+                      <span>{seasonError}</span>
+                      {detail && selectedSeasonNumber !== null && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            void loadSeason(detail.item.id, selectedSeasonNumber, true)
+                          }
+                        >
+                          {t("common.retry")}
+                        </Button>
+                      )}
                     </div>
                   )}
 
@@ -1125,6 +1178,32 @@ export function TvShowDetailPage() {
                                       {nextUnwatched.overview}
                                     </p>
                                   )}
+                                  {nextUnwatched.playbackProgress &&
+                                    (nextUnwatched.playbackProgress.progressPercent > 0 ||
+                                      nextUnwatched.playbackProgress.positionSeconds > 0) && (
+                                      <div className="max-w-xs space-y-1 pt-1">
+                                        <div className="flex items-center justify-between text-[11px] text-accent-hover tabular-nums">
+                                          <span>
+                                            {t("detail.playbackResumeAt", {
+                                              time: formatPlaybackTimestamp(
+                                                nextUnwatched.playbackProgress.positionSeconds,
+                                              ),
+                                            })}
+                                          </span>
+                                          {nextUnwatched.playbackProgress.progressPercent > 0 && (
+                                            <span>
+                                              {nextUnwatched.playbackProgress.progressPercent}%
+                                            </span>
+                                          )}
+                                        </div>
+                                        {nextUnwatched.playbackProgress.progressPercent > 0 && (
+                                          <ProgressBar
+                                            value={nextUnwatched.playbackProgress.progressPercent}
+                                            label={`${nextCode} playback progress`}
+                                          />
+                                        )}
+                                      </div>
+                                    )}
                                 </div>
                               </div>
                               <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
@@ -1163,6 +1242,13 @@ export function TvShowDetailPage() {
                           <ol className="space-y-2.5">
                             {activeSeason.episodes.map((episode) => {
                               const watched = episode.watchCount > 0;
+                              const partial =
+                                !watched &&
+                                episode.playbackProgress &&
+                                (episode.playbackProgress.progressPercent > 0 ||
+                                  episode.playbackProgress.positionSeconds > 0)
+                                  ? episode.playbackProgress
+                                  : null;
                               const code = formatEpisodeCode(
                                 episode.seasonNumber,
                                 episode.episodeNumber,
@@ -1170,20 +1256,34 @@ export function TvShowDetailPage() {
                               return (
                                 <li
                                   key={episode.id}
-                                  className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 sm:flex-row sm:items-center"
+                                  className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 transition-colors hover:border-ink/[0.14] sm:flex-row sm:items-center"
                                 >
                                   <div className="flex items-start gap-3.5">
                                     {episode.stillUrl && (
-                                      <img
-                                        src={episode.stillUrl}
-                                        alt={`${episode.name} still`}
-                                        loading="lazy"
-                                        className="hidden h-16 w-28 shrink-0 rounded-lg border border-ink/[0.08] object-cover sm:block"
-                                      />
+                                      <div className="relative hidden h-16 w-28 shrink-0 overflow-hidden rounded-lg border border-ink/[0.08] sm:block">
+                                        <img
+                                          src={episode.stillUrl}
+                                          alt={`${episode.name} still`}
+                                          loading="lazy"
+                                          className="h-full w-full object-cover"
+                                        />
+                                        {partial && partial.progressPercent > 0 && (
+                                          <div className="absolute inset-x-0 bottom-0 h-1 bg-canvas/80">
+                                            <div
+                                              className="h-full bg-accent"
+                                              style={{ width: `${partial.progressPercent}%` }}
+                                            />
+                                          </div>
+                                        )}
+                                      </div>
                                     )}
                                     <div className="min-w-0 space-y-1">
                                       <div className="flex flex-wrap items-center gap-2">
-                                        <Badge variant={watched ? "success" : "neutral"}>
+                                        <Badge
+                                          variant={
+                                            watched ? "success" : partial ? "accent" : "neutral"
+                                          }
+                                        >
                                           {code}
                                         </Badge>
                                         <button
@@ -1193,6 +1293,14 @@ export function TvShowDetailPage() {
                                         >
                                           {episode.name}
                                         </button>
+                                        {partial && (
+                                          <Badge variant="accent">
+                                            <Play className="h-2.5 w-2.5" />
+                                            {partial.progressPercent > 0
+                                              ? `${partial.progressPercent}%`
+                                              : formatPlaybackTimestamp(partial.positionSeconds)}
+                                          </Badge>
+                                        )}
                                         {episode.watchCount > 1 && (
                                           <Badge variant="accent">
                                             <Repeat className="h-3 w-3" />
@@ -1207,7 +1315,20 @@ export function TvShowDetailPage() {
                                         {episode.runtimeMinutes && (
                                           <span>· {episode.runtimeMinutes}m</span>
                                         )}
+                                        {watched && episode.lastWatchedAt && (
+                                          <span className="text-ink-muted">
+                                            · {formatDisplayDateTime(episode.lastWatchedAt)}
+                                          </span>
+                                        )}
                                       </div>
+                                      {partial && partial.progressPercent > 0 && (
+                                        <div className="max-w-[220px] pt-0.5">
+                                          <ProgressBar
+                                            value={partial.progressPercent}
+                                            label={`${code} playback progress`}
+                                          />
+                                        </div>
+                                      )}
                                       {episode.overview && (
                                         <p className="line-clamp-2 text-xs leading-relaxed text-ink-secondary">
                                           {episode.overview}
@@ -1267,6 +1388,17 @@ export function TvShowDetailPage() {
 
           <MediaCastSection cast={cast} />
 
+          <PluginMediaDetailSections
+            mediaType="tv"
+            tmdbId={
+              tmdbId ??
+              detail?.item.externalIds.find((e) => e.provider === "tmdb")?.externalId ??
+              null
+            }
+            mediaId={detail?.item.id ?? mediaItemId ?? null}
+            title={detail?.item.title ?? preview?.title}
+          />
+
           <MediaExtrasSection
             mediaType="tv_show"
             tmdbId={
@@ -1311,7 +1443,36 @@ export function TvShowDetailPage() {
                   ? `${inspectedEpisode.watchCount}× watched`
                   : "Unwatched"}
               </Badge>
+              {inspectedEpisode.watchCount > 0 && inspectedEpisode.lastWatchedAt && (
+                <span className="text-ink-muted">
+                  · {formatDisplayDateTime(inspectedEpisode.lastWatchedAt)}
+                </span>
+              )}
             </div>
+            {inspectedEpisode.watchCount === 0 &&
+              inspectedEpisode.playbackProgress &&
+              (inspectedEpisode.playbackProgress.progressPercent > 0 ||
+                inspectedEpisode.playbackProgress.positionSeconds > 0) && (
+                <div className="space-y-1.5 rounded-xl border border-accent/25 bg-accent/10 p-3">
+                  <div className="flex items-center justify-between text-xs text-accent-hover tabular-nums">
+                    <span>
+                      {t("detail.playbackResumeAt", {
+                        time: formatPlaybackTimestamp(
+                          inspectedEpisode.playbackProgress.positionSeconds,
+                        ),
+                      })}
+                    </span>
+                    {inspectedEpisode.playbackProgress.progressPercent > 0 && (
+                      <span className="font-medium">
+                        {inspectedEpisode.playbackProgress.progressPercent}%
+                      </span>
+                    )}
+                  </div>
+                  {inspectedEpisode.playbackProgress.progressPercent > 0 && (
+                    <ProgressBar value={inspectedEpisode.playbackProgress.progressPercent} />
+                  )}
+                </div>
+              )}
             {inspectedEpisode.overview && (
               <p className="text-sm leading-relaxed text-ink-secondary">
                 {inspectedEpisode.overview}
@@ -1358,14 +1519,20 @@ export function TvShowDetailPage() {
           seasons={detail.seasons}
           selectedSeasonNumber={selectedSeasonNumber}
           episodes={activeSeason?.episodes ?? []}
+          loadingEpisodes={loadingSeason && !activeSeason}
           defaultEpisodeId={logModalEpisodeId ?? detail.progress.nextEpisode?.id ?? null}
-          onSeasonChange={(sn) => setSelectedSeasonNumber(sn)}
+          onSeasonChange={(sn) => {
+            setLogModalEpisodeId(null);
+            setSelectedSeasonNumber(sn);
+          }}
           onLogWatch={async (payload) => {
             await apiClient.logActivity({
               mediaItemId: detail.item.id,
               tvEpisodeId: payload.tvEpisodeId,
               watchedAt: payload.watchedAt,
               dateUnknown: payload.dateUnknown,
+              watchedTimeKnown: payload.watchedTimeKnown,
+              source: payload.source,
               notes: payload.notes,
               isRewatch: payload.isRewatch,
             });

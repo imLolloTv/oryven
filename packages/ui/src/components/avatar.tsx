@@ -15,6 +15,13 @@ const sizeClasses: Record<NonNullable<AvatarProps["size"]>, string> = {
   xl: "h-16 w-16 text-lg",
 };
 
+const sizePixels: Record<NonNullable<AvatarProps["size"]>, number> = {
+  sm: 28,
+  md: 36,
+  lg: 48,
+  xl: 64,
+};
+
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
@@ -23,16 +30,20 @@ function getInitials(name: string): string {
 }
 
 export function Avatar({ src, name, size = "md", className }: AvatarProps) {
-  const [imgError, setImgError] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const imgError = Boolean(src && failedSrc === src);
 
   if (src && !imgError) {
+    const px = sizePixels[size];
     return (
       <img
         src={src}
         alt={name}
+        width={px}
+        height={px}
         loading="lazy"
         decoding="async"
-        onError={() => setImgError(true)}
+        onError={() => setFailedSrc(src)}
         className={cn(
           "shrink-0 rounded-full border border-ink/[0.12] bg-surface-elevated object-cover",
           sizeClasses[size],

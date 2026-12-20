@@ -1,7 +1,7 @@
 CREATE TYPE "public"."job_status" AS ENUM('pending', 'running', 'completed', 'failed', 'cancelled');--> statement-breakpoint
 CREATE TYPE "public"."library_status" AS ENUM('planned', 'in_progress', 'completed', 'paused', 'dropped');--> statement-breakpoint
 CREATE TYPE "public"."media_type" AS ENUM('movie', 'tv_show', 'anime', 'manga', 'book', 'audiobook', 'game', 'music', 'podcast');--> statement-breakpoint
-CREATE TYPE "public"."user_role" AS ENUM('ADMIN', 'USER');--> statement-breakpoint
+CREATE TYPE "public"."user_role" AS ENUM('OWNER', 'ADMIN', 'USER');--> statement-breakpoint
 CREATE TABLE "job_queue" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"type" varchar(128) NOT NULL,

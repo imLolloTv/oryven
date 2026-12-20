@@ -4,12 +4,14 @@ import { instanceEmailSettings, type OryvenDatabase, userSessions, users } from 
 import { eq, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
+import { extractRequestIp, recordAuditLog } from "../audit/service.ts";
 import { hashPassword } from "../auth/crypto.ts";
 import { requireRole } from "../authorization/middleware.ts";
 import {
   consumeAuthActionToken,
   createAuthActionToken,
   renderLocalizedEmail,
+  resolveEffectiveLocale,
   sendInstanceEmail,
 } from "./service.ts";
 
@@ -131,6 +133,25 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
         .where(eq(instanceEmailSettings.id, 1));
     }
 
+    const auth = c.get("auth");
+    void recordAuditLog(deps.db, {
+      category: "email",
+      action: "email.config_updated",
+      actorUserId: auth?.user.id ?? null,
+      actorUsername: auth?.user.username ?? null,
+      targetType: "email_settings",
+      targetId: "1",
+      message: `Updated email configuration (provider=${input.provider ?? existing?.provider ?? "disabled"}, enabled=${input.enabled ?? existing?.enabled ?? false})`,
+      metadata: {
+        provider: input.provider ?? existing?.provider ?? "disabled",
+        enabled: input.enabled ?? existing?.enabled ?? false,
+        smtpHost: input.smtpHost ?? existing?.smtpHost ?? null,
+        smtpPort: input.smtpPort ?? existing?.smtpPort ?? null,
+      },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
     return c.json({ ok: true }, 200);
   });
 
@@ -150,7 +171,12 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       );
     }
 
-    const rendered = renderLocalizedEmail({ kind: "test", appUrl: deps.appUrl }, "en");
+    const effectiveLocale = await resolveEffectiveLocale(
+      deps.db,
+      c.get("auth")?.user.locale,
+      c.req.header("accept-language"),
+    );
+    const rendered = renderLocalizedEmail({ kind: "test", appUrl: deps.appUrl }, effectiveLocale);
     const result = await sendInstanceEmail(deps.db, deps.logger, {
       to: targetEmail,
       ...rendered,
@@ -164,8 +190,168 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       })
       .where(eq(instanceEmailSettings.id, 1));
 
+    const auth = c.get("auth");
+    void recordAuditLog(deps.db, {
+      logType: result.delivered ? "audit" : "system",
+      category: "email",
+      action: result.delivered ? "email.test_sent" : "email.delivery_failed",
+      severity: result.delivered ? "info" : "error",
+      actorUserId: auth?.user.id ?? null,
+      actorUsername: auth?.user.username ?? null,
+      targetType: "email",
+      targetId: targetEmail,
+      message: result.delivered
+        ? `Sent test email to ${targetEmail} via ${result.provider}`
+        : `Test email to ${targetEmail} failed: ${result.error ?? "unknown error"}`,
+      metadata: { provider: result.provider, delivered: result.delivered, error: result.error },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
     return c.json(result, result.delivered ? 200 : 502);
   });
+
+  app.post("/api/v1/admin/email/send-invite", async (c) => {
+    const raw = (await c.req.json().catch(() => ({}))) as {
+      to?: string;
+      inviteUrl?: string;
+      label?: string | null;
+      locale?: string;
+    };
+    const to = raw.to?.trim();
+    const inviteUrl = raw.inviteUrl?.trim();
+    if (!to || !to.includes("@") || !inviteUrl) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Valid recipient email and inviteUrl are required",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const effectiveLocale = await resolveEffectiveLocale(
+      deps.db,
+      raw.locale,
+      c.req.header("accept-language"),
+    );
+    const rendered = renderLocalizedEmail(
+      { kind: "invite", inviteUrl, label: raw.label ?? null },
+      effectiveLocale,
+    );
+    const result = await sendInstanceEmail(deps.db, deps.logger, { to, ...rendered });
+    const auth = c.get("auth");
+    void recordAuditLog(deps.db, {
+      logType: result.delivered ? "audit" : "system",
+      category: "invites",
+      action: result.delivered ? "invite.emailed" : "email.delivery_failed",
+      severity: result.delivered ? "info" : "error",
+      actorUserId: auth?.user.id ?? null,
+      actorUsername: auth?.user.username ?? null,
+      targetType: "email",
+      targetId: to,
+      message: result.delivered
+        ? `Sent invite email to ${to}`
+        : `Failed to send invite email to ${to}: ${result.error ?? "unknown error"}`,
+      metadata: {
+        label: raw.label ?? null,
+        delivered: result.delivered,
+        provider: result.provider,
+      },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+    return c.json(result, 200);
+  });
+
+  app.post(
+    "/api/v1/admin/users/:userId/password-reset",
+    deps.requireAuth,
+    requireRole("ADMIN"),
+    async (c) => {
+      const userId = c.req.param("userId");
+      if (!/^[0-9a-f-]{36}$/i.test(userId)) {
+        return c.json(
+          {
+            error: {
+              code: "VALIDATION_ERROR" as const,
+              message: "Invalid user ID",
+              requestId: c.get("requestId"),
+            },
+          },
+          400,
+        );
+      }
+
+      const [target] = await deps.db.select().from(users).where(eq(users.id, userId)).limit(1);
+      if (!target) {
+        return c.json(
+          {
+            error: {
+              code: "NOT_FOUND" as const,
+              message: "User not found",
+              requestId: c.get("requestId"),
+            },
+          },
+          404,
+        );
+      }
+
+      const { rawToken } = await createAuthActionToken(deps.db, target.id, "password_reset", 30);
+      const resetUrl = `${deps.appUrl.replace(/\/+$/, "")}/login?resetToken=${encodeURIComponent(rawToken)}`;
+
+      if (!target.email) {
+        return c.json(
+          {
+            ok: true,
+            delivered: false,
+            provider: "none",
+            error: "User has no email address configured",
+            resetUrl,
+          },
+          200,
+        );
+      }
+
+      const effectiveLocale = await resolveEffectiveLocale(deps.db, target.locale);
+      const rendered = renderLocalizedEmail(
+        { kind: "password_reset", resetUrl, expiresMinutes: 30 },
+        effectiveLocale,
+      );
+      const result = await sendInstanceEmail(deps.db, deps.logger, {
+        to: target.email,
+        ...rendered,
+      });
+
+      const auth = c.get("auth");
+      void recordAuditLog(deps.db, {
+        category: "users",
+        action: "user.password_reset_initiated",
+        actorUserId: auth?.user.id ?? null,
+        actorUsername: auth?.user.username ?? null,
+        targetType: "user",
+        targetId: target.id,
+        message: `Admin initiated password reset for @${target.username} (delivered=${result.delivered})`,
+        metadata: { targetUsername: target.username, delivered: result.delivered },
+        ipAddress: extractRequestIp(c),
+        requestId: c.get("requestId"),
+      });
+
+      return c.json(
+        {
+          ok: true,
+          delivered: result.delivered,
+          provider: result.provider,
+          ...(result.error ? { error: result.error } : {}),
+          ...(result.delivered ? {} : { resetUrl }),
+        },
+        200,
+      );
+    },
+  );
 
   // ── Non-enumerable Password Reset Endpoints (#78) ──────────────────────────
   app.post("/api/v1/auth/password-reset/request", async (c) => {
@@ -181,13 +367,29 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       if (user?.isActive && user.approvalStatus === "approved") {
         const { rawToken } = await createAuthActionToken(deps.db, user.id, "password_reset", 30);
         const resetUrl = `${deps.appUrl.replace(/\/+$/, "")}/login?resetToken=${encodeURIComponent(rawToken)}`;
+        const effectiveLocale = await resolveEffectiveLocale(
+          deps.db,
+          user.locale,
+          raw.locale ?? c.req.header("accept-language"),
+        );
         const rendered = renderLocalizedEmail(
           { kind: "password_reset", resetUrl, expiresMinutes: 30 },
-          raw.locale ?? "en",
+          effectiveLocale,
         );
         void sendInstanceEmail(deps.db, deps.logger, { to: email, ...rendered }).catch(
           () => undefined,
         );
+        void recordAuditLog(deps.db, {
+          category: "auth",
+          action: "auth.password_reset.requested",
+          actorUserId: user.id,
+          actorUsername: user.username,
+          targetType: "user",
+          targetId: user.id,
+          message: `Password reset requested for @${user.username}`,
+          ipAddress: extractRequestIp(c),
+          requestId: c.get("requestId"),
+        });
       }
     }
 
@@ -243,6 +445,17 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       .where(eq(users.id, consumed.userId));
     // Revoke existing sessions on password reset
     await deps.db.delete(userSessions).where(eq(userSessions.userId, consumed.userId));
+
+    void recordAuditLog(deps.db, {
+      category: "auth",
+      action: "auth.password_reset.completed",
+      actorUserId: consumed.userId,
+      targetType: "user",
+      targetId: consumed.userId,
+      message: "User completed password reset and revoked existing sessions",
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
 
     return c.json({ ok: true }, 200);
   });

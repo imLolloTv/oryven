@@ -29,7 +29,6 @@ import {
   Activity,
   AlertCircle,
   Ban,
-  Check,
   Flag,
   Heart,
   MessageSquare,
@@ -199,8 +198,16 @@ export function CommunityPage() {
         value={activeTab}
         onChange={setActiveTab}
         items={[
-          { value: "feed", label: "Feed", icon: <Sparkles className="h-3.5 w-3.5" /> },
-          { value: "members", label: "Members", icon: <Users className="h-3.5 w-3.5" /> },
+          {
+            value: "feed",
+            label: t("community.feedTab"),
+            icon: <Sparkles className="h-3.5 w-3.5" />,
+          },
+          {
+            value: "members",
+            label: t("community.membersTab"),
+            icon: <Users className="h-3.5 w-3.5" />,
+          },
         ]}
       />
 
@@ -224,17 +231,17 @@ export function CommunityPage() {
               onChange={(e) => setFeedMode(e.target.value as "chronological" | "ranked")}
               className="w-48"
             >
-              <option value="chronological">Chronological</option>
-              <option value="ranked">Explainable Ranked</option>
+              <option value="chronological">{t("community.chronological")}</option>
+              <option value="ranked">{t("community.ranked")}</option>
             </Select>
             <Select
-              aria-label="Feed scope"
+              aria-label={t("community.feedTab")}
               value={feedScope}
               onChange={(e) => setFeedScope(e.target.value as "following" | "discover")}
               className="w-48"
             >
-              <option value="discover">All Instance</option>
-              <option value="following">Friends &amp; Following</option>
+              <option value="discover">{t("community.allInstance")}</option>
+              <option value="following">{t("community.friendsAndFollowing")}</option>
             </Select>
           </div>
 
@@ -246,8 +253,8 @@ export function CommunityPage() {
           ) : feedItems.length === 0 ? (
             <EmptyState
               icon={<MessageSquare className="h-5 w-5" />}
-              title="No community updates yet"
-              description="Publish a review, share your watch activity, or follow members on your instance to see updates here."
+              title={t("community.noUpdatesTitle")}
+              description={t("community.noUpdatesDesc")}
             />
           ) : (
             <div className="space-y-3">
@@ -295,12 +302,12 @@ export function CommunityPage() {
                             {isAutoActivity ? (
                               <>
                                 <Activity className="h-3 w-3" />
-                                Activity
+                                {t("community.activityBadge")}
                               </>
                             ) : (
                               <>
                                 <MessageSquare className="h-3 w-3" />
-                                Review
+                                {t("community.reviewBadge")}
                               </>
                             )}
                           </Badge>
@@ -331,7 +338,7 @@ export function CommunityPage() {
                               />
                             ) : (
                               <div className="flex h-full items-center justify-center text-[10px] text-ink-muted">
-                                â€”
+                                —
                               </div>
                             )}
                           </Link>
@@ -369,50 +376,53 @@ export function CommunityPage() {
                       </div>
 
                       {/* Feed Interactions */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/[0.08] pt-2.5">
-                        <div className="flex items-center gap-2">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              void apiClient
-                                .toggleReaction({
-                                  targetType: "review",
-                                  targetId: item.targetId,
-                                  reaction: "like",
-                                })
-                                .then(() => loadData())
-                            }
-                          >
-                            <Heart className="h-3.5 w-3.5" />
-                            <span>{item.reactionCount}</span>
-                          </Button>
-                          {!isAutoActivity && (
+                      {!isAutoActivity && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/[0.08] pt-2.5">
+                          <div className="flex items-center gap-2">
                             <Button
                               size="sm"
                               variant="ghost"
+                              aria-label={`Like review (${item.reactionCount})`}
+                              onClick={() =>
+                                void apiClient
+                                  .toggleReaction({
+                                    targetType: "review",
+                                    targetId: item.targetId,
+                                    reaction: "like",
+                                  })
+                                  .then(() => loadData())
+                                  .catch(() => notify("Failed to update reaction.", "error"))
+                              }
+                            >
+                              <Heart aria-hidden="true" className="h-3.5 w-3.5" />
+                              <span>{item.reactionCount}</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Toggle comments (${item.commentCount})`}
                               onClick={() => void handleToggleComments(item)}
                             >
-                              <MessageSquare className="h-3.5 w-3.5" />
+                              <MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />
                               <span>{item.commentCount}</span>
                             </Button>
-                          )}
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label="Report item"
+                            onClick={() =>
+                              setReportTarget({
+                                targetType: "review",
+                                targetId: item.targetId,
+                                label: item.title,
+                              })
+                            }
+                          >
+                            <Flag aria-hidden="true" className="h-3.5 w-3.5 text-ink-secondary" />
+                          </Button>
                         </div>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label="Report item"
-                          onClick={() =>
-                            setReportTarget({
-                              targetType: "review",
-                              targetId: item.targetId,
-                              label: item.title,
-                            })
-                          }
-                        >
-                          <Flag className="h-3.5 w-3.5 text-ink-secondary" />
-                        </Button>
-                      </div>
+                      )}
 
                       {openCommentsFor === item.targetId && (
                         <div className="space-y-2.5 border-t border-ink/[0.08] pt-3">
@@ -432,12 +442,17 @@ export function CommunityPage() {
                             <Input
                               value={commentDraft}
                               onChange={(e) => setCommentDraft(e.target.value)}
-                              placeholder="Write a commentâ€¦"
-                              aria-label="Write a comment"
+                              placeholder={t("community.writeCommentPlaceholder")}
+                              aria-label={t("community.writeCommentPlaceholder")}
                               className="h-9 text-xs"
                             />
-                            <Button type="submit" size="sm" disabled={!commentDraft.trim()}>
-                              <Send className="h-3.5 w-3.5" />
+                            <Button
+                              type="submit"
+                              size="sm"
+                              aria-label="Post comment"
+                              disabled={!commentDraft.trim()}
+                            >
+                              <Send aria-hidden="true" className="h-3.5 w-3.5" />
                             </Button>
                           </form>
                         </div>
@@ -460,7 +475,8 @@ export function CommunityPage() {
               type="search"
               value={memberQuery}
               onChange={(e) => setMemberQuery(e.target.value)}
-              placeholder="Find members on this instanceâ€¦"
+              placeholder={t("community.findMembersPlaceholder")}
+              aria-label={t("community.findMembersPlaceholder")}
               className="pl-10"
             />
           </div>
@@ -639,7 +655,7 @@ export function CommunityPage() {
                           <>
                             <div className="px-3 py-1.5 text-[11px] text-ink-secondary">
                               {member.isMuted
-                                ? "Muted â€” posts hidden from your feed."
+                                ? "Muted — posts hidden from your feed."
                                 : "Mute hides posts from your feed without blocking."}
                             </div>
                             <DropdownItem
@@ -677,13 +693,16 @@ export function CommunityPage() {
                               icon={<Ban className="h-3.5 w-3.5" />}
                               onClick={() => {
                                 close();
-                                void apiClient.blockUser(member.id).then(() => {
-                                  notify(
-                                    `Blocked @${member.username}. You can unblock them in Settings â†’ Privacy.`,
-                                    "info",
-                                  );
-                                  return loadData();
-                                });
+                                void apiClient
+                                  .blockUser(member.id)
+                                  .then(() => {
+                                    notify(
+                                      `Blocked @${member.username}. You can unblock them in Settings → Privacy.`,
+                                      "info",
+                                    );
+                                    return loadData();
+                                  })
+                                  .catch(() => notify("Failed to block user.", "error"));
                               }}
                             >
                               Block @{member.username}

@@ -26,7 +26,7 @@ export function EmptyState({
         className,
       )}
     >
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-ink/[0.08] bg-surface-elevated text-ink">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/25 bg-accent/10 text-accent-hover shadow-[inset_0_1px_0_rgba(245,245,247,0.08)]">
         {icon}
       </div>
       <h3 className="mt-3.5 text-sm font-semibold text-ink">{title}</h3>
