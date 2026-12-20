@@ -197,6 +197,12 @@ export function AdminLogsSection() {
               <option value="email">Email</option>
               <option value="plugins">Plugins</option>
               <option value="moderation">Moderation</option>
+              <option value="community">Community</option>
+              <option value="library">Library</option>
+              <option value="activity">Activity</option>
+              <option value="collections">Collections</option>
+              <option value="calendar">Calendar</option>
+              <option value="import">Import / Export</option>
               <option value="system">System</option>
             </Select>
 

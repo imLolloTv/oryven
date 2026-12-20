@@ -1,12 +1,71 @@
+import type { Logger } from "@oryven/config";
 import { type OryvenDatabase, systemAuditLogs } from "@oryven/database";
-import { and, count, desc, eq, gte, ilike, lte, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, lt, lte, or, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../../types.ts";
 
 export type AuditLogType = "audit" | "system";
 export type AuditLogSeverity = "info" | "warn" | "error" | "critical";
 export type AuditLogCategory =
-  "auth" | "users" | "invites" | "instance" | "email" | "plugins" | "moderation" | "system";
+  | "auth"
+  | "users"
+  | "invites"
+  | "instance"
+  | "email"
+  | "plugins"
+  | "moderation"
+  | "community"
+  | "library"
+  | "activity"
+  | "collections"
+  | "calendar"
+  | "import"
+  | "system";
+
+const MAX_TRACKED_REQUEST_IDS = 1000;
+const recentLoggedRequestIds = new Set<string>();
+let auditWriteFailureCount = 0;
+let lastPruneAtMs = 0;
+const PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+export function markRequestAuditLogged(requestId?: string | null): void {
+  if (!requestId) return;
+  recentLoggedRequestIds.add(requestId);
+  if (recentLoggedRequestIds.size > MAX_TRACKED_REQUEST_IDS) {
+    const oldest = recentLoggedRequestIds.values().next().value;
+    if (oldest) recentLoggedRequestIds.delete(oldest);
+  }
+}
+
+export function hasRequestAuditLogged(requestId?: string | null): boolean {
+  if (!requestId) return false;
+  return recentLoggedRequestIds.has(requestId);
+}
+
+export function getAuditWriteFailureCount(): number {
+  return auditWriteFailureCount;
+}
+
+export function resetAuditWriteFailureCount(): void {
+  auditWriteFailureCount = 0;
+}
+
+export function resolveAuditRetentionDays(): number {
+  const raw = Number.parseInt(process.env.AUDIT_LOG_RETENTION_DAYS ?? "90", 10);
+  return Number.isFinite(raw) && raw >= 7 ? Math.min(raw, 3650) : 90;
+}
+
+export async function pruneOldAuditLogs(
+  db: OryvenDatabase,
+  retentionDays = resolveAuditRetentionDays(),
+): Promise<number> {
+  const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
+  const deleted = await db
+    .delete(systemAuditLogs)
+    .where(lt(systemAuditLogs.createdAt, cutoff))
+    .returning({ id: systemAuditLogs.id });
+  return deleted.length;
+}
 
 const SENSITIVE_KEY_PATTERN =
   /pass(word|phrase)?|secret|token|api[-_]?key|auth(orization)?|cookie|session|hash|credential|private[-_]?key|smtpPassword|relayApiKey|accessToken|refreshToken|clientSecret/i;
@@ -73,9 +132,17 @@ export interface RecordLogInput {
 
 /**
  * Persists a structured audit or system log entry.
- * Best-effort: never throws into the caller's primary request flow.
+ * Best-effort: never throws into the caller's primary request flow,
+ * but counts and reports write failures to system logs (#180).
  */
-export async function recordAuditLog(db: OryvenDatabase, input: RecordLogInput): Promise<void> {
+export async function recordAuditLog(
+  db: OryvenDatabase,
+  input: RecordLogInput,
+  logger?: Logger,
+): Promise<void> {
+  if (input.requestId) {
+    markRequestAuditLogged(input.requestId);
+  }
   try {
     await db.insert(systemAuditLogs).values({
       logType: input.logType ?? "audit",
@@ -91,8 +158,27 @@ export async function recordAuditLog(db: OryvenDatabase, input: RecordLogInput):
       ipAddress: input.ipAddress ? input.ipAddress.slice(0, 64) : null,
       requestId: input.requestId ? input.requestId.slice(0, 64) : null,
     });
-  } catch {
-    // Logging must never break business operations
+
+    const now = Date.now();
+    if (now - lastPruneAtMs > PRUNE_INTERVAL_MS) {
+      lastPruneAtMs = now;
+      void pruneOldAuditLogs(db).catch(() => {
+        // Best-effort retention cleanup
+      });
+    }
+  } catch (err) {
+    auditWriteFailureCount += 1;
+    const msg = err instanceof Error ? err.message : String(err);
+    if (logger) {
+      logger.warn("audit.write_failed", {
+        category: input.category,
+        action: input.action,
+        failureCount: auditWriteFailureCount,
+        error: msg,
+      });
+    } else {
+      console.warn(`[oryven:audit] write failed (#${auditWriteFailureCount}): ${msg}`);
+    }
   }
 }
 
