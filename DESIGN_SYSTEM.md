@@ -9,24 +9,26 @@
 Defined in `apps/web/src/index.css` via Tailwind v4 `@theme` and `:root` custom properties.
 
 ### Surfaces
-| Token | Hex | Role |
-| :--- | :--- | :--- |
-| `--color-canvas` | `#0E0E10` | Root viewport background |
-| `--color-canvas-subtle` | `#141417` | Collapsible desktop sidebar, input fields, recessed rails |
-| `--color-surface` | `#18181B` | Standard cards, Next Up queue rows, timeline entries |
-| `--color-surface-elevated` | `#222226` | Secondary buttons, elevated panels |
-| `--color-surface-hover` | `#2A2A2F` | Interactive hover surface |
+
+| Token                      | Hex       | Role                                                      |
+| :------------------------- | :-------- | :-------------------------------------------------------- |
+| `--color-canvas`           | `#0E0E10` | Root viewport background                                  |
+| `--color-canvas-subtle`    | `#141417` | Collapsible desktop sidebar, input fields, recessed rails |
+| `--color-surface`          | `#18181B` | Standard cards, Next Up queue rows, timeline entries      |
+| `--color-surface-elevated` | `#222226` | Secondary buttons, elevated panels                        |
+| `--color-surface-hover`    | `#2A2A2F` | Interactive hover surface                                 |
 
 ### Ink & Accent
-| Token | Hex | Ratio / Usage |
-| :--- | :--- | :--- |
-| `--color-ink` | `#F4F4F5` | ~17:1 on canvas — headings, primary copy |
-| `--color-ink-secondary` | `#A1A1AA` | ~7.4:1 on canvas — metadata, nav links |
-| `--color-ink-muted` | `#8E8E98` | ≥5.5:1 on canvas — captions, timestamps |
-| `--color-accent-solid` | `#2563EB` | Primary button fill (`#FFFFFF` ink = **5.17:1 WCAG AA**) |
-| `--color-accent` | `#3B82F6` | Focus rings, progress bars, active borders |
-| `--color-accent-hover` | `#60A5FA` | Active navigation ink, link hover, selected state |
-| `--color-accent-active` | `#1D4ED8` | Pressed state for primary CTA |
+
+| Token                   | Hex       | Ratio / Usage                                            |
+| :---------------------- | :-------- | :------------------------------------------------------- |
+| `--color-ink`           | `#F4F4F5` | ~17:1 on canvas — headings, primary copy                 |
+| `--color-ink-secondary` | `#A1A1AA` | ~7.4:1 on canvas — metadata, nav links                   |
+| `--color-ink-muted`     | `#8E8E98` | ≥5.5:1 on canvas — captions, timestamps                  |
+| `--color-accent-solid`  | `#2563EB` | Primary button fill (`#FFFFFF` ink = **5.17:1 WCAG AA**) |
+| `--color-accent`        | `#3B82F6` | Focus rings, progress bars, active borders               |
+| `--color-accent-hover`  | `#60A5FA` | Active navigation ink, link hover, selected state        |
+| `--color-accent-active` | `#1D4ED8` | Pressed state for primary CTA                            |
 
 ---
 
