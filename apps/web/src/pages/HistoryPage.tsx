@@ -397,7 +397,10 @@ export function HistoryPage() {
           </label>
 
           <div className="space-y-1.5">
-            <label htmlFor="edit-watch-source" className="block text-xs font-medium text-ink-subtle">
+            <label
+              htmlFor="edit-watch-source"
+              className="block text-xs font-medium text-ink-subtle"
+            >
               {t("logModal.where")}
             </label>
             <Input

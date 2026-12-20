@@ -29,7 +29,6 @@ import {
   Activity,
   AlertCircle,
   Ban,
-  Check,
   Flag,
   Heart,
   MessageSquare,

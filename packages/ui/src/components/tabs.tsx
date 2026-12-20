@@ -74,7 +74,9 @@ export function Tabs<T extends string>({
             onKeyDown={(e) => handleKeyDown(e, idx)}
             className={cn(
               "relative inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-8 sm:min-w-0",
-              active ? "text-accent-hover" : "text-ink-secondary hover:bg-ink/[0.04] hover:text-ink",
+              active
+                ? "text-accent-hover"
+                : "text-ink-secondary hover:bg-ink/[0.04] hover:text-ink",
             )}
           >
             {active && (

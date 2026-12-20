@@ -10,7 +10,8 @@ export interface DropdownMenuProps {
   className?: string;
 }
 
-const MENU_ITEM_SELECTOR = '[role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled])';
+const MENU_ITEM_SELECTOR =
+  '[role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled])';
 
 interface MenuPosition {
   top?: number;
@@ -48,7 +49,9 @@ export function DropdownMenu({
     const spaceBelow = viewportH - rect.bottom - gap - margin;
     const spaceAbove = rect.top - gap - margin;
     const shouldOpenUp =
-      side === "top" ? spaceAbove >= 160 || spaceAbove > spaceBelow : spaceBelow < 220 && spaceAbove > spaceBelow;
+      side === "top"
+        ? spaceAbove >= 160 || spaceAbove > spaceBelow
+        : spaceBelow < 220 && spaceAbove > spaceBelow;
 
     if (shouldOpenUp) {
       setCoords({
@@ -82,11 +85,7 @@ export function DropdownMenu({
 
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
-      if (
-        target &&
-        !containerRef.current?.contains(target) &&
-        !menuRef.current?.contains(target)
-      ) {
+      if (target && !containerRef.current?.contains(target) && !menuRef.current?.contains(target)) {
         setOpen(false);
       }
     };

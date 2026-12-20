@@ -94,10 +94,10 @@ export function formatDisplayDateTime(value?: string | null): string {
   return `${datePart} · ${timePart}`;
 }
 
-export function extractActivitySource(entry: {
-  source?: string | null;
-  notes?: string | null;
-}): { source: string | null; cleanNotes: string | null } {
+export function extractActivitySource(entry: { source?: string | null; notes?: string | null }): {
+  source: string | null;
+  cleanNotes: string | null;
+} {
   const explicit = entry.source?.trim();
   const rawNotes = entry.notes?.trim() ?? "";
   if (explicit) {

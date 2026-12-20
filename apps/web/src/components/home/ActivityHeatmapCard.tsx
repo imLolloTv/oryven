@@ -125,7 +125,7 @@ export function ActivityHeatmapCard({
 
     return {
       weeks,
-      activeDays: dailyActivity ? activeDays : (serverStats ? serverStats.activeDays : activeDays),
+      activeDays: dailyActivity ? activeDays : serverStats ? serverStats.activeDays : activeDays,
       longestStreak: serverStats ? serverStats.longestStreakDays : longestStreak,
       currentStreak: serverStats ? serverStats.currentStreakDays : currentStreak,
       totalHours: Math.round((serverStats ? serverStats.totalMinutes : totalMinutes) / 60),
@@ -172,7 +172,11 @@ export function ActivityHeatmapCard({
           <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 transition-colors hover:border-ink/[0.14]">
             <div className="text-[11px] text-ink-secondary">{t("home.hoursLogged")}</div>
             <div className="mt-0.5 text-lg font-semibold text-ink tabular-nums">
-              {loading ? "—" : <AnimatedNumber value={stats.totalHours} format={(n) => `${Math.round(n)}h`} />}
+              {loading ? (
+                "—"
+              ) : (
+                <AnimatedNumber value={stats.totalHours} format={(n) => `${Math.round(n)}h`} />
+              )}
             </div>
           </div>
           <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 transition-colors hover:border-ink/[0.14]">
@@ -190,7 +194,11 @@ export function ActivityHeatmapCard({
           <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 transition-colors hover:border-ink/[0.14]">
             <div className="text-[11px] text-ink-secondary">{t("home.longestStreak")}</div>
             <div className="mt-0.5 text-lg font-semibold text-ink tabular-nums">
-              {loading ? "—" : <AnimatedNumber value={stats.longestStreak} format={(n) => `${Math.round(n)}d`} />}
+              {loading ? (
+                "—"
+              ) : (
+                <AnimatedNumber value={stats.longestStreak} format={(n) => `${Math.round(n)}d`} />
+              )}
             </div>
           </div>
         </div>

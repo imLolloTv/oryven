@@ -20,11 +20,7 @@ import { createPortal } from "react-dom";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 
 type QuickStatusI18nKey =
-  | "common.inProgress"
-  | "common.completed"
-  | "common.onHold"
-  | "common.dropped"
-  | "common.planned";
+  "common.inProgress" | "common.completed" | "common.onHold" | "common.dropped" | "common.planned";
 
 const QUICK_STATUS_ITEMS: Array<{
   value: LibraryStatus;
@@ -124,11 +120,7 @@ export function QuickStatusMenu({
 
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
-      if (
-        target &&
-        !containerRef.current?.contains(target) &&
-        !menuRef.current?.contains(target)
-      ) {
+      if (target && !containerRef.current?.contains(target) && !menuRef.current?.contains(target)) {
         setOpen(false);
       }
     };

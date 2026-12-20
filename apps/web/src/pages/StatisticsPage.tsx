@@ -732,10 +732,7 @@ export function StatisticsPage() {
 
                         <div className="flex items-center justify-end gap-4 text-[11px] text-ink-muted">
                           <span className="inline-flex items-center gap-1.5">
-                            <span
-                              aria-hidden="true"
-                              className="h-2 w-2 rounded-xs bg-accent"
-                            />
+                            <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-accent" />
                             TV
                           </span>
                           <span className="inline-flex items-center gap-1.5">
