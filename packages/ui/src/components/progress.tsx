@@ -14,7 +14,7 @@ export function ProgressBar({ value, max = 100, label, className }: ProgressBarP
       <progress value={Math.round(pct)} max={100} aria-label={label} className="sr-only" />
       <div
         aria-hidden="true"
-        className="h-full rounded-full bg-gradient-to-r from-accent to-accent-hover transition-[width] duration-300 ease-out"
+        className="h-full rounded-full bg-gradient-to-r from-accent-solid via-accent to-accent-hover transition-[width] duration-300 ease-out"
         style={{ width: `${pct}%` }}
       />
     </div>

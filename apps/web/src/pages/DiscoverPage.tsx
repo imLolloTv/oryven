@@ -5,7 +5,9 @@ import {
   TMDB_ATTRIBUTION_TEXT,
 } from "@oryven/shared";
 import {
+  Badge,
   Button,
+  buttonVariants,
   ContextMenu,
   EmptyState,
   Input,
@@ -16,18 +18,21 @@ import {
 } from "@oryven/ui";
 import {
   AlertCircle,
+  ArrowRight,
   Compass,
   Copy,
   ExternalLink,
   Film,
   Search,
   Sparkles,
+  Star,
   Tv,
   X,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MediaCard } from "../components/media/MediaCard.tsx";
+import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
@@ -215,7 +220,7 @@ export function DiscoverPage() {
         <p className="text-sm text-ink-secondary">{t("discover.subtitle")}</p>
       </header>
 
-      <div className="space-y-4">
+      <div className="space-y-4 rounded-2xl border border-ink/[0.08] bg-canvas-subtle/80 p-4 shadow-[inset_0_1px_0_rgba(245,245,247,0.04)] sm:p-5">
         <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-1.5">
             <label
@@ -379,8 +384,90 @@ export function DiscoverPage() {
 
       {!loading && results && results.items.length > 0 && (
         <div className="space-y-6">
+          {/* Featured #1 Trending Spotlight (when browsing page 1 trending without search query) */}
+          {isTrendingView &&
+            activePage === 1 &&
+            results.items.length > 1 &&
+            (() => {
+              const featured = results.items[0];
+              if (!featured) return null;
+              const featuredYear = formatReleaseYear(featured.releaseDate);
+              const featuredHref =
+                featured.mediaType === "tv_show"
+                  ? featured.localMediaItemId
+                    ? `/tv/${featured.localMediaItemId}`
+                    : `/tv/tmdb/${featured.tmdbId}`
+                  : featured.localMediaItemId
+                    ? `/movies/${featured.localMediaItemId}`
+                    : `/movies/tmdb/${featured.tmdbId}`;
+              return (
+                <section
+                  aria-label="Featured trending title"
+                  className="relative overflow-hidden rounded-2xl border border-ink/[0.09] bg-surface p-4 sm:p-6"
+                >
+                  <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                    <Link
+                      to={featuredHref}
+                      className="w-28 shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-32"
+                    >
+                      <MediaPoster
+                        src={featured.posterUrl}
+                        alt={featured.title}
+                        mediaType={featured.mediaType}
+                        size="default"
+                        className="shadow-[0_12px_32px_rgba(0,0,0,0.55)] ring-1 ring-ink/[0.12]"
+                      />
+                    </Link>
+                    <div className="min-w-0 flex-1 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="accent">#1 {t("discover.trendingThisWeek")}</Badge>
+                        <Badge variant="neutral">
+                          {featured.mediaType === "tv_show"
+                            ? t("common.tvShow")
+                            : t("common.movie")}
+                        </Badge>
+                        {featuredYear && (
+                          <span className="text-xs text-ink-secondary tabular-nums">
+                            {featuredYear}
+                          </span>
+                        )}
+                        {featured.voteAverage && featured.voteAverage > 0 && (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink tabular-nums">
+                            <Star className="h-3.5 w-3.5 fill-state-amber text-state-amber" />
+                            {featured.voteAverage.toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+                        <Link to={featuredHref} className="hover:text-accent-hover">
+                          {featured.title}
+                        </Link>
+                      </h2>
+                      {featured.overview && (
+                        <p className="line-clamp-2 max-w-2xl text-sm leading-relaxed text-ink-secondary">
+                          {featured.overview}
+                        </p>
+                      )}
+                      <div className="pt-1">
+                        <Link
+                          to={featuredHref}
+                          className={buttonVariants({ variant: "primary", size: "sm" })}
+                        >
+                          <span>Open details</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              );
+            })()}
+
           <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {results.items.map((item) => {
+            {(isTrendingView && activePage === 1 && results.items.length > 1
+              ? results.items.slice(1)
+              : results.items
+            ).map((item) => {
               const year = formatReleaseYear(item.releaseDate);
               const targetHref =
                 item.mediaType === "tv_show"

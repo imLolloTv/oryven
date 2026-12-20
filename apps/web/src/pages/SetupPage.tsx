@@ -106,10 +106,10 @@ export function SetupPage() {
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-12 text-ink">
-      <div className="w-full max-w-lg space-y-6">
+    <div className="oryven-auth-backdrop flex min-h-dvh items-center justify-center px-4 py-12 text-ink">
+      <div className="animate-page-enter w-full max-w-lg space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-ink/[0.12] bg-surface">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/30 bg-accent/12 shadow-[inset_0_1px_0_rgba(244,244,245,0.1),0_8px_24px_rgba(59,130,246,0.18)]">
             <img src="/favicon.svg" alt="" className="h-7 w-7" />
           </div>
           <div>
@@ -118,7 +118,7 @@ export function SetupPage() {
           </div>
         </div>
 
-        <Card elevated>
+        <Card elevated className="oryven-glass-panel rounded-2xl">
           <CardHeader className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Badge variant="accent">

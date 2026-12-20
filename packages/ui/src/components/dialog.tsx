@@ -96,7 +96,7 @@ export function Dialog({
       <div
         ref={panelRef}
         className={cn(
-          "animate-scale-in pb-safe relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl border border-ink/[0.12] bg-surface p-6 shadow-[0_24px_64px_rgba(0,0,0,0.7)] sm:rounded-2xl",
+          "animate-scale-in oryven-glass-panel pb-safe relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl p-6 sm:rounded-2xl",
           className,
         )}
       >

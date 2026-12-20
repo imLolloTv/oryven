@@ -1,11 +1,55 @@
 @import "tailwindcss";
 @source "../../../packages/ui/src";
 
+/* Self-hosted DM Sans variable WOFF2 (zero external font CDN requests) */
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin-ext-normal.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: italic;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin-ext-italic.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: italic;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin-italic.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
   --font-sans:
-    "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  /* Core monochrome neutral dark surfaces */
+  /* Core monochrome carbon dark surfaces */
   --color-canvas: #0e0e10;
   --color-canvas-subtle: #141417;
   --color-sidebar: #141417;
@@ -21,8 +65,9 @@
 
   /* Cobalt / Electric Blue primary accent */
   --color-accent: #3b82f6;
+  --color-accent-solid: #2563eb;
   --color-accent-hover: #60a5fa;
-  --color-accent-active: #2563eb;
+  --color-accent-active: #1d4ed8;
   --color-accent-ink: #ffffff;
 
   /* Semantic state tones only */
@@ -52,21 +97,29 @@
 
     --oryven-border: rgba(244, 244, 245, 0.09);
     --oryven-border-strong: rgba(244, 244, 245, 0.16);
+    --oryven-border-highlight: rgba(244, 244, 245, 0.07);
 
     --oryven-text: #f4f4f5;
     --oryven-text-secondary: #a1a1aa;
     --oryven-text-muted: #8e8e98;
 
     --oryven-accent: #3b82f6;
+    --oryven-accent-solid: #2563eb;
     --oryven-accent-hover: #60a5fa;
-    --oryven-accent-active: #2563eb;
+    --oryven-accent-active: #1d4ed8;
     --oryven-accent-ink: #ffffff;
     --oryven-accent-muted: rgba(59, 130, 246, 0.16);
+    --oryven-accent-border: rgba(59, 130, 246, 0.34);
 
     --oryven-success: #34d399;
     --oryven-warning: #f59e0b;
     --oryven-danger: #ef4444;
     --oryven-info: #60a5fa;
+
+    --oryven-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --oryven-duration-micro: 130ms;
+    --oryven-duration-base: 180ms;
+    --oryven-duration-sheet: 240ms;
   }
 
   html {
@@ -76,12 +129,23 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+
   body {
     background-color: var(--oryven-bg);
     color: var(--oryven-text);
     min-height: 100dvh;
     overflow-x: hidden;
-    caret-color: var(--oryven-accent);
+    caret-color: var(--oryven-accent-hover);
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
   }
 
   ::selection {
@@ -91,6 +155,12 @@
 
   a {
     text-underline-offset: 0.2em;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
   }
 
   :focus-visible {
@@ -123,7 +193,7 @@
   }
 }
 
-/* Purposeful state transitions (150–250ms, exponential ease-out) */
+/* Purposeful, frequency-calibrated state transitions */
 @keyframes oryven-fade-in {
   from {
     opacity: 0;
@@ -136,7 +206,7 @@
 @keyframes oryven-scale-in {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(4px);
+    transform: scale(0.975) translateY(3px);
   }
   to {
     opacity: 1;
@@ -147,7 +217,7 @@
 @keyframes oryven-sheet-up {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
@@ -178,7 +248,7 @@
 @keyframes oryven-page-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -189,7 +259,7 @@
 @keyframes oryven-stagger-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.985);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -198,60 +268,54 @@
 }
 
 .animate-fade-in {
-  animation: oryven-fade-in 160ms ease-out both;
+  animation: oryven-fade-in var(--oryven-duration-micro) ease-out both;
 }
 
 .animate-scale-in {
-  animation: oryven-scale-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: oryven-scale-in var(--oryven-duration-base) var(--oryven-ease-out) both;
 }
 
 .animate-sheet-up {
-  animation: oryven-sheet-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: oryven-sheet-up var(--oryven-duration-sheet) var(--oryven-ease-out) both;
 }
 
 .animate-toast-in {
-  animation: oryven-toast-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: oryven-toast-in 200ms var(--oryven-ease-out) both;
 }
 
 .animate-page-enter {
-  animation: oryven-page-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: oryven-page-enter 180ms var(--oryven-ease-out) backwards;
 }
 
 .stagger-grid > * {
-  animation: oryven-stagger-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: oryven-stagger-in 220ms var(--oryven-ease-out) both;
 }
 .stagger-grid > *:nth-child(1) {
   animation-delay: 0ms;
 }
 .stagger-grid > *:nth-child(2) {
-  animation-delay: 28ms;
+  animation-delay: 16ms;
 }
 .stagger-grid > *:nth-child(3) {
-  animation-delay: 56ms;
+  animation-delay: 32ms;
 }
 .stagger-grid > *:nth-child(4) {
-  animation-delay: 84ms;
+  animation-delay: 48ms;
 }
 .stagger-grid > *:nth-child(5) {
-  animation-delay: 112ms;
+  animation-delay: 64ms;
 }
 .stagger-grid > *:nth-child(6) {
-  animation-delay: 140ms;
+  animation-delay: 80ms;
 }
 .stagger-grid > *:nth-child(7) {
-  animation-delay: 168ms;
+  animation-delay: 96ms;
 }
 .stagger-grid > *:nth-child(8) {
-  animation-delay: 196ms;
+  animation-delay: 112ms;
 }
-.stagger-grid > *:nth-child(9) {
-  animation-delay: 224ms;
-}
-.stagger-grid > *:nth-child(10) {
-  animation-delay: 252ms;
-}
-.stagger-grid > *:nth-child(n + 11) {
-  animation-delay: 270ms;
+.stagger-grid > *:nth-child(n + 9) {
+  animation-delay: 120ms;
 }
 
 .skeleton-shimmer {
@@ -265,6 +329,27 @@
   animation: oryven-shimmer 1.6s ease-in-out infinite;
 }
 
+/* Purposeful frosted carbon glass for floating overlays, dialogs, popovers, and mobile dock */
+.oryven-glass {
+  background-color: rgba(24, 24, 27, 0.82);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgba(244, 244, 245, 0.11);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(244, 244, 245, 0.07);
+}
+
+.oryven-glass-panel {
+  background-color: rgba(24, 24, 27, 0.92);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid rgba(244, 244, 245, 0.12);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(244, 244, 245, 0.07);
+}
+
 /* Mobile PWA iOS-style floating dock surface */
 .oryven-dock {
   background-color: rgba(20, 20, 23, 0.88);
@@ -274,6 +359,16 @@
   box-shadow:
     0 12px 32px rgba(0, 0, 0, 0.56),
     inset 0 1px 0 rgba(244, 244, 245, 0.08);
+}
+
+/* Clean carbon backdrop for standalone auth, setup, and onboarding screens */
+.oryven-auth-backdrop {
+  background-color: var(--oryven-bg);
+  background-image: radial-gradient(
+    ellipse 64% 38% at 50% -8%,
+    rgba(59, 130, 246, 0.12),
+    transparent 70%
+  );
 }
 
 .programme-rule {
@@ -307,10 +402,10 @@
   .animate-sheet-up,
   .animate-toast-in,
   .animate-page-enter,
-  .stagger-grid > * {
+  .stagger-grid > *:nth-child(n) {
     animation-name: oryven-fade-in;
     animation-duration: 120ms;
-    animation-delay: 0ms !important;
+    animation-delay: 0ms;
   }
   .skeleton-shimmer {
     animation: none;
@@ -321,14 +416,16 @@
 html.low-power {
   scroll-behavior: auto;
 }
+html.low-power .oryven-glass,
+html.low-power .oryven-glass-panel,
 html.low-power .oryven-dock {
   background-color: #141417;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 html.low-power .animate-page-enter,
-html.low-power .stagger-grid > * {
-  animation: none !important;
+html.low-power .stagger-grid > *:nth-child(n) {
+  animation: none;
 }
 html.low-power .skeleton-shimmer {
   animation: none;

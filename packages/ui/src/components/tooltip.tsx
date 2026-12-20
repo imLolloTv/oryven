@@ -95,7 +95,7 @@ export function Tooltip({
             role="tooltip"
             style={{ top: coords.top, left: coords.left }}
             className={cn(
-              "pointer-events-none fixed z-50 whitespace-nowrap rounded-lg border border-ink/[0.12] bg-surface-elevated px-2.5 py-1 text-xs font-medium text-ink shadow-lg",
+              "animate-fade-in oryven-glass pointer-events-none fixed z-50 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium text-ink",
               transformClass,
             )}
           >

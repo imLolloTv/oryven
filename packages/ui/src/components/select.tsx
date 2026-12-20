@@ -344,7 +344,7 @@ export function Select({
               width: coords.width,
               maxHeight: coords.maxHeight,
             }}
-            className="animate-scale-in z-[80] overflow-y-auto overscroll-contain rounded-xl border border-ink/[0.14] bg-surface p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.72)]"
+            className="animate-scale-in oryven-glass-panel z-[80] overflow-y-auto overscroll-contain rounded-xl p-1.5"
           >
             {options.map((opt, idx) => {
               const isSelected = opt.value === currentValue;
