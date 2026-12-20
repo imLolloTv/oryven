@@ -498,6 +498,7 @@ export const ORYVEN_PLUGIN_UI_KIT_JS = `(() => {
       .oy-cselect[data-open="true"] .oy-cselect-caret { transform: rotate(180deg); }
       .oy-cselect-menu {
         position: fixed; z-index: 99999; min-width: 140px; max-height: 240px; overflow-y: auto;
+        overscroll-behavior: contain;
         padding: 4px; border-radius: var(--oy-radius-sm, 8px);
         border: 1px solid var(--oy-border-strong, rgba(244,244,245,0.16));
         background: var(--oy-surface, #18181b);
@@ -586,12 +587,22 @@ export const ORYVEN_PLUGIN_UI_KIT_JS = `(() => {
       } catch {}
     }
 
+    let prevFrameHeight = null;
+    const extId = new URLSearchParams(location.search).get("extensionId");
+
     function closeMenu() {
       wrap.dataset.open = "false";
       trigger.setAttribute("aria-expanded", "false");
       menu.style.display = "none";
       if (menu.parentNode === document.body) {
         document.body.removeChild(menu);
+      }
+      if (prevFrameHeight !== null && extId && window.parent !== window) {
+        window.parent.postMessage(
+          { type: "oryven:resize", extensionId: extId, height: prevFrameHeight },
+          location.origin,
+        );
+        prevFrameHeight = null;
       }
     }
 
@@ -636,17 +647,29 @@ export const ORYVEN_PLUGIN_UI_KIT_JS = `(() => {
       const menuWidth = Math.max(rect.width, 140);
       menu.style.width = menuWidth + "px";
       menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8)) + "px";
-      const estimatedHeight = Math.min(240, sel.options.length * 34 + 10);
-      const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 10);
-      const spaceAbove = Math.max(0, rect.top - 10);
-      if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
-        const clampedH = Math.max(76, Math.min(240, spaceAbove));
-        menu.style.maxHeight = clampedH + "px";
-        menu.style.top = Math.max(6, rect.top - Math.min(estimatedHeight, clampedH) - 4) + "px";
-      } else {
-        const clampedH = Math.max(76, Math.min(240, spaceBelow));
-        menu.style.maxHeight = clampedH + "px";
+      const estimatedHeight = Math.min(240, sel.options.length * 34 + 12);
+      const neededBottom = Math.ceil(rect.bottom + estimatedHeight + 16);
+      // If inside a compact Oryven plugin iframe (e.g. Watch Providers), temporarily expand iframe height so the full menu is visible without clipping
+      if (extId && window.parent !== window && neededBottom > window.innerHeight) {
+        if (prevFrameHeight === null) prevFrameHeight = window.innerHeight;
+        window.parent.postMessage(
+          { type: "oryven:resize", extensionId: extId, height: neededBottom },
+          location.origin,
+        );
+        menu.style.maxHeight = "240px";
         menu.style.top = (rect.bottom + 4) + "px";
+      } else {
+        const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 10);
+        const spaceAbove = Math.max(0, rect.top - 10);
+        if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
+          const clampedH = Math.max(76, Math.min(240, spaceAbove));
+          menu.style.maxHeight = clampedH + "px";
+          menu.style.top = Math.max(6, rect.top - Math.min(estimatedHeight, clampedH) - 4) + "px";
+        } else {
+          const clampedH = Math.max(76, Math.min(240, spaceBelow));
+          menu.style.maxHeight = clampedH + "px";
+          menu.style.top = (rect.bottom + 4) + "px";
+        }
       }
       document.body.appendChild(menu);
       menu.style.display = "block";
