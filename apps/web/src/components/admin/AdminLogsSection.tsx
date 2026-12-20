@@ -6,6 +6,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  DatePicker,
   Input,
   Pagination,
   Select,
@@ -52,7 +53,7 @@ interface AuditLogListResponse {
 }
 
 export function AdminLogsSection() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { notify } = useToast();
 
   const [items, setItems] = useState<AuditLogItem[]>([]);
@@ -209,23 +210,27 @@ export function AdminLogsSection() {
               aria-label={t("admin.logsActorPlaceholder")}
             />
 
-            <Input
-              type="date"
+            <DatePicker
               value={fromDate}
-              onChange={(e) => {
-                setFromDate(e.target.value);
+              onChange={(val) => {
+                setFromDate(val);
                 setPage(1);
               }}
+              locale={locale}
+              clearable
+              max={toDate || undefined}
               aria-label={t("admin.logsFromDate")}
             />
 
-            <Input
-              type="date"
+            <DatePicker
               value={toDate}
-              onChange={(e) => {
-                setToDate(e.target.value);
+              onChange={(val) => {
+                setToDate(val);
                 setPage(1);
               }}
+              locale={locale}
+              clearable
+              min={fromDate || undefined}
               aria-label={t("admin.logsToDate")}
             />
           </div>

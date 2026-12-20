@@ -63,12 +63,135 @@ export interface GitHubPluginBundleResult {
   isPrivate: boolean;
 }
 
+export interface PluginChangelogEntry {
+  version: string;
+  date?: string;
+  notes: string;
+}
+
+export interface GitHubOAuthTokenResult {
+  accessToken: string;
+  refreshToken: string | null;
+  expiresIn: number | null;
+  refreshTokenExpiresIn: number | null;
+}
+
 export interface GitHubPluginUpdateCheckResult {
   updateAvailable: boolean;
   latestVersion: string | null;
   latestCommitSha: string | null;
   checkedAt: string;
   error: string | null;
+  changelog?: PluginChangelogEntry[];
+}
+
+/**
+ * Parses a standard Keep-a-Changelog Markdown file (`## [1.2.0] - 2026-12-20`)
+ * into structured version entries (newest first).
+ */
+export function parsePluginChangelogMarkdown(raw: string): PluginChangelogEntry[] {
+  const sections = raw.split(/^##\s+/m).slice(1);
+  const entries: PluginChangelogEntry[] = [];
+  for (const sec of sections.slice(0, 30)) {
+    const lines = sec.split(/\r?\n/);
+    const header = lines[0]?.trim() ?? "";
+    const notes = lines.slice(1).join("\n").trim();
+    const verMatch = /\[?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?/.exec(header);
+    if (!verMatch?.[1]) continue;
+    const dateMatch = /(\d{4}-\d{2}-\d{2})/.exec(header);
+    entries.push({
+      version: verMatch[1],
+      ...(dateMatch?.[1] ? { date: dateMatch[1] } : {}),
+      notes,
+    });
+  }
+  return entries;
+}
+
+/**
+ * Extracts changelog entries from a plugin bundle's `CHANGELOG.md` (preferred)
+ * or falls back to `manifest.changelog`.
+ */
+export function extractPluginChangelog(
+  files: Map<string, Uint8Array> | null | undefined,
+  manifest: PluginManifest,
+): PluginChangelogEntry[] {
+  if (files) {
+    const decoder = new TextDecoder("utf-8");
+    for (const [path, bytes] of files.entries()) {
+      if (path.toLowerCase() === "changelog.md") {
+        const parsed = parsePluginChangelogMarkdown(decoder.decode(bytes));
+        if (parsed.length > 0) return parsed;
+      }
+    }
+  }
+  if (Array.isArray(manifest.changelog) && manifest.changelog.length > 0) {
+    return manifest.changelog.map((c) => ({
+      version: c.version,
+      ...(c.date ? { date: c.date } : {}),
+      notes: c.notes,
+    }));
+  }
+  return [];
+}
+
+/**
+ * Fetches changelog entries for a GitHub-hosted plugin from `CHANGELOG.md` or GitHub Releases.
+ */
+export async function fetchGitHubPluginChangelog(
+  repositoryUrl: string,
+  ref = "main",
+  options: GitHubFetchOptions = {},
+): Promise<PluginChangelogEntry[]> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const token = options.token ?? undefined;
+  try {
+    const repo = parseGitHubRepoUrl(repositoryUrl);
+    const trackedRef = validateGitRef(ref);
+
+    // 1. Try CHANGELOG.md at repo root
+    const changelogUrl = token?.trim()
+      ? `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/contents/CHANGELOG.md?ref=${encodeURIComponent(trackedRef)}`
+      : `https://raw.githubusercontent.com/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/${trackedRef}/CHANGELOG.md`;
+    const changelogRes = await fetchImpl(changelogUrl, {
+      headers: token?.trim()
+        ? buildGitHubHeaders(token, "application/vnd.github.raw+json")
+        : { Accept: "text/plain" },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (changelogRes.ok) {
+      const text = await changelogRes.text();
+      const parsed = parsePluginChangelogMarkdown(text);
+      if (parsed.length > 0) return parsed;
+    }
+
+    // 2. Fallback to GitHub Releases
+    const relRes = await fetchImpl(
+      `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/releases?per_page=10`,
+      { headers: buildGitHubHeaders(token), signal: AbortSignal.timeout(8_000) },
+    );
+    if (relRes.ok) {
+      const list = (await relRes.json()) as Array<{
+        tag_name?: string;
+        body?: string;
+        published_at?: string;
+        draft?: boolean;
+      }>;
+      const entries: PluginChangelogEntry[] = [];
+      for (const rel of list) {
+        if (rel.draft || !rel.tag_name) continue;
+        entries.push({
+          version: rel.tag_name.replace(/^v/i, ""),
+          ...(rel.published_at ? { date: rel.published_at.slice(0, 10) } : {}),
+          notes: (rel.body ?? "").trim(),
+        });
+      }
+      if (entries.length > 0) return entries;
+    }
+  } catch {
+    // Non-fatal
+  }
+  return [];
 }
 
 export interface GitHubRepoSummary {
@@ -349,13 +472,26 @@ export async function checkGitHubPluginUpdate(params: {
     const commitChanged = Boolean(
       latestCommitSha && params.currentCommitSha && latestCommitSha !== params.currentCommitSha,
     );
+    const updateAvailable = versionChanged || commitChanged;
+
+    let changelog: PluginChangelogEntry[] | undefined;
+    if (updateAvailable) {
+      const fetchedChangelog = await fetchGitHubPluginChangelog(params.repositoryUrl, trackedRef, {
+        token,
+        fetchImpl,
+      });
+      if (fetchedChangelog.length > 0) {
+        changelog = fetchedChangelog;
+      }
+    }
 
     return {
-      updateAvailable: versionChanged || commitChanged,
+      updateAvailable,
       latestVersion: latestVersion ?? params.currentVersion,
       latestCommitSha,
       checkedAt,
       error: null,
+      ...(changelog ? { changelog } : {}),
     };
   } catch (err) {
     return {
@@ -393,7 +529,7 @@ export async function fetchGitHubUserProfile(
 }
 
 /**
- * Exchanges a GitHub OAuth authorization code for an access token.
+ * Exchanges a GitHub OAuth authorization code for an access token (and optional refresh token + expiry).
  */
 export async function exchangeGitHubOAuthCode(params: {
   clientId: string;
@@ -401,7 +537,7 @@ export async function exchangeGitHubOAuthCode(params: {
   code: string;
   redirectUri: string;
   fetchImpl?: typeof fetch;
-}): Promise<string> {
+}): Promise<GitHubOAuthTokenResult> {
   const fetchImpl = params.fetchImpl ?? fetch;
   const res = await fetchImpl("https://github.com/login/oauth/access_token", {
     method: "POST",
@@ -423,13 +559,84 @@ export async function exchangeGitHubOAuthCode(params: {
   }
   const data = (await res.json()) as {
     access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    refresh_token_expires_in?: number;
     error?: string;
     error_description?: string;
   };
   if (data.error || !data.access_token) {
     throw new Error(data.error_description ?? data.error ?? "GitHub OAuth did not return a token.");
   }
-  return data.access_token;
+  return {
+    accessToken: data.access_token,
+    refreshToken:
+      typeof data.refresh_token === "string" && data.refresh_token ? data.refresh_token : null,
+    expiresIn:
+      typeof data.expires_in === "number" && Number.isFinite(data.expires_in)
+        ? data.expires_in
+        : null,
+    refreshTokenExpiresIn:
+      typeof data.refresh_token_expires_in === "number" &&
+      Number.isFinite(data.refresh_token_expires_in)
+        ? data.refresh_token_expires_in
+        : null,
+  };
+}
+
+/**
+ * Refreshes an expiring GitHub OAuth user access token using the rotated refresh token (#154).
+ */
+export async function refreshGitHubOAuthToken(params: {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<GitHubOAuthTokenResult> {
+  const fetchImpl = params.fetchImpl ?? fetch;
+  const res = await fetchImpl("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "User-Agent": "Oryven-Plugin-Host",
+    },
+    body: JSON.stringify({
+      client_id: params.clientId,
+      client_secret: params.clientSecret,
+      grant_type: "refresh_token",
+      refresh_token: params.refreshToken,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) {
+    throw new Error(`GitHub OAuth token refresh failed (HTTP ${res.status}).`);
+  }
+  const data = (await res.json()) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    refresh_token_expires_in?: number;
+    error?: string;
+    error_description?: string;
+  };
+  if (data.error || !data.access_token) {
+    throw new Error(data.error_description ?? data.error ?? "GitHub OAuth refresh rejected.");
+  }
+  return {
+    accessToken: data.access_token,
+    refreshToken:
+      typeof data.refresh_token === "string" && data.refresh_token ? data.refresh_token : null,
+    expiresIn:
+      typeof data.expires_in === "number" && Number.isFinite(data.expires_in)
+        ? data.expires_in
+        : null,
+    refreshTokenExpiresIn:
+      typeof data.refresh_token_expires_in === "number" &&
+      Number.isFinite(data.refresh_token_expires_in)
+        ? data.refresh_token_expires_in
+        : null,
+  };
 }
 
 /**

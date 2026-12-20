@@ -638,7 +638,7 @@ export function OverviewPage() {
                         )}
                       </div>
                       <p className="text-xs text-ink-secondary tabular-nums">
-                        {formatDisplayDateTime(entry.watchedAt)}
+                        {formatDisplayDateTime(entry.watchedAt, entry.watchedTimeKnown)}
                       </p>
                       {cleanNotes && (
                         <p className="truncate text-xs text-ink-muted">{cleanNotes}</p>

@@ -98,6 +98,11 @@ export const instanceGithubSettings = pgTable(
     oauthClientSecret: varchar("oauth_client_secret", { length: 1024 }),
     authType: varchar("auth_type", { length: 16 }).default("none").notNull(), // "none" | "oauth" | "pat"
     accessToken: varchar("access_token", { length: 1024 }),
+    refreshToken: varchar("refresh_token", { length: 1024 }),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    tokenStatus: varchar("token_status", { length: 24 }).default("valid").notNull(), // "valid" | "expired" | "refresh_failed"
+    tokenError: text("token_error"),
     accountLogin: varchar("account_login", { length: 128 }),
     accountAvatarUrl: varchar("account_avatar_url", { length: 512 }),
     connectedAt: timestamp("connected_at", { withTimezone: true }),

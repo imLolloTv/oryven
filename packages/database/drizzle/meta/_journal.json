@@ -232,6 +232,13 @@
       "when": 1797846400000,
       "tag": "0032_plugin_kv_and_system_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797932800000,
+      "tag": "0033_github_oauth_refresh_and_activity_time",
+      "breakpoints": true
     }
   ]
 }

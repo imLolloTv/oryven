@@ -1,0 +1,456 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { cn } from "../utils.ts";
+
+function CalendarIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M8 2v4" />
+      <path d="M16 2v4" />
+      <rect width="18" height="18" x="3" y="4" rx="2" />
+      <path d="M3 10h18" />
+    </svg>
+  );
+}
+
+function ChevronLeftIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="m15 18-6-6 6-6" />
+    </svg>
+  );
+}
+
+function ChevronRightIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="m9 18 6-6-6-6" />
+    </svg>
+  );
+}
+
+function XIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </svg>
+  );
+}
+
+export interface DatePickerProps {
+  id?: string;
+  value: string;
+  onChange: (isoDate: string) => void;
+  min?: string;
+  max?: string;
+  placeholder?: string;
+  locale?: string;
+  disabled?: boolean;
+  clearable?: boolean;
+  "aria-label"?: string;
+  className?: string;
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseIsoDate(iso: string): { year: number; month: number; day: number } | null {
+  if (!ISO_DATE_RE.test(iso)) return null;
+  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) {
+    return null;
+  }
+  return { year: y, month: m - 1, day: d };
+}
+
+function toIsoDate(year: number, monthIndex: number, day: number): string {
+  const m = String(monthIndex + 1).padStart(2, "0");
+  const d = String(day).padStart(2, "0");
+  return `${year}-${m}-${d}`;
+}
+
+function todayIso(): string {
+  const now = new Date();
+  return toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+/**
+ * Oryven Design-System DatePicker (#156).
+ * Replaces native browser `<input type="date">` with a consistent, accessible,
+ * theme-native portal calendar supporting keyboard entry, quick month/year jump,
+ * min/max bounds, and EN/IT localization.
+ */
+export function DatePicker({
+  id,
+  value,
+  onChange,
+  min,
+  max,
+  placeholder = "YYYY-MM-DD",
+  locale = "en",
+  disabled = false,
+  clearable = false,
+  "aria-label": ariaLabel,
+  className,
+}: DatePickerProps) {
+  const isItalian = locale.toLowerCase().startsWith("it");
+  const mondayFirst = isItalian;
+  const parsed = parseIsoDate(value);
+  const today = todayIso();
+  const todayParts = parseIsoDate(today) ?? { year: 2026, month: 0, day: 1 };
+
+  const [open, setOpen] = useState(false);
+  const [textValue, setTextValue] = useState(value);
+  const [viewYear, setViewYear] = useState(parsed?.year ?? todayParts.year);
+  const [viewMonth, setViewMonth] = useState(parsed?.month ?? todayParts.month);
+  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setTextValue(value);
+    const p = parseIsoDate(value);
+    if (p) {
+      setViewYear(p.year);
+      setViewMonth(p.month);
+    }
+  }, [value]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const updatePosition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const popW = 292;
+      const popH = 340;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top =
+        spaceBelow < popH && rect.top > popH
+          ? Math.max(8, rect.top - popH - 6)
+          : Math.min(window.innerHeight - popH - 8, rect.bottom + 6);
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 8));
+      setCoords({ top, left });
+    };
+
+    updatePosition();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        triggerRef.current &&
+        !triggerRef.current.contains(target) &&
+        popoverRef.current &&
+        !popoverRef.current.contains(target)
+      ) {
+        setOpen(false);
+      }
+    };
+
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [open]);
+
+  const monthNames = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(isItalian ? "it-IT" : "en-US", { month: "long" });
+    return Array.from({ length: 12 }, (_, m) => {
+      const label = fmt.format(new Date(Date.UTC(2026, m, 1)));
+      return label.charAt(0).toUpperCase() + label.slice(1);
+    });
+  }, [isItalian]);
+
+  const weekdayLabels = useMemo(() => {
+    const base = isItalian
+      ? ["Lu", "Ma", "Me", "Gi", "Ve", "Sa", "Do"]
+      : ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+    return base;
+  }, [isItalian]);
+
+  const yearOptions = useMemo(() => {
+    const minY = min && parseIsoDate(min) ? (parseIsoDate(min)?.year ?? 1950) : 1950;
+    const maxY =
+      max && parseIsoDate(max)
+        ? (parseIsoDate(max)?.year ?? todayParts.year + 2)
+        : todayParts.year + 2;
+    const list: number[] = [];
+    for (let y = maxY; y >= minY; y -= 1) {
+      list.push(y);
+    }
+    return list;
+  }, [min, max, todayParts.year]);
+
+  const calendarCells = useMemo(() => {
+    const firstDayOfMonth = new Date(Date.UTC(viewYear, viewMonth, 1));
+    const rawDow = firstDayOfMonth.getUTCDay(); // 0=Sun..6=Sat
+    const leadingBlanks = mondayFirst ? (rawDow + 6) % 7 : rawDow;
+    const daysInMonth = new Date(Date.UTC(viewYear, viewMonth + 1, 0)).getUTCDate();
+    const prevMonthDays = new Date(Date.UTC(viewYear, viewMonth, 0)).getUTCDate();
+
+    const cells: Array<{ iso: string; day: number; inMonth: boolean }> = [];
+    for (let i = leadingBlanks - 1; i >= 0; i -= 1) {
+      const d = prevMonthDays - i;
+      const pm = viewMonth === 0 ? 11 : viewMonth - 1;
+      const py = viewMonth === 0 ? viewYear - 1 : viewYear;
+      cells.push({ iso: toIsoDate(py, pm, d), day: d, inMonth: false });
+    }
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      cells.push({ iso: toIsoDate(viewYear, viewMonth, d), day: d, inMonth: true });
+    }
+    const remaining = 42 - cells.length;
+    for (let d = 1; d <= remaining; d += 1) {
+      const nm = viewMonth === 11 ? 0 : viewMonth + 1;
+      const ny = viewMonth === 11 ? viewYear + 1 : viewYear;
+      cells.push({ iso: toIsoDate(ny, nm, d), day: d, inMonth: false });
+    }
+    return cells;
+  }, [viewYear, viewMonth, mondayFirst]);
+
+  const isDisabledIso = (iso: string) => {
+    if (min && iso < min) return true;
+    if (max && iso > max) return true;
+    return false;
+  };
+
+  const selectDate = (iso: string) => {
+    if (isDisabledIso(iso)) return;
+    setTextValue(iso);
+    onChange(iso);
+    setOpen(false);
+  };
+
+  const shiftMonth = (delta: number) => {
+    const next = new Date(Date.UTC(viewYear, viewMonth + delta, 1));
+    setViewYear(next.getUTCFullYear());
+    setViewMonth(next.getUTCMonth());
+  };
+
+  const handleManualChange = (raw: string) => {
+    setTextValue(raw);
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      onChange("");
+      return;
+    }
+    const p = parseIsoDate(trimmed);
+    if (p && !isDisabledIso(trimmed)) {
+      onChange(trimmed);
+      setViewYear(p.year);
+      setViewMonth(p.month);
+    }
+  };
+
+  return (
+    <div ref={triggerRef} className={cn("relative flex items-center", className)}>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        disabled={disabled}
+        value={textValue}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        onChange={(e) => handleManualChange(e.target.value)}
+        onFocus={() => {
+          if (!disabled) setOpen(true);
+        }}
+        className={cn(
+          "h-10 w-full rounded-xl border border-ink/[0.14] bg-canvas-subtle px-3 pr-14 text-base text-ink placeholder:text-ink-muted transition-colors focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm",
+        )}
+      />
+      <div className="absolute right-1.5 flex items-center gap-0.5">
+        {clearable && value && !disabled && (
+          <button
+            type="button"
+            onClick={() => {
+              setTextValue("");
+              onChange("");
+            }}
+            aria-label={isItalian ? "Cancella data" : "Clear date"}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink"
+          >
+            <XIcon className="h-3.5 w-3.5" />
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label={isItalian ? "Apri calendario" : "Open calendar"}
+          aria-expanded={open}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.08] hover:text-ink disabled:opacity-50"
+        >
+          <CalendarIcon className="h-4 w-4" />
+        </button>
+      </div>
+
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="dialog"
+            aria-label={ariaLabel ?? (isItalian ? "Selettore data" : "Date picker")}
+            style={{ top: coords.top, left: coords.left }}
+            className="fixed z-[120] w-[292px] rounded-2xl border border-ink/[0.14] bg-surface p-3 shadow-2xl"
+          >
+            {/* Header: Prev / Month + Year / Next */}
+            <div className="mb-2.5 flex items-center justify-between gap-1">
+              <button
+                type="button"
+                onClick={() => shiftMonth(-1)}
+                aria-label={isItalian ? "Mese precedente" : "Previous month"}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
+              >
+                <ChevronLeftIcon className="h-4 w-4" />
+              </button>
+
+              <div className="flex items-center gap-1">
+                <select
+                  aria-label={isItalian ? "Mese" : "Month"}
+                  value={viewMonth}
+                  onChange={(e) => setViewMonth(Number(e.target.value))}
+                  className="rounded-lg border border-ink/[0.1] bg-canvas-subtle px-1.5 py-1 text-xs font-medium text-ink focus:border-accent/60 focus:outline-none"
+                >
+                  {monthNames.map((label, mIdx) => (
+                    <option key={label} value={mIdx}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={isItalian ? "Anno" : "Year"}
+                  value={viewYear}
+                  onChange={(e) => setViewYear(Number(e.target.value))}
+                  className="rounded-lg border border-ink/[0.1] bg-canvas-subtle px-1.5 py-1 text-xs font-medium text-ink focus:border-accent/60 focus:outline-none"
+                >
+                  {yearOptions.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => shiftMonth(1)}
+                aria-label={isItalian ? "Mese successivo" : "Next month"}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
+              >
+                <ChevronRightIcon className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Weekdays */}
+            <div className="mb-1 grid grid-cols-7 text-center text-[11px] font-medium text-ink-muted">
+              {weekdayLabels.map((wd) => (
+                <div key={wd} className="py-1">
+                  {wd}
+                </div>
+              ))}
+            </div>
+
+            {/* Days grid */}
+            <div className="grid grid-cols-7 gap-0.5">
+              {calendarCells.map((cell) => {
+                const selected = value === cell.iso;
+                const isToday = cell.iso === today;
+                const cellDisabled = isDisabledIso(cell.iso);
+                return (
+                  <button
+                    key={cell.iso}
+                    type="button"
+                    disabled={cellDisabled}
+                    onClick={() => selectDate(cell.iso)}
+                    className={cn(
+                      "flex h-8 w-full items-center justify-center rounded-lg text-xs tabular-nums transition-colors",
+                      selected
+                        ? "bg-accent font-semibold text-accent-ink"
+                        : isToday
+                          ? "border border-accent/60 font-semibold text-accent hover:bg-accent/15"
+                          : cell.inMonth
+                            ? "text-ink hover:bg-ink/[0.08]"
+                            : "text-ink-muted/50 hover:bg-ink/[0.05]",
+                      cellDisabled && "cursor-not-allowed opacity-30 hover:bg-transparent",
+                    )}
+                  >
+                    {cell.day}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Footer */}
+            <div className="mt-2.5 flex items-center justify-between border-t border-ink/[0.08] pt-2">
+              <button
+                type="button"
+                disabled={isDisabledIso(today)}
+                onClick={() => selectDate(today)}
+                className="rounded-lg px-2 py-1 text-xs font-medium text-accent transition-colors hover:bg-accent/10 disabled:opacity-40"
+              >
+                {isItalian ? "Oggi" : "Today"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-lg px-2 py-1 text-xs text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink"
+              >
+                {isItalian ? "Chiudi" : "Close"}
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import type { LibraryStatus, TvEpisode, TvSeasonSummary } from "@oryven/shared";
-import { Badge, Button, Dialog, Input, Select, Skeleton, useToast } from "@oryven/ui";
+import { Badge, Button, DatePicker, Dialog, Input, Select, Skeleton, useToast } from "@oryven/ui";
 import { Calendar, Check, Clock, HelpCircle, Repeat } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext.tsx";
@@ -33,6 +33,7 @@ export interface LogActivityModalProps {
     tvEpisodeId?: string;
     watchedAt?: string | null;
     dateUnknown?: boolean;
+    watchedTimeKnown?: boolean;
     source?: string;
     notes?: string;
     isRewatch?: boolean;
@@ -57,13 +58,14 @@ export function LogActivityModal({
   onLogWatch,
   onChangeStatus,
 }: LogActivityModalProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { notify } = useToast();
 
   const [tab, setTab] = useState<"watch" | "status">("watch");
   const [episodeId, setEpisodeId] = useState<string>(defaultEpisodeId ?? "");
   const [whenMode, setWhenMode] = useState<WhenOption>("now");
   const [dateValue, setDateValue] = useState<string>(() => toLocalDateInputValue());
+  const [timeValue, setTimeValue] = useState<string>("");
   const [whereProvider, setWhereProvider] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
   const [isRewatch, setIsRewatch] = useState<boolean>(false);
@@ -128,10 +130,13 @@ export function LogActivityModal({
       await onLogWatch({
         ...(mode === "tv" ? { tvEpisodeId: episodeId } : {}),
         ...(whenMode === "unknown"
-          ? { watchedAt: null, dateUnknown: true }
+          ? { watchedAt: null, dateUnknown: true, watchedTimeKnown: false }
           : whenMode === "date" && dateValue
-            ? { watchedAt: localDateInputToIso(dateValue) }
-            : {}),
+            ? {
+                watchedAt: localDateInputToIso(dateValue, timeValue),
+                watchedTimeKnown: Boolean(timeValue.trim()),
+              }
+            : { watchedTimeKnown: true }),
         ...(trimmedSource ? { source: trimmedSource } : {}),
         ...(trimmedNotes ? { notes: trimmedNotes } : {}),
         ...(isRewatch ? { isRewatch: true } : {}),
@@ -291,12 +296,22 @@ export function LogActivityModal({
                 ))}
               </div>
               {whenMode === "date" && (
-                <Input
-                  type="date"
-                  value={dateValue}
-                  onChange={(e) => setDateValue(e.target.value)}
-                  aria-label={t("logModal.pickDate")}
-                />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
+                  <DatePicker
+                    value={dateValue}
+                    onChange={setDateValue}
+                    locale={locale}
+                    aria-label={t("logModal.pickDate")}
+                  />
+                  <Input
+                    type="time"
+                    value={timeValue}
+                    onChange={(e) => setTimeValue(e.target.value)}
+                    aria-label={locale === "it" ? "Ora (opzionale)" : "Time (optional)"}
+                    placeholder="HH:MM"
+                    className="sm:w-32"
+                  />
+                </div>
               )}
             </div>
 

@@ -13,9 +13,9 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  DatePicker,
   Dialog,
   EmptyState,
-  Input,
   Skeleton,
   Tabs,
   Textarea,
@@ -65,7 +65,7 @@ export function MovieDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<MovieDetailResponse | null>(null);
@@ -405,6 +405,7 @@ export function MovieDetailPage() {
       await apiClient.logActivity({
         mediaItemId: targetId,
         watchedAt: dateUnknown ? null : localDateInputToIso(watchedDate),
+        watchedTimeKnown: false,
         isRewatch,
         notes: watchNotes.trim() ? watchNotes.trim() : null,
         idempotencyKey: crypto.randomUUID(),
@@ -808,13 +809,13 @@ export function MovieDetailPage() {
             <label htmlFor="watch-date" className="block text-xs font-medium text-ink-subtle">
               Watch date
             </label>
-            <Input
+            <DatePicker
               id="watch-date"
-              type="date"
-              required={!dateUnknown}
               disabled={dateUnknown}
               value={watchedDate}
-              onChange={(e) => setWatchedDate(e.target.value)}
+              onChange={setWatchedDate}
+              locale={locale}
+              aria-label="Watch date"
             />
             <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs text-ink-secondary">
               <input
@@ -886,6 +887,7 @@ export function MovieDetailPage() {
             mediaItemId: targetId,
             watchedAt: payload.watchedAt,
             dateUnknown: payload.dateUnknown,
+            watchedTimeKnown: payload.watchedTimeKnown,
             source: payload.source,
             notes: payload.notes,
             isRewatch: payload.isRewatch,

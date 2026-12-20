@@ -204,6 +204,8 @@ async function runPeriodicPluginUpdateCheck(): Promise<void> {
       logger,
       onlyIfDue: true,
       fallbackIntervalHours: fallbackUpdateHours,
+      envClientId: env.GITHUB_OAUTH_CLIENT_ID,
+      envClientSecret: env.GITHUB_OAUTH_CLIENT_SECRET,
     });
   } catch {
     // Strictly fail-silent so network/GitHub outages never affect API availability

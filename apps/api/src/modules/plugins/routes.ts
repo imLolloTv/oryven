@@ -27,16 +27,20 @@ import { ORYVEN_PLUGIN_SDK_VERSION } from "./compatibility.ts";
 import {
   exchangeGitHubOAuthCode,
   extractPluginBundleFromZip,
+  extractPluginChangelog,
   fetchGitHubPluginBundle,
   fetchGitHubPluginManifest,
   fetchGitHubUserProfile,
   listGitHubRepositories,
+  type PluginChangelogEntry,
 } from "./installer.ts";
 import { createPluginStorageApi, dispatchPluginCustomRoute } from "./runtime.ts";
 import { ORYVEN_PLUGIN_THEME_CSS } from "./theme.ts";
 import {
   checkAllGitHubPluginUpdates,
   getStoredGitHubSettings,
+  getValidGitHubAccessToken,
+  readPluginChangelog,
   readPluginSourceMeta,
   readPluginUpdateMeta,
 } from "./updater.ts";
@@ -842,6 +846,11 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       {
         connected: Boolean(stored?.accessToken),
         authType: stored?.accessToken ? (stored.authType ?? "pat") : "none",
+        tokenStatus: stored?.accessToken ? (stored.tokenStatus ?? "valid") : "none",
+        tokenError: stored?.tokenError ?? null,
+        accessTokenExpiresAt: stored?.accessTokenExpiresAt
+          ? stored.accessTokenExpiresAt.toISOString()
+          : null,
         accountLogin: stored?.accountLogin ?? null,
         accountAvatarUrl: stored?.accountAvatarUrl ?? null,
         connectedAt: stored?.connectedAt ? stored.connectedAt.toISOString() : null,
@@ -975,21 +984,32 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     }
 
     try {
-      const accessToken = await exchangeGitHubOAuthCode({
+      const tokenResult = await exchangeGitHubOAuthCode({
         clientId,
         clientSecret,
         code,
         redirectUri: buildGitHubCallbackUrl(c.req.url),
       });
-      const profile = await fetchGitHubUserProfile(accessToken);
+      const profile = await fetchGitHubUserProfile(tokenResult.accessToken);
       const now = new Date();
+      const accessTokenExpiresAt = tokenResult.expiresIn
+        ? new Date(now.getTime() + tokenResult.expiresIn * 1000)
+        : null;
+      const refreshTokenExpiresAt = tokenResult.refreshTokenExpiresIn
+        ? new Date(now.getTime() + tokenResult.refreshTokenExpiresIn * 1000)
+        : null;
 
       await deps.db
         .insert(instanceGithubSettings)
         .values({
           id: 1,
           authType: "oauth",
-          accessToken,
+          accessToken: tokenResult.accessToken,
+          refreshToken: tokenResult.refreshToken,
+          accessTokenExpiresAt,
+          refreshTokenExpiresAt,
+          tokenStatus: "valid",
+          tokenError: null,
           accountLogin: profile.login,
           accountAvatarUrl: profile.avatarUrl,
           connectedAt: now,
@@ -999,7 +1019,12 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           target: instanceGithubSettings.id,
           set: {
             authType: "oauth",
-            accessToken,
+            accessToken: tokenResult.accessToken,
+            refreshToken: tokenResult.refreshToken,
+            accessTokenExpiresAt,
+            refreshTokenExpiresAt,
+            tokenStatus: "valid",
+            tokenError: null,
             accountLogin: profile.login,
             accountAvatarUrl: profile.avatarUrl,
             connectedAt: now,
@@ -1055,6 +1080,11 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         id: 1,
         authType: "pat",
         accessToken: token,
+        refreshToken: null,
+        accessTokenExpiresAt: null,
+        refreshTokenExpiresAt: null,
+        tokenStatus: "valid",
+        tokenError: null,
         accountLogin: profile.login,
         accountAvatarUrl: profile.avatarUrl,
         connectedAt: now,
@@ -1065,6 +1095,11 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         set: {
           authType: "pat",
           accessToken: token,
+          refreshToken: null,
+          accessTokenExpiresAt: null,
+          refreshTokenExpiresAt: null,
+          tokenStatus: "valid",
+          tokenError: null,
           accountLogin: profile.login,
           accountAvatarUrl: profile.avatarUrl,
           connectedAt: now,
@@ -1091,6 +1126,11 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         id: 1,
         authType: "none",
         accessToken: null,
+        refreshToken: null,
+        accessTokenExpiresAt: null,
+        refreshTokenExpiresAt: null,
+        tokenStatus: "valid",
+        tokenError: null,
         accountLogin: null,
         accountAvatarUrl: null,
         connectedAt: null,
@@ -1101,6 +1141,11 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         set: {
           authType: "none",
           accessToken: null,
+          refreshToken: null,
+          accessTokenExpiresAt: null,
+          refreshTokenExpiresAt: null,
+          tokenStatus: "valid",
+          tokenError: null,
           accountLogin: null,
           accountAvatarUrl: null,
           connectedAt: null,
@@ -1112,13 +1157,17 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
   });
 
   app.get("/api/v1/admin/plugins/github/repos", async (c) => {
-    const stored = await getStoredGitHubSettings(deps.db);
-    if (!stored?.accessToken) {
+    const token = await getValidGitHubAccessToken(deps.db, {
+      envClientId: deps.githubOAuthClientId,
+      envClientSecret: deps.githubOAuthClientSecret,
+    });
+    if (!token) {
       return c.json(
         {
           error: {
             code: "VALIDATION_ERROR",
-            message: "GitHub is not connected. Connect GitHub via OAuth or PAT first.",
+            message:
+              "GitHub is not connected or the OAuth session has expired. Reconnect GitHub in Admin -> Plugins.",
             requestId: c.get("requestId"),
           },
         },
@@ -1128,7 +1177,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
 
     const query = c.req.query("q") ?? "";
     try {
-      const repos = await listGitHubRepositories(stored.accessToken, { query, perPage: 60 });
+      const repos = await listGitHubRepositories(token, { query, perPage: 60 });
       return c.json({ items: repos }, 200);
     } catch (err) {
       return c.json(
@@ -1164,6 +1213,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           config: p.configJson,
           source: readPluginSourceMeta(p.configJson),
           update: readPluginUpdateMeta(p.configJson),
+          changelog: readPluginChangelog(p.configJson),
           manifest: p.manifestJson,
           createdAt: p.createdAt.toISOString(),
           updatedAt: p.updatedAt.toISOString(),
@@ -1185,7 +1235,12 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     manifest: ReturnType<typeof validatePluginManifest>,
     actorUserId: string,
     sourceMeta: Record<string, unknown>,
+    changelog: PluginChangelogEntry[] = [],
   ) {
+    const initialConfig: Record<string, unknown> = {
+      _source: sourceMeta,
+      ...(changelog.length > 0 ? { _changelog: changelog } : {}),
+    };
     await deps.db.transaction(async (tx) => {
       await tx
         .insert(installedPlugins)
@@ -1198,7 +1253,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           status: "installed",
           manifestJson: manifest,
           approvedPermissions: [],
-          configJson: { _source: sourceMeta },
+          configJson: initialConfig,
           tokenHash: null,
           installedByUserId: actorUserId,
         })
@@ -1210,7 +1265,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
             description: manifest.description,
             author: manifest.author.name,
             manifestJson: manifest,
-            configJson: { _source: sourceMeta },
+            configJson: initialConfig,
             status: "installed",
             tokenHash: null,
             updatedAt: new Date(),
@@ -1250,7 +1305,12 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
-    await installValidatedPlugin(manifest, auth.user.id, { type: "manifest" });
+    await installValidatedPlugin(
+      manifest,
+      auth.user.id,
+      { type: "manifest" },
+      extractPluginChangelog(null, manifest),
+    );
 
     return c.json(
       {
@@ -1284,8 +1344,10 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
-    const storedGithub = await getStoredGitHubSettings(deps.db);
-    const token = storedGithub?.accessToken ?? null;
+    const token = await getValidGitHubAccessToken(deps.db, {
+      envClientId: deps.githubOAuthClientId,
+      envClientSecret: deps.githubOAuthClientSecret,
+    });
 
     let manifest: ReturnType<typeof validatePluginManifest>;
     let repoInfo: { owner: string; repo: string; normalizedUrl: string };
@@ -1293,6 +1355,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     let commitSha: string | null = null;
     let isPrivate = false;
     let bundledFiles = 0;
+    let changelog: PluginChangelogEntry[] = [];
 
     try {
       const bundle = await fetchGitHubPluginBundle(body.repositoryUrl, body.ref, { token });
@@ -1302,6 +1365,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       commitSha = bundle.commitSha;
       isPrivate = bundle.isPrivate;
       bundledFiles = bundle.files.size;
+      changelog = extractPluginChangelog(bundle.files, manifest);
       await writePluginBundleFiles(manifest.id, bundle.files);
     } catch (bundleErr) {
       // Fallback to manifest-only fetch if archive download fails for a public manifest-only repo
@@ -1312,6 +1376,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         resolvedRef = fetched.resolvedRef;
         commitSha = fetched.commitSha ?? null;
         isPrivate = fetched.isPrivate ?? false;
+        changelog = extractPluginChangelog(null, manifest);
       } catch {
         return c.json(
           {
@@ -1340,7 +1405,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       bundledFiles,
     };
 
-    await installValidatedPlugin(manifest, auth.user.id, sourceMeta);
+    await installValidatedPlugin(manifest, auth.user.id, sourceMeta, changelog);
 
     return c.json(
       {
@@ -1356,7 +1421,11 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
   });
 
   app.post("/api/v1/admin/plugins/check-updates", async (c) => {
-    const result = await checkAllGitHubPluginUpdates(deps.db, { onlyIfDue: false });
+    const result = await checkAllGitHubPluginUpdates(deps.db, {
+      onlyIfDue: false,
+      envClientId: deps.githubOAuthClientId,
+      envClientSecret: deps.githubOAuthClientSecret,
+    });
     return c.json(result, 200);
   });
 
@@ -1393,8 +1462,10 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
-    const storedGithub = await getStoredGitHubSettings(deps.db);
-    const token = storedGithub?.accessToken ?? null;
+    const token = await getValidGitHubAccessToken(deps.db, {
+      envClientId: deps.githubOAuthClientId,
+      envClientSecret: deps.githubOAuthClientSecret,
+    });
 
     let bundle: Awaited<ReturnType<typeof fetchGitHubPluginBundle>>;
     try {
@@ -1449,9 +1520,11 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       isPrivate: bundle.isPrivate,
       bundledFiles: bundle.files.size,
     };
+    const extractedChangelog = extractPluginChangelog(bundle.files, bundle.manifest);
     const nextConfig: Record<string, unknown> = {
       ...existingConfig,
       _source: nextSource,
+      ...(extractedChangelog.length > 0 ? { _changelog: extractedChangelog } : {}),
       _update: {
         available: false,
         latestVersion: bundle.manifest.version,
@@ -1548,11 +1621,16 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     const { manifest, files } = bundle;
     await writePluginBundleFiles(manifest.id, files);
 
-    await installValidatedPlugin(manifest, auth.user.id, {
-      type: "zip",
-      filename: fileEntry.name,
-      bundledFiles: files.size,
-    });
+    await installValidatedPlugin(
+      manifest,
+      auth.user.id,
+      {
+        type: "zip",
+        filename: fileEntry.name,
+        bundledFiles: files.size,
+      },
+      extractPluginChangelog(files, manifest),
+    );
 
     return c.json(
       {

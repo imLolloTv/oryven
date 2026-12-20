@@ -1531,6 +1531,7 @@ export function TvShowDetailPage() {
               tvEpisodeId: payload.tvEpisodeId,
               watchedAt: payload.watchedAt,
               dateUnknown: payload.dateUnknown,
+              watchedTimeKnown: payload.watchedTimeKnown,
               source: payload.source,
               notes: payload.notes,
               isRewatch: payload.isRewatch,
