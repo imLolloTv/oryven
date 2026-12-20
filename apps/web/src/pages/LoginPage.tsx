@@ -82,6 +82,13 @@ function getAuthStatusBanner(status: string | null): AuthStatusBanner | null {
         message:
           "Single sign-on is not currently configured on this instance. Sign in with local credentials instead.",
       };
+    case "oidc_insecure_issuer":
+      return {
+        tone: "danger",
+        title: "OIDC configuration error",
+        message:
+          "The configured OIDC_ISSUER_URL must use HTTPS. Ask your instance administrator to update the issuer URL to an https:// endpoint.",
+      };
     case "oidc_error":
       return {
         tone: "danger",

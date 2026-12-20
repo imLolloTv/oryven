@@ -170,8 +170,15 @@ export function AdminPluginsSection() {
     try {
       const res = await fetch("/api/v1/admin/plugins", { credentials: "include" });
       if (res.ok) {
-        const data = (await res.json()) as { items: InstalledPluginItem[] };
-        setPlugins(data.items);
+        const data = (await res.json().catch(() => null)) as {
+          items?: InstalledPluginItem[];
+        } | null;
+        if (data && Array.isArray(data.items)) {
+          setPlugins(data.items);
+        } else {
+          setPlugins([]);
+          setPluginsError(t("errors.INTERNAL_ERROR"));
+        }
       } else {
         setPluginsError(t("errors.INTERNAL_ERROR"));
       }
@@ -930,8 +937,14 @@ export function AdminPluginsSection() {
           ) : (
             plugins.map((plugin) => {
               const isGitHub = plugin.source?.type === "github";
+              const isZip = plugin.source?.type === "zip";
               const hasUpdate = Boolean(plugin.update?.available);
               const isUpdating = updatingPluginId === plugin.id;
+              const repoUrl = plugin.source?.repositoryUrl || plugin.manifest?.repositoryUrl;
+              const permissions = Array.isArray(plugin.manifest?.permissions)
+                ? plugin.manifest.permissions
+                : [];
+              const routes = Array.isArray(plugin.manifest?.routes) ? plugin.manifest.routes : [];
 
               return (
                 <div
@@ -953,14 +966,15 @@ export function AdminPluginsSection() {
                         {plugin.status}
                       </Badge>
                       <span className="text-xs text-ink-muted">v{plugin.version}</span>
-                      {(plugin.source?.repositoryUrl || plugin.manifest.repositoryUrl) && (
+                      {isZip && <Badge variant="neutral">{t("admin.pluginsSourceZip")}</Badge>}
+                      {repoUrl && (
                         <a
-                          href={plugin.source?.repositoryUrl ?? plugin.manifest.repositoryUrl}
+                          href={repoUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
                         >
-                          GitHub
+                          {isGitHub ? "GitHub" : t("admin.pluginsRepositoryLink")}
                           <ExternalLink aria-hidden="true" className="h-2.5 w-2.5" />
                         </a>
                       )}
@@ -995,7 +1009,7 @@ export function AdminPluginsSection() {
                       <p className="text-[11px] text-state-amber-soft">{plugin.update.error}</p>
                     )}
                     <div className="flex flex-wrap gap-1 pt-0.5">
-                      {plugin.manifest.permissions.map((perm) => (
+                      {permissions.map((perm) => (
                         <Badge
                           key={perm}
                           variant={SENSITIVE_PERMISSIONS.has(perm) ? "warning" : "neutral"}
@@ -1004,9 +1018,9 @@ export function AdminPluginsSection() {
                           {perm}
                         </Badge>
                       ))}
-                      {(plugin.manifest.routes?.length ?? 0) > 0 && (
+                      {routes.length > 0 && (
                         <Badge variant="accent">
-                          /api/v1/p/{plugin.id}/* ({plugin.manifest.routes?.length})
+                          /api/v1/p/{plugin.id}/* ({routes.length})
                         </Badge>
                       )}
                     </div>

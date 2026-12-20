@@ -455,7 +455,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
         <div className="space-y-1 border-t border-ink/[0.08] pt-4">
           {!isCompact && (
             <div className="px-2.5 pb-1 text-[11px] font-medium text-ink-muted">
-              {t("nav.plugins")}
+              {t("nav.pluginPages")}
             </div>
           )}
           {pluginNavItems.map((ext) => {

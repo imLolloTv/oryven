@@ -24,7 +24,11 @@ import {
   sha256Hex,
   verifyPassword,
 } from "./crypto.ts";
-import type { OidcIdentityClaims, OidcProviderClient } from "./oidc.ts";
+import {
+  OidcConfigurationError,
+  type OidcIdentityClaims,
+  type OidcProviderClient,
+} from "./oidc.ts";
 
 export interface AuthServiceOptions {
   db: OryvenDatabase;
@@ -155,7 +159,15 @@ export class AuthService {
       });
     }
 
-    const authReq = await this.options.oidcProvider.createAuthorizationRequest();
+    let authReq: Awaited<ReturnType<OidcProviderClient["createAuthorizationRequest"]>>;
+    try {
+      authReq = await this.options.oidcProvider.createAuthorizationRequest();
+    } catch (err) {
+      if (err instanceof OidcConfigurationError) {
+        throw new HTTPException(400, { message: err.message });
+      }
+      throw err;
+    }
     const redirectTo = sanitizeRedirectPath(rawRedirectTo);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
@@ -227,7 +239,15 @@ export class AuthService {
       inviteTokenHash = candidateHash;
     }
 
-    const authReq = await this.options.oidcProvider.createAuthorizationRequest();
+    let authReq: Awaited<ReturnType<OidcProviderClient["createAuthorizationRequest"]>>;
+    try {
+      authReq = await this.options.oidcProvider.createAuthorizationRequest();
+    } catch (err) {
+      if (err instanceof OidcConfigurationError) {
+        throw new HTTPException(400, { message: err.message });
+      }
+      throw err;
+    }
     const redirectTo = sanitizeRedirectPath(rawRedirectTo);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 

@@ -315,19 +315,19 @@ export function OverviewPage() {
           </div>
 
           <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
-            <form onSubmit={handleQuickSearch} className="flex flex-1 gap-2 md:w-64 lg:w-72">
-              <div className="relative flex-1">
+            <form onSubmit={handleQuickSearch} className="flex w-full flex-1 gap-2 md:w-80 lg:w-96">
+              <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                 <Input
                   type="search"
                   aria-label={t("nav.searchAria")}
                   value={quickQuery}
                   onChange={(e) => setQuickQuery(e.target.value)}
-                  placeholder={t("nav.searchPlaceholder")}
+                  placeholder={t("home.quickSearchPlaceholder")}
                   className="pl-10"
                 />
               </div>
-              <Button type="submit" variant="secondary">
+              <Button type="submit" variant="secondary" className="shrink-0">
                 {t("common.search")}
               </Button>
             </form>
