@@ -86,6 +86,21 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     deps.dataDir ?? process.env.DATA_DIR ?? "/var/lib/oryven",
     "plugins",
   );
+  const uiKitBootVersion = Date.now().toString(36);
+
+  function injectPluginUiKitHtml(rawHtml: string): string {
+    let html = rawHtml.replace(
+      /\/api\/v1\/plugins\/theme\.css(?=["'])/g,
+      `/api/v1/plugins/theme.css?v=${uiKitBootVersion}`,
+    );
+    if (!html.includes("/api/v1/plugins/ui-kit.js")) {
+      const injectTag = `<script src="/api/v1/plugins/ui-kit.js?v=${uiKitBootVersion}" defer></script>`;
+      html = html.includes("</body>")
+        ? html.replace("</body>", `${injectTag}</body>`)
+        : `${html}${injectTag}`;
+    }
+    return html;
+  }
 
   app.use("/api/v1/admin/plugins", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/plugins/*", deps.requireAuth, requireRole("ADMIN"));
@@ -344,16 +359,10 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       const ext = extname(targetFile).toLowerCase();
       const mime = ASSET_MIME_TYPES[ext] ?? "application/octet-stream";
       if (ext === ".html") {
-        let html = content.toString("utf8");
-        if (!html.includes("/api/v1/plugins/ui-kit.js")) {
-          const injectTag = '<script src="/api/v1/plugins/ui-kit.js" defer></script>';
-          html = html.includes("</body>")
-            ? html.replace("</body>", `${injectTag}</body>`)
-            : `${html}${injectTag}`;
-        }
+        const html = injectPluginUiKitHtml(content.toString("utf8"));
         return c.body(html, 200, {
           "content-type": mime,
-          "cache-control": "no-cache",
+          "cache-control": "no-store",
           "x-content-type-options": "nosniff",
         });
       }
@@ -477,16 +486,10 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       const ext = extname(targetFile).toLowerCase();
       const mime = ASSET_MIME_TYPES[ext] ?? "application/octet-stream";
       if (ext === ".html") {
-        let html = content.toString("utf8");
-        if (!html.includes("/api/v1/plugins/ui-kit.js")) {
-          const injectTag = '<script src="/api/v1/plugins/ui-kit.js" defer></script>';
-          html = html.includes("</body>")
-            ? html.replace("</body>", `${injectTag}</body>`)
-            : `${html}${injectTag}`;
-        }
+        const html = injectPluginUiKitHtml(content.toString("utf8"));
         return c.body(html, 200, {
           "content-type": mime,
-          "cache-control": "no-cache",
+          "cache-control": "no-store",
           "x-content-type-options": "nosniff",
         });
       }
