@@ -12,6 +12,7 @@ import {
   Pagination,
   Skeleton,
   Textarea,
+  TimePicker,
   useToast,
 } from "@oryven/ui";
 import {
@@ -394,10 +395,10 @@ export function HistoryPage() {
                     locale={locale}
                     aria-label={t("history.watchedAtLabel")}
                   />
-                  <Input
-                    type="time"
+                  <TimePicker
                     value={editTime}
-                    onChange={(e) => setEditTime(e.target.value)}
+                    onChange={setEditTime}
+                    locale={locale}
                     aria-label={locale === "it" ? "Ora (opzionale)" : "Time (optional)"}
                     className="sm:w-32"
                   />

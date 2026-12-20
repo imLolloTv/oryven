@@ -135,6 +135,8 @@ export const pluginManifestSchema = z.object({
   permissions: z.array(pluginPermissionSchema).default([]),
   configSchema: z.array(pluginConfigFieldSchema).default([]),
   events: z.array(coreEventTypeSchema).default([]),
+  /** Optional bundled JS/MJS module exporting `onEvent(event, ctx)` for server-side event delivery (#162) */
+  eventHandler: safeRelativePathSchema.optional(),
   jobs: z.array(pluginScheduledJobSchema).default([]),
   routes: z.array(pluginApiRouteSchema).max(32).default([]),
   allowedDomains: z

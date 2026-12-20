@@ -379,4 +379,227 @@ textarea[aria-invalid="true"]:focus,
   color: var(--oy-ink-muted);
   font-size: 12px;
 }
+
+/* Custom Oryven dropdown widget for plugin iframe pages (#164) */
+.oy-cselect {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+}
+.oy-cselect-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: var(--oy-radius-sm);
+  border: 1px solid var(--oy-border-strong);
+  background: var(--oy-canvas-subtle);
+  color: var(--oy-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+.oy-cselect-trigger:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.oy-cselect-trigger:focus-visible {
+  outline: none;
+  border-color: var(--oy-accent);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.28);
+}
+.oy-cselect-caret {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+  flex-shrink: 0;
+  transition: transform 140ms ease;
+}
+.oy-cselect[data-open="true"] .oy-cselect-caret {
+  transform: rotate(180deg);
+}
+.oy-cselect-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 160px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--oy-radius-sm);
+  border: 1px solid var(--oy-border-strong);
+  background: var(--oy-surface);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+.oy-cselect-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--oy-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.oy-cselect-opt:hover,
+.oy-cselect-opt:focus-visible {
+  outline: none;
+  background: rgba(255, 255, 255, 0.08);
+}
+.oy-cselect-opt[aria-selected="true"] {
+  background: var(--oy-accent-soft);
+  color: #dbeafe;
+  font-weight: 600;
+}
+`;
+
+/**
+ * Lightweight zero-dependency progressive enhancement script for plugin iframe UIs (#164).
+ * Automatically upgrades native `<select>` elements into Oryven custom dark-themed dropdowns
+ * while preserving full native value sync, `change` events, label association, and keyboard navigation.
+ */
+export const ORYVEN_PLUGIN_UI_KIT_JS = `(() => {
+  if (window.__oryvenUiKitLoaded) return;
+  window.__oryvenUiKitLoaded = true;
+
+  function upgradeSelect(sel) {
+    if (!(sel instanceof HTMLSelectElement) || sel.dataset.oyUpgraded === "1" || sel.multiple) return;
+    sel.dataset.oyUpgraded = "1";
+
+    const wrap = document.createElement("div");
+    wrap.className = "oy-cselect";
+    if (sel.style.width) wrap.style.width = sel.style.width;
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "oy-cselect-trigger";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    if (sel.disabled) trigger.disabled = true;
+
+    const labelSpan = document.createElement("span");
+    labelSpan.style.overflow = "hidden";
+    labelSpan.style.textOverflow = "ellipsis";
+    labelSpan.style.whiteSpace = "nowrap";
+
+    const caret = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    caret.setAttribute("viewBox", "0 0 24 24");
+    caret.setAttribute("fill", "none");
+    caret.setAttribute("stroke", "currentColor");
+    caret.setAttribute("stroke-width", "2");
+    caret.setAttribute("class", "oy-cselect-caret");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "m6 9 6 6 6-6");
+    caret.appendChild(path);
+
+    trigger.appendChild(labelSpan);
+    trigger.appendChild(caret);
+
+    const menu = document.createElement("div");
+    menu.className = "oy-cselect-menu";
+    menu.setAttribute("role", "listbox");
+    menu.style.display = "none";
+
+    function syncLabel() {
+      const opt = sel.options[sel.selectedIndex];
+      labelSpan.textContent = opt ? opt.textContent : "";
+    }
+
+    function closeMenu() {
+      wrap.dataset.open = "false";
+      trigger.setAttribute("aria-expanded", "false");
+      menu.style.display = "none";
+      if (menu.parentNode === document.body) {
+        document.body.removeChild(menu);
+      }
+    }
+
+    function openMenu() {
+      if (sel.disabled) return;
+      menu.textContent = "";
+      Array.from(sel.options).forEach((opt) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "oy-cselect-opt";
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", opt.value === sel.value ? "true" : "false");
+        btn.textContent = opt.textContent || "";
+        if (opt.disabled) btn.disabled = true;
+        btn.onclick = () => {
+          sel.value = opt.value;
+          syncLabel();
+          sel.dispatchEvent(new Event("input", { bubbles: true }));
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          closeMenu();
+          trigger.focus();
+        };
+        menu.appendChild(btn);
+      });
+      const rect = trigger.getBoundingClientRect();
+      menu.style.width = Math.max(rect.width, 160) + "px";
+      menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 160) - 8)) + "px";
+      const spaceBelow = window.innerHeight - rect.bottom;
+      if (spaceBelow < 220 && rect.top > 220) {
+        menu.style.top = Math.max(8, rect.top - Math.min(240, sel.options.length * 36 + 12) - 4) + "px";
+      } else {
+        menu.style.top = Math.min(window.innerHeight - 120, rect.bottom + 4) + "px";
+      }
+      document.body.appendChild(menu);
+      menu.style.display = "block";
+      wrap.dataset.open = "true";
+      trigger.setAttribute("aria-expanded", "true");
+    }
+
+    trigger.onclick = () => {
+      if (wrap.dataset.open === "true") closeMenu();
+      else openMenu();
+    };
+    trigger.onkeydown = (e) => {
+      if (e.key === "Escape") closeMenu();
+      if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+        if (wrap.dataset.open !== "true") {
+          e.preventDefault();
+          openMenu();
+        }
+      }
+    };
+    document.addEventListener("mousedown", (e) => {
+      if (wrap.dataset.open === "true" && !wrap.contains(e.target) && !menu.contains(e.target)) {
+        closeMenu();
+      }
+    });
+    window.addEventListener("scroll", closeMenu, true);
+    sel.addEventListener("change", syncLabel);
+
+    sel.style.position = "absolute";
+    sel.style.opacity = "0";
+    sel.style.pointerEvents = "none";
+    sel.style.width = "1px";
+    sel.style.height = "1px";
+    sel.tabIndex = -1;
+
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    wrap.appendChild(trigger);
+    syncLabel();
+  }
+
+  function scan() {
+    document.querySelectorAll("select").forEach(upgradeSelect);
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", scan);
+  } else {
+    scan();
+  }
+  new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+})();
 `;

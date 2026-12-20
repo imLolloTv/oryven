@@ -1,5 +1,15 @@
 import type { LibraryStatus, TvEpisode, TvSeasonSummary } from "@oryven/shared";
-import { Badge, Button, DatePicker, Dialog, Input, Select, Skeleton, useToast } from "@oryven/ui";
+import {
+  Badge,
+  Button,
+  DatePicker,
+  Dialog,
+  Input,
+  Select,
+  Skeleton,
+  TimePicker,
+  useToast,
+} from "@oryven/ui";
 import { Calendar, Check, Clock, HelpCircle, Repeat } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext.tsx";
@@ -303,10 +313,10 @@ export function LogActivityModal({
                     locale={locale}
                     aria-label={t("logModal.pickDate")}
                   />
-                  <Input
-                    type="time"
+                  <TimePicker
                     value={timeValue}
-                    onChange={(e) => setTimeValue(e.target.value)}
+                    onChange={setTimeValue}
+                    locale={locale}
                     aria-label={locale === "it" ? "Ora (opzionale)" : "Time (optional)"}
                     placeholder="HH:MM"
                     className="sm:w-32"

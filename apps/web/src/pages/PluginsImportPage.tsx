@@ -69,6 +69,8 @@ export function PluginsImportPage() {
   }, [loadJobs]);
 
   const isAdmin = user?.role === "ADMIN" || (user?.role as string | undefined) === "OWNER";
+  // Only list standalone plugin pages (e.g. settings/configuration), excluding contextual slots (#165)
+  const visibleExtensions = extensions.filter((ext) => ext.point === "settings.page");
 
   return (
     <div className="mx-auto max-w-4xl space-y-7">
@@ -90,7 +92,7 @@ export function PluginsImportPage() {
         <CardContent>
           {loadingExtensions ? (
             <Skeleton className="h-24 w-full rounded-xl" />
-          ) : extensions.length === 0 ? (
+          ) : visibleExtensions.length === 0 ? (
             <EmptyState
               compact
               icon={<Puzzle className="h-5 w-5" />}
@@ -110,7 +112,7 @@ export function PluginsImportPage() {
             />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              {extensions.map((ext) => {
+              {visibleExtensions.map((ext) => {
                 const targetPath = `/plugins/${encodeURIComponent(ext.pluginId)}/${encodeURIComponent(ext.id)}`;
                 return (
                   <Link
@@ -119,10 +121,7 @@ export function PluginsImportPage() {
                     className="group flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 transition-colors hover:border-accent/40 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-ink">{ext.title}</span>
-                        <Badge variant="neutral">{ext.point}</Badge>
-                      </div>
+                      <span className="block text-sm font-semibold text-ink">{ext.title}</span>
                       <p className="text-xs text-ink-secondary">
                         {ext.description ?? ext.pluginDescription ?? ext.pluginName}
                       </p>

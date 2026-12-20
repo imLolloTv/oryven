@@ -35,7 +35,7 @@ import {
   type PluginChangelogEntry,
 } from "./installer.ts";
 import { createPluginStorageApi, dispatchPluginCustomRoute } from "./runtime.ts";
-import { ORYVEN_PLUGIN_THEME_CSS } from "./theme.ts";
+import { ORYVEN_PLUGIN_THEME_CSS, ORYVEN_PLUGIN_UI_KIT_JS } from "./theme.ts";
 import {
   checkAllGitHubPluginUpdates,
   getStoredGitHubSettings,
@@ -136,10 +136,17 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     );
   });
 
-  // ── Shared Oryven Plugin Theme Stylesheet ──────────────────────────────────
+  // ── Shared Oryven Plugin Theme Stylesheet & Custom Dropdown UI Kit (#164) ─
   app.get("/api/v1/plugins/theme.css", (c) => {
     return c.body(ORYVEN_PLUGIN_THEME_CSS, 200, {
       "content-type": "text/css; charset=utf-8",
+      "cache-control": "no-cache",
+    });
+  });
+
+  app.get("/api/v1/plugins/ui-kit.js", (c) => {
+    return c.body(ORYVEN_PLUGIN_UI_KIT_JS, 200, {
+      "content-type": "application/javascript; charset=utf-8",
       "cache-control": "no-cache",
     });
   });
@@ -333,8 +340,22 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
 
     try {
       const content = await readFile(targetFile);
-      const mime =
-        ASSET_MIME_TYPES[extname(targetFile).toLowerCase()] ?? "application/octet-stream";
+      const ext = extname(targetFile).toLowerCase();
+      const mime = ASSET_MIME_TYPES[ext] ?? "application/octet-stream";
+      if (ext === ".html") {
+        let html = content.toString("utf8");
+        if (!html.includes("/api/v1/plugins/ui-kit.js")) {
+          const injectTag = '<script src="/api/v1/plugins/ui-kit.js" defer></script>';
+          html = html.includes("</body>")
+            ? html.replace("</body>", `${injectTag}</body>`)
+            : `${html}${injectTag}`;
+        }
+        return c.body(html, 200, {
+          "content-type": mime,
+          "cache-control": "no-cache",
+          "x-content-type-options": "nosniff",
+        });
+      }
       return c.body(content, 200, {
         "content-type": mime,
         "cache-control": "no-cache",
@@ -452,8 +473,22 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
 
     try {
       const content = await readFile(targetFile);
-      const mime =
-        ASSET_MIME_TYPES[extname(targetFile).toLowerCase()] ?? "application/octet-stream";
+      const ext = extname(targetFile).toLowerCase();
+      const mime = ASSET_MIME_TYPES[ext] ?? "application/octet-stream";
+      if (ext === ".html") {
+        let html = content.toString("utf8");
+        if (!html.includes("/api/v1/plugins/ui-kit.js")) {
+          const injectTag = '<script src="/api/v1/plugins/ui-kit.js" defer></script>';
+          html = html.includes("</body>")
+            ? html.replace("</body>", `${injectTag}</body>`)
+            : `${html}${injectTag}`;
+        }
+        return c.body(html, 200, {
+          "content-type": mime,
+          "cache-control": "no-cache",
+          "x-content-type-options": "nosniff",
+        });
+      }
       return c.body(content, 200, {
         "content-type": mime,
         "cache-control": "no-cache",

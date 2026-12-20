@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Logger } from "@oryven/config";
 import type { OryvenDatabase } from "@oryven/database";
@@ -153,7 +154,17 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
         allowedOrigins: [options.appUrl, ...corsOrigins],
       }),
     );
-    app.use("/api/v1/*", createRealtimeMutationMiddleware());
+    app.use(
+      "/api/v1/*",
+      createRealtimeMutationMiddleware({
+        db: options.db,
+        pluginsRootDir: resolve(
+          options.dataDir ?? process.env.DATA_DIR ?? "/var/lib/oryven",
+          "plugins",
+        ),
+        logger: options.logger,
+      }),
+    );
 
     const authService = new AuthService({
       db: options.db,

@@ -37,7 +37,10 @@ export function PluginExtensionPage() {
   const { pluginId, extensionId } = useParams<{ pluginId: string; extensionId?: string }>();
   const { extensions, loading } = usePluginUiExtensions();
   const matched = extensions.find(
-    (ext) => ext.pluginId === pluginId && (!extensionId || ext.id === extensionId),
+    (ext) =>
+      ext.pluginId === pluginId &&
+      (ext.point === "settings.page" || ext.point === "navigation.item") &&
+      (!extensionId || ext.id === extensionId),
   );
   useDocumentTitle(matched?.title);
 
@@ -148,19 +151,11 @@ export function PluginExtensionPage() {
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Out-of-process Plugin Extension</CardTitle>
-            <CardDescription>
-              Registered at slot <code>{matched.point}</code> by plugin{" "}
-              <code>{matched.pluginId}</code>.
-            </CardDescription>
+            <CardTitle className="text-base">{matched.title}</CardTitle>
+            <CardDescription>{matched.pluginName}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm text-ink-secondary">
-            <p>
-              This plugin operates out-of-process against <code>/api/v1</code> using its scoped
-              bearer token. To render an interactive UI inside Oryven, bundle a UI page (e.g.{" "}
-              <code>ui/index.html</code>) and declare <code>entryPath</code> (or an HTTPS{" "}
-              <code>entryUrl</code>) on this extension in <code>oryven-plugin.json</code>.
-            </p>
+            <p>{matched.description ?? matched.pluginDescription ?? t("plugins.notFoundDesc")}</p>
           </CardContent>
         </Card>
       )}
