@@ -559,6 +559,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/watches/progress" && method === "GET") {
         return route.fulfill({ json: { items: [] } });
       }
+      if (url.pathname === "/api/v1/admin/plugins" && method === "GET") {
+        return route.fulfill({ json: { items: [], auditLogs: [] } });
+      }
       if (url.pathname === "/api/v1/watches" && method === "GET") {
         return route.fulfill({
           json: {
@@ -1112,6 +1115,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       }
       if (url.pathname === "/api/v1/watches/progress" && method === "GET") {
         return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/admin/plugins" && method === "GET") {
+        return route.fulfill({ json: { items: [], auditLogs: [] } });
       }
       if (url.pathname === "/api/v1/watches" && method === "GET") {
         return route.fulfill({
