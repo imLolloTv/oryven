@@ -724,6 +724,7 @@ export function MovieDetailPage() {
         mode="movie"
         title={movie.title}
         currentStatus={detail?.libraryEntry?.status ?? null}
+        defaultIsRewatch={watchCount > 0}
         onLogWatch={async (payload) => {
           const targetId = await ensureImportedLocalId();
           await apiClient.logActivity({
