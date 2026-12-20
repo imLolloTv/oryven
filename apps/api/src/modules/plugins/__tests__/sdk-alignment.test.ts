@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { OryvenDatabase } from "@oryven/database";
 import {
@@ -16,7 +16,9 @@ import { registerPluginsRoutes } from "../routes.ts";
 
 describe("Plugin SDK version alignment & scaffold installability", () => {
   it("keeps packages/plugin-sdk/package.json version aligned with PLUGIN_SDK_VERSION", () => {
-    const pkgPath = resolve(process.cwd(), "../../packages/plugin-sdk/package.json");
+    const pkgPath = fileURLToPath(
+      new URL("../../../../../../packages/plugin-sdk/package.json", import.meta.url),
+    );
     const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { version?: string };
     expect(pkg.version).toBe(PLUGIN_SDK_VERSION);
     expect(PLUGIN_SDK_VERSION).toBe("0.2.0");
