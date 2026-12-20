@@ -83,6 +83,13 @@ export const statisticsMonthlyBucketSchema = z.object({
   minutesWatched: z.number().int().nonnegative(),
 });
 
+export const statisticsDailyActivityBucketSchema = z.object({
+  date: z.string(), // YYYY-MM-DD
+  watches: z.number().int().nonnegative(),
+  minutes: z.number().int().nonnegative(),
+});
+export type StatisticsDailyActivityBucket = z.infer<typeof statisticsDailyActivityBucketSchema>;
+
 export const statisticsTimeOfDayBucketSchema = z.object({
   bucket: z.enum(["night", "morning", "afternoon", "evening"]),
   label: z.string(),
@@ -173,6 +180,7 @@ export const statisticsOverviewResponseSchema = z.object({
   }),
   topGenres: z.array(statisticsGenreBucketSchema),
   monthlyTimeline: z.array(statisticsMonthlyBucketSchema),
+  dailyActivity: z.array(statisticsDailyActivityBucketSchema).optional(),
   timeOfDay: z.array(statisticsTimeOfDayBucketSchema).optional(),
   rankings: z
     .object({

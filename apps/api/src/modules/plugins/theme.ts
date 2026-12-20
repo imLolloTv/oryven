@@ -6,19 +6,21 @@
 export const ORYVEN_PLUGIN_THEME_CSS = `:root {
   color-scheme: dark;
   --oy-canvas: #0e0e10;
-  --oy-canvas-subtle: #131317;
-  --oy-surface: #18181d;
-  --oy-surface-hover: #202027;
+  --oy-canvas-subtle: #141417;
+  --oy-surface: #18181b;
+  --oy-surface-elevated: #222226;
+  --oy-surface-hover: #2a2a2f;
   --oy-border: rgba(244, 244, 245, 0.09);
   --oy-border-strong: rgba(244, 244, 245, 0.16);
   --oy-ink: #f4f4f5;
   --oy-ink-secondary: #a1a1aa;
-  --oy-ink-muted: #71717a;
+  --oy-ink-muted: #8e8e98;
   --oy-accent: #3b82f6;
-  --oy-accent-hover: #2563eb;
-  --oy-accent-soft: rgba(59, 130, 246, 0.14);
-  --oy-success: #22c55e;
-  --oy-success-soft: rgba(34, 197, 94, 0.14);
+  --oy-accent-hover: #60a5fa;
+  --oy-accent-active: #2563eb;
+  --oy-accent-soft: rgba(59, 130, 246, 0.16);
+  --oy-success: #34d399;
+  --oy-success-soft: rgba(52, 211, 153, 0.14);
   --oy-warning: #f59e0b;
   --oy-warning-soft: rgba(245, 158, 11, 0.14);
   --oy-danger: #ef4444;
@@ -95,24 +97,6 @@ html, body {
   gap: 12px;
 }
 
-.oy-input,
-select.oy-input {
-  width: 100%;
-  height: 38px;
-  padding: 0 12px;
-  border-radius: var(--oy-radius-sm);
-  border: 1px solid var(--oy-border-strong);
-  background: var(--oy-canvas-subtle);
-  color: var(--oy-ink);
-  font: inherit;
-  font-size: 13px;
-}
-
-.oy-input:focus {
-  outline: none;
-  border-color: var(--oy-accent);
-}
-
 label {
   font-size: 12.5px;
   font-weight: 500;
@@ -155,6 +139,111 @@ label {
 .oy-btn-primary:hover:not(:disabled) {
   background: var(--oy-accent-hover);
   border-color: var(--oy-accent-hover);
+}
+
+.oy-btn-primary:active:not(:disabled) {
+  background: var(--oy-accent-active);
+  border-color: var(--oy-accent-active);
+}
+
+.oy-btn:focus-visible {
+  outline: 2px solid var(--oy-accent);
+  outline-offset: 2px;
+}
+
+.oy-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.oy-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--oy-ink-secondary);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+select,
+textarea,
+.oy-input,
+.oy-select,
+.oy-textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: var(--oy-radius-sm);
+  border: 1px solid rgba(244, 244, 245, 0.11);
+  background: var(--oy-canvas-subtle);
+  color: var(--oy-ink);
+  font-family: var(--oy-font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+textarea,
+.oy-textarea {
+  min-height: 88px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"])::placeholder,
+textarea::placeholder,
+.oy-input::placeholder,
+.oy-textarea::placeholder {
+  color: var(--oy-ink-muted);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled),
+.oy-input:hover:not(:disabled),
+.oy-select:hover:not(:disabled),
+.oy-textarea:hover:not(:disabled) {
+  border-color: rgba(244, 244, 245, 0.22);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
+select:focus,
+textarea:focus,
+.oy-input:focus,
+.oy-select:focus,
+.oy-textarea:focus {
+  outline: none;
+  border-color: rgba(59, 130, 246, 0.8);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):disabled,
+select:disabled,
+textarea:disabled,
+.oy-input:disabled,
+.oy-select:disabled,
+.oy-textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+input[readonly],
+.oy-input[readonly] {
+  color: var(--oy-ink-secondary);
+}
+
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"],
+.oy-input-error {
+  border-color: rgba(239, 68, 68, 0.65);
+}
+
+input[aria-invalid="true"]:focus,
+select[aria-invalid="true"]:focus,
+textarea[aria-invalid="true"]:focus,
+.oy-input-error:focus {
+  border-color: var(--oy-danger);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
 }
 
 .oy-dropzone {

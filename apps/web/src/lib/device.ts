@@ -73,3 +73,30 @@ export function detectSessionDevice(userAgent: string | null | undefined): Sessi
 
   return { type, browser, os, label };
 }
+
+/**
+ * Detects constrained hardware or user data/motion saving preferences (#141)
+ * so heavy blur effects and non-essential animations downgrade automatically.
+ */
+export function isLowPowerDevice(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return false;
+  }
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    return true;
+  }
+  const nav = navigator as Navigator & {
+    deviceMemory?: number;
+    connection?: { saveData?: boolean };
+  };
+  if (nav.connection?.saveData) {
+    return true;
+  }
+  if (typeof nav.hardwareConcurrency === "number" && nav.hardwareConcurrency > 0 && nav.hardwareConcurrency <= 4) {
+    return true;
+  }
+  if (typeof nav.deviceMemory === "number" && nav.deviceMemory > 0 && nav.deviceMemory <= 4) {
+    return true;
+  }
+  return false;
+}

@@ -5,9 +5,11 @@ import {
   isDateInFuture,
   type LibraryEntry,
   type NextUpItem,
+  type PlaybackProgressEntry,
   type StatisticsOverviewResponse,
 } from "@oryven/shared";
 import {
+  AnimatedNumber,
   Badge,
   Button,
   buttonVariants,
@@ -27,6 +29,7 @@ import {
   Compass,
   Film,
   Library,
+  MonitorPlay,
   PlayCircle,
   Plus,
   Repeat,
@@ -44,7 +47,9 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
+  extractActivitySource,
   formatDisplayDate,
+  formatDisplayDateTime,
   formatEpisodeCode,
   formatReleaseYear,
   formatRuntime,
@@ -109,6 +114,7 @@ export function OverviewPage() {
   const [watchlistItems, setWatchlistItems] = useState<LibraryEntry[]>([]);
   const [recentWatches, setRecentWatches] = useState<ActivityEntry[]>([]);
   const [allActivities, setAllActivities] = useState<ActivityEntry[]>([]);
+  const [playbackProgressItems, setPlaybackProgressItems] = useState<PlaybackProgressEntry[]>([]);
   const [yearStats, setYearStats] = useState<StatisticsOverviewResponse | null>(null);
   const [trendingItems, setTrendingItems] = useState<DiscoverItem[]>([]);
   const [trendingLoading, setTrendingLoading] = useState(true);
@@ -123,21 +129,30 @@ export function OverviewPage() {
     setLoading(true);
     setHomeError(null);
     try {
-      const [allLib, inProgressRes, nextUpRes, completedRes, watchlistRes, activityRes, statsRes] =
-        await Promise.all([
-          apiClient.listLibrary({ page: 1, pageSize: 1 }),
-          apiClient.listLibrary({
-            page: 1,
-            pageSize: 6,
-            status: "in_progress",
-            sort: "updated_desc",
-          }),
-          apiClient.getNextUp(),
-          apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
-          apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
-          apiClient.listActivities({ page: 1, pageSize: 100 }),
-          apiClient.getStatistics({ range: "365d" }).catch(() => null),
-        ]);
+      const [
+        allLib,
+        inProgressRes,
+        nextUpRes,
+        completedRes,
+        watchlistRes,
+        activityRes,
+        statsRes,
+        progressRes,
+      ] = await Promise.all([
+        apiClient.listLibrary({ page: 1, pageSize: 1 }),
+        apiClient.listLibrary({
+          page: 1,
+          pageSize: 24,
+          status: "in_progress",
+          sort: "updated_desc",
+        }),
+        apiClient.getNextUp(),
+        apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
+        apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
+        apiClient.listActivities({ page: 1, pageSize: 12 }),
+        apiClient.getStatistics({ range: "365d" }).catch(() => null),
+        apiClient.listPlaybackProgress().catch(() => ({ items: [] })),
+      ]);
 
       setInProgressItems(inProgressRes.items);
       setNextUpItems(nextUpRes.items);
@@ -146,6 +161,7 @@ export function OverviewPage() {
       setAllActivities(activityRes.items);
       setRecentWatches(activityRes.items.slice(0, 6));
       setYearStats(statsRes);
+      setPlaybackProgressItems(progressRes.items);
       setCounts({
         total: allLib.pagination.totalItems,
         completed: completedRes.pagination.totalItems,
@@ -394,13 +410,23 @@ export function OverviewPage() {
 
       {/* Continue Watching */}
       {(() => {
-        const upcomingShowIds = new Set(upcomingNextUp.map((u) => u.mediaItemId));
-        const continuableInProgress = inProgressItems.filter(
-          (entry) =>
-            entry.status !== "dropped" &&
-            !upcomingShowIds.has(entry.mediaItemId) &&
-            !isDateInFuture(entry.mediaItem?.releaseDate),
-        );
+        const nextUpByMediaId = new Map(nextUpItems.map((item) => [item.mediaItemId, item]));
+        const movieProgressByMediaId = new Map<string, PlaybackProgressEntry>();
+        for (const p of playbackProgressItems) {
+          if (!p.tvEpisodeId) {
+            movieProgressByMediaId.set(p.mediaItemId, p);
+          }
+        }
+        const continuableInProgress = inProgressItems
+          .filter((entry) => {
+            if (entry.status === "dropped") return false;
+            if (isDateInFuture(entry.mediaItem?.releaseDate)) return false;
+            if (entry.mediaItem?.mediaType === "tv_show") {
+              return nextUpByMediaId.has(entry.mediaItemId);
+            }
+            return true;
+          })
+          .slice(0, 6);
         const upcomingTrackedMedia = [
           ...inProgressItems.filter((entry) => isDateInFuture(entry.mediaItem?.releaseDate)),
           ...watchlistItems.filter(
@@ -429,16 +455,34 @@ export function OverviewPage() {
                     ))}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                  <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                     {continuableInProgress.map((entry) => {
                       const media = entry.mediaItem;
                       const year = formatReleaseYear(media?.releaseDate);
+                      const nextUpMatch = nextUpByMediaId.get(entry.mediaItemId);
+                      const epProgressPct =
+                        nextUpMatch?.nextEpisode.playbackProgress?.progressPercent ?? 0;
+                      const movieProgressPct =
+                        movieProgressByMediaId.get(entry.mediaItemId)?.progressPercent ?? 0;
+                      const cardProgressPercent =
+                        media?.mediaType === "tv_show"
+                          ? epProgressPct > 0
+                            ? epProgressPct
+                            : (entry.progress?.completionPercentage ?? undefined)
+                          : movieProgressPct > 0
+                            ? movieProgressPct
+                            : undefined;
                       const subtitle =
                         media?.mediaType === "tv_show" && entry.progress
-                          ? t("home.epsShort", {
-                              watched: entry.progress.watchedEpisodes,
-                              total: entry.progress.totalEpisodes,
-                            })
+                          ? epProgressPct > 0
+                            ? `${formatEpisodeCode(
+                                nextUpMatch?.nextEpisode.seasonNumber ?? 1,
+                                nextUpMatch?.nextEpisode.episodeNumber ?? 1,
+                              )} · ${epProgressPct}%`
+                            : t("home.epsShort", {
+                                watched: entry.progress.watchedEpisodes,
+                                total: entry.progress.totalEpisodes,
+                              })
                           : [year, formatRuntime(media?.runtimeMinutes)]
                               .filter(Boolean)
                               .join(" · ") || t("common.inProgress");
@@ -453,6 +497,7 @@ export function OverviewPage() {
                           rating={entry.rating}
                           status={entry.status}
                           inWatchlist={entry.inWatchlist}
+                          progressPercent={cardProgressPercent}
                         />
                       );
                     })}
@@ -547,49 +592,58 @@ export function OverviewPage() {
             />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {recentWatches.map((entry) => (
-                <Link
-                  key={entry.id}
-                  to={mediaDetailPath(entry.mediaItemId, entry.mediaItem?.mediaType)}
-                  className="group flex items-center gap-3.5 rounded-xl border border-ink/[0.08] bg-surface p-3 transition-colors duration-150 hover:border-ink/[0.16] hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
-                >
-                  <div className="w-12 shrink-0">
-                    <MediaPoster
-                      src={entry.mediaItem?.posterUrl}
-                      alt={entry.mediaItem?.title ?? t("home.untitled")}
-                      mediaType={normalizeDisplayMediaType(entry.mediaItem?.mediaType)}
-                      size="compact"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="truncate text-sm font-medium text-ink group-hover:text-accent-hover">
-                        {entry.mediaItem?.title ?? t("home.untitled")}
-                      </h3>
-                      {entry.episode && (
-                        <Badge variant="info">
-                          {formatEpisodeCode(
-                            entry.episode.seasonNumber,
-                            entry.episode.episodeNumber,
-                          )}
-                        </Badge>
-                      )}
-                      {entry.isRewatch && (
-                        <Badge variant="accent">
-                          <Repeat className="h-2.5 w-2.5" />
-                          {t("history.rewatch")}
-                        </Badge>
+              {recentWatches.map((entry) => {
+                const { source, cleanNotes } = extractActivitySource(entry);
+                return (
+                  <Link
+                    key={entry.id}
+                    to={mediaDetailPath(entry.mediaItemId, entry.mediaItem?.mediaType)}
+                    className="group flex items-center gap-3.5 rounded-xl border border-ink/[0.08] bg-surface p-3 transition-colors duration-150 hover:border-ink/[0.16] hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                  >
+                    <div className="w-12 shrink-0">
+                      <MediaPoster
+                        src={entry.mediaItem?.posterUrl}
+                        alt={entry.mediaItem?.title ?? t("home.untitled")}
+                        mediaType={normalizeDisplayMediaType(entry.mediaItem?.mediaType)}
+                        size="compact"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="truncate text-sm font-medium text-ink group-hover:text-accent-hover">
+                          {entry.mediaItem?.title ?? t("home.untitled")}
+                        </h3>
+                        {entry.episode && (
+                          <Badge variant="info">
+                            {formatEpisodeCode(
+                              entry.episode.seasonNumber,
+                              entry.episode.episodeNumber,
+                            )}
+                          </Badge>
+                        )}
+                        {source && (
+                          <Badge variant="neutral">
+                            <MonitorPlay className="h-2.5 w-2.5" />
+                            {source}
+                          </Badge>
+                        )}
+                        {entry.isRewatch && (
+                          <Badge variant="accent">
+                            <Repeat className="h-2.5 w-2.5" />
+                            {t("history.rewatch")}
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-ink-secondary tabular-nums">
+                        {formatDisplayDateTime(entry.watchedAt)}
+                      </p>
+                      {cleanNotes && (
+                        <p className="truncate text-xs text-ink-muted">{cleanNotes}</p>
                       )}
                     </div>
-                    <p className="text-xs text-ink-secondary tabular-nums">
-                      {formatDisplayDate(entry.watchedAt)}
-                    </p>
-                    {entry.notes && (
-                      <p className="truncate text-xs text-ink-muted">{entry.notes}</p>
-                    )}
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
           )}
         </section>
@@ -698,7 +752,7 @@ export function OverviewPage() {
                 <div>
                   <div className="text-xs text-ink-secondary">{stat.label}</div>
                   <div className="mt-0.5 text-xl font-semibold tracking-tight text-ink tabular-nums">
-                    {loading ? "—" : stat.value.toLocaleString()}
+                    {loading ? "—" : <AnimatedNumber value={stat.value} />}
                   </div>
                 </div>
                 <Icon className={`h-4 w-4 ${stat.tone} opacity-85 group-hover:opacity-100`} />
@@ -713,6 +767,7 @@ export function OverviewPage() {
         <section aria-label={t("home.yourActivity")}>
           <ActivityHeatmapCard
             activities={allActivities}
+            dailyActivity={yearStats?.dailyActivity ?? null}
             completedCount={counts.completed}
             serverStats={
               yearStats

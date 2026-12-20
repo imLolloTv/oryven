@@ -83,6 +83,7 @@ function toActivityDto(
     tvEpisodeId: row.tvEpisodeId ?? null,
     watchedAt: row.watchedAt ? row.watchedAt.toISOString() : null,
     isRewatch: row.isRewatch,
+    source: row.source ?? null,
     notes: row.notes,
     idempotencyKey: row.idempotencyKey,
     ...(media ? { mediaItem: media } : {}),
@@ -329,16 +330,20 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
           }
         }
 
+        const allNextEpisodeIds = [
+          ...nextEpisodeIds,
+          ...upcomingResults.map((u) => u.nextEpisode.id),
+        ];
         const [epLocMap, progressRows] = await Promise.all([
           ensureEpisodesLocalizedFromTmdb(deps.db, deps.tmdb, epLocalizationTargets, locale),
-          nextEpisodeIds.length > 0
+          allNextEpisodeIds.length > 0
             ? tx
                 .select()
                 .from(userPlaybackProgress)
                 .where(
                   and(
                     eq(userPlaybackProgress.userId, auth.user.id),
-                    inArray(userPlaybackProgress.tvEpisodeId, nextEpisodeIds),
+                    inArray(userPlaybackProgress.tvEpisodeId, allNextEpisodeIds),
                   ),
                 )
             : Promise.resolve([]),
@@ -368,6 +373,7 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
         for (const item of upcomingResults) {
           const epLoc = epLocMap.get(item.nextEpisode.id);
           if (epLoc?.name) item.nextEpisode.name = epLoc.name;
+          item.nextEpisode.playbackProgress = progressByEpId.get(item.nextEpisode.id) ?? null;
         }
 
         return { items: readyResults, upcoming: upcomingResults };
@@ -785,6 +791,7 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
             tvEpisodeId: input.tvEpisodeId ?? null,
             watchedAt: resolvedWatchedAt,
             isRewatch,
+            source: input.source ?? null,
             notes: input.notes ?? null,
             idempotencyKey: idempotencyKey ?? null,
           })
@@ -917,6 +924,7 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
               ? { watchedAt: input.watchedAt === null ? null : new Date(input.watchedAt) }
               : {}),
             ...(input.isRewatch !== undefined ? { isRewatch: input.isRewatch } : {}),
+            ...(input.source !== undefined ? { source: input.source } : {}),
             ...(input.notes !== undefined ? { notes: input.notes } : {}),
             updatedAt: new Date(),
           })
@@ -1076,6 +1084,7 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
               tvEpisodeId: item.tvEpisodeId ?? null,
               watchedAt: resolvedWatchedAt,
               isRewatch: resolvedIsRewatch,
+              source: item.source ?? null,
               notes: item.notes ?? null,
               idempotencyKey: item.idempotencyKey ?? null,
             })

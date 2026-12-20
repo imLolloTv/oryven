@@ -16,6 +16,7 @@
     "@oryven/shared": "workspace:*",
     "@oryven/ui": "workspace:*",
     "lucide-react": "^1.89.0",
+    "motion": "^15.0.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.5.0"

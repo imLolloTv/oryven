@@ -13,7 +13,16 @@ import {
   Textarea,
   useToast,
 } from "@oryven/ui";
-import { AlertCircle, Calendar, Clock, Compass, Pencil, Repeat, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  Calendar,
+  Clock,
+  Compass,
+  MonitorPlay,
+  Pencil,
+  Repeat,
+  Trash2,
+} from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
@@ -21,7 +30,8 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
-  formatDisplayDate,
+  extractActivitySource,
+  formatDisplayDateTime,
   formatEpisodeCode,
   formatReleaseYear,
   localDateInputToIso,
@@ -73,6 +83,7 @@ export function HistoryPage() {
   const [editDate, setEditDate] = useState("");
   const [editUnknownDate, setEditUnknownDate] = useState(false);
   const [editIsRewatch, setEditIsRewatch] = useState(false);
+  const [editSource, setEditSource] = useState("");
   const [editNotes, setEditNotes] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -104,7 +115,9 @@ export function HistoryPage() {
     setEditUnknownDate(isUnknown);
     setEditDate(isUnknown ? toLocalDateInputValue() : toLocalDateInputValue(parsed));
     setEditIsRewatch(entry.isRewatch);
-    setEditNotes(entry.notes ?? "");
+    const { source, cleanNotes } = extractActivitySource(entry);
+    setEditSource(source ?? "");
+    setEditNotes(cleanNotes ?? "");
   };
 
   const handleSaveEdit = async (event: FormEvent) => {
@@ -116,6 +129,7 @@ export function HistoryPage() {
       await apiClient.updateActivity(editingEntry.id, {
         watchedAt: editUnknownDate || !editDate.trim() ? null : localDateInputToIso(editDate),
         isRewatch: editIsRewatch,
+        source: editSource.trim() ? editSource.trim() : null,
         notes: editNotes.trim() ? editNotes.trim() : null,
       });
       setEditingEntry(null);
@@ -220,6 +234,7 @@ export function HistoryPage() {
               <ol className="relative space-y-3 border-l border-ink/[0.1] pl-5 sm:pl-6">
                 {group.entries.map((entry) => {
                   const year = formatReleaseYear(entry.mediaItem?.releaseDate);
+                  const { source, cleanNotes } = extractActivitySource(entry);
                   return (
                     <li
                       key={entry.id}
@@ -264,6 +279,12 @@ export function HistoryPage() {
                                   · {entry.episode.name}
                                 </Badge>
                               )}
+                              {source && (
+                                <Badge variant="neutral">
+                                  <MonitorPlay className="h-3 w-3" />
+                                  {source}
+                                </Badge>
+                              )}
                               {entry.isRewatch && (
                                 <Badge variant="accent">
                                   <Repeat className="h-3 w-3" />
@@ -276,14 +297,14 @@ export function HistoryPage() {
                               <Calendar className="h-3.5 w-3.5 text-ink-muted" />
                               <span>
                                 {entry.watchedAt
-                                  ? formatDisplayDate(entry.watchedAt)
+                                  ? formatDisplayDateTime(entry.watchedAt)
                                   : t("history.dateUnknown")}
                               </span>
                             </div>
 
-                            {entry.notes && (
+                            {cleanNotes && (
                               <p className="pt-0.5 text-xs leading-relaxed text-ink-subtle sm:text-sm">
-                                {entry.notes}
+                                {cleanNotes}
                               </p>
                             )}
                           </div>
@@ -374,6 +395,20 @@ export function HistoryPage() {
             />
             {t("logModal.isRewatch")}
           </label>
+
+          <div className="space-y-1.5">
+            <label htmlFor="edit-watch-source" className="block text-xs font-medium text-ink-subtle">
+              {t("logModal.where")}
+            </label>
+            <Input
+              id="edit-watch-source"
+              type="text"
+              maxLength={120}
+              value={editSource}
+              onChange={(e) => setEditSource(e.target.value)}
+              placeholder={t("logModal.wherePlaceholder")}
+            />
+          </div>
 
           <div className="space-y-1.5">
             <label htmlFor="edit-watch-notes" className="block text-xs font-medium text-ink-subtle">

@@ -3,14 +3,17 @@ import { cn } from "../utils.ts";
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   elevated?: boolean;
+  interactive?: boolean;
 }
 
-export function Card({ className, elevated = false, ...props }: CardProps) {
+export function Card({ className, elevated = false, interactive = false, ...props }: CardProps) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-ink/[0.09] transition-[border-color,background-color,box-shadow] duration-200 ease-out",
+        "rounded-xl border border-ink/[0.09] transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out",
         elevated ? "bg-surface shadow-[0_8px_24px_rgba(0,0,0,0.4)]" : "bg-surface",
+        interactive &&
+          "hover:-translate-y-0.5 hover:border-accent/35 hover:bg-surface-elevated hover:shadow-[0_12px_28px_rgba(0,0,0,0.48)]",
         className,
       )}
       {...props}
