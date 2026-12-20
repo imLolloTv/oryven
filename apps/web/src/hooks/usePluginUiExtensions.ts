@@ -1,4 +1,6 @@
+import type { DeclarativePluginUiDocument } from "@oryven/plugin-sdk";
 import { useCallback, useEffect, useState } from "react";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 export interface PluginUiExtensionItem {
   pluginId: string;
@@ -17,6 +19,8 @@ export interface PluginUiExtensionItem {
   route?: string;
   entryUrl?: string;
   entryPath?: string;
+  declarativeUi?: DeclarativePluginUiDocument;
+  uiSchemaPath?: string;
   adminOnly?: boolean;
 }
 
@@ -49,6 +53,8 @@ export function usePluginUiExtensions(enabled = true) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useRealtimeRefresh(["plugins"], refresh, enabled);
 
   return { extensions, loading, refresh };
 }

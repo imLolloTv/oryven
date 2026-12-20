@@ -27,6 +27,7 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { mediaDetailPath } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 type CalendarView = "agenda" | "month";
 
@@ -116,6 +117,8 @@ export function CalendarPage() {
   useEffect(() => {
     void loadCalendar();
   }, [loadCalendar]);
+
+  useRealtimeRefresh(["calendar", "library"], loadCalendar);
 
   const shiftMonth = (delta: number) => {
     const d = new Date(cursorYear, cursorMonth + delta, 1);

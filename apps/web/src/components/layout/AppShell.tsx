@@ -199,7 +199,11 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
   const navigate = useNavigate();
   const { t } = useI18n();
   const { extensions: pluginExtensions } = usePluginUiExtensions(Boolean(user));
-  const pluginNavItems = pluginExtensions.filter((ext) => ext.point === "navigation.item");
+  const pluginNavItems = pluginExtensions.filter(
+    (ext) =>
+      ext.point === "navigation.item" &&
+      Boolean(ext.declarativeUi || ext.entryPath || ext.entryUrl),
+  );
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);

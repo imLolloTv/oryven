@@ -11,6 +11,7 @@ import {
 } from "@oryven/ui";
 import { ArrowLeft, ExternalLink, Puzzle, ShieldCheck } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
+import { DeclarativePluginRenderer } from "../components/plugins/DeclarativePluginRenderer.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { usePluginUiExtensions } from "../hooks/usePluginUiExtensions.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -106,11 +107,11 @@ export function PluginExtensionPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Badge variant="success">
+          <Badge variant={matched.declarativeUi ? "accent" : "success"}>
             <ShieldCheck className="h-3 w-3" />
-            Sandboxed
+            {matched.declarativeUi ? "Native UI" : "Sandboxed"}
           </Badge>
-          {hasSandboxedEntry && matched.entryUrl && (
+          {hasSandboxedEntry && matched.entryUrl && !matched.declarativeUi && (
             <a
               href={matched.entryUrl}
               target="_blank"
@@ -124,7 +125,13 @@ export function PluginExtensionPage() {
         </div>
       </div>
 
-      {iframeSrc ? (
+      {matched.declarativeUi ? (
+        <DeclarativePluginRenderer
+          pluginId={matched.pluginId}
+          document={matched.declarativeUi}
+          context={{ locale }}
+        />
+      ) : iframeSrc ? (
         <div className="overflow-hidden rounded-2xl">
           <iframe
             title={`${matched.pluginName} — ${matched.title}`}

@@ -67,6 +67,7 @@ import {
   LIBRARY_STATUS_BADGE,
   LIBRARY_STATUS_LABELS,
 } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 function pickDefaultSeason(seasons: TvShowDetailResponse["seasons"]): number | null {
   const firstRegular = seasons.find((season) => season.seasonNumber > 0);
@@ -201,6 +202,13 @@ export function TvShowDetailPage() {
       void loadSeason(detail.item.id, selectedSeasonNumber);
     }
   }, [detail, selectedSeasonNumber, seasonCache, loadSeason]);
+
+  useRealtimeRefresh(["activity", "library", "media"], () => {
+    void loadShow();
+    if (detail?.item.id && selectedSeasonNumber !== null) {
+      void loadSeason(detail.item.id, selectedSeasonNumber, true);
+    }
+  });
 
   const ensureImportedLocalId = async (): Promise<string> => {
     if (detail) {

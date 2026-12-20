@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, extname, resolve, sep } from "node:path";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import {
@@ -9,15 +9,20 @@ import {
   pluginAuditLogs,
   withUserContext,
 } from "@oryven/database";
-import { validatePluginManifest } from "@oryven/plugin-sdk";
+import {
+  type CoreEventType,
+  validateDeclarativePluginUi,
+  validatePluginManifest,
+} from "@oryven/plugin-sdk";
 import { and, desc, eq } from "drizzle-orm";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv } from "../../types.ts";
 import { extractRequestIp, recordAuditLog } from "../audit/service.ts";
 import { constantTimeEqual, generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
+import { type RealtimeEventType, realtimeHub } from "../realtime/hub.ts";
 import { ORYVEN_PLUGIN_SDK_VERSION } from "./compatibility.ts";
 import {
   exchangeGitHubOAuthCode,
@@ -27,6 +32,7 @@ import {
   fetchGitHubUserProfile,
   listGitHubRepositories,
 } from "./installer.ts";
+import { createPluginStorageApi, dispatchPluginCustomRoute } from "./runtime.ts";
 import { ORYVEN_PLUGIN_THEME_CSS } from "./theme.ts";
 import {
   checkAllGitHubPluginUpdates,
@@ -39,6 +45,7 @@ export interface PluginsRoutesDeps {
   db: OryvenDatabase;
   tmdb: TmdbAdapterClient;
   requireAuth: MiddlewareHandler<AppEnv>;
+  resolveOptionalAuth?: (c: Context<AppEnv>) => Promise<{ userId: string; role: string } | null>;
   dataDir?: string;
   appUrl?: string;
   githubOAuthClientId?: string;
@@ -80,7 +87,39 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
   app.use("/api/v1/plugins/ui-extensions", deps.requireAuth);
   app.use("/api/v1/plugins/registry", deps.requireAuth);
   app.use("/api/v1/plugins/:pluginId/assets/*", deps.requireAuth);
+  app.use("/api/v1/plugins/:pluginId/config", deps.requireAuth);
   app.use("/api/v1/imports/*", deps.requireAuth);
+
+  // ── Custom Namespaced Plugin API Routes (/api/v1/p/:pluginId/*) (#137) ─────
+  app.all("/api/v1/p/:pluginId/*", async (c) => {
+    const pluginId = c.req.param("pluginId");
+    const prefix = `/api/v1/p/${pluginId}`;
+    const rawSubPath = c.req.path.slice(prefix.length) || "/";
+    const optionalUser = deps.resolveOptionalAuth ? await deps.resolveOptionalAuth(c) : null;
+    return dispatchPluginCustomRoute({
+      c,
+      db: deps.db,
+      pluginsRootDir,
+      pluginId,
+      subPath: rawSubPath,
+      userId: optionalUser?.userId ?? null,
+      userRole: optionalUser?.role ?? null,
+    });
+  });
+
+  app.all("/api/v1/p/:pluginId", async (c) => {
+    const pluginId = c.req.param("pluginId");
+    const optionalUser = deps.resolveOptionalAuth ? await deps.resolveOptionalAuth(c) : null;
+    return dispatchPluginCustomRoute({
+      c,
+      db: deps.db,
+      pluginsRootDir,
+      pluginId,
+      subPath: "/",
+      userId: optionalUser?.userId ?? null,
+      userRole: optionalUser?.role ?? null,
+    });
+  });
 
   // ── Optional Plugin Registry Metadata & Host SDK Version (#3) ──────────────
   app.get("/api/v1/plugins/registry", (c) => {
@@ -430,30 +469,22 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     }
   });
 
-  // ── Scoped Plugin Token Introspection (for out-of-process plugins) ─────────
-  app.get("/api/v1/plugins/self", async (c) => {
+  // ── Scoped Plugin Token Introspection & Out-of-Process APIs (#137) ─────────
+  async function authenticatePluginBearer(c: Context<AppEnv>) {
     const authHeader = c.req.header("authorization") ?? "";
     const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-    if (!match?.[1]) {
-      return c.json(
-        {
-          error: {
-            code: "UNAUTHORIZED",
-            message: "Plugin Bearer token required",
-            requestId: c.get("requestId"),
-          },
-        },
-        401,
-      );
-    }
-
+    if (!match?.[1]) return null;
     const tokenHash = await sha256Hex(match[1].trim());
     const [plugin] = await deps.db
       .select()
       .from(installedPlugins)
       .where(and(eq(installedPlugins.tokenHash, tokenHash), eq(installedPlugins.status, "active")))
       .limit(1);
+    return plugin ?? null;
+  }
 
+  app.get("/api/v1/plugins/self", async (c) => {
+    const plugin = await authenticatePluginBearer(c);
     if (!plugin) {
       return c.json(
         {
@@ -474,6 +505,205 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         version: plugin.version,
         status: plugin.status,
         approvedPermissions: plugin.approvedPermissions,
+      },
+      200,
+    );
+  });
+
+  app.get("/api/v1/plugins/self/storage", async (c) => {
+    const plugin = await authenticatePluginBearer(c);
+    if (!plugin) {
+      return c.json(
+        {
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Invalid plugin token",
+            requestId: c.get("requestId"),
+          },
+        },
+        401,
+      );
+    }
+    const approved = new Set(plugin.approvedPermissions);
+    if (!approved.has("storage.read")) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Permission 'storage.read' required",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+    const userId = c.req.query("userId")?.trim() || null;
+    const scope = userId ? "user" : "global";
+    const storage = createPluginStorageApi(deps.db, plugin.id, userId, approved);
+    const key = c.req.query("key")?.trim();
+    if (key) {
+      const value = await storage.get(key, scope);
+      return c.json({ key, value }, 200);
+    }
+    const items = await storage.list(c.req.query("prefix")?.trim(), scope);
+    return c.json({ items }, 200);
+  });
+
+  app.put("/api/v1/plugins/self/storage/:key", async (c) => {
+    const plugin = await authenticatePluginBearer(c);
+    if (!plugin) {
+      return c.json(
+        {
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Invalid plugin token",
+            requestId: c.get("requestId"),
+          },
+        },
+        401,
+      );
+    }
+    const approved = new Set(plugin.approvedPermissions);
+    if (!approved.has("storage.write")) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Permission 'storage.write' required",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { value?: unknown; userId?: string };
+    const userId =
+      typeof body.userId === "string" && body.userId.trim() ? body.userId.trim() : null;
+    const storage = createPluginStorageApi(deps.db, plugin.id, userId, approved);
+    const key = c.req.param("key");
+    try {
+      await storage.set(key, body.value ?? null, userId ? "user" : "global");
+      return c.json({ key, ok: true }, 200);
+    } catch (err) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: err instanceof Error ? err.message : "Failed to write plugin storage",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+  });
+
+  app.delete("/api/v1/plugins/self/storage/:key", async (c) => {
+    const plugin = await authenticatePluginBearer(c);
+    if (!plugin) {
+      return c.json(
+        {
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Invalid plugin token",
+            requestId: c.get("requestId"),
+          },
+        },
+        401,
+      );
+    }
+    const approved = new Set(plugin.approvedPermissions);
+    if (!approved.has("storage.write")) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Permission 'storage.write' required",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+    const userId = c.req.query("userId")?.trim() || null;
+    const storage = createPluginStorageApi(deps.db, plugin.id, userId, approved);
+    await storage.delete(c.req.param("key"), userId ? "user" : "global");
+    return c.body(null, 204);
+  });
+
+  app.post("/api/v1/plugins/self/events", async (c) => {
+    const plugin = await authenticatePluginBearer(c);
+    if (!plugin) {
+      return c.json(
+        {
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Invalid plugin token",
+            requestId: c.get("requestId"),
+          },
+        },
+        401,
+      );
+    }
+    const approved = new Set(plugin.approvedPermissions);
+    if (!approved.has("events.emit")) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Permission 'events.emit' required",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+    const body = (await c.req.json().catch(() => ({}))) as {
+      type?: CoreEventType;
+      userId?: string | null;
+      payload?: Record<string, unknown>;
+    };
+    const ev = realtimeHub.publish({
+      type: (body.type as RealtimeEventType) ?? "plugin.event",
+      userId: typeof body.userId === "string" ? body.userId : null,
+      payload: { ...(body.payload ?? {}), pluginId: plugin.id },
+    });
+    return c.json({ id: ev.id, seq: ev.seq }, 202);
+  });
+
+  // ── User-accessible Public Plugin Config (for Declarative Plugin UI #139) ──
+  app.get("/api/v1/plugins/:pluginId/config", async (c) => {
+    const pluginId = c.req.param("pluginId");
+    const [plugin] = await deps.db
+      .select({
+        id: installedPlugins.id,
+        status: installedPlugins.status,
+        manifestJson: installedPlugins.manifestJson,
+        configJson: installedPlugins.configJson,
+      })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.id, pluginId))
+      .limit(1);
+
+    if (!plugin || plugin.status !== "active") {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            message: "Plugin not found or inactive",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    return c.json(
+      {
+        pluginId: plugin.id,
+        config: readUserPluginConfig(plugin.manifestJson, plugin.configJson, {
+          includeSecrets: false,
+        }),
       },
       200,
     );
@@ -502,16 +732,55 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       const manifest = plugin.manifestJson as { uiExtensions?: Array<Record<string, unknown>> };
       for (const ext of manifest.uiExtensions ?? []) {
         if (ext.adminOnly === true && !isAdmin) continue;
+        let resolvedDeclarativeUi = ext.declarativeUi ?? undefined;
+        if (
+          !resolvedDeclarativeUi &&
+          typeof ext.uiSchemaPath === "string" &&
+          !ext.uiSchemaPath.includes("..") &&
+          !ext.uiSchemaPath.startsWith("/")
+        ) {
+          const pluginDir = resolve(pluginsRootDir, plugin.id);
+          const schemaFile = resolve(pluginDir, ext.uiSchemaPath);
+          if (schemaFile.startsWith(`${pluginDir}${sep}`)) {
+            try {
+              const rawText = await readFile(schemaFile, "utf8");
+              resolvedDeclarativeUi = validateDeclarativePluginUi(JSON.parse(rawText));
+            } catch {
+              // Invalid or missing declarative UI schema file: skip declarative payload
+            }
+          }
+        }
+        // Guard against stale/empty navigation items whose bundled entryPath no longer exists (#132)
+        if (ext.point === "navigation.item") {
+          const hasEntryPath =
+            typeof ext.entryPath === "string" &&
+            !ext.entryPath.includes("..") &&
+            !ext.entryPath.startsWith("/");
+          const hasEntryUrl =
+            typeof ext.entryUrl === "string" && ext.entryUrl.startsWith("https://");
+          if (!resolvedDeclarativeUi && !hasEntryUrl) {
+            if (!hasEntryPath) continue;
+            const pluginDir = resolve(pluginsRootDir, plugin.id);
+            const entryFile = resolve(pluginDir, ext.entryPath as string);
+            if (!entryFile.startsWith(`${pluginDir}${sep}`)) continue;
+            try {
+              await access(entryFile);
+            } catch {
+              continue;
+            }
+          }
+        }
         extensions.push({
           pluginId: plugin.id,
           pluginName: plugin.name,
           pluginVersion: plugin.version,
           pluginDescription: plugin.description,
           ...ext,
+          ...(resolvedDeclarativeUi ? { declarativeUi: resolvedDeclarativeUi } : {}),
         });
       }
     }
-    return c.json({ items: extensions }, 200);
+    return c.json({ items: extensions }, 200, { "cache-control": "no-store" });
   });
 
   // ── Admin Plugin Management Lifecycle ──────────────────────────────────────
@@ -1221,6 +1490,12 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       });
     });
 
+    realtimeHub.publish({
+      type: "plugin.updated",
+      userId: null,
+      payload: { pluginId, version: bundle.manifest.version, status: nextStatus },
+    });
+
     return c.json(
       {
         id: pluginId,
@@ -1604,6 +1879,12 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       });
     });
 
+    realtimeHub.publish({
+      type: "plugin.activated",
+      userId: null,
+      payload: { pluginId, version: manifest.version },
+    });
+
     void recordAuditLog(deps.db, {
       category: "plugins",
       action: "plugin.enabled",
@@ -1653,6 +1934,12 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       details: {},
     });
 
+    realtimeHub.publish({
+      type: "plugin.deactivated",
+      userId: null,
+      payload: { pluginId },
+    });
+
     void recordAuditLog(deps.db, {
       category: "plugins",
       action: "plugin.disabled",
@@ -1689,6 +1976,12 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       actorUserId: auth.user.id,
       action: "uninstall",
       details: { userMediaPreserved: true },
+    });
+
+    realtimeHub.publish({
+      type: "plugin.deactivated",
+      userId: null,
+      payload: { pluginId, uninstalled: true },
     });
 
     void recordAuditLog(deps.db, {

@@ -8,12 +8,20 @@ import { createApp } from "./app.ts";
 import { recordAuditLog } from "./modules/audit/service.ts";
 import { ensureInstanceBootstrapState } from "./modules/auth/bootstrap.ts";
 import { OpenIdClientProvider } from "./modules/auth/oidc.ts";
+import { AuthService } from "./modules/auth/service.ts";
 import { TmdbProviderAdapter } from "./modules/movies/tmdb.ts";
 import { checkAllGitHubPluginUpdates } from "./modules/plugins/updater.ts";
+import { realtimeHub } from "./modules/realtime/hub.ts";
+import {
+  authenticateRealtimeUpgrade,
+  type RealtimeWsData,
+  realtimeWebSocketHandlers,
+} from "./modules/realtime/routes.ts";
 import {
   buildAnonymousTelemetryPayload,
   dispatchTelemetryIfEnabled,
 } from "./modules/telemetry/service.ts";
+import { checkForCoreUpdate } from "./modules/updates/service.ts";
 
 const env = parseApiEnv();
 const logger = createLogger({
@@ -69,11 +77,51 @@ const app = createApp({
   githubOAuthClientSecret: env.GITHUB_OAUTH_CLIENT_SECRET,
 });
 
-const server = Bun.serve({
+const realtimeAuthService = new AuthService({
+  db: database.db,
+  oidcProvider,
+  publicRegistrationEnabled: env.PUBLIC_REGISTRATION_ENABLED,
+  sessionTtlSeconds: env.SESSION_TTL_SECONDS,
+  dataDir: env.ORYVEN_DATA_DIR,
+});
+
+const server = Bun.serve<RealtimeWsData>({
   hostname: env.API_HOST,
   port: env.API_PORT,
-  fetch: app.fetch,
+  async fetch(req, srv) {
+    const url = new URL(req.url);
+    if (
+      url.pathname === "/api/v1/realtime/ws" &&
+      req.headers.get("upgrade")?.toLowerCase() === "websocket"
+    ) {
+      const wsData = await authenticateRealtimeUpgrade(
+        req,
+        realtimeAuthService,
+        env.SESSION_COOKIE_NAME,
+      );
+      if (!wsData) {
+        return new Response("Unauthorized", { status: 401 });
+      }
+      if (srv.upgrade(req, { data: wsData })) {
+        return undefined;
+      }
+      return new Response("WebSocket upgrade failed", { status: 400 });
+    }
+    return app.fetch(req);
+  },
+  websocket: realtimeWebSocketHandlers,
 });
+
+const realtimeHeartbeatTimer = setInterval(() => {
+  if (realtimeHub.getStats().connectedClients > 0) {
+    realtimeHub.publish({
+      type: "system.ping",
+      userId: null,
+      payload: { ts: Date.now() },
+    });
+  }
+}, 25_000);
+realtimeHeartbeatTimer.unref?.();
 
 logger.info("api.started", {
   host: server.hostname,
@@ -160,6 +208,16 @@ async function runPeriodicPluginUpdateCheck(): Promise<void> {
   } catch {
     // Strictly fail-silent so network/GitHub outages never affect API availability
   }
+  try {
+    await checkForCoreUpdate({
+      db: database.db,
+      currentVersion: env.APP_VERSION,
+      onlyIfDue: true,
+      logger,
+    });
+  } catch {
+    // Strictly fail-silent
+  }
 }
 
 const pluginUpdatePollTimer = setInterval(
@@ -183,6 +241,7 @@ async function shutdown(signal: string): Promise<void> {
   clearInterval(telemetryTimer);
   clearInterval(pluginUpdatePollTimer);
   clearTimeout(pluginUpdateStartupTimer);
+  clearInterval(realtimeHeartbeatTimer);
   logger.info("api.shutting_down", { signal });
   server.stop(true);
   await database.close();

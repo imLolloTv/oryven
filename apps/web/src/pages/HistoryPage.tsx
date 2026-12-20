@@ -39,6 +39,7 @@ import {
   normalizeDisplayMediaType,
   toLocalDateInputValue,
 } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 function groupByMonth(
   items: readonly ActivityEntry[],
@@ -107,6 +108,8 @@ export function HistoryPage() {
   useEffect(() => {
     void loadHistory();
   }, [loadHistory]);
+
+  useRealtimeRefresh(["activity"], loadHistory);
 
   const openEditDialog = (entry: ActivityEntry) => {
     setEditingEntry(entry);

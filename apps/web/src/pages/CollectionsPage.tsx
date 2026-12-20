@@ -20,6 +20,7 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { formatDisplayDate } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 export function CollectionsPage() {
   const { markSessionExpired } = useAuth();
@@ -56,6 +57,8 @@ export function CollectionsPage() {
   useEffect(() => {
     void loadCollections();
   }, [loadCollections]);
+
+  useRealtimeRefresh(["collections"], loadCollections);
 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault();

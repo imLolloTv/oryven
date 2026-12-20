@@ -46,6 +46,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 function formatWatchDuration(totalMinutes: number): string {
   if (totalMinutes <= 0) return "0m";
@@ -202,6 +203,8 @@ export function StatisticsPage() {
   useEffect(() => {
     void loadStats();
   }, [loadStats]);
+
+  useRealtimeRefresh(["activity", "statistics", "library"], loadStats);
 
   const handleCreateGoal = async (event: FormEvent) => {
     event.preventDefault();

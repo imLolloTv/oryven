@@ -59,6 +59,7 @@ import {
   localDateInputToIso,
   toLocalDateInputValue,
 } from "../lib/media.ts";
+import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 export function MovieDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
@@ -152,6 +153,8 @@ export function MovieDetailPage() {
   useEffect(() => {
     void loadMovie();
   }, [loadMovie]);
+
+  useRealtimeRefresh(["activity", "library", "media"], loadMovie);
 
   const ensureImportedLocalId = async (): Promise<string> => {
     if (detail) {
