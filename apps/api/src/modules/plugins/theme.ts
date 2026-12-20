@@ -637,11 +637,16 @@ export const ORYVEN_PLUGIN_UI_KIT_JS = `(() => {
       menu.style.width = menuWidth + "px";
       menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8)) + "px";
       const estimatedHeight = Math.min(240, sel.options.length * 34 + 10);
-      const spaceBelow = window.innerHeight - rect.bottom;
-      if (spaceBelow < estimatedHeight + 12 && rect.top > estimatedHeight + 12) {
-        menu.style.top = Math.max(8, rect.top - estimatedHeight - 4) + "px";
+      const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 10);
+      const spaceAbove = Math.max(0, rect.top - 10);
+      if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
+        const clampedH = Math.max(76, Math.min(240, spaceAbove));
+        menu.style.maxHeight = clampedH + "px";
+        menu.style.top = Math.max(6, rect.top - Math.min(estimatedHeight, clampedH) - 4) + "px";
       } else {
-        menu.style.top = Math.max(8, Math.min(window.innerHeight - estimatedHeight - 8, rect.bottom + 4)) + "px";
+        const clampedH = Math.max(76, Math.min(240, spaceBelow));
+        menu.style.maxHeight = clampedH + "px";
+        menu.style.top = (rect.bottom + 4) + "px";
       }
       document.body.appendChild(menu);
       menu.style.display = "block";
@@ -669,7 +674,11 @@ export const ORYVEN_PLUGIN_UI_KIT_JS = `(() => {
         closeMenu();
       }
     });
-    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("scroll", (e) => {
+      if (wrap.dataset.open === "true" && e.target !== menu && !menu.contains(e.target)) {
+        closeMenu();
+      }
+    }, true);
     sel.addEventListener("change", syncLabel);
 
     sel.style.position = "absolute";
