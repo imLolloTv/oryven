@@ -163,3 +163,18 @@ export type PluginManifestInput = z.input<typeof pluginManifestSchema>;
 export function validatePluginManifest(input: unknown): PluginManifest {
   return pluginManifestSchema.parse(input);
 }
+
+const KNOWN_MANIFEST_KEYS = new Set<string>(Object.keys(pluginManifestSchema.shape));
+
+/**
+ * Returns any top-level fields present in an untrusted manifest object that are not
+ * recognized by the host's `pluginManifestSchema` (and would otherwise be stripped silently) (#175).
+ */
+export function findUnknownManifestFields(input: unknown): string[] {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return [];
+  }
+  return Object.keys(input as Record<string, unknown>).filter(
+    (key) => !KNOWN_MANIFEST_KEYS.has(key),
+  );
+}

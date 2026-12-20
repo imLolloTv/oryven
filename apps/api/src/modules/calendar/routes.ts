@@ -42,6 +42,31 @@ function escapeIcsText(value: string): string {
     .replace(/\r?\n/g, "\\n");
 }
 
+export function foldIcsLine(line: string, maxOctets = 75): string {
+  if (Buffer.byteLength(line, "utf8") <= maxOctets) return line;
+  const parts: string[] = [];
+  let current = "";
+  let currentBytes = 0;
+  let limit = maxOctets;
+
+  for (const ch of line) {
+    const chBytes = Buffer.byteLength(ch, "utf8");
+    if (currentBytes + chBytes > limit && current.length > 0) {
+      parts.push(current);
+      current = ` ${ch}`;
+      currentBytes = 1 + chBytes;
+      limit = maxOctets;
+    } else {
+      current += ch;
+      currentBytes += chBytes;
+    }
+  }
+  if (current.length > 0) {
+    parts.push(current);
+  }
+  return parts.join("\r\n");
+}
+
 function nextDayIcsDate(dateStr: string): string {
   const dt = new Date(`${dateStr.slice(0, 10)}T00:00:00Z`);
   dt.setUTCDate(dt.getUTCDate() + 1);
@@ -277,7 +302,8 @@ export function registerCalendarRoutes(app: OpenAPIHono<AppEnv>, deps: CalendarR
     }
 
     lines.push("END:VCALENDAR", "");
-    return c.body(lines.join("\r\n"), 200, {
+    const folded = lines.map((l) => (l.length > 0 ? foldIcsLine(l) : l)).join("\r\n");
+    return c.body(folded, 200, {
       "Content-Type": "text/calendar; charset=utf-8",
       "Content-Disposition": 'inline; filename="oryven-releases.ics"',
       "Cache-Control": "private, max-age=900",

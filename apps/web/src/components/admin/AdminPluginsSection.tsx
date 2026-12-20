@@ -339,6 +339,7 @@ export function AdminPluginsSection() {
       const body = (await res.json().catch(() => ({}))) as {
         name?: string;
         version?: string;
+        warnings?: string[];
         error?: { message?: string };
       };
       if (!res.ok) {
@@ -348,6 +349,9 @@ export function AdminPluginsSection() {
       setPluginGitHubRef("");
       setShowRepos(false);
       notify(`${body.name ?? "Plugin"} v${body.version ?? ""}`, "success");
+      for (const w of body.warnings ?? []) {
+        notify(w, "info");
+      }
       await loadPlugins();
     } catch (err) {
       notify(err instanceof Error ? err.message : t("errors.INTERNAL_ERROR"), "error");
@@ -371,6 +375,7 @@ export function AdminPluginsSection() {
       const body = (await res.json().catch(() => ({}))) as {
         name?: string;
         version?: string;
+        warnings?: string[];
         error?: { message?: string };
       };
       if (!res.ok) {
@@ -378,6 +383,9 @@ export function AdminPluginsSection() {
       }
       setPluginZipFile(null);
       notify(`${body.name ?? "Plugin"} v${body.version ?? ""}`, "success");
+      for (const w of body.warnings ?? []) {
+        notify(w, "info");
+      }
       await loadPlugins();
     } catch (err) {
       notify(err instanceof Error ? err.message : t("errors.INTERNAL_ERROR"), "error");

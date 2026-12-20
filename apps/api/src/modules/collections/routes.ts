@@ -2,10 +2,12 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   type CollectionItemRow,
   type CollectionRow,
+  collectionCollaborators,
   collectionItems,
   collections,
   mediaItems,
   type OryvenDatabase,
+  withSystemBypassRls,
   withUserContext,
 } from "@oryven/database";
 import {
@@ -32,11 +34,14 @@ export interface CollectionsRoutesDeps {
   requireAuth: MiddlewareHandler<AppEnv>;
 }
 
+type CollectionAccessRole = "owner" | "editor" | "viewer";
+
 function toCollectionSummary(
   row: CollectionRow,
   itemCount: number,
   previewPosters: Array<string | null>,
   membership?: { containsMediaItem: boolean; matchingItemId: string | null },
+  collaboratorRole?: CollectionAccessRole,
 ): CollectionSummary {
   const visibility: "private" | "friends" | "followers" | "community" =
     row.visibility === "friends"
@@ -52,6 +57,7 @@ function toCollectionSummary(
     name: row.name,
     description: row.description,
     visibility,
+    ...(collaboratorRole ? { collaboratorRole } : {}),
     itemCount,
     previewPosters,
     ...(membership
@@ -62,6 +68,42 @@ function toCollectionSummary(
       : {}),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+async function resolveCollectionAccess(
+  tx: Parameters<Parameters<OryvenDatabase["transaction"]>[0]>[0],
+  collectionId: string,
+  userId: string,
+): Promise<{ collection: CollectionRow; role: CollectionAccessRole } | null> {
+  const [collectionRow] = await tx
+    .select()
+    .from(collections)
+    .where(eq(collections.id, collectionId))
+    .limit(1);
+  if (!collectionRow) {
+    return null;
+  }
+  if (collectionRow.userId === userId) {
+    return { collection: collectionRow, role: "owner" };
+  }
+  const [collab] = await tx
+    .select({ role: collectionCollaborators.role })
+    .from(collectionCollaborators)
+    .where(
+      and(
+        eq(collectionCollaborators.collectionId, collectionId),
+        eq(collectionCollaborators.userId, userId),
+        eq(collectionCollaborators.status, "accepted"),
+      ),
+    )
+    .limit(1);
+  if (!collab) {
+    return null;
+  }
+  return {
+    collection: collectionRow,
+    role: collab.role === "editor" ? "editor" : "viewer",
   };
 }
 
@@ -159,6 +201,7 @@ async function buildCollectionSummaryStats(
 async function loadCollectionDetailTx(
   tx: Parameters<Parameters<OryvenDatabase["transaction"]>[0]>[0],
   collectionRow: CollectionRow,
+  collaboratorRole?: CollectionAccessRole,
 ): Promise<CollectionDetailResponse> {
   const rows = await tx
     .select({
@@ -191,6 +234,8 @@ async function loadCollectionDetailTx(
       collectionRow,
       items.length,
       items.slice(0, 4).map((item) => item.mediaItem.posterUrl),
+      undefined,
+      collaboratorRole,
     ),
     items,
   };
@@ -231,20 +276,54 @@ export function registerCollectionsRoutes(
   app.openapi(listCollectionsRoute, async (c) => {
     const auth = getAuthContext(c);
     const { mediaItemId } = c.req.valid("query");
-    const items = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const rows = await tx
+    const items = await withSystemBypassRls(deps.db, async (tx) => {
+      const ownedRows = await tx
         .select()
         .from(collections)
-        .where(eq(collections.userId, auth.user.id))
-        .orderBy(desc(collections.updatedAt), desc(collections.createdAt));
+        .where(eq(collections.userId, auth.user.id));
+
+      const collabRows = await tx
+        .select({
+          collection: collections,
+          role: collectionCollaborators.role,
+        })
+        .from(collectionCollaborators)
+        .innerJoin(collections, eq(collections.id, collectionCollaborators.collectionId))
+        .where(
+          and(
+            eq(collectionCollaborators.userId, auth.user.id),
+            eq(collectionCollaborators.status, "accepted"),
+          ),
+        );
+
+      const merged = new Map<string, { row: CollectionRow; role: CollectionAccessRole }>();
+      for (const row of ownedRows) {
+        merged.set(row.id, { row, role: "owner" });
+      }
+      for (const entry of collabRows) {
+        if (!merged.has(entry.collection.id)) {
+          merged.set(entry.collection.id, {
+            row: entry.collection,
+            role: entry.role === "editor" ? "editor" : "viewer",
+          });
+        }
+      }
+
+      const ordered = Array.from(merged.values()).sort((a, b) => {
+        const updatedDiff = b.row.updatedAt.getTime() - a.row.updatedAt.getTime();
+        if (updatedDiff !== 0) {
+          return updatedDiff;
+        }
+        return b.row.createdAt.getTime() - a.row.createdAt.getTime();
+      });
 
       const stats = await buildCollectionSummaryStats(
         tx,
-        rows.map((row) => row.id),
+        ordered.map((entry) => entry.row.id),
         mediaItemId,
       );
 
-      return rows.map((row) => {
+      return ordered.map(({ row, role }) => {
         const stat = stats.get(row.id) ?? {
           itemCount: 0,
           previewPosters: [],
@@ -261,6 +340,7 @@ export function registerCollectionsRoutes(
                 matchingItemId: stat.matchingItemId,
               }
             : undefined,
+          role,
         );
       });
     });
@@ -321,7 +401,7 @@ export function registerCollectionsRoutes(
       );
     }
 
-    return c.json(toCollectionSummary(created, 0, []), 201);
+    return c.json(toCollectionSummary(created, 0, [], undefined, "owner"), 201);
   });
 
   const getCollectionRoute = createRoute({
@@ -348,16 +428,12 @@ export function registerCollectionsRoutes(
     const auth = getAuthContext(c);
     const { collectionId } = c.req.valid("param");
 
-    const detail = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const [row] = await tx
-        .select()
-        .from(collections)
-        .where(and(eq(collections.id, collectionId), eq(collections.userId, auth.user.id)))
-        .limit(1);
-      if (!row) {
+    const detail = await withSystemBypassRls(deps.db, async (tx) => {
+      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      if (!access) {
         return null;
       }
-      return loadCollectionDetailTx(tx, row);
+      return loadCollectionDetailTx(tx, access.collection, access.role);
     });
 
     if (!detail) {
@@ -513,6 +589,10 @@ export function registerCollectionsRoutes(
         description: "Collection item added",
         content: { "application/json": { schema: collectionItemSchema } },
       },
+      403: {
+        description: "Insufficient permissions for collaborative collection",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
       404: {
         description: "Collection or media item not found",
         content: { "application/json": { schema: apiErrorSchema } },
@@ -529,14 +609,13 @@ export function registerCollectionsRoutes(
     const { collectionId } = c.req.valid("param");
     const body = c.req.valid("json");
 
-    const result = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const [collectionRow] = await tx
-        .select()
-        .from(collections)
-        .where(and(eq(collections.id, collectionId), eq(collections.userId, auth.user.id)))
-        .limit(1);
-      if (!collectionRow) {
+    const result = await withSystemBypassRls(deps.db, async (tx) => {
+      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      if (!access) {
         return { kind: "not_found" as const, message: "Collection not found" };
+      }
+      if (access.role === "viewer") {
+        return { kind: "forbidden" as const };
       }
 
       const [media] = await tx
@@ -573,7 +652,7 @@ export function registerCollectionsRoutes(
         .insert(collectionItems)
         .values({
           collectionId,
-          userId: auth.user.id,
+          userId: access.collection.userId,
           mediaItemId: body.mediaItemId,
           position: nextPosition,
           notes: body.notes ?? null,
@@ -600,6 +679,19 @@ export function registerCollectionsRoutes(
         }),
       };
     });
+
+    if (result.kind === "forbidden") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message: "Only the collection owner or editors can modify items",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
 
     if (result.kind === "not_found") {
       return c.json(
@@ -651,6 +743,10 @@ export function registerCollectionsRoutes(
         description: "Item IDs do not match current collection items",
         content: { "application/json": { schema: apiErrorSchema } },
       },
+      403: {
+        description: "Insufficient permissions for collaborative collection",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
       404: {
         description: "Collection not found",
         content: { "application/json": { schema: apiErrorSchema } },
@@ -663,14 +759,13 @@ export function registerCollectionsRoutes(
     const { collectionId } = c.req.valid("param");
     const { itemIds } = c.req.valid("json");
 
-    const result = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const [collectionRow] = await tx
-        .select()
-        .from(collections)
-        .where(and(eq(collections.id, collectionId), eq(collections.userId, auth.user.id)))
-        .limit(1);
-      if (!collectionRow) {
+    const result = await withSystemBypassRls(deps.db, async (tx) => {
+      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      if (!access) {
         return { kind: "not_found" as const };
+      }
+      if (access.role === "viewer") {
+        return { kind: "forbidden" as const };
       }
 
       const existingRows = await tx
@@ -694,11 +789,7 @@ export function registerCollectionsRoutes(
           .update(collectionItems)
           .set({ position: index })
           .where(
-            and(
-              eq(collectionItems.id, itemId),
-              eq(collectionItems.collectionId, collectionId),
-              eq(collectionItems.userId, auth.user.id),
-            ),
+            and(eq(collectionItems.id, itemId), eq(collectionItems.collectionId, collectionId)),
           );
       }
 
@@ -708,9 +799,26 @@ export function registerCollectionsRoutes(
         .where(eq(collections.id, collectionId))
         .returning();
 
-      const detail = await loadCollectionDetailTx(tx, updatedCollection ?? collectionRow);
+      const detail = await loadCollectionDetailTx(
+        tx,
+        updatedCollection ?? access.collection,
+        access.role,
+      );
       return { kind: "ok" as const, detail };
     });
+
+    if (result.kind === "forbidden") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message: "Only the collection owner or editors can reorder items",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
 
     if (result.kind === "not_found") {
       return c.json(
@@ -754,6 +862,10 @@ export function registerCollectionsRoutes(
     },
     responses: {
       204: { description: "Item removed from collection" },
+      403: {
+        description: "Insufficient permissions for collaborative collection",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
       404: {
         description: "Collection or item not found",
         content: { "application/json": { schema: apiErrorSchema } },
@@ -765,20 +877,22 @@ export function registerCollectionsRoutes(
     const auth = getAuthContext(c);
     const { collectionId, itemId } = c.req.valid("param");
 
-    const removed = await withUserContext(deps.db, auth.user.id, async (tx) => {
+    const removed = await withSystemBypassRls(deps.db, async (tx) => {
+      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      if (!access) {
+        return "not_found" as const;
+      }
+      if (access.role === "viewer") {
+        return "forbidden" as const;
+      }
+
       const deletedRows = await tx
         .delete(collectionItems)
-        .where(
-          and(
-            eq(collectionItems.id, itemId),
-            eq(collectionItems.collectionId, collectionId),
-            eq(collectionItems.userId, auth.user.id),
-          ),
-        )
+        .where(and(eq(collectionItems.id, itemId), eq(collectionItems.collectionId, collectionId)))
         .returning({ id: collectionItems.id });
 
       if (deletedRows.length === 0) {
-        return false;
+        return "not_found" as const;
       }
 
       const remaining = await tx
@@ -799,10 +913,23 @@ export function registerCollectionsRoutes(
         .set({ updatedAt: new Date() })
         .where(eq(collections.id, collectionId));
 
-      return true;
+      return "ok" as const;
     });
 
-    if (!removed) {
+    if (removed === "forbidden") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message: "Only the collection owner or editors can remove items",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+
+    if (removed === "not_found") {
       return c.json(
         {
           error: {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatIcsEventSummary, isPlaceholderEpisodeTitle } from "../routes.ts";
+import { foldIcsLine, formatIcsEventSummary, isPlaceholderEpisodeTitle } from "../routes.ts";
 
 describe("ICS calendar event formatting (#134)", () => {
   it("formats TV episodes cleanly and omits placeholder episode names", () => {
@@ -44,5 +44,28 @@ describe("ICS calendar event formatting (#134)", () => {
     expect(isPlaceholderEpisodeTitle("TBA")).toBe(true);
     expect(isPlaceholderEpisodeTitle("")).toBe(true);
     expect(isPlaceholderEpisodeTitle("Exit Interview")).toBe(false);
+  });
+
+  it("folds ICS lines at 75 UTF-8 octets without splitting multibyte characters (#174)", () => {
+    const short = "SUMMARY:Dune: Part Two";
+    expect(foldIcsLine(short)).toBe(short);
+
+    const longAscii = `SUMMARY:${"A".repeat(120)}`;
+    const foldedAscii = foldIcsLine(longAscii);
+    const asciiLines = foldedAscii.split("\r\n");
+    expect(asciiLines.length).toBeGreaterThan(1);
+    for (const part of asciiLines) {
+      expect(Buffer.byteLength(part, "utf8")).toBeLessThanOrEqual(75);
+    }
+    expect(asciiLines[1]?.startsWith(" ")).toBe(true);
+    // Unfolding (removing CRLF + single space) restores original line exactly
+    expect(foldedAscii.replace(/\r\n /g, "")).toBe(longAscii);
+
+    const longUtf8 = `SUMMARY:L'attacco dei giganti S04E28 – È arrivato il giorno dell'alba 🎬 日本語テスト`;
+    const foldedUtf8 = foldIcsLine(longUtf8);
+    for (const part of foldedUtf8.split("\r\n")) {
+      expect(Buffer.byteLength(part, "utf8")).toBeLessThanOrEqual(75);
+    }
+    expect(foldedUtf8.replace(/\r\n /g, "")).toBe(longUtf8);
   });
 });

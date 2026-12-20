@@ -1,5 +1,9 @@
 import { deflateRawSync, inflateRawSync } from "node:zlib";
-import { type PluginManifest, validatePluginManifest } from "@oryven/plugin-sdk";
+import {
+  findUnknownManifestFields,
+  type PluginManifest,
+  validatePluginManifest,
+} from "@oryven/plugin-sdk";
 
 const ZIP_LOCAL_HEADER_SIG = 0x04034b50;
 const ZIP_CENTRAL_DIR_SIG = 0x02014b50;
@@ -56,6 +60,7 @@ export interface GitHubFetchOptions {
 
 export interface GitHubPluginBundleResult {
   manifest: PluginManifest;
+  unknownManifestFields: string[];
   files: Map<string, Uint8Array>;
   repo: ParsedGitHubRepo;
   resolvedRef: string;
@@ -387,9 +392,10 @@ export async function fetchGitHubPluginBundle(
   }
 
   const bytes = new Uint8Array(await zipRes.arrayBuffer());
-  const { manifest, files } = extractPluginBundleFromZip(bytes);
+  const { manifest, files, unknownManifestFields } = extractPluginBundleFromZip(bytes);
   return {
     manifest,
+    unknownManifestFields,
     files,
     repo,
     resolvedRef,
@@ -705,6 +711,7 @@ function normalizeZipPath(rawPath: string): string {
  */
 export function extractPluginBundleFromZip(archive: Uint8Array): {
   manifest: PluginManifest;
+  unknownManifestFields: string[];
   files: Map<string, Uint8Array>;
 } {
   const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
@@ -822,6 +829,7 @@ export function extractPluginBundleFromZip(archive: Uint8Array): {
     throw new Error("Plugin manifest inside ZIP archive is not valid JSON.");
   }
 
+  const unknownManifestFields = findUnknownManifestFields(parsedJson);
   const manifest = validatePluginManifest(parsedJson);
   const files = new Map<string, Uint8Array>();
   for (const [path, bytes] of rawFiles.entries()) {
@@ -832,7 +840,7 @@ export function extractPluginBundleFromZip(archive: Uint8Array): {
     }
   }
 
-  return { manifest, files };
+  return { manifest, unknownManifestFields, files };
 }
 
 /**

@@ -60,6 +60,183 @@ export interface CommunityRoutesDeps {
   requireAuth: MiddlewareHandler<AppEnv>;
 }
 
+const uuidSchema = z.string().uuid();
+
+async function ensureUserExists(db: OryvenDatabase, userId: string): Promise<boolean> {
+  if (!uuidSchema.safeParse(userId).success) {
+    return false;
+  }
+  const [row] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1);
+  return Boolean(row);
+}
+
+async function isCommunityTargetVisible(
+  db: OryvenDatabase,
+  viewerId: string,
+  targetType: "review" | "comment" | "collection" | "poll",
+  targetId: string,
+): Promise<boolean> {
+  if (targetType === "review") {
+    const [review] = await db
+      .select({
+        userId: reviews.userId,
+        visibility: reviews.visibility,
+        isHidden: reviews.isHidden,
+      })
+      .from(reviews)
+      .where(eq(reviews.id, targetId))
+      .limit(1);
+    if (!review || review.isHidden) {
+      return false;
+    }
+    if (review.userId === viewerId) {
+      return true;
+    }
+    if (await isBlockedBetween(db, viewerId, review.userId)) {
+      return false;
+    }
+    const [relation, privacy] = await Promise.all([
+      getRelationContext(db, viewerId, review.userId),
+      getPrivacySettings(db, review.userId),
+    ]);
+    return (
+      canViewSection(normalizeVisibility(review.visibility), relation) &&
+      canViewSection(privacy.reviewsVisibility, relation)
+    );
+  }
+
+  if (targetType === "collection") {
+    const collection = await withSystemBypassRls(db, async (tx) => {
+      const [row] = await tx
+        .select({
+          id: collections.id,
+          userId: collections.userId,
+          visibility: collections.visibility,
+        })
+        .from(collections)
+        .where(eq(collections.id, targetId))
+        .limit(1);
+      return row ?? null;
+    });
+    if (!collection) {
+      return false;
+    }
+    if (collection.userId === viewerId) {
+      return true;
+    }
+    if (await isBlockedBetween(db, viewerId, collection.userId)) {
+      return false;
+    }
+    const [collab] = await db
+      .select({ id: collectionCollaborators.id })
+      .from(collectionCollaborators)
+      .where(
+        and(
+          eq(collectionCollaborators.collectionId, collection.id),
+          eq(collectionCollaborators.userId, viewerId),
+          eq(collectionCollaborators.status, "accepted"),
+        ),
+      )
+      .limit(1);
+    if (collab) {
+      return true;
+    }
+    const [relation, privacy] = await Promise.all([
+      getRelationContext(db, viewerId, collection.userId),
+      getPrivacySettings(db, collection.userId),
+    ]);
+    return (
+      canViewSection(normalizeVisibility(collection.visibility), relation) &&
+      canViewSection(privacy.listsVisibility, relation)
+    );
+  }
+
+  if (targetType === "poll") {
+    const [poll] = await db
+      .select({ creatorId: polls.creatorId, isHidden: polls.isHidden })
+      .from(polls)
+      .where(eq(polls.id, targetId))
+      .limit(1);
+    if (!poll || poll.isHidden) {
+      return false;
+    }
+    if (poll.creatorId === viewerId) {
+      return true;
+    }
+    return !(await isBlockedBetween(db, viewerId, poll.creatorId));
+  }
+
+  // targetType === "comment"
+  const [comment] = await db
+    .select({
+      userId: socialComments.userId,
+      targetType: socialComments.targetType,
+      targetId: socialComments.targetId,
+      isHidden: socialComments.isHidden,
+    })
+    .from(socialComments)
+    .where(eq(socialComments.id, targetId))
+    .limit(1);
+  if (!comment || comment.isHidden) {
+    return false;
+  }
+  if (comment.userId !== viewerId && (await isBlockedBetween(db, viewerId, comment.userId))) {
+    return false;
+  }
+  if (
+    comment.targetType === "review" ||
+    comment.targetType === "collection" ||
+    comment.targetType === "poll"
+  ) {
+    return isCommunityTargetVisible(db, viewerId, comment.targetType, comment.targetId);
+  }
+  return false;
+}
+
+async function resolveModerationActionSubjectUserId(
+  db: OryvenDatabase,
+  action: { targetType: string; targetId: string },
+): Promise<string | null> {
+  if (action.targetType === "user") {
+    return action.targetId;
+  }
+  if (action.targetType === "review") {
+    const [row] = await db
+      .select({ userId: reviews.userId })
+      .from(reviews)
+      .where(eq(reviews.id, action.targetId))
+      .limit(1);
+    return row?.userId ?? null;
+  }
+  if (action.targetType === "comment") {
+    const [row] = await db
+      .select({ userId: socialComments.userId })
+      .from(socialComments)
+      .where(eq(socialComments.id, action.targetId))
+      .limit(1);
+    return row?.userId ?? null;
+  }
+  if (action.targetType === "poll") {
+    const [row] = await db
+      .select({ creatorId: polls.creatorId })
+      .from(polls)
+      .where(eq(polls.id, action.targetId))
+      .limit(1);
+    return row?.creatorId ?? null;
+  }
+  if (action.targetType === "collection") {
+    return withSystemBypassRls(db, async (tx) => {
+      const [row] = await tx
+        .select({ userId: collections.userId })
+        .from(collections)
+        .where(eq(collections.id, action.targetId))
+        .limit(1);
+      return row?.userId ?? null;
+    });
+  }
+  return null;
+}
+
 /**
  * Local instance community, social interactions, polls, feed, and complete moderation
  * (PD-017â€“PD-020, PD-026â€“PD-039). Zero anonymous access: every route requires authentication.
@@ -479,6 +656,9 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         400,
       );
     }
+    if (!(await ensureUserExists(deps.db, targetId))) {
+      return c.json({ error: { code: "NOT_FOUND", message: "User not found" } }, 404);
+    }
     if (await isBlockedBetween(deps.db, auth.user.id, targetId)) {
       return c.json({ error: { code: "FORBIDDEN", message: "Action blocked between users" } }, 403);
     }
@@ -526,6 +706,9 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         { error: { code: "VALIDATION_ERROR", message: "Cannot friend yourself" } },
         400,
       );
+    }
+    if (!(await ensureUserExists(deps.db, targetId))) {
+      return c.json({ error: { code: "NOT_FOUND", message: "User not found" } }, 404);
     }
     if (await isBlockedBetween(deps.db, auth.user.id, targetId)) {
       return c.json({ error: { code: "FORBIDDEN", message: "Action blocked between users" } }, 403);
@@ -602,6 +785,9 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     if (targetId === auth.user.id) {
       return c.json({ error: { code: "VALIDATION_ERROR", message: "Cannot block yourself" } }, 400);
     }
+    if (!(await ensureUserExists(deps.db, targetId))) {
+      return c.json({ error: { code: "NOT_FOUND", message: "User not found" } }, 404);
+    }
     await deps.db.transaction(async (tx) => {
       await tx
         .insert(userBlocks)
@@ -646,6 +832,12 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
   app.post("/api/v1/community/users/:userId/mute", async (c) => {
     const auth = getAuthContext(c);
     const targetId = c.req.param("userId");
+    if (targetId === auth.user.id) {
+      return c.json({ error: { code: "VALIDATION_ERROR", message: "Cannot mute yourself" } }, 400);
+    }
+    if (!(await ensureUserExists(deps.db, targetId))) {
+      return c.json({ error: { code: "NOT_FOUND", message: "User not found" } }, 404);
+    }
     await withUserContext(deps.db, auth.user.id, async (tx) => {
       await tx
         .insert(userMutes)
@@ -915,6 +1107,10 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         description: "Rating or body required",
         content: { "application/json": { schema: apiErrorSchema } },
       },
+      404: {
+        description: "Media item not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
     },
   });
 
@@ -931,6 +1127,24 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           },
         },
         400,
+      );
+    }
+
+    const [mediaExists] = await deps.db
+      .select({ id: mediaItems.id })
+      .from(mediaItems)
+      .where(eq(mediaItems.id, body.mediaItemId))
+      .limit(1);
+    if (!mediaExists) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Media item not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
       );
     }
 
@@ -991,12 +1205,29 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           "application/json": { schema: z.object({ items: z.array(socialCommentSchema) }) },
         },
       },
+      404: {
+        description: "Target not found or not visible",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
     },
   });
 
   app.openapi(listCommentsRoute, async (c) => {
     const auth = getAuthContext(c);
     const { targetType, targetId } = c.req.valid("query");
+    const visible = await isCommunityTargetVisible(deps.db, auth.user.id, targetType, targetId);
+    if (!visible) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Target not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
     const blocked = await getBlockedUserIds(deps.db, auth.user.id);
 
     const rows = await deps.db
@@ -1053,8 +1284,8 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         description: "Created comment",
         content: { "application/json": { schema: socialCommentSchema } },
       },
-      403: {
-        description: "Blocked from interacting with target",
+      404: {
+        description: "Target not found or not visible",
         content: { "application/json": { schema: apiErrorSchema } },
       },
     },
@@ -1064,34 +1295,22 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     const auth = getAuthContext(c);
     const body = c.req.valid("json");
 
-    // Enforce block check against review/poll owner
-    let targetOwnerId: string | null = null;
-    if (body.targetType === "review") {
-      const [r] = await deps.db
-        .select({ userId: reviews.userId })
-        .from(reviews)
-        .where(eq(reviews.id, body.targetId))
-        .limit(1);
-      targetOwnerId = r?.userId ?? null;
-    } else if (body.targetType === "poll") {
-      const [p] = await deps.db
-        .select({ creatorId: polls.creatorId })
-        .from(polls)
-        .where(eq(polls.id, body.targetId))
-        .limit(1);
-      targetOwnerId = p?.creatorId ?? null;
-    }
-
-    if (targetOwnerId && (await isBlockedBetween(deps.db, auth.user.id, targetOwnerId))) {
+    const visible = await isCommunityTargetVisible(
+      deps.db,
+      auth.user.id,
+      body.targetType,
+      body.targetId,
+    );
+    if (!visible) {
       return c.json(
         {
           error: {
-            code: "FORBIDDEN" as const,
-            message: "Cannot interact with this user's content",
+            code: "NOT_FOUND" as const,
+            message: "Target not found",
             requestId: c.get("requestId"),
           },
         },
-        403,
+        404,
       );
     }
 
@@ -1141,12 +1360,34 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         description: "Updated toggle state",
         content: { "application/json": { schema: z.object({ active: z.boolean() }) } },
       },
+      404: {
+        description: "Target not found or not visible",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
     },
   });
 
   app.openapi(toggleReactionRoute, async (c) => {
     const auth = getAuthContext(c);
     const body = c.req.valid("json");
+    const visible = await isCommunityTargetVisible(
+      deps.db,
+      auth.user.id,
+      body.targetType,
+      body.targetId,
+    );
+    if (!visible) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Target not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
     const existing = await deps.db
       .select({ id: socialReactions.id })
       .from(socialReactions)
@@ -1524,12 +1765,32 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           "application/json": { schema: z.object({ id: z.string().uuid(), status: z.string() }) },
         },
       },
+      404: {
+        description: "Target not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
     },
   });
 
   app.openapi(createReportRoute, async (c) => {
     const auth = getAuthContext(c);
     const body = c.req.valid("json");
+    const targetExists =
+      body.targetType === "user"
+        ? await ensureUserExists(deps.db, body.targetId)
+        : await isCommunityTargetVisible(deps.db, auth.user.id, body.targetType, body.targetId);
+    if (!targetExists) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Report target not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
     const [created] = await deps.db
       .insert(moderationReports)
       .values({
@@ -1772,12 +2033,56 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           "application/json": { schema: z.object({ id: z.string().uuid(), status: z.string() }) },
         },
       },
+      403: {
+        description: "Only the subject of the moderation action may appeal it",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      404: {
+        description: "Moderation action not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
     },
   });
 
   app.openapi(createAppealRoute, async (c) => {
     const auth = getAuthContext(c);
     const body = c.req.valid("json");
+    const [action] = await deps.db
+      .select({
+        id: moderationActions.id,
+        targetType: moderationActions.targetType,
+        targetId: moderationActions.targetId,
+      })
+      .from(moderationActions)
+      .where(eq(moderationActions.id, body.actionId))
+      .limit(1);
+    if (!action) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "Moderation action not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    const subjectUserId = await resolveModerationActionSubjectUserId(deps.db, action);
+    if (!subjectUserId || subjectUserId !== auth.user.id) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message: "You can only appeal moderation actions targeting your own account or content",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+
     const [created] = await deps.db
       .insert(moderationAppeals)
       .values({
