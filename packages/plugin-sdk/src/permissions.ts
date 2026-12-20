@@ -10,6 +10,7 @@ export const PLUGIN_PERMISSIONS = [
   "collections.read",
   "collections.write",
   "calendar.read",
+  "tmdb.read",
   "users.read",
   "storage.read",
   "storage.write",
@@ -96,6 +97,12 @@ export const PLUGIN_PERMISSION_METADATA: Record<
   "calendar.read": {
     label: "Read Release Calendar",
     description: "Read upcoming movie and episode release dates for a user.",
+    sensitive: false,
+  },
+  "tmdb.read": {
+    label: "Read TMDB Metadata (Mediated)",
+    description:
+      "Perform read-only GET requests against TMDB v3 endpoints using the instance's TMDB_API_KEY without exposing the key.",
     sensitive: false,
   },
   "users.read": {

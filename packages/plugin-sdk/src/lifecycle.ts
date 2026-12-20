@@ -50,6 +50,19 @@ export interface PluginEventsApi {
   emit(type: CoreEventType, payload: Record<string, unknown>, targetUserId?: string): Promise<void>;
 }
 
+export interface PluginTmdbApi {
+  /** Returns true when the Oryven instance has a TMDB_API_KEY configured. */
+  isConfigured(): boolean;
+  /**
+   * Mediated read-only GET request against TMDB v3 (e.g. "/movie/550/watch/providers").
+   * Injects the instance's TMDB_API_KEY server-side without ever exposing it to plugins or browsers.
+   */
+  get<T = unknown>(
+    path: string,
+    params?: Record<string, string | number | boolean>,
+  ): Promise<T | null>;
+}
+
 export interface PluginRouteRequest {
   method: string;
   path: string;
@@ -74,6 +87,7 @@ export interface PluginRouteContext<TConfig = Record<string, unknown>>
   readonly storage: PluginStorageApi;
   readonly data: PluginDataApi;
   readonly events: PluginEventsApi;
+  readonly tmdb: PluginTmdbApi;
   readonly fetch: (url: string, init?: RequestInit) => Promise<Response>;
 }
 

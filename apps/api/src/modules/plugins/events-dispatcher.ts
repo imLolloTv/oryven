@@ -21,7 +21,11 @@ import {
   validatePluginManifest,
 } from "@oryven/plugin-sdk";
 import { desc, eq } from "drizzle-orm";
-import { assertSafePluginFetchUrl, createPluginStorageApi } from "./runtime.ts";
+import {
+  assertSafePluginFetchUrl,
+  createPluginStorageApi,
+  createPluginTmdbApi,
+} from "./runtime.ts";
 
 const EVENT_HANDLER_TIMEOUT_MS = 10_000;
 const RETRY_DELAYS_MS = [0, 1_500, 4_000];
@@ -224,6 +228,7 @@ export async function dispatchDomainEventToPlugins(params: {
           return typeof val === "string" ? val : null;
         },
         storage: createPluginStorageApi(params.db, plugin.id, params.userId, approvedSet),
+        tmdb: createPluginTmdbApi(approvedSet),
         data: {
           getCalendarItems: async () => [],
           getLibrary: async () => [],
