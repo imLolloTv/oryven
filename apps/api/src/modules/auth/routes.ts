@@ -39,6 +39,9 @@ function mapAuthErrorToUiStatus(statusCode: number, message: string): string {
   if (lower.includes("invite link is invalid") || lower.includes("invite")) return "invite_invalid";
   if (lower.includes("public registration is disabled")) return "invite_required";
   if (lower.includes("not configured")) return "oidc_not_configured";
+  if (lower.includes("must use https") || lower.includes("oidc_issuer_url")) {
+    return "oidc_insecure_issuer";
+  }
   if (lower.includes("state") || lower.includes("expired") || statusCode === 400) {
     return "invalid_state";
   }

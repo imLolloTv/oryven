@@ -38,6 +38,7 @@ export interface LogActivityModalProps {
   episodes?: TvEpisode[];
   loadingEpisodes?: boolean;
   defaultEpisodeId?: string | null;
+  defaultIsRewatch?: boolean;
   onSeasonChange?: (seasonNumber: number) => void;
   onLogWatch: (payload: {
     tvEpisodeId?: string;
@@ -64,6 +65,7 @@ export function LogActivityModal({
   episodes = [],
   loadingEpisodes = false,
   defaultEpisodeId = null,
+  defaultIsRewatch = false,
   onSeasonChange,
   onLogWatch,
   onChangeStatus,
@@ -78,7 +80,7 @@ export function LogActivityModal({
   const [timeValue, setTimeValue] = useState<string>("");
   const [whereProvider, setWhereProvider] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
-  const [isRewatch, setIsRewatch] = useState<boolean>(false);
+  const [isRewatch, setIsRewatch] = useState<boolean>(defaultIsRewatch);
   const [selectedStatus, setSelectedStatus] = useState<LibraryStatus>(
     currentStatus === "paused" || currentStatus === "dropped" ? currentStatus : "planned",
   );
@@ -92,11 +94,11 @@ export function LogActivityModal({
     setDateValue(toLocalDateInputValue());
     setWhereProvider("");
     setNotes("");
-    setIsRewatch(false);
+    setIsRewatch(defaultIsRewatch);
     setSelectedStatus(
       currentStatus === "paused" || currentStatus === "dropped" ? currentStatus : "planned",
     );
-  }, [open, currentStatus]);
+  }, [open, currentStatus, defaultIsRewatch]);
 
   useEffect(() => {
     if (!open || episodes.length === 0) return;

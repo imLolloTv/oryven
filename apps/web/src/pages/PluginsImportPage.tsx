@@ -69,8 +69,13 @@ export function PluginsImportPage() {
   }, [loadJobs]);
 
   const isAdmin = user?.role === "ADMIN" || (user?.role as string | undefined) === "OWNER";
-  // Only list standalone plugin pages (e.g. settings/configuration), excluding contextual slots (#165)
-  const visibleExtensions = extensions.filter((ext) => ext.point === "settings.page");
+  // List standalone plugin pages (settings pages and navigation pages with a renderable UI),
+  // excluding contextual slots like media.detail.section or dashboard.widget (#165, #188).
+  const visibleExtensions = extensions.filter(
+    (ext) =>
+      (ext.point === "settings.page" || ext.point === "navigation.item") &&
+      Boolean(ext.declarativeUi || ext.entryPath || ext.entryUrl),
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-7">

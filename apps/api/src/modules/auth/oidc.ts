@@ -40,6 +40,18 @@ export interface OpenIdClientConfig {
 export type SupportedOidcClientAuthMethod = "client_secret_basic" | "client_secret_post" | "none";
 
 /**
+ * Thrown when the configured OIDC provider settings are invalid (e.g. non-HTTPS issuer URL).
+ * Surfaced as an explicit 400 configuration error instead of an opaque 500 (#190).
+ */
+export class OidcConfigurationError extends Error {
+  readonly code = "OIDC_CONFIGURATION_ERROR";
+  constructor(message: string) {
+    super(message);
+    this.name = "OidcConfigurationError";
+  }
+}
+
+/**
  * Selects the OIDC token endpoint client authentication method based on the provider's
  * `token_endpoint_auth_methods_supported` discovery metadata (OIDC Discovery 1.0 §3 default: `client_secret_basic`).
  * Never silently downgrades a confidential client to `"none"`.
@@ -119,7 +131,19 @@ export class OpenIdClientProvider implements OidcProviderClient {
     }
 
     if (!this.discoveredConfigPromise) {
-      const serverUrl = new URL(this.options.issuerUrl);
+      let serverUrl: URL;
+      try {
+        serverUrl = new URL(this.options.issuerUrl);
+      } catch {
+        throw new OidcConfigurationError(
+          "OIDC_ISSUER_URL is not a valid URL. Configure a valid https:// issuer URL.",
+        );
+      }
+      if (serverUrl.protocol !== "https:") {
+        throw new OidcConfigurationError(
+          `OIDC_ISSUER_URL must use HTTPS (got "${serverUrl.protocol}"). Update OIDC_ISSUER_URL to an https:// endpoint.`,
+        );
+      }
       const clientAuth = createAdaptiveOidcClientAuth(this.options.clientSecret);
 
       this.discoveredConfigPromise = client

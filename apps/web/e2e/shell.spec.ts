@@ -669,22 +669,22 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await notesBox.fill("Must watch in IMAX");
     await notesBox.blur();
 
-    // Log Watch via Dialog
+    // Log Watch via unified LogActivityModal (#189)
     await page
       .getByRole("button", { name: /^Log watch$/i })
       .first()
       .click();
-    await page.getByLabel(/Watch notes/i).fill("First screening");
-    await page.getByRole("button", { name: /Save watch/i }).click();
+    await page.getByPlaceholder(/Optional note/i).fill("First screening");
+    await page.getByRole("button", { name: /Log finished/i }).click();
     await expect(page.getByText("1 watch")).toBeVisible();
 
-    // Log Rewatch via Dialog
+    // Log Rewatch via unified LogActivityModal (#189)
     await page
       .getByRole("button", { name: /^Log rewatch$/i })
       .first()
       .click();
-    await page.getByLabel(/Watch notes/i).fill("Rewatch at home");
-    await page.getByRole("button", { name: /Save rewatch/i }).click();
+    await page.getByPlaceholder(/Optional note/i).fill("Rewatch at home");
+    await page.getByRole("button", { name: /Log finished/i }).click();
     await expect(page.getByText("2 watches")).toBeVisible();
 
     // 4. Library page

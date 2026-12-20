@@ -33,6 +33,7 @@ import { AdminPluginsSection } from "../components/admin/AdminPluginsSection.tsx
 import { AdminUpdatesSection } from "../components/admin/AdminUpdatesSection.tsx";
 import { AdminUsersSection } from "../components/admin/AdminUsersSection.tsx";
 import { OidcSetupWizard } from "../components/admin/OidcSetupWizard.tsx";
+import { SectionErrorBoundary } from "../components/common/SectionErrorBoundary.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
@@ -404,7 +405,14 @@ export function AdminPage() {
 
       {activeSection === "users" && <AdminUsersSection />}
 
-      {activeSection === "plugins" && <AdminPluginsSection />}
+      {activeSection === "plugins" && (
+        <SectionErrorBoundary
+          title={t("admin.pluginsTitle")}
+          description={t("errors.INTERNAL_ERROR")}
+        >
+          <AdminPluginsSection />
+        </SectionErrorBoundary>
+      )}
 
       {activeSection === "moderation" && <AdminModerationSection />}
 

@@ -13,19 +13,15 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  DatePicker,
-  Dialog,
   EmptyState,
   Skeleton,
   Tabs,
-  Textarea,
   useToast,
 } from "@oryven/ui";
 import {
   AlertCircle,
   ArrowLeft,
   Bookmark,
-  ChevronDown,
   Clock,
   Film,
   FolderPlus,
@@ -33,7 +29,7 @@ import {
   Star,
   Trash2,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog.tsx";
 import { LogActivityModal } from "../components/media/LogActivityModal.tsx";
@@ -51,13 +47,11 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import {
-  formatDisplayDate,
+  formatDisplayDateTime,
   formatReleaseYear,
   formatRuntime,
   LIBRARY_STATUS_BADGE,
   LIBRARY_STATUS_LABELS,
-  localDateInputToIso,
-  toLocalDateInputValue,
 } from "../lib/media.ts";
 import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
@@ -65,7 +59,7 @@ export function MovieDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<MovieDetailResponse | null>(null);
@@ -82,17 +76,10 @@ export function MovieDetailPage() {
   const [notesInput, setNotesInput] = useState("");
   const [savingLibrary, setSavingLibrary] = useState(false);
 
-  // Watch logging dialog state
-  const [watchDialogOpen, setWatchDialogOpen] = useState(false);
+  // Watch logging modal state
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [detailTab, setDetailTab] = useState<"overview" | "activity">("overview");
   const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
-  const [watchedDate, setWatchedDate] = useState(() => toLocalDateInputValue());
-  const [dateUnknown, setDateUnknown] = useState(false);
-  const [isRewatch, setIsRewatch] = useState(false);
-  const [markCompleted, setMarkCompleted] = useState(true);
-  const [watchNotes, setWatchNotes] = useState("");
-  const [loggingWatch, setLoggingWatch] = useState(false);
   const [deletingActivityId, setDeletingActivityId] = useState<string | null>(null);
 
   const syncFormFromDetail = useCallback((loaded: MovieDetailResponse) => {
@@ -107,7 +94,6 @@ export function MovieDetailPage() {
       setRatingValue(null);
       setNotesInput("");
     }
-    setIsRewatch(loaded.watchCount > 0);
   }, []);
 
   const loadMovie = useCallback(async () => {
@@ -135,7 +121,6 @@ export function MovieDetailPage() {
         setInWatchlist(false);
         setRatingValue(null);
         setNotesInput("");
-        setIsRewatch(false);
       } else {
         setError("Missing movie identifier.");
       }
@@ -396,46 +381,6 @@ export function MovieDetailPage() {
     }
   };
 
-  const handleLogWatch = async (event: FormEvent) => {
-    event.preventDefault();
-    setLoggingWatch(true);
-    setError(null);
-    try {
-      const targetId = await ensureImportedLocalId();
-      await apiClient.logActivity({
-        mediaItemId: targetId,
-        watchedAt: dateUnknown ? null : localDateInputToIso(watchedDate),
-        watchedTimeKnown: false,
-        isRewatch,
-        notes: watchNotes.trim() ? watchNotes.trim() : null,
-        idempotencyKey: crypto.randomUUID(),
-        markCompleted,
-      });
-
-      setWatchNotes("");
-      setDateUnknown(false);
-      setWatchDialogOpen(false);
-      const refreshed = await apiClient.getMovieDetails(targetId);
-      setDetail(refreshed);
-      syncFormFromDetail(refreshed);
-      notify(isRewatch ? "Rewatch logged to history." : "Watch logged to history.", "success");
-      if (tmdbId && !mediaItemId) {
-        skipNextLoadForIdRef.current = targetId;
-        navigate(`/movies/${targetId}`, { replace: true });
-      }
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
-      }
-      const message = err instanceof Error ? err.message : "Failed to log watch event.";
-      setError(message);
-      notify(message, "error");
-    } finally {
-      setLoggingWatch(false);
-    }
-  };
-
   const handleDeleteActivity = async (activityId: string) => {
     if (!detail) return;
     setDeletingActivityId(activityId);
@@ -445,7 +390,7 @@ export function MovieDetailPage() {
       const refreshed = await apiClient.getMovieDetails(detail.item.id);
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
-      notify("Watch entry removed.", "info");
+      notify(t("detail.watchDeletedToast"), "info");
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
@@ -599,28 +544,10 @@ export function MovieDetailPage() {
         }
         actionsSlot={
           <>
-            <div className="inline-flex items-stretch">
-              <Button
-                className="rounded-r-none"
-                onClick={() => {
-                  setWatchedDate(toLocalDateInputValue());
-                  setIsRewatch(watchCount > 0);
-                  setWatchDialogOpen(true);
-                }}
-              >
-                <Repeat aria-hidden="true" className="h-4 w-4" />
-                {watchCount > 0 ? t("detail.logRewatch") : t("detail.markMovieWatched")}
-              </Button>
-              <Button
-                type="button"
-                aria-label={t("logModal.button")}
-                title={t("logModal.button")}
-                className="rounded-l-none border-l border-accent-ink/20 px-2.5"
-                onClick={() => setLogModalOpen(true)}
-              >
-                <ChevronDown aria-hidden="true" className="h-4 w-4" />
-              </Button>
-            </div>
+            <Button onClick={() => setLogModalOpen(true)}>
+              <Repeat aria-hidden="true" className="h-4 w-4" />
+              {watchCount > 0 ? t("detail.logRewatch") : t("detail.markMovieWatched")}
+            </Button>
             <QuickStatusMenu
               currentStatus={detail?.libraryEntry?.status ?? null}
               disabled={savingLibrary}
@@ -719,9 +646,11 @@ export function MovieDetailPage() {
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-xs font-medium text-ink tabular-nums">
-                              {formatDisplayDate(entry.watchedAt)}
+                              {formatDisplayDateTime(entry.watchedAt, entry.watchedTimeKnown)}
                             </span>
-                            {entry.isRewatch && <Badge variant="accent">Rewatch</Badge>}
+                            {entry.isRewatch && (
+                              <Badge variant="accent">{t("history.rewatch")}</Badge>
+                            )}
                           </div>
                           {entry.notes && (
                             <p className="text-xs leading-relaxed text-ink-secondary">
@@ -733,7 +662,7 @@ export function MovieDetailPage() {
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`Delete watch entry from ${formatDisplayDate(entry.watchedAt)}`}
+                          aria-label={`Delete watch entry from ${formatDisplayDateTime(entry.watchedAt, entry.watchedTimeKnown)}`}
                           disabled={deletingActivityId === entry.id}
                           onClick={() => void handleDeleteActivity(entry.id)}
                           className="shrink-0 text-ink-secondary hover:bg-state-crimson/15 hover:text-state-crimson-soft"
@@ -750,15 +679,7 @@ export function MovieDetailPage() {
                     title={t("detail.noWatchesTitle")}
                     description={t("detail.noWatchesDesc")}
                     action={
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          setWatchedDate(toLocalDateInputValue());
-                          setIsRewatch(false);
-                          setWatchDialogOpen(true);
-                        }}
-                      >
+                      <Button variant="secondary" size="sm" onClick={() => setLogModalOpen(true)}>
                         {t("detail.markMovieWatched")}
                       </Button>
                     }
@@ -797,90 +718,13 @@ export function MovieDetailPage() {
         {movie.attribution ?? TMDB_ATTRIBUTION_TEXT}
       </footer>
 
-      {/* Log Watch Dialog */}
-      <Dialog
-        open={watchDialogOpen}
-        onClose={() => setWatchDialogOpen(false)}
-        title={isRewatch ? `Log rewatch — ${movie.title}` : `Log watch — ${movie.title}`}
-        description="Creates a new entry in your personal watch timeline without overwriting prior watches."
-      >
-        <form onSubmit={(e) => void handleLogWatch(e)} className="space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor="watch-date" className="block text-xs font-medium text-ink-subtle">
-              Watch date
-            </label>
-            <DatePicker
-              id="watch-date"
-              disabled={dateUnknown}
-              value={watchedDate}
-              onChange={setWatchedDate}
-              locale={locale}
-              aria-label="Watch date"
-            />
-            <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs text-ink-secondary">
-              <input
-                type="checkbox"
-                checked={dateUnknown}
-                onChange={(e) => setDateUnknown(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-ink/20 bg-canvas-subtle accent-accent"
-              />
-              Unknown watch date
-            </label>
-          </div>
-
-          <div className="space-y-2.5">
-            <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
-              <input
-                type="checkbox"
-                checked={isRewatch}
-                onChange={(e) => setIsRewatch(e.target.checked)}
-                className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
-              />
-              Mark as rewatch
-            </label>
-
-            <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
-              <input
-                type="checkbox"
-                checked={markCompleted}
-                onChange={(e) => setMarkCompleted(e.target.checked)}
-                className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
-              />
-              Mark library entry as Completed
-            </label>
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="watch-notes" className="block text-xs font-medium text-ink-subtle">
-              Watch notes (optional)
-            </label>
-            <Textarea
-              id="watch-notes"
-              rows={3}
-              maxLength={10000}
-              value={watchNotes}
-              onChange={(e) => setWatchNotes(e.target.value)}
-              placeholder={t("logModal.notesPlaceholder")}
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2.5 pt-2">
-            <Button variant="ghost" onClick={() => setWatchDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={loggingWatch}>
-              {loggingWatch ? "Logging…" : isRewatch ? "Save rewatch" : "Save watch"}
-            </Button>
-          </div>
-        </form>
-      </Dialog>
-
       <LogActivityModal
         open={logModalOpen}
         onClose={() => setLogModalOpen(false)}
         mode="movie"
         title={movie.title}
         currentStatus={detail?.libraryEntry?.status ?? null}
+        defaultIsRewatch={watchCount > 0}
         onLogWatch={async (payload) => {
           const targetId = await ensureImportedLocalId();
           await apiClient.logActivity({
@@ -895,7 +739,11 @@ export function MovieDetailPage() {
           const refreshed = await apiClient.getMovieDetails(targetId);
           setDetail(refreshed);
           syncFormFromDetail(refreshed);
-          notify("Activity logged.", "success");
+          notify(t("detail.activityLoggedToast"), "success");
+          if (tmdbId && !mediaItemId) {
+            skipNextLoadForIdRef.current = targetId;
+            navigate(`/movies/${targetId}`, { replace: true });
+          }
         }}
         onChangeStatus={async (nextStatus) => {
           const targetId = await ensureImportedLocalId();
@@ -914,7 +762,14 @@ export function MovieDetailPage() {
           const refreshed = await apiClient.getMovieDetails(targetId);
           setDetail(refreshed);
           syncFormFromDetail(refreshed);
-          notify("Status updated.", "success");
+          notify(
+            t("detail.statusUpdatedToast", { status: statusDisplayLabel(nextStatus) }),
+            "success",
+          );
+          if (tmdbId && !mediaItemId) {
+            skipNextLoadForIdRef.current = targetId;
+            navigate(`/movies/${targetId}`, { replace: true });
+          }
         }}
       />
 

@@ -19,6 +19,7 @@ export const it: TranslationDictionary = {
     profile: "Profilo",
     settings: "Impostazioni",
     plugins: "Plugin & Import",
+    pluginPages: "Plugin attivi",
     admin: "Admin",
     signOut: "Esci",
     collapseSidebar: "Comprimi barra laterale",
@@ -74,6 +75,7 @@ export const it: TranslationDictionary = {
   home: {
     title: "Home",
     subtitle: "Il tuo programma attivo e l'archivio recente.",
+    quickSearchPlaceholder: "Cerca titoli…",
     nextUp: "Prossimi episodi",
     nextUpEmptyTitle: "Nessun episodio in coda",
     nextUpEmptyDesc:
@@ -268,6 +270,8 @@ export const it: TranslationDictionary = {
     addedToWatchlistToast: "Aggiunto alla watchlist.",
     removedFromWatchlistToast: "Rimosso dalla watchlist.",
     removedFromLibraryToast: "Rimosso dalla libreria. Cronologia visioni preservata.",
+    activityLoggedToast: "Visione registrata nella cronologia.",
+    watchDeletedToast: "Visione rimossa.",
     yourWatches: "Le tue visioni",
     allHistoryLink: "Tutta la cronologia →",
     yourWatchesDesc: "Ogni visione registrata per questo film.",
@@ -871,6 +875,8 @@ export const it: TranslationDictionary = {
     pluginsUpdating: "Aggiornamento…",
     pluginsUpToDate: "Aggiornato",
     pluginsPrivateBadge: "Privato",
+    pluginsSourceZip: "ZIP",
+    pluginsRepositoryLink: "Repository",
     pluginsLastChecked: "Ultimo controllo {{date}}",
     pluginsNeverChecked: "Mai controllato",
     pluginsUpdatesFoundToast: "{{count}} aggiornamento/i plugin disponibile/i.",
