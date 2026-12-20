@@ -65,7 +65,7 @@ export function MediaPoster({
         onLoad={() => setLoadedSrc(src)}
         onError={() => setFailedSrc(src)}
         className={cn(
-          "h-full w-full object-cover transition-opacity duration-200",
+          "h-full w-full object-cover transition-opacity duration-300 ease-out",
           loaded ? "opacity-100" : "opacity-0",
         )}
       />

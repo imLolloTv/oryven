@@ -21,6 +21,7 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   Puzzle,
   Search,
   Settings,
@@ -29,6 +30,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import * as m from "motion/react-m";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { usePluginUiExtensions } from "../../hooks/usePluginUiExtensions.ts";
@@ -49,14 +51,15 @@ interface NavItem {
 
 interface NavSection {
   id: string;
-  titleKey: TranslationKey;
+  titleKey?: TranslationKey;
+  titleFallback?: { en: string; it: string };
   items: readonly NavItem[];
 }
 
 const DESKTOP_SECTIONS: readonly NavSection[] = [
   {
-    id: "programme",
-    titleKey: "nav.exploreSection",
+    id: "core",
+    titleFallback: { en: "Tracking", it: "Principale" },
     items: [
       {
         to: "/",
@@ -77,6 +80,12 @@ const DESKTOP_SECTIONS: readonly NavSection[] = [
         icon: Library,
         match: (p) => p.startsWith("/library"),
       },
+    ],
+  },
+  {
+    id: "archive",
+    titleFallback: { en: "Archive & Insights", it: "Archivio e Dati" },
+    items: [
       {
         to: "/collections",
         labelKey: "nav.collections",
@@ -101,18 +110,18 @@ const DESKTOP_SECTIONS: readonly NavSection[] = [
         icon: BarChart3,
         match: (p) => p.startsWith("/statistics"),
       },
+    ],
+  },
+  {
+    id: "social-ext",
+    titleFallback: { en: "Social & Tools", it: "Community e Strumenti" },
+    items: [
       {
         to: "/community",
         labelKey: "nav.community",
         icon: Users,
         match: (p) => p.startsWith("/community"),
       },
-    ],
-  },
-  {
-    id: "account",
-    titleKey: "nav.accountSection",
-    items: [
       {
         to: "/plugins",
         labelKey: "nav.plugins",
@@ -193,7 +202,7 @@ function OryvenBrand({ collapsed = false }: { collapsed?: boolean }) {
         collapsed && "justify-center",
       )}
     >
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-ink/[0.12] bg-surface-elevated">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-accent/25 bg-accent/10 shadow-[inset_0_1px_0_rgba(245,245,247,0.08)]">
         <img src="/favicon.svg" alt="" className="h-5 w-5" />
       </div>
       {!collapsed && (
@@ -377,7 +386,11 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
         <div key={section.id} className="space-y-1">
           {!isCompact ? (
             <div className="px-2.5 pb-1 text-[11px] font-medium text-ink-muted">
-              {t(section.titleKey)}
+              {section.titleKey
+                ? t(section.titleKey)
+                : locale === "it"
+                  ? section.titleFallback?.it
+                  : section.titleFallback?.en}
             </div>
           ) : (
             <div className="mx-auto my-2 h-px w-6 bg-ink/[0.08]" aria-hidden="true" />
@@ -393,22 +406,30 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                   to={item.to}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                    "group relative flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                     isCompact && "mx-auto h-9 w-9 justify-center p-0",
                     isActive
-                      ? "bg-accent/16 text-accent-hover ring-1 ring-inset ring-accent/30"
+                      ? "text-accent-hover"
                       : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
                   )}
                 >
+                  {isActive && (
+                    <m.span
+                      layoutId="desktop-nav-active"
+                      transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.75 }}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-lg bg-accent/16 ring-1 ring-inset ring-accent/35"
+                    />
+                  )}
                   <Icon
                     className={cn(
-                      "h-[18px] w-[18px] shrink-0 transition-[transform,color] duration-150",
+                      "relative z-10 h-[18px] w-[18px] shrink-0 transition-[transform,color] duration-150",
                       isActive
                         ? "scale-105 text-accent-hover"
                         : "text-ink-muted group-hover:text-ink-subtle",
                     )}
                   />
-                  {!isCompact && <span className="truncate">{label}</span>}
+                  {!isCompact && <span className="relative z-10 truncate">{label}</span>}
                 </Link>
               );
 
@@ -433,8 +454,8 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
       {pluginNavItems.length > 0 && (
         <div className="space-y-1 border-t border-ink/[0.08] pt-4">
           {!isCompact && (
-            <div className="px-2.5 pb-1 text-[10px] font-semibold tracking-wider text-ink-muted uppercase">
-              Plugins
+            <div className="px-2.5 pb-1 text-[11px] font-medium text-ink-muted">
+              {t("nav.plugins")}
             </div>
           )}
           {pluginNavItems.map((ext) => {
@@ -516,7 +537,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 {isCompact && pluginUpdateCount > 0 && (
                   <span
                     title={updateTooltip}
-                    className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none tabular-nums text-accent-ink ring-2 ring-surface-base"
+                    className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-solid px-1 text-[10px] font-bold leading-none tabular-nums text-accent-ink ring-2 ring-canvas-subtle"
                   >
                     {pluginUpdateCount > 9 ? "9+" : pluginUpdateCount}
                   </span>
@@ -686,7 +707,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
         </div>
 
         {collapsed ? (
-          <div className="flex flex-col items-center gap-2 pt-2.5">
+          <div className="flex flex-col items-center gap-1.5 pt-2.5">
             <Tooltip label={t("nav.expandSidebar")} side="right">
               <button
                 type="button"
@@ -697,16 +718,26 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
             </Tooltip>
+            <Tooltip label={`${t("common.search")} (⌘K)`} side="right">
+              <button
+                type="button"
+                aria-label={t("nav.searchAria")}
+                onClick={() => setCommandOpen(true)}
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-ink/[0.08] bg-canvas text-ink-muted transition-colors hover:border-accent/35 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Search className="h-4 w-4" />
+              </button>
+            </Tooltip>
           </div>
         ) : (
           <div className="px-3 pt-3">
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-ink/[0.09] bg-canvas px-3 py-2 text-xs text-ink-muted transition-colors hover:border-ink/[0.16] hover:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-ink/[0.09] bg-canvas px-3 py-2 text-xs text-ink-muted transition-colors hover:border-accent/35 hover:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <span className="flex items-center gap-2 truncate">
-                <Search className="h-3.5 w-3.5 shrink-0" />
+                <Search className="h-3.5 w-3.5 shrink-0 transition-colors group-hover:text-accent-hover" />
                 <span className="truncate">{t("common.search")}…</span>
               </span>
               <kbd className="rounded border border-ink/[0.1] bg-surface px-1.5 py-0.5 font-sans text-[10px] text-ink-secondary">
@@ -721,7 +752,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
       </aside>
 
       {/* Mobile & PWA Top Header */}
-      <header className="pt-safe sticky top-0 z-30 border-b border-ink/[0.08] bg-canvas/90 backdrop-blur-md lg:hidden">
+      <header className="pt-safe sticky top-0 z-30 border-b border-ink/[0.08] bg-canvas/82 backdrop-blur-lg lg:hidden">
         <div className="flex h-14 items-center justify-between px-4">
           <OryvenBrand />
           <div className="flex items-center gap-1.5">
@@ -813,9 +844,81 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           collapsed ? "lg:pl-[72px]" : "lg:pl-60",
         )}
       >
+        {/* Sticky Desktop Top Utility Bar */}
+        <header className="sticky top-0 z-20 hidden h-14 items-center justify-between gap-4 border-b border-ink/[0.08] bg-canvas/85 px-6 backdrop-blur-md lg:flex lg:px-10">
+          <div className="flex min-w-0 items-center gap-2 text-sm font-medium text-ink-secondary">
+            {(() => {
+              const allItems = DESKTOP_SECTIONS.flatMap((s) => s.items);
+              const matched = allItems.find((item) => item.match(location.pathname));
+              if (matched) {
+                const MatchedIcon = matched.icon;
+                return (
+                  <>
+                    <MatchedIcon className="h-4 w-4 shrink-0 text-accent-hover" />
+                    <span className="truncate text-ink">{t(matched.labelKey)}</span>
+                  </>
+                );
+              }
+              if (location.pathname.startsWith("/settings")) {
+                return (
+                  <>
+                    <Settings className="h-4 w-4 shrink-0 text-accent-hover" />
+                    <span className="truncate text-ink">{t("nav.settings")}</span>
+                  </>
+                );
+              }
+              if (location.pathname.startsWith("/profile") || location.pathname.startsWith("/u/")) {
+                return (
+                  <>
+                    <User className="h-4 w-4 shrink-0 text-accent-hover" />
+                    <span className="truncate text-ink">{t("nav.profile")}</span>
+                  </>
+                );
+              }
+              if (location.pathname.startsWith("/admin")) {
+                return (
+                  <>
+                    <Shield className="h-4 w-4 shrink-0 text-accent-hover" />
+                    <span className="truncate text-ink">{t("nav.admin")}</span>
+                  </>
+                );
+              }
+              return <span className="truncate text-ink">{t("app.name")}</span>;
+            })()}
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              className="group flex w-64 cursor-pointer items-center justify-between gap-3 rounded-lg border border-ink/[0.09] bg-canvas-subtle px-3 py-1.5 text-xs text-ink-muted transition-colors hover:border-accent/40 hover:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent xl:w-80"
+            >
+              <span className="flex items-center gap-2 truncate">
+                <Search className="h-3.5 w-3.5 shrink-0 transition-colors group-hover:text-accent-hover" />
+                <span className="truncate">{t("commandPalette.placeholder")}</span>
+              </span>
+              <kbd className="rounded border border-ink/[0.1] bg-surface px-1.5 py-0.5 font-sans text-[10px] text-ink-secondary">
+                ⌘K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setQuickAddInitialQuery("");
+                setQuickAddOpen(true);
+              }}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-accent-solid px-3 text-xs font-semibold text-accent-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t("quickAdd.button")}</span>
+            </button>
+          </div>
+        </header>
+
         <div
           key={location.pathname}
-          className="animate-page-enter mx-auto w-full max-w-[1360px] px-4 py-5 sm:px-6 lg:px-10 lg:py-8"
+          className="animate-page-enter mx-auto w-full max-w-[1360px] px-4 py-5 sm:px-6 lg:px-10 lg:py-7"
         >
           {children}
         </div>
@@ -831,57 +934,75 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
             to="/"
             aria-current={isHomeActive ? "page" : undefined}
             className={cn(
-              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-              isHomeActive
-                ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
-                : "text-ink-secondary hover:text-ink",
+              "relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              isHomeActive ? "text-accent-hover" : "text-ink-secondary hover:text-ink",
             )}
           >
+            {isHomeActive && (
+              <m.span
+                layoutId="mobile-dock-active"
+                transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.75 }}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[20px] bg-accent/18 ring-1 ring-inset ring-accent/35"
+              />
+            )}
             <Home
               className={cn(
-                "h-[20px] w-[20px] transition-transform duration-200 ease-out",
+                "relative z-10 h-[20px] w-[20px] transition-transform duration-200 ease-out",
                 isHomeActive ? "scale-105 text-accent-hover" : "text-current",
               )}
             />
-            <span className="truncate">{t("nav.home")}</span>
+            <span className="relative z-10 truncate">{t("nav.home")}</span>
           </Link>
 
           <Link
             to="/discover"
             aria-current={isDiscoverActive ? "page" : undefined}
             className={cn(
-              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-              isDiscoverActive
-                ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
-                : "text-ink-secondary hover:text-ink",
+              "relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              isDiscoverActive ? "text-accent-hover" : "text-ink-secondary hover:text-ink",
             )}
           >
+            {isDiscoverActive && (
+              <m.span
+                layoutId="mobile-dock-active"
+                transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.75 }}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[20px] bg-accent/18 ring-1 ring-inset ring-accent/35"
+              />
+            )}
             <Compass
               className={cn(
-                "h-[20px] w-[20px] transition-transform duration-200 ease-out",
+                "relative z-10 h-[20px] w-[20px] transition-transform duration-200 ease-out",
                 isDiscoverActive ? "scale-105 text-accent-hover" : "text-current",
               )}
             />
-            <span className="truncate">{t("nav.discover")}</span>
+            <span className="relative z-10 truncate">{t("nav.discover")}</span>
           </Link>
 
           <Link
             to="/library"
             aria-current={isLibraryActive ? "page" : undefined}
             className={cn(
-              "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-              isLibraryActive
-                ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
-                : "text-ink-secondary hover:text-ink",
+              "relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              isLibraryActive ? "text-accent-hover" : "text-ink-secondary hover:text-ink",
             )}
           >
+            {isLibraryActive && (
+              <m.span
+                layoutId="mobile-dock-active"
+                transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.75 }}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[20px] bg-accent/18 ring-1 ring-inset ring-accent/35"
+              />
+            )}
             <Library
               className={cn(
-                "h-[20px] w-[20px] transition-transform duration-200 ease-out",
+                "relative z-10 h-[20px] w-[20px] transition-transform duration-200 ease-out",
                 isLibraryActive ? "scale-105 text-accent-hover" : "text-current",
               )}
             />
-            <span className="truncate">{t("nav.library")}</span>
+            <span className="relative z-10 truncate">{t("nav.library")}</span>
           </Link>
 
           <button
@@ -890,19 +1011,27 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
             aria-haspopup="dialog"
             onClick={() => setMoreSheetOpen((prev) => !prev)}
             className={cn(
-              "flex min-h-[48px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-200 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              "relative flex min-h-[48px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-1.5 text-[11px] font-medium transition-[color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               moreSheetOpen || isMoreRouteActive
-                ? "bg-accent/18 text-accent-hover shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
+                ? "text-accent-hover"
                 : "text-ink-secondary hover:text-ink",
             )}
           >
+            {(moreSheetOpen || isMoreRouteActive) && (
+              <m.span
+                layoutId="mobile-dock-active"
+                transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.75 }}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[20px] bg-accent/18 ring-1 ring-inset ring-accent/35"
+              />
+            )}
             <LayoutGrid
               className={cn(
-                "h-[20px] w-[20px] transition-transform duration-200 ease-out",
+                "relative z-10 h-[20px] w-[20px] transition-transform duration-200 ease-out",
                 moreSheetOpen || isMoreRouteActive ? "scale-105 text-accent-hover" : "text-current",
               )}
             />
-            <span className="truncate">{t("nav.more")}</span>
+            <span className="relative z-10 truncate">{t("nav.more")}</span>
           </button>
         </div>
       </nav>
@@ -924,7 +1053,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           />
           <div
             ref={moreSheetRef}
-            className="animate-sheet-up pb-safe relative z-10 max-h-[85dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-ink/[0.13] bg-canvas-subtle px-4 pt-3 pb-6 shadow-[0_-18px_48px_rgba(0,0,0,0.72)]"
+            className="animate-sheet-up oryven-glass-panel pb-safe relative z-10 max-h-[85dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-b-0 px-4 pt-3 pb-6"
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-ink/[0.2]" aria-hidden="true" />
             <div className="mb-4 flex items-center justify-between px-1">
@@ -1037,7 +1166,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                       className={cn(
                         "flex min-h-[48px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-colors",
                         location.pathname.startsWith("/admin")
-                          ? "border-ink/30 bg-ink/[0.13] text-ink"
+                          ? "border-accent/40 bg-accent/15 text-accent-hover"
                           : "border-ink/[0.08] bg-surface text-ink-subtle hover:bg-surface-hover",
                       )}
                     >

@@ -95,7 +95,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-3 bottom-20 z-50 mx-auto flex max-w-sm flex-col gap-2 sm:inset-x-auto sm:right-5 sm:bottom-5 sm:mx-0 sm:w-full">
+      <div className="pointer-events-none fixed inset-x-3 bottom-24 z-50 mx-auto flex max-w-sm flex-col gap-2 sm:inset-x-auto sm:right-5 sm:bottom-5 sm:mx-0 sm:w-full">
         {toasts.map((toast) => (
           // biome-ignore lint/a11y/noStaticElementInteractions: Hover/focus pauses toast auto-dismiss timer for WCAG 2.2.1
           <div
@@ -108,7 +108,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             onFocus={() => clearTimer(toast.id)}
             onBlur={() => startTimer(toast.id, toast.durationMs)}
             className={cn(
-              "animate-toast-in pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border bg-surface/95 px-4 py-3 text-sm backdrop-blur-md shadow-[0_12px_32px_rgba(0,0,0,0.48)]",
+              "animate-toast-in oryven-glass pointer-events-auto flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm",
               toast.tone === "success" && "border-state-emerald/35 text-state-emerald-pale",
               toast.tone === "error" && "border-state-crimson/40 text-state-crimson-pale",
               toast.tone === "info" && "border-ink/[0.14] text-ink",
@@ -121,7 +121,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   "h-2 w-2 shrink-0 rounded-full",
                   toast.tone === "success" && "bg-state-emerald",
                   toast.tone === "error" && "bg-state-crimson",
-                  toast.tone === "info" && "bg-ink",
+                  toast.tone === "info" && "bg-accent-hover",
                 )}
               />
               <span className="break-words">{toast.message}</span>

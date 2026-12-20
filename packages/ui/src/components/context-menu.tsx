@@ -177,7 +177,7 @@ export function ContextMenu({
             role="menu"
             aria-label={title ?? "Context menu"}
             style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
-            className="animate-fade-in fixed z-50 w-58 overflow-hidden rounded-xl border border-ink/[0.12] bg-surface p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.68)]"
+            className="animate-scale-in oryven-glass-panel fixed z-50 w-58 overflow-hidden rounded-xl p-1.5"
           >
             {title && (
               <div className="truncate border-b border-ink/[0.08] px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary">
@@ -233,7 +233,7 @@ export function ContextMenu({
               ref={menuRef}
               role="menu"
               aria-label={title ?? "Actions"}
-              className="animate-sheet-up pb-safe max-h-[85dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-ink/[0.12] bg-surface p-2 shadow-2xl"
+              className="animate-sheet-up oryven-glass-panel pb-safe max-h-[85dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl p-2"
             >
               {title && (
                 <div className="truncate border-b border-ink/[0.08] px-3 py-2.5 text-xs font-semibold text-ink-secondary">

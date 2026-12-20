@@ -10,8 +10,10 @@ export function Card({ className, elevated = false, interactive = false, ...prop
   return (
     <div
       className={cn(
-        "rounded-xl border border-ink/[0.09] transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out",
-        elevated ? "bg-surface shadow-[0_8px_24px_rgba(0,0,0,0.4)]" : "bg-surface",
+        "rounded-xl border border-ink/[0.08] transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out",
+        elevated
+          ? "bg-surface shadow-[inset_0_1px_0_rgba(245,245,247,0.05),0_10px_28px_rgba(0,0,0,0.44)]"
+          : "bg-surface",
         interactive &&
           "hover:-translate-y-0.5 hover:border-accent/35 hover:bg-surface-elevated hover:shadow-[0_12px_28px_rgba(0,0,0,0.48)]",
         className,

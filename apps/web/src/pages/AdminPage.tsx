@@ -52,6 +52,10 @@ function parseAdminSection(raw: string | undefined): AdminSection {
   return "system";
 }
 
+function formatVersionTag(version: string): string {
+  return version.startsWith("v") ? version : `v${version}`;
+}
+
 export function AdminPage() {
   const { user, authProviders, markSessionExpired } = useAuth();
   const { t } = useI18n();
@@ -251,7 +255,7 @@ export function AdminPage() {
                   {systemLoading
                     ? t("admin.systemChecking")
                     : systemInfo
-                      ? `v${systemInfo.version}`
+                      ? formatVersionTag(systemInfo.version)
                       : t("admin.systemOffline")}
                 </CardTitle>
               </CardHeader>
@@ -296,7 +300,7 @@ export function AdminPage() {
                   <Puzzle className="h-4 w-4 text-ink-secondary" />
                 </div>
                 <CardTitle className="text-lg">
-                  v{systemInfo?.pluginSdkVersion ?? "0.1.0"}
+                  {formatVersionTag(systemInfo?.pluginSdkVersion ?? "0.1.0")}
                 </CardTitle>
               </CardHeader>
               <CardContent>

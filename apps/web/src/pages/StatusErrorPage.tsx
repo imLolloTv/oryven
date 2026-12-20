@@ -1,4 +1,12 @@
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@oryven/ui";
+import {
+  Button,
+  buttonVariants,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@oryven/ui";
 import { AlertTriangle, ArrowLeft, Check, Copy, Home, LogIn, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -46,16 +54,16 @@ export function StatusErrorPage() {
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-12 text-ink">
-      <div className="w-full max-w-md space-y-6">
+    <div className="oryven-auth-backdrop flex min-h-dvh items-center justify-center px-4 py-12 text-ink">
+      <div className="animate-page-enter w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-ink/[0.12] bg-surface">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/30 bg-accent/12 shadow-[inset_0_1px_0_rgba(244,244,245,0.1),0_8px_24px_rgba(59,130,246,0.18)]">
             <img src="/favicon.svg" alt="" className="h-7 w-7" />
           </div>
           <div className="text-xl font-semibold tracking-tight text-ink">Oryven</div>
         </div>
 
-        <Card elevated>
+        <Card elevated className="oryven-glass-panel rounded-2xl">
           <CardHeader className="space-y-2 text-center">
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-state-crimson/30 bg-state-crimson/12 text-state-crimson-soft">
               {tone === "danger" ? (
@@ -101,17 +109,23 @@ export function StatusErrorPage() {
             )}
 
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Link to="/" className="flex-1">
-                <Button type="button" variant="primary" size="lg" className="w-full">
-                  <Home className="h-4 w-4" />
-                  {t("statusError.backHome")}
-                </Button>
+              <Link
+                to="/"
+                className={buttonVariants({ variant: "primary", size: "lg", className: "flex-1" })}
+              >
+                <Home className="h-4 w-4" />
+                {t("statusError.backHome")}
               </Link>
-              <Link to="/login" className="flex-1">
-                <Button type="button" variant="secondary" size="lg" className="w-full">
-                  <LogIn className="h-4 w-4" />
-                  {t("statusError.signIn")}
-                </Button>
+              <Link
+                to="/login"
+                className={buttonVariants({
+                  variant: "secondary",
+                  size: "lg",
+                  className: "flex-1",
+                })}
+              >
+                <LogIn className="h-4 w-4" />
+                {t("statusError.signIn")}
               </Link>
             </div>
 

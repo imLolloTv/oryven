@@ -64,8 +64,8 @@ export function MediaCard({
         className,
       )}
     >
-      <div className="relative overflow-hidden rounded-xl border border-ink/[0.09] bg-surface transition-[transform,border-color,box-shadow] duration-200 ease-out group-hover:-translate-y-1 group-hover:border-accent/45 group-hover:shadow-[0_14px_32px_rgba(0,0,0,0.58)]">
-        <div className="transition-transform duration-300 ease-out group-hover:scale-[1.04]">
+      <div className="relative overflow-hidden rounded-xl border border-ink/[0.09] bg-surface transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-1 group-hover:border-accent/50 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.62)]">
+        <div className="transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.035]">
           <MediaPoster
             src={posterUrl}
             alt={title}
@@ -76,7 +76,7 @@ export function MediaCard({
         {/* Edge-riding metadata indicators — poster stays untinted */}
         <div className="absolute top-2 left-2 flex items-center gap-1.5">
           {(mediaType === "tv_show" || mediaType === "anime") && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.12] bg-canvas/88 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-ink uppercase">
+            <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.14] bg-canvas/78 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-ink uppercase backdrop-blur-sm">
               <Tv aria-hidden="true" className="h-2.5 w-2.5 text-ink" />
               {mediaType === "anime" ? "ANIME" : "TV"}
             </span>
@@ -86,7 +86,7 @@ export function MediaCard({
               role="img"
               title="In your watchlist"
               aria-label="In your watchlist"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/90 text-accent-hover"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/80 text-accent-hover backdrop-blur-sm"
             >
               <Bookmark aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
             </span>
@@ -94,7 +94,7 @@ export function MediaCard({
           {isLocal && !inWatchlist && !status && (
             <span
               title="Synced in instance catalog"
-              className="inline-flex items-center gap-1 rounded-md border border-ink/[0.16] bg-canvas/88 px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle"
+              className="inline-flex items-center gap-1 rounded-md border border-ink/[0.16] bg-canvas/78 px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle backdrop-blur-sm"
             >
               <Database aria-hidden="true" className="h-2.5 w-2.5 text-ink-secondary" />
               Catalog
@@ -109,10 +109,10 @@ export function MediaCard({
                 effectiveRatingSource === "personal" ? "Your personal rating" : "Catalog rating"
               }
               className={cn(
-                "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
+                "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-sm",
                 effectiveRatingSource === "personal"
-                  ? "border-accent/50 bg-canvas/92 text-ink"
-                  : "border-ink/[0.12] bg-canvas/85 text-ink-subtle",
+                  ? "border-accent/50 bg-canvas/84 text-ink"
+                  : "border-ink/[0.14] bg-canvas/78 text-ink-subtle",
               )}
             >
               <Star

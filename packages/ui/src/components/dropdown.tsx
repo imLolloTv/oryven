@@ -151,7 +151,7 @@ export function DropdownMenu({
               maxHeight: coords.maxHeight,
               maxWidth: "calc(100vw - 16px)",
             }}
-            className="animate-scale-in z-[80] min-w-[208px] overflow-y-auto overscroll-contain rounded-xl border border-ink/[0.12] bg-surface p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.68)]"
+            className="animate-scale-in oryven-glass-panel z-[80] min-w-[208px] overflow-y-auto overscroll-contain rounded-xl p-1.5"
           >
             {children(() => {
               setOpen(false);
