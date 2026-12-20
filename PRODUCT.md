@@ -28,18 +28,19 @@ It exists to solve the UX, completeness, freedom, and maintenance gaps in existi
 
 ## Operating Context
 
-- **Deployment & infrastructure:** Self-hosted via Docker Compose with PostgreSQL 17 (including background job queue via `FOR UPDATE SKIP LOCKED`, no Redis in v1) and optional external reverse proxy.
-- **Authentication & onboarding:** Protected initial instance setup (`/setup`), local username/email + password authentication, optional OIDC PKCE (`(issuer, subject)`), and configurable registration policies (`open`, `invite_only`, `approval_required`, `disabled`).
-- **Catalog & migration workflows:** Shared per-instance metadata catalog powered primarily by TMDB (on-demand season/episode sync), append-only watch/rewatch history, and plugin-based migration from existing trackers plus portable JSON export/backup.
+- **Deployment & infrastructure:** Self-hosted via Docker Compose with PostgreSQL 18 (including background job queue via `FOR UPDATE SKIP LOCKED`, no Redis in v1), dedicated one-shot `oryven_migrate` container, and optional external reverse proxy with WebSocket support (`/api/v1/realtime/ws`).
+- **Authentication & onboarding:** Protected initial instance setup (`/setup` with one-time `setup-token.txt` / `ORYVEN_SETUP_TOKEN`), local username/email + password authentication, optional OIDC PKCE (`(issuer, subject)` over HTTPS), and configurable registration policies (`open`, `invite_only`, `approval_required`).
+- **Catalog & migration workflows:** Shared per-instance metadata catalog powered by TMDB and AniList (on-demand season/episode sync, localized titles), append-only watch/rewatch history with optional watch time and playback resume progress, and plugin-based migration from existing trackers plus portable JSON export and idempotent restore.
 - **Monorepo UI scope:** Shared product truth applies across both the main web application (`apps/web`) and the shared UI primitives package (`packages/ui`).
 
 ## Capabilities and Constraints
 
-- **Confirmed v1 capabilities (`v1.0.0-rc.1`):**
-  - Movies and TV shows via TMDB with episodic watch/rewatch history, Season 0 specials excluded from automatic completion, _Mark season watched_, and _Next Up_.
-  - Unified personal library, watch history, calendar, private and collaborative collections, personal statistics, streaks, yearly/monthly goals, and portable v1.0 JSON export.
-  - Local community with profiles, per-section privacy, chronological and explainable ranked feed, reviews, comments, reactions, polls, strict reciprocal blocks, and moderation/appeals.
-  - Out-of-process plugin host with manifest validation, explicit permission approval, scoped tokens, and UI extension points.
+- **Confirmed v1 capabilities (`v1.0.0`):**
+  - Movies, TV shows, and anime via TMDB and AniList with episodic watch/rewatch history, optional watch time (`watchedTimeKnown`), playback resume progress, Season 0 specials excluded from automatic completion, _Mark season watched_, and _Next Up_.
+  - Unified personal library, watch history, Release Calendar & built-in RFC 5545 ICS feeds, private and collaborative collections, personal statistics, streaks, yearly/monthly goals, portable JSON export & idempotent restore, realtime WebSocket updates, and Web Push / PWA support.
+  - Local community with profiles (`/profile`, `/u/:username`), per-section privacy, chronological and explainable ranked feed, reviews, comments, reactions, polls, strict reciprocal blocks, and moderation/appeals.
+  - Dedicated `/admin` console with `OWNER` role, complete API audit logs (14 categories, configurable retention), in-app core & plugin update checks with changelogs, SMTP/HTTP relay email, and OIDC Setup Wizard.
+  - Permission-gated plugin ecosystem (SDK `0.2.0` & `@oryven/create-oryven-plugin`) with manifest validation, explicit permission approval, custom `/api/v1/p/<pluginId>/*` routes, isolated KV storage, mediated `tmdb.read`, declarative native UI, themed iframe UI kit, and GitHub OAuth/PAT or ZIP installation.
 - **Confirmed constraints:**
   - **Multi-language / i18n is required** (e.g., English and Italian); UI copy and layouts must accommodate translation expansion and avoid hardcoded single-language assumptions.
   - **Self-hosted independence:** Zero mandatory external cloud services, author domains, or paywalled tiers.

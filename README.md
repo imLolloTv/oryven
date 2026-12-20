@@ -47,8 +47,9 @@ oryven/
 ├── packages/
 │   ├── api-client/          # Typed HTTP client shared by frontend & external callers
 │   ├── config/              # Zod environment validation & structured JSON logger
+│   ├── create-oryven-plugin/# CLI scaffolding generator for valid SDK 0.2.0 plugins
 │   ├── database/            # Drizzle ORM schema, client & versioned SQL migrations
-│   ├── plugin-sdk/          # Official plugin manifest, permissions, events & lifecycle SDK
+│   ├── plugin-sdk/          # Official plugin manifest, permissions, events & lifecycle SDK (0.2.0)
 │   ├── shared/              # Shared API schemas, provider & importer contracts
 │   └── ui/                  # Oryven UI primitives
 ├── infrastructure/
