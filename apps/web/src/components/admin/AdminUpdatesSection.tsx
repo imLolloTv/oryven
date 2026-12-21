@@ -6,6 +6,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   Select,
   Skeleton,
   useToast,
@@ -21,7 +22,7 @@ import {
   RefreshCw,
   ShieldAlert,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 import { useRealtimeRefresh } from "../../realtime/RealtimeContext.tsx";
 
@@ -61,47 +62,169 @@ const UTC_HOURS = [
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
 ] as const;
 
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const tokenRe =
+    /(`[^`]+`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|\*([^*]+)\*)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null = tokenRe.exec(text);
+  let idx = 0;
+
+  while (match !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    const full = match[0];
+    const key = `md-${idx++}-${match.index}`;
+    if (full.startsWith("`") && full.endsWith("`")) {
+      nodes.push(
+        <code
+          key={key}
+          className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px] text-ink"
+        >
+          {full.slice(1, -1)}
+        </code>,
+      );
+    } else if (match[2] && match[3]) {
+      nodes.push(
+        <a
+          key={key}
+          href={match[3]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-accent hover:underline"
+        >
+          {match[2]}
+        </a>,
+      );
+    } else if (match[4] || match[5]) {
+      nodes.push(
+        <strong key={key} className="font-semibold text-ink">
+          {renderInlineMarkdown(match[4] ?? match[5] ?? "")}
+        </strong>,
+      );
+    } else if (match[6]) {
+      nodes.push(
+        <del key={key} className="text-ink-muted line-through">
+          {renderInlineMarkdown(match[6])}
+        </del>,
+      );
+    } else if (match[7]) {
+      nodes.push(
+        <em key={key} className="italic">
+          {renderInlineMarkdown(match[7])}
+        </em>,
+      );
+    }
+    lastIndex = match.index + full.length;
+    match = tokenRe.exec(text);
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
 function SafeReleaseNotes({ markdown }: { markdown: string }) {
   const lines = markdown.split(/\r?\n/);
-  const keyed = lines.map((rawLine, pos) => ({
-    rawLine,
-    key: `ln-${pos}-${rawLine.slice(0, 24)}`,
-  }));
-  return (
-    <div className="space-y-1.5 text-xs text-ink-secondary">
-      {keyed.map(({ rawLine, key }) => {
-        const line = rawLine.trim();
-        if (!line) return null;
-        if (line.startsWith("### ")) {
-          return (
-            <h4 key={key} className="pt-1 text-xs font-semibold text-ink">
-              {line.slice(4)}
-            </h4>
-          );
-        }
-        if (line.startsWith("## ")) {
-          return (
-            <h3 key={key} className="pt-1.5 text-xs font-semibold text-ink">
-              {line.slice(3)}
-            </h3>
-          );
-        }
-        if (line.startsWith("- ") || line.startsWith("* ")) {
-          return (
-            <div key={key} className="flex gap-2 pl-2">
-              <span className="text-ink-muted">•</span>
-              <span>{line.slice(2)}</span>
-            </div>
-          );
-        }
-        return <p key={key}>{line}</p>;
-      })}
-    </div>
-  );
+  const blocks: ReactNode[] = [];
+  let inCodeBlock = false;
+  let codeLines: string[] = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const rawLine = lines[i] ?? "";
+    const trimmed = rawLine.trim();
+    const key = `ln-${i}`;
+
+    if (trimmed.startsWith("```")) {
+      if (inCodeBlock) {
+        blocks.push(
+          <pre
+            key={key}
+            className="overflow-x-auto rounded-lg border border-ink/[0.08] bg-surface p-2.5 font-mono text-[11px] text-ink"
+          >
+            <code>{codeLines.join("\n")}</code>
+          </pre>,
+        );
+        codeLines = [];
+        inCodeBlock = false;
+      } else {
+        inCodeBlock = true;
+      }
+      continue;
+    }
+
+    if (inCodeBlock) {
+      codeLines.push(rawLine);
+      continue;
+    }
+
+    if (!trimmed) continue;
+
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push(<hr key={key} className="my-2 border-ink/[0.08]" />);
+      continue;
+    }
+    if (trimmed.startsWith("#### ")) {
+      blocks.push(
+        <h5 key={key} className="pt-1 text-xs font-semibold text-ink">
+          {renderInlineMarkdown(trimmed.slice(5))}
+        </h5>,
+      );
+      continue;
+    }
+    if (trimmed.startsWith("### ")) {
+      blocks.push(
+        <h4 key={key} className="pt-1.5 text-xs font-semibold text-ink">
+          {renderInlineMarkdown(trimmed.slice(4))}
+        </h4>,
+      );
+      continue;
+    }
+    if (trimmed.startsWith("## ")) {
+      blocks.push(
+        <h3 key={key} className="pt-2 text-sm font-semibold text-ink">
+          {renderInlineMarkdown(trimmed.slice(3))}
+        </h3>,
+      );
+      continue;
+    }
+    if (trimmed.startsWith("# ")) {
+      blocks.push(
+        <h2 key={key} className="pt-2 text-sm font-bold text-ink">
+          {renderInlineMarkdown(trimmed.slice(2))}
+        </h2>,
+      );
+      continue;
+    }
+
+    const bulletMatch = /^(\s*)[-*]\s+(.*)$/.exec(rawLine);
+    if (bulletMatch) {
+      const indent = Math.min(2, Math.floor((bulletMatch[1]?.length ?? 0) / 2));
+      blocks.push(
+        <div key={key} className="flex gap-2" style={{ paddingLeft: `${0.5 + indent * 0.85}rem` }}>
+          <span className="text-ink-muted">•</span>
+          <span className="min-w-0 flex-1 leading-relaxed">
+            {renderInlineMarkdown(bulletMatch[2] ?? "")}
+          </span>
+        </div>,
+      );
+      continue;
+    }
+
+    blocks.push(
+      <p key={key} className="leading-relaxed">
+        {renderInlineMarkdown(trimmed)}
+      </p>,
+    );
+  }
+
+  return <div className="space-y-1.5 text-xs text-ink-secondary">{blocks}</div>;
 }
 
 export function AdminUpdatesSection() {
-  const { formatDate } = useI18n();
+  const { t, formatDate } = useI18n();
   const { notify } = useToast();
 
   const [status, setStatus] = useState<UpdateStatusResponse | null>(null);
@@ -182,7 +305,7 @@ export function AdminUpdatesSection() {
         }),
       });
       if (!res.ok) throw new Error("Failed to save update settings");
-      notify("Update settings saved", "success");
+      notify(t("admin.updatesSavedToast"), "success");
       await loadStatus();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to save settings", "error");
@@ -229,6 +352,14 @@ export function AdminUpdatesSection() {
     return <Skeleton className="h-44 w-full rounded-xl" />;
   }
 
+  const rawCurrentVersion = status?.currentVersion?.trim() || "1.0.0";
+  const isSemverBuild = /^v?\d+\.\d+\.\d+/.test(rawCurrentVersion);
+  const displayCurrentVersion = isSemverBuild
+    ? rawCurrentVersion.startsWith("v")
+      ? rawCurrentVersion
+      : `v${rawCurrentVersion}`
+    : rawCurrentVersion;
+
   return (
     <Card>
       <CardHeader>
@@ -236,12 +367,9 @@ export function AdminUpdatesSection() {
           <div>
             <CardTitle className="flex items-center gap-2">
               <ArrowUpCircle className="h-4 w-4 text-accent" />
-              Updates &amp; Changelog
+              {t("admin.updatesTitle")}
             </CardTitle>
-            <CardDescription className="mt-1">
-              Check GitHub Releases for new Oryven versions, review changelogs, and optionally
-              enable non-breaking automatic updates.
-            </CardDescription>
+            <CardDescription className="mt-1">{t("admin.updatesDesc")}</CardDescription>
           </div>
           <Button
             size="sm"
@@ -253,7 +381,7 @@ export function AdminUpdatesSection() {
               aria-hidden="true"
               className={`h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`}
             />
-            {checking ? "Checking…" : "Check for updates"}
+            {checking ? t("admin.updatesCheckingBtn") : t("admin.updatesCheckBtn")}
           </Button>
         </div>
       </CardHeader>
@@ -264,35 +392,42 @@ export function AdminUpdatesSection() {
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-ink">
-                Current: v{status?.currentVersion ?? "1.0.0"}
+                {t("admin.updatesCurrentLabel")} {displayCurrentVersion}
               </span>
-              {status?.updateAvailable && status.latestVersion ? (
+              {!isSemverBuild ? (
+                <Badge variant="info">{t("admin.updatesDevBuildBadge")}</Badge>
+              ) : status?.updateAvailable && status.latestVersion ? (
                 <Badge variant={status.latestIsBreaking ? "warning" : "accent"}>
-                  <ArrowUpCircle aria-hidden="true" className="h-3 w-3" />v{status.latestVersion}{" "}
-                  available
+                  <ArrowUpCircle aria-hidden="true" className="h-3 w-3" />
+                  {t("admin.updatesAvailableBadge", { version: status.latestVersion })}
                 </Badge>
               ) : (
                 <Badge variant="success">
                   <CheckCircle2 aria-hidden="true" className="h-3 w-3" />
-                  Up to date
+                  {t("admin.updatesUpToDateBadge")}
                 </Badge>
               )}
-              {status?.latestIsBreaking && status.updateAvailable && (
+              {isSemverBuild && status?.latestIsBreaking && status.updateAvailable && (
                 <Badge variant="danger">
                   <ShieldAlert aria-hidden="true" className="h-3 w-3" />
-                  Breaking changes
+                  {t("admin.updatesBreakingBadge")}
                 </Badge>
               )}
             </div>
+            {!isSemverBuild && (
+              <p className="text-[11px] text-ink-secondary">{t("admin.updatesDevBuildHint")}</p>
+            )}
             <p className="text-[11px] text-ink-muted">
               {status?.lastCheckedAt
-                ? `Last checked ${formatDate(status.lastCheckedAt, {
-                    month: "short",
-                    day: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}`
-                : "Not checked yet"}
+                ? t("admin.updatesLastChecked", {
+                    date: formatDate(status.lastCheckedAt, {
+                      month: "short",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }),
+                  })
+                : t("admin.updatesNotCheckedYet")}
             </p>
           </div>
 
@@ -304,7 +439,7 @@ export function AdminUpdatesSection() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
               >
-                Release notes
+                {t("admin.updatesReleaseNotes")}
                 <ExternalLink aria-hidden="true" className="h-3 w-3" />
               </a>
             )}
@@ -315,7 +450,7 @@ export function AdminUpdatesSection() {
                 disabled={triggering}
                 onClick={() => void handleTriggerUpdate()}
               >
-                {triggering ? "Triggering…" : "Update now"}
+                {triggering ? t("admin.updatesTriggeringBtn") : t("admin.updatesTriggerBtn")}
               </Button>
             )}
           </div>
@@ -329,51 +464,47 @@ export function AdminUpdatesSection() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <label htmlFor="upd-channel" className="text-[11px] font-medium text-ink-secondary">
-                Release channel
+                {t("admin.updatesChannelLabel")}
               </label>
               <Select
                 id="upd-channel"
                 value={channel}
                 onChange={(e) => setChannel(e.target.value === "beta" ? "beta" : "stable")}
               >
-                <option value="stable">Stable (recommended)</option>
-                <option value="beta">Beta / Pre-releases</option>
+                <option value="stable">{t("admin.updatesChannelStable")}</option>
+                <option value="beta">{t("admin.updatesChannelBeta")}</option>
               </Select>
             </div>
             <div className="space-y-1">
               <label htmlFor="upd-interval" className="text-[11px] font-medium text-ink-secondary">
-                Check interval
+                {t("admin.updatesIntervalLabel")}
               </label>
               <Select
                 id="upd-interval"
                 value={intervalHours}
                 onChange={(e) => setIntervalHours(e.target.value)}
               >
-                <option value="0">Manual only</option>
-                <option value="6">Every 6 hours</option>
-                <option value="24">Daily (recommended)</option>
-                <option value="168">Weekly</option>
+                <option value="0">{t("admin.updatesIntervalManual")}</option>
+                <option value="6">{t("admin.updatesInterval6h")}</option>
+                <option value="24">{t("admin.updatesInterval24h")}</option>
+                <option value="168">{t("admin.updatesInterval168h")}</option>
               </Select>
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-ink/[0.08] bg-surface p-3">
+          <label
+            htmlFor="upd-auto-enabled"
+            className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-ink/[0.08] bg-surface p-3"
+          >
             <div className="space-y-0.5">
-              <div className="text-xs font-medium text-ink">
-                Enable opt-in automatic updates (non-breaking only)
-              </div>
-              <p className="text-[11px] text-ink-muted">
-                Off by default. Automatically triggers minor/patch updates during the maintenance
-                window when <code>ORYVEN_AUTO_UPDATE_WEBHOOK_URL</code> (e.g. Watchtower / Portainer
-                / Dockhand) is configured. Major/breaking releases always require manual
-                confirmation.
-              </p>
+              <div className="text-xs font-medium text-ink">{t("admin.updatesAutoTitle")}</div>
+              <p className="text-[11px] text-ink-muted">{t("admin.updatesAutoDesc")}</p>
             </div>
-            <input
-              type="checkbox"
+            <Checkbox
+              id="upd-auto-enabled"
               checked={autoUpdateEnabled}
               onChange={(e) => setAutoUpdateEnabled(e.target.checked)}
-              className="mt-1 h-4 w-4 accent-accent"
+              className="mt-0.5"
             />
           </label>
 
@@ -384,7 +515,7 @@ export function AdminUpdatesSection() {
                   htmlFor="upd-win-start"
                   className="text-[11px] font-medium text-ink-secondary"
                 >
-                  Maintenance window start (UTC hour)
+                  {t("admin.updatesWindowStartLabel")}
                 </label>
                 <Select
                   id="upd-win-start"
@@ -400,7 +531,7 @@ export function AdminUpdatesSection() {
               </div>
               <div className="space-y-1">
                 <label htmlFor="upd-win-end" className="text-[11px] font-medium text-ink-secondary">
-                  Maintenance window end (UTC hour)
+                  {t("admin.updatesWindowEndLabel")}
                 </label>
                 <Select
                   id="upd-win-end"
@@ -420,16 +551,13 @@ export function AdminUpdatesSection() {
           {autoUpdateEnabled && !status?.autoUpdateWebhookConfigured && (
             <div className="flex items-start gap-2 rounded-lg border border-state-amber/30 bg-state-amber/10 p-2.5 text-[11px] text-ink">
               <AlertTriangle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>
-                No update webhook configured yet. Set <code>ORYVEN_AUTO_UPDATE_WEBHOOK_URL</code> in
-                your container environment to connect Watchtower, Portainer, or Dockhand.
-              </span>
+              <span>{t("admin.updatesWebhookMissing")}</span>
             </div>
           )}
 
           <div className="flex items-center justify-between gap-2">
             <Button type="submit" size="sm" disabled={saving}>
-              {saving ? "Saving…" : "Save update settings"}
+              {saving ? t("common.saving") : t("admin.updatesSaveBtn")}
             </Button>
             {status?.lastAutoUpdateMessage && (
               <span className="text-[11px] text-ink-muted">{status.lastAutoUpdateMessage}</span>
@@ -442,7 +570,7 @@ export function AdminUpdatesSection() {
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
               <History aria-hidden="true" className="h-3.5 w-3.5 text-ink-muted" />
-              Changelog history
+              {t("admin.updatesChangelogTitle")}
             </div>
             <div className="divide-y divide-ink/[0.08] rounded-xl border border-ink/[0.09] bg-canvas-subtle">
               {status.releases.slice(0, 8).map((rel) => {
@@ -456,8 +584,12 @@ export function AdminUpdatesSection() {
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-semibold text-ink">{rel.tagName}</span>
-                        {rel.prerelease && <Badge variant="neutral">Pre-release</Badge>}
-                        {rel.isBreaking && <Badge variant="danger">Breaking</Badge>}
+                        {rel.prerelease && (
+                          <Badge variant="neutral">{t("admin.updatesPrereleaseBadge")}</Badge>
+                        )}
+                        {rel.isBreaking && (
+                          <Badge variant="danger">{t("admin.updatesBreakingShortBadge")}</Badge>
+                        )}
                         <span className="text-[11px] text-ink-muted">
                           {formatDate(rel.publishedAt, {
                             year: "numeric",
@@ -477,7 +609,7 @@ export function AdminUpdatesSection() {
                         {rel.body ? (
                           <SafeReleaseNotes markdown={rel.body} />
                         ) : (
-                          <p className="text-xs text-ink-muted">No release notes provided.</p>
+                          <p className="text-xs text-ink-muted">{t("admin.updatesNoNotes")}</p>
                         )}
                       </div>
                     )}

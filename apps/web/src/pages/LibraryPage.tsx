@@ -11,6 +11,7 @@ import {
   Badge,
   Button,
   buttonVariants,
+  Checkbox,
   ConfirmDialog,
   ContextMenu,
   type ContextMenuAction,
@@ -71,17 +72,6 @@ type ViewMode = "grid" | "list" | "table";
 type RatingFilter = "any" | "9" | "8" | "7" | "unrated";
 
 const VIEW_STORAGE_KEY = "oryven.library.view";
-
-const STATUS_TABS = [
-  { value: "all" as const, label: "All" },
-  ...LIBRARY_STATUS_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label })),
-];
-
-const MEDIA_TYPE_TABS = [
-  { value: "all" as const, label: "All", icon: <Sparkles className="h-3.5 w-3.5" /> },
-  { value: "movie" as const, label: "Movies", icon: <Film className="h-3.5 w-3.5" /> },
-  { value: "tv_show" as const, label: "TV Shows", icon: <Tv className="h-3.5 w-3.5" /> },
-];
 
 function parseMediaTypeFilter(raw: string | null): MediaType | "all" {
   if (raw === "movie" || raw === "tv_show") {
@@ -224,59 +214,69 @@ export function LibraryPage() {
     setSearchParams,
   ]);
 
-  const fetchLibrary = useCallback(async () => {
-    const seq = ++fetchSeqRef.current;
-    setLoading(true);
-    setError(null);
-    const trimmedYear = yearFilter.trim();
-    const parsedYear = /^\d{4}$/.test(trimmedYear) ? Number(trimmedYear) : undefined;
-    try {
-      const response = await apiClient.listLibrary({
-        page,
-        pageSize: 20,
-        mediaType: mediaTypeFilter === "all" ? undefined : mediaTypeFilter,
-        status: statusFilter === "all" ? undefined : statusFilter,
-        inWatchlist: watchlistOnly ? true : undefined,
-        q: debouncedSearch.trim() ? debouncedSearch.trim() : undefined,
-        minRating:
-          ratingFilter === "9" || ratingFilter === "8" || ratingFilter === "7"
-            ? Number(ratingFilter)
-            : undefined,
-        unrated: ratingFilter === "unrated" ? true : undefined,
-        releaseYear: parsedYear,
-        sort,
-      });
-      if (seq !== fetchSeqRef.current) return;
-      setData(response);
-    } catch (err) {
-      if (seq !== fetchSeqRef.current) return;
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
+  const fetchLibrary = useCallback(
+    async (silent = false) => {
+      const seq = ++fetchSeqRef.current;
+      if (!silent) {
+        setLoading(true);
       }
-      setError(err instanceof Error ? err.message : "Failed to load your library.");
-    } finally {
-      if (seq === fetchSeqRef.current) {
-        setLoading(false);
+      setError(null);
+      const trimmedYear = yearFilter.trim();
+      const parsedYear = /^\d{4}$/.test(trimmedYear) ? Number(trimmedYear) : undefined;
+      try {
+        const response = await apiClient.listLibrary({
+          page,
+          pageSize: 24,
+          mediaType: mediaTypeFilter === "all" ? undefined : mediaTypeFilter,
+          status: statusFilter === "all" ? undefined : statusFilter,
+          inWatchlist: watchlistOnly ? true : undefined,
+          q: debouncedSearch.trim() ? debouncedSearch.trim() : undefined,
+          minRating:
+            ratingFilter === "9" || ratingFilter === "8" || ratingFilter === "7"
+              ? Number(ratingFilter)
+              : undefined,
+          unrated: ratingFilter === "unrated" ? true : undefined,
+          releaseYear: parsedYear,
+          sort,
+        });
+        if (seq !== fetchSeqRef.current) return;
+        setData(response);
+      } catch (err) {
+        if (seq !== fetchSeqRef.current) return;
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load your library.");
+      } finally {
+        if (seq === fetchSeqRef.current) {
+          setLoading(false);
+        }
       }
-    }
-  }, [
-    page,
-    mediaTypeFilter,
-    statusFilter,
-    watchlistOnly,
-    debouncedSearch,
-    ratingFilter,
-    yearFilter,
-    sort,
-    markSessionExpired,
-  ]);
+    },
+    [
+      page,
+      mediaTypeFilter,
+      statusFilter,
+      watchlistOnly,
+      debouncedSearch,
+      ratingFilter,
+      yearFilter,
+      sort,
+      markSessionExpired,
+    ],
+  );
 
   useEffect(() => {
     void fetchLibrary();
   }, [fetchLibrary]);
 
-  useRealtimeRefresh(["library", "activity"], fetchLibrary);
+  useRealtimeRefresh(
+    ["library", "activity"],
+    useCallback(() => {
+      void fetchLibrary(true);
+    }, [fetchLibrary]),
+  );
 
   useEffect(() => {
     if (selectMode && collections.length === 0) {
@@ -324,7 +324,7 @@ export function LibraryPage() {
     try {
       await apiClient.updateLibraryEntry(entry.id, patch);
       notify(msg, "success");
-      await fetchLibrary();
+      await fetchLibrary(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Update failed.", "error");
     }
@@ -334,7 +334,7 @@ export function LibraryPage() {
     try {
       await apiClient.deleteLibraryEntry(entry.id);
       notify(`Removed "${entry.mediaItem?.title ?? "title"}" from library.`, "info");
-      await fetchLibrary();
+      await fetchLibrary(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Remove failed.", "error");
     }
@@ -349,7 +349,7 @@ export function LibraryPage() {
       );
       notify(`Updated ${selectedIds.size} item(s) to "${status.replace("_", " ")}".`, "success");
       clearSelection();
-      await fetchLibrary();
+      await fetchLibrary(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Batch status update failed.", "error");
     } finally {
@@ -384,7 +384,7 @@ export function LibraryPage() {
       await Promise.all(Array.from(selectedIds).map((id) => apiClient.deleteLibraryEntry(id)));
       notify(`Removed ${selectedIds.size} item(s) from library.`, "info");
       clearSelection();
-      await fetchLibrary();
+      await fetchLibrary(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Batch removal failed.", "error");
     } finally {
@@ -462,6 +462,35 @@ export function LibraryPage() {
     ];
   };
 
+  const statusTabs = useMemo(
+    () => [
+      { value: "all" as const, label: t("common.all") },
+      { value: "planned" as const, label: t("common.planned") },
+      { value: "in_progress" as const, label: t("common.inProgress") },
+      { value: "completed" as const, label: t("common.completed") },
+      { value: "paused" as const, label: t("common.onHold") },
+      { value: "dropped" as const, label: t("common.dropped") },
+    ],
+    [t],
+  );
+
+  const mediaTypeTabs = useMemo(
+    () => [
+      { value: "all" as const, label: t("common.all"), icon: <Sparkles className="h-3.5 w-3.5" /> },
+      {
+        value: "movie" as const,
+        label: t("common.movies"),
+        icon: <Film className="h-3.5 w-3.5" />,
+      },
+      {
+        value: "tv_show" as const,
+        label: t("common.tvShows"),
+        icon: <Tv className="h-3.5 w-3.5" />,
+      },
+    ],
+    [t],
+  );
+
   const pageHeading = watchlistOnly
     ? t("common.watchlist")
     : statusFilter === "in_progress"
@@ -518,7 +547,7 @@ export function LibraryPage() {
                 className={cn(
                   "inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg transition-[background-color,color,box-shadow,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-8 sm:w-8",
                   viewMode === mode
-                    ? "bg-accent-solid text-accent-ink shadow-[0_2px_10px_rgba(37,99,235,0.34)]"
+                    ? "bg-accent-solid text-accent-ink shadow-[0_2px_10px_rgba(229,160,13,0.26)]"
                     : "text-ink-secondary hover:text-ink",
                 )}
               >
@@ -628,14 +657,14 @@ export function LibraryPage() {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <Tabs
             ariaLabel="Filter library by status"
-            items={STATUS_TABS}
+            items={statusTabs}
             value={statusFilter}
             onChange={(nextStatus) => updateQuery({ status: nextStatus })}
           />
 
           <Tabs
             ariaLabel="Filter library by media type"
-            items={MEDIA_TYPE_TABS}
+            items={mediaTypeTabs}
             value={mediaTypeFilter}
             onChange={(nextType) => updateQuery({ mediaType: nextType })}
           />
@@ -873,10 +902,12 @@ export function LibraryPage() {
 
       {loading &&
         (viewMode === "grid" ? (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10"].map((key) => (
-              <PosterSkeleton key={key} />
-            ))}
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
+            {["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12"].map(
+              (key) => (
+                <PosterSkeleton key={key} />
+              ),
+            )}
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -932,7 +963,7 @@ export function LibraryPage() {
       )}
 
       {!loading && !error && filteredItems.length > 0 && viewMode === "grid" && (
-        <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
           {filteredItems.map((entry) => {
             const media = entry.mediaItem;
             const title = media?.title ?? "Untitled";
@@ -1087,12 +1118,11 @@ export function LibraryPage() {
                   <tr key={entry.id} className="transition-colors hover:bg-ink/[0.03]">
                     {selectMode && (
                       <td className="px-3 py-3">
-                        <input
-                          type="checkbox"
+                        <Checkbox
+                          size="sm"
                           checked={selected}
                           aria-label={`Select ${title}`}
                           onChange={() => toggleSelect(entry.id)}
-                          className="h-4 w-4 rounded accent-ink"
                         />
                       </td>
                     )}
@@ -1137,7 +1167,7 @@ export function LibraryPage() {
       <QuickAddModal
         open={quickAddOpen}
         onClose={() => setQuickAddOpen(false)}
-        onAdded={() => void fetchLibrary()}
+        onAdded={() => void fetchLibrary(true)}
       />
 
       <ConfirmDialog
@@ -1158,6 +1188,7 @@ export function LibraryPage() {
             : undefined
         }
         confirmLabel={t("library.removeBtn")}
+        cancelLabel={t("common.cancel")}
       />
 
       <ConfirmDialog
@@ -1170,6 +1201,7 @@ export function LibraryPage() {
         title={t("library.batchRemoveConfirmTitle", { count: selectedIds.size })}
         description={t("library.batchRemoveConfirmDesc")}
         confirmLabel={t("library.removeSelectedBtn")}
+        cancelLabel={t("common.cancel")}
         busy={batchBusy}
       />
     </div>

@@ -25,7 +25,7 @@ import {
   Users,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AdminEmailAndNotificationsCard } from "../components/admin/AdminEmailAndNotificationsCard.tsx";
 import { AdminLogsSection } from "../components/admin/AdminLogsSection.tsx";
 import { AdminModerationSection } from "../components/admin/AdminModerationSection.tsx";
@@ -62,9 +62,10 @@ export function AdminPage() {
   const { t } = useI18n();
   const { notify } = useToast();
   const { section } = useParams<{ section?: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const activeSection = parseAdminSection(section);
+  const activeSection = parseAdminSection(section ?? searchParams.get("section") ?? undefined);
 
   const [systemInfo, setSystemInfo] = useState<SystemInfoResponse | null>(null);
   const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);

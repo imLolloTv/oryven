@@ -7,9 +7,6 @@ import {
   buttonVariants,
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   DropdownItem,
   DropdownMenu,
   DropdownSeparator,
@@ -22,7 +19,6 @@ import {
   ArrowLeft,
   Ban,
   Clock,
-  Eye,
   EyeOff,
   Flag,
   FolderHeart,
@@ -161,13 +157,6 @@ export function PublicProfilePage() {
   const isSelf = user?.id === member.id;
   const displayName = member.displayName ?? member.username;
 
-  const sectionItems = [
-    { key: "library", label: "Library", visible: visibleSections.library },
-    { key: "activity", label: "Activity", visible: visibleSections.activity },
-    { key: "reviews", label: "Reviews", visible: visibleSections.reviews },
-    { key: "lists", label: "Collections & Lists", visible: visibleSections.lists },
-  ];
-
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
@@ -200,27 +189,33 @@ export function PublicProfilePage() {
 
               <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-ink-secondary tabular-nums">
                 <span>
-                  <strong className="text-ink">{stats.followersCount}</strong> Followers
+                  <strong className="text-ink">{stats.followersCount}</strong>{" "}
+                  {t("profile.followersLabel")}
                 </span>
                 <span>
-                  <strong className="text-ink">{stats.followingCount}</strong> Following
+                  <strong className="text-ink">{stats.followingCount}</strong>{" "}
+                  {t("profile.followingLabel")}
                 </span>
                 <span>
-                  <strong className="text-ink">{stats.friendsCount}</strong> Friends
+                  <strong className="text-ink">{stats.friendsCount}</strong>{" "}
+                  {t("profile.friendsLabel")}
                 </span>
                 {visibleSections.library && (
                   <span>
-                    <strong className="text-ink">{stats.libraryCount}</strong> In Library
+                    <strong className="text-ink">{stats.libraryCount}</strong>{" "}
+                    {t("profile.inLibraryLabel")}
                   </span>
                 )}
                 {visibleSections.activity && (
                   <span>
-                    <strong className="text-ink">{stats.watchesCount}</strong> Watches
+                    <strong className="text-ink">{stats.watchesCount}</strong>{" "}
+                    {t("profile.watchesLabel")}
                   </span>
                 )}
                 {visibleSections.reviews && (
                   <span>
-                    <strong className="text-ink">{stats.reviewsCount}</strong> Reviews
+                    <strong className="text-ink">{stats.reviewsCount}</strong>{" "}
+                    {t("profile.reviewsLabel")}
                   </span>
                 )}
               </div>
@@ -262,12 +257,12 @@ export function PublicProfilePage() {
                   {member.isFollowing ? (
                     <>
                       <UserCheck className="h-3.5 w-3.5" />
-                      Following
+                      {t("profile.followingBtn")}
                     </>
                   ) : (
                     <>
                       <UserPlus className="h-3.5 w-3.5" />
-                      {member.followPending ? "Requested" : "Follow"}
+                      {member.followPending ? t("profile.requestedBtn") : t("profile.followBtn")}
                     </>
                   )}
                 </Button>
@@ -285,7 +280,9 @@ export function PublicProfilePage() {
                     }
                   >
                     <Users className="h-3.5 w-3.5" />
-                    {member.friendRequestPending ? "Request sent" : "Add friend"}
+                    {member.friendRequestPending
+                      ? t("profile.requestSentBtn")
+                      : t("profile.addFriendBtn")}
                   </Button>
                 )}
 
@@ -376,22 +373,22 @@ export function PublicProfilePage() {
           items={[
             {
               value: "library" as const,
-              label: `Library Highlights${visibleSections.library ? ` (${profile.featuredLibrary.length})` : ""}`,
+              label: `${t("profile.tabLibraryHighlights")}${visibleSections.library ? ` (${profile.featuredLibrary.length})` : ""}`,
               icon: <Library className="h-3.5 w-3.5" />,
             },
             {
               value: "activity" as const,
-              label: `Recent Activity${visibleSections.activity ? ` (${profile.recentActivity.length})` : ""}`,
+              label: `${t("profile.tabRecentActivity")}${visibleSections.activity ? ` (${profile.recentActivity.length})` : ""}`,
               icon: <Clock className="h-3.5 w-3.5" />,
             },
             {
               value: "reviews" as const,
-              label: `Reviews${visibleSections.reviews ? ` (${profile.reviews.length})` : ""}`,
+              label: `${t("profile.tabReviews")}${visibleSections.reviews ? ` (${profile.reviews.length})` : ""}`,
               icon: <MessageSquare className="h-3.5 w-3.5" />,
             },
             {
               value: "collections" as const,
-              label: `Collections${visibleSections.lists ? ` (${profile.collections.length})` : ""}`,
+              label: `${t("profile.tabCollections")}${visibleSections.lists ? ` (${profile.collections.length})` : ""}`,
               icon: <FolderHeart className="h-3.5 w-3.5" />,
             },
           ]}
@@ -549,7 +546,7 @@ export function PublicProfilePage() {
                           />
                         ) : (
                           <div className="flex h-full items-center justify-center text-[10px] text-ink-muted">
-                            â€”
+                            —
                           </div>
                         )}
                       </div>
@@ -631,38 +628,6 @@ export function PublicProfilePage() {
               ))}
             </div>
           ))}
-
-        {/* Compact Section Visibility Overview */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">{t("profile.sectionVisibilityTitle")}</CardTitle>
-            <CardDescription>
-              {t("profile.sectionVisibilityDesc", { username: member.username })}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-              {sectionItems.map((sec) => (
-                <div
-                  key={sec.key}
-                  className="flex items-center justify-between rounded-lg border border-ink/[0.08] bg-canvas-subtle px-3 py-2 text-xs"
-                >
-                  <span className="flex items-center gap-2 text-ink">
-                    {sec.visible ? (
-                      <Eye className="h-3.5 w-3.5 text-state-emerald" />
-                    ) : (
-                      <EyeOff className="h-3.5 w-3.5 text-ink-muted" />
-                    )}
-                    {sec.label}
-                  </span>
-                  <Badge variant={sec.visible ? "success" : "neutral"}>
-                    {sec.visible ? "Shared" : "Private"}
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
       </div>
       <ReportDialog
         open={reportOpen}

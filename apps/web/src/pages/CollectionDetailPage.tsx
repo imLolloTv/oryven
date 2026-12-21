@@ -99,29 +99,34 @@ export function CollectionDetailPage() {
     }
   }, [collectionId]);
 
-  const loadCollection = useCallback(async () => {
-    if (!collectionId) {
-      setError("Missing collection ID.");
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await apiClient.getCollection(collectionId);
-      setDetail(response);
-      setEditName(response.collection.name);
-      setEditDescription(response.collection.description ?? "");
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
+  const loadCollection = useCallback(
+    async (silent = false) => {
+      if (!collectionId) {
+        setError("Missing collection ID.");
+        setLoading(false);
         return;
       }
-      setError(err instanceof Error ? err.message : "Failed to load collection.");
-    } finally {
-      setLoading(false);
-    }
-  }, [collectionId, markSessionExpired]);
+      if (!silent) {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const response = await apiClient.getCollection(collectionId);
+        setDetail(response);
+        setEditName(response.collection.name);
+        setEditDescription(response.collection.description ?? "");
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load collection.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [collectionId, markSessionExpired],
+  );
 
   useEffect(() => {
     void loadCollection();
@@ -550,10 +555,10 @@ export function CollectionDetailPage() {
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <Button variant="ghost" onClick={() => setEditOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={savingEdit || !editName.trim()}>
-              {savingEdit ? "Saving…" : "Save changes"}
+              {savingEdit ? t("common.saving") : t("collections.saveChangesBtn")}
             </Button>
           </div>
         </form>
@@ -566,9 +571,10 @@ export function CollectionDetailPage() {
           setConfirmDeleteOpen(false);
           await handleDeleteCollection();
         }}
-        title={`Delete "${collection.name}"?`}
-        description="This permanently deletes the collection and its ordering. Titles remain in your personal library."
-        confirmLabel="Delete collection"
+        title={t("collections.deleteConfirmTitle", { name: collection.name })}
+        description={t("collections.deleteConfirmDesc")}
+        confirmLabel={t("collections.deleteCollectionBtn")}
+        cancelLabel={t("common.cancel")}
         busy={deletingCollection}
       />
     </div>

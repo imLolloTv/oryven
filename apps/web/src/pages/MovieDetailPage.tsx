@@ -96,50 +96,60 @@ export function MovieDetailPage() {
     }
   }, []);
 
-  const loadMovie = useCallback(async () => {
-    if (mediaItemId && skipNextLoadForIdRef.current === mediaItemId) {
-      skipNextLoadForIdRef.current = null;
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      if (mediaItemId) {
-        const loaded = await apiClient.getMovieDetails(mediaItemId);
-        setDetail(loaded);
-        setPreview(null);
-        syncFormFromDetail(loaded);
-      } else if (tmdbId) {
-        const fetchedPreview = await apiClient.getTmdbMoviePreview(tmdbId);
-        if (fetchedPreview.localMediaItemId) {
-          navigate(`/movies/${fetchedPreview.localMediaItemId}`, { replace: true });
-          return;
-        }
-        setPreview(fetchedPreview);
-        setDetail(null);
-        setStatus("planned");
-        setInWatchlist(false);
-        setRatingValue(null);
-        setNotesInput("");
-      } else {
-        setError("Missing movie identifier.");
-      }
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
+  const loadMovie = useCallback(
+    async (silent = false) => {
+      if (mediaItemId && skipNextLoadForIdRef.current === mediaItemId) {
+        skipNextLoadForIdRef.current = null;
         return;
       }
-      setError(err instanceof OryvenApiError ? err.message : "Failed to load movie details.");
-    } finally {
-      setLoading(false);
-    }
-  }, [mediaItemId, tmdbId, navigate, markSessionExpired, syncFormFromDetail]);
+      if (!silent) {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        if (mediaItemId) {
+          const loaded = await apiClient.getMovieDetails(mediaItemId);
+          setDetail(loaded);
+          setPreview(null);
+          syncFormFromDetail(loaded);
+        } else if (tmdbId) {
+          const fetchedPreview = await apiClient.getTmdbMoviePreview(tmdbId);
+          if (fetchedPreview.localMediaItemId) {
+            navigate(`/movies/${fetchedPreview.localMediaItemId}`, { replace: true });
+            return;
+          }
+          setPreview(fetchedPreview);
+          setDetail(null);
+          setStatus("planned");
+          setInWatchlist(false);
+          setRatingValue(null);
+          setNotesInput("");
+        } else {
+          setError("Missing movie identifier.");
+        }
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof OryvenApiError ? err.message : "Failed to load movie details.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [mediaItemId, tmdbId, navigate, markSessionExpired, syncFormFromDetail],
+  );
 
   useEffect(() => {
     void loadMovie();
   }, [loadMovie]);
 
-  useRealtimeRefresh(["activity", "library", "media"], loadMovie);
+  useRealtimeRefresh(
+    ["activity", "library", "media"],
+    useCallback(() => {
+      void loadMovie(true);
+    }, [loadMovie]),
+  );
 
   const ensureImportedLocalId = async (): Promise<string> => {
     if (detail) {

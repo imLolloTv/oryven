@@ -2,7 +2,7 @@ import type { LibraryStatus } from "@oryven/shared";
 import { cn, ProgressBar } from "@oryven/ui";
 import { Bookmark, Database, Star, Tv } from "lucide-react";
 import { Link } from "react-router-dom";
-import { LIBRARY_STATUS_LABELS } from "../../lib/media.ts";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 import { MediaPoster } from "./MediaPoster.tsx";
 
 export interface MediaCardProps {
@@ -17,6 +17,7 @@ export interface MediaCardProps {
   inWatchlist?: boolean;
   isLocal?: boolean;
   progressPercent?: number | null;
+  priority?: boolean;
   onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   className?: string;
 }
@@ -41,9 +42,11 @@ export function MediaCard({
   inWatchlist,
   isLocal,
   progressPercent,
+  priority = false,
   onClick,
   className,
 }: MediaCardProps) {
+  const { t } = useI18n();
   const effectiveRatingSource = ratingSource ?? (status ? "personal" : "catalog");
   const normalizedRating =
     rating !== null && rating !== undefined && rating > 0
@@ -53,7 +56,22 @@ export function MediaCard({
       : null;
   const hasProgress = progressPercent !== null && progressPercent !== undefined;
   const fallbackSubtitle =
-    mediaType === "tv_show" ? "TV Show" : mediaType === "anime" ? "Anime" : "Movie";
+    mediaType === "tv_show"
+      ? t("common.tvShow")
+      : mediaType === "anime"
+        ? "Anime"
+        : t("common.movie");
+  const statusLabel = status
+    ? status === "planned"
+      ? t("common.planned")
+      : status === "in_progress"
+        ? t("common.inProgress")
+        : status === "completed"
+          ? t("common.completed")
+          : status === "paused"
+            ? t("common.onHold")
+            : t("common.dropped")
+    : null;
 
   return (
     <Link
@@ -61,6 +79,7 @@ export function MediaCard({
       onClick={onClick}
       className={cn(
         "group flex flex-col rounded-xl transition-transform duration-200 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
+        !priority && "media-card-cv",
         className,
       )}
     >
@@ -70,13 +89,14 @@ export function MediaCard({
             src={posterUrl}
             alt={title}
             mediaType={mediaType === "anime" ? "tv_show" : mediaType}
+            priority={priority}
           />
         </div>
 
         {/* Edge-riding metadata indicators — poster stays untinted */}
         <div className="absolute top-2 left-2 flex items-center gap-1.5">
           {(mediaType === "tv_show" || mediaType === "anime") && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.14] bg-canvas/78 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-ink uppercase backdrop-blur-sm">
+            <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.14] bg-canvas/88 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-ink uppercase">
               <Tv aria-hidden="true" className="h-2.5 w-2.5 text-ink" />
               {mediaType === "anime" ? "ANIME" : "TV"}
             </span>
@@ -86,7 +106,7 @@ export function MediaCard({
               role="img"
               title="In your watchlist"
               aria-label="In your watchlist"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/80 text-accent-hover backdrop-blur-sm"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/90 text-accent-hover"
             >
               <Bookmark aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
             </span>
@@ -94,7 +114,7 @@ export function MediaCard({
           {isLocal && !inWatchlist && !status && (
             <span
               title="Synced in instance catalog"
-              className="inline-flex items-center gap-1 rounded-md border border-ink/[0.16] bg-canvas/78 px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle backdrop-blur-sm"
+              className="inline-flex items-center gap-1 rounded-md border border-ink/[0.16] bg-canvas/88 px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle"
             >
               <Database aria-hidden="true" className="h-2.5 w-2.5 text-ink-secondary" />
               Catalog
@@ -109,10 +129,10 @@ export function MediaCard({
                 effectiveRatingSource === "personal" ? "Your personal rating" : "Catalog rating"
               }
               className={cn(
-                "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-sm",
+                "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
                 effectiveRatingSource === "personal"
-                  ? "border-accent/50 bg-canvas/84 text-ink"
-                  : "border-ink/[0.14] bg-canvas/78 text-ink-subtle",
+                  ? "border-accent/50 bg-canvas/90 text-ink"
+                  : "border-ink/[0.14] bg-canvas/88 text-ink-subtle",
               )}
             >
               <Star
@@ -142,13 +162,13 @@ export function MediaCard({
         </h3>
         <div className="flex items-center justify-between gap-2 text-xs text-ink-secondary tabular-nums">
           <span className="truncate">{subtitle ?? fallbackSubtitle}</span>
-          {status && (
+          {status && statusLabel && (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] text-ink-subtle">
               <span
                 aria-hidden="true"
                 className={cn("h-1.5 w-1.5 rounded-full", statusDotColor[status])}
               />
-              {LIBRARY_STATUS_LABELS[status]}
+              {statusLabel}
             </span>
           )}
         </div>

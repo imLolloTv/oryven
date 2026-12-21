@@ -1,7 +1,9 @@
 import { OryvenApiError } from "@oryven/api-client";
 import {
+  type DiscoverItem,
   type DiscoverMediaTypeFilter,
   type DiscoverSearchResponse,
+  type LibraryStatus,
   TMDB_ATTRIBUTION_TEXT,
 } from "@oryven/shared";
 import {
@@ -19,10 +21,14 @@ import {
 import {
   AlertCircle,
   ArrowRight,
+  Bookmark,
+  CheckCircle2,
   Compass,
   Copy,
   ExternalLink,
   Film,
+  PlayCircle,
+  Plus,
   Search,
   Sparkles,
   Star,
@@ -80,6 +86,7 @@ export function DiscoverPage() {
   const [results, setResults] = useState<DiscoverSearchResponse | null>(null);
   const [animeResults, setAnimeResults] = useState<AnimeDiscoverResponse | null>(null);
   const [importingAnilistId, setImportingAnilistId] = useState<string | null>(null);
+  const [busyTmdbKey, setBusyTmdbKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -140,6 +147,55 @@ export function DiscoverPage() {
     },
     [markSessionExpired],
   );
+
+  const handleQuickAddDiscoverItem = async (
+    item: DiscoverItem,
+    options: { status: LibraryStatus; inWatchlist: boolean },
+  ) => {
+    const key = `${item.mediaType}-${item.tmdbId}`;
+    setBusyTmdbKey(key);
+    try {
+      let mediaItemId = item.localMediaItemId;
+      if (!mediaItemId) {
+        const imported =
+          item.mediaType === "tv_show"
+            ? await apiClient.importTmdbTvShow(item.tmdbId)
+            : await apiClient.importTmdbMovie(item.tmdbId);
+        mediaItemId = imported.item.id;
+        setResults((prev) =>
+          prev
+            ? {
+                ...prev,
+                items: prev.items.map((entry) =>
+                  entry.mediaType === item.mediaType && entry.tmdbId === item.tmdbId
+                    ? { ...entry, localMediaItemId: mediaItemId }
+                    : entry,
+                ),
+              }
+            : prev,
+        );
+      }
+      await apiClient.addLibraryEntry({
+        mediaItemId,
+        status: options.status,
+        inWatchlist: options.inWatchlist,
+      });
+      notify(
+        options.inWatchlist
+          ? t("discover.addedToWatchlistToast", { title: item.title })
+          : t("discover.addedToLibraryToast", { title: item.title }),
+        "success",
+      );
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      notify(err instanceof Error ? err.message : t("discover.quickAddFailedToast"), "error");
+    } finally {
+      setBusyTmdbKey(null);
+    }
+  };
 
   const handleOpenAnime = async (item: AnimeDiscoverItem) => {
     if (item.localMediaItemId) {
@@ -359,11 +415,13 @@ export function DiscoverPage() {
         <div
           role="status"
           aria-label="Loading search results"
-          className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+          className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7"
         >
-          {["d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9", "d10"].map((key) => (
-            <PosterSkeleton key={key} />
-          ))}
+          {["d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9", "d10", "d11", "d12"].map(
+            (key) => (
+              <PosterSkeleton key={key} />
+            ),
+          )}
         </div>
       )}
 
@@ -463,12 +521,14 @@ export function DiscoverPage() {
               );
             })()}
 
-          <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
             {(isTrendingView && activePage === 1 && results.items.length > 1
               ? results.items.slice(1)
               : results.items
             ).map((item) => {
               const year = formatReleaseYear(item.releaseDate);
+              const itemKey = `${item.mediaType}-${item.tmdbId}`;
+              const isBusy = busyTmdbKey === itemKey;
               const targetHref =
                 item.mediaType === "tv_show"
                   ? item.localMediaItemId
@@ -480,24 +540,70 @@ export function DiscoverPage() {
 
               return (
                 <ContextMenu
-                  key={`${item.mediaType}-${item.tmdbId}`}
+                  key={itemKey}
                   title={item.title}
                   items={[
                     {
                       id: "open",
-                      label: "Open details",
+                      label: t("discover.openDetails"),
                       icon: <ExternalLink className="h-3.5 w-3.5" />,
                       onSelect: () => navigate(targetHref),
                     },
                     {
+                      id: "watchlist",
+                      label: t("discover.addToWatchlist"),
+                      icon: <Bookmark className="h-3.5 w-3.5" />,
+                      disabled: isBusy,
+                      separatorBefore: true,
+                      onSelect: () =>
+                        void handleQuickAddDiscoverItem(item, {
+                          status: "planned",
+                          inWatchlist: true,
+                        }),
+                    },
+                    {
+                      id: "add-planned",
+                      label: t("discover.addToLibrary"),
+                      icon: <Plus className="h-3.5 w-3.5" />,
+                      disabled: isBusy,
+                      onSelect: () =>
+                        void handleQuickAddDiscoverItem(item, {
+                          status: "planned",
+                          inWatchlist: false,
+                        }),
+                    },
+                    {
+                      id: "in-progress",
+                      label: t("discover.markInProgress"),
+                      icon: <PlayCircle className="h-3.5 w-3.5" />,
+                      disabled: isBusy,
+                      onSelect: () =>
+                        void handleQuickAddDiscoverItem(item, {
+                          status: "in_progress",
+                          inWatchlist: false,
+                        }),
+                    },
+                    {
+                      id: "completed",
+                      label: t("discover.markCompleted"),
+                      icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+                      disabled: isBusy,
+                      onSelect: () =>
+                        void handleQuickAddDiscoverItem(item, {
+                          status: "completed",
+                          inWatchlist: false,
+                        }),
+                    },
+                    {
                       id: "copy",
-                      label: "Copy link",
+                      label: t("discover.copyLink"),
                       icon: <Copy className="h-3.5 w-3.5" />,
+                      separatorBefore: true,
                       onSelect: () => {
                         void navigator.clipboard.writeText(
                           `${window.location.origin}${targetHref}`,
                         );
-                        notify("Link copied to clipboard.", "success");
+                        notify(t("discover.linkCopiedToast"), "success");
                       },
                     },
                   ]}
@@ -505,12 +611,15 @@ export function DiscoverPage() {
                   <MediaCard
                     to={targetHref}
                     title={item.title}
-                    subtitle={year ?? (item.mediaType === "tv_show" ? "TV Show" : "Release TBA")}
+                    subtitle={
+                      year ?? (item.mediaType === "tv_show" ? t("common.tvShow") : "Release TBA")
+                    }
                     posterUrl={item.posterUrl}
                     mediaType={item.mediaType}
                     rating={item.voteAverage}
                     ratingSource="catalog"
                     isLocal={Boolean(item.localMediaItemId)}
+                    className={isBusy ? "opacity-60" : undefined}
                   />
                 </ContextMenu>
               );
@@ -550,7 +659,7 @@ export function DiscoverPage() {
 
       {!loading && activeType === "anime" && animeResults && animeResults.items.length > 0 && (
         <div className="space-y-6">
-          <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
             {animeResults.items.map((item) => {
               const year = formatReleaseYear(item.releaseDate);
               const subtitleParts = [

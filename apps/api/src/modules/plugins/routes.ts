@@ -32,11 +32,17 @@ import {
   fetchGitHubPluginBundle,
   fetchGitHubPluginManifest,
   fetchGitHubUserProfile,
+  getRequiredManifestBundleFiles,
   listGitHubRepositories,
   type PluginChangelogEntry,
+  validatePluginBundleAssets,
 } from "./installer.ts";
 import { createPluginStorageApi, dispatchPluginCustomRoute } from "./runtime.ts";
-import { ORYVEN_PLUGIN_THEME_CSS, ORYVEN_PLUGIN_UI_KIT_JS } from "./theme.ts";
+import {
+  ORYVEN_PLUGIN_FONTS_CSS,
+  ORYVEN_PLUGIN_THEME_CSS,
+  ORYVEN_PLUGIN_UI_KIT_JS,
+} from "./theme.ts";
 import {
   checkAllGitHubPluginUpdates,
   getStoredGitHubSettings,
@@ -55,7 +61,9 @@ export interface PluginsRoutesDeps {
   appUrl?: string;
   githubOAuthClientId?: string;
   githubOAuthClientSecret?: string;
+  sessionCookieName?: string;
   sessionCookieSecure?: boolean;
+  sessionTtlSeconds?: number;
 }
 
 const GITHUB_OAUTH_STATE_COOKIE = "oryven_gh_oauth_state";
@@ -93,6 +101,12 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       /\/api\/v1\/plugins\/theme\.css(?=["'])/g,
       `/api/v1/plugins/theme.css?v=${uiKitBootVersion}`,
     );
+    if (!html.includes("data-oryven-fonts")) {
+      const fontStyleTag = `<style data-oryven-fonts>${ORYVEN_PLUGIN_FONTS_CSS}\n:root { --oy-font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }\nhtml, body, button, input, select, textarea { font-family: var(--oy-font-sans); }</style>`;
+      html = html.includes("</head>")
+        ? html.replace("</head>", `${fontStyleTag}</head>`)
+        : `${fontStyleTag}${html}`;
+    }
     if (!html.includes("/api/v1/plugins/ui-kit.js")) {
       const injectTag = `<script src="/api/v1/plugins/ui-kit.js?v=${uiKitBootVersion}" defer></script>`;
       html = html.includes("</body>")
@@ -124,6 +138,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       subPath: rawSubPath,
       userId: optionalUser?.userId ?? null,
       userRole: optionalUser?.role ?? null,
+      sessionCookieName: deps.sessionCookieName,
+      sessionCookieSecure: deps.sessionCookieSecure,
+      sessionTtlSeconds: deps.sessionTtlSeconds,
     });
   });
 
@@ -138,6 +155,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       subPath: "/",
       userId: optionalUser?.userId ?? null,
       userRole: optionalUser?.role ?? null,
+      sessionCookieName: deps.sessionCookieName,
+      sessionCookieSecure: deps.sessionCookieSecure,
+      sessionTtlSeconds: deps.sessionTtlSeconds,
     });
   });
 
@@ -1420,9 +1440,25 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       unknownFields = bundle.unknownManifestFields;
       await writePluginBundleFiles(manifest.id, bundle.files);
     } catch (bundleErr) {
-      // Fallback to manifest-only fetch if archive download fails for a public manifest-only repo
+      // Fallback to manifest-only fetch ONLY if the plugin declares zero local server/UI bundle files (#197)
       try {
         const fetched = await fetchGitHubPluginManifest(body.repositoryUrl, body.ref, { token });
+        const requiredFiles = getRequiredManifestBundleFiles(fetched.manifest);
+        if (requiredFiles.length > 0) {
+          return c.json(
+            {
+              error: {
+                code: "VALIDATION_ERROR",
+                message:
+                  bundleErr instanceof Error
+                    ? bundleErr.message
+                    : `Plugin requires bundled files (${requiredFiles.join(", ")}) that could not be downloaded from GitHub.`,
+                requestId: c.get("requestId"),
+              },
+            },
+            400,
+          );
+        }
         manifest = fetched.manifest;
         repoInfo = fetched.repo;
         resolvedRef = fetched.resolvedRef;
@@ -1687,6 +1723,19 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     }
 
     const { manifest, files, unknownManifestFields } = bundle;
+    const missingAssets = validatePluginBundleAssets(manifest, files);
+    if (missingAssets.length > 0) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: `Plugin ZIP archive is missing required files declared in its manifest: ${missingAssets.join(", ")}.`,
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
     const warnings =
       unknownManifestFields.length > 0
         ? [

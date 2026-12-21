@@ -37,28 +37,38 @@ export function CollectionsPage() {
   const [description, setDescription] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const loadCollections = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await apiClient.listCollections();
-      setItems(response.items);
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
+  const loadCollections = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoading(true);
       }
-      setError(err instanceof Error ? err.message : "Failed to load collections.");
-    } finally {
-      setLoading(false);
-    }
-  }, [markSessionExpired]);
+      setError(null);
+      try {
+        const response = await apiClient.listCollections();
+        setItems(response.items);
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load collections.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [markSessionExpired],
+  );
 
   useEffect(() => {
     void loadCollections();
   }, [loadCollections]);
 
-  useRealtimeRefresh(["collections"], loadCollections);
+  useRealtimeRefresh(
+    ["collections"],
+    useCallback(() => {
+      void loadCollections(true);
+    }, [loadCollections]),
+  );
 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault();
@@ -73,7 +83,7 @@ export function CollectionsPage() {
       setDescription("");
       setCreateOpen(false);
       notify(`Created private collection "${created.name}".`, "success");
-      await loadCollections();
+      await loadCollections(true);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();

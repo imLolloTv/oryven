@@ -1,6 +1,7 @@
 export * from "./activity.ts";
 export * from "./api.ts";
 export * from "./auth.ts";
+export * from "./auth-helpers.ts";
 export * from "./calendar.ts";
 export * from "./catalog.ts";
 export * from "./collections.ts";
@@ -8,6 +9,7 @@ export * from "./community.ts";
 export * from "./discover.ts";
 export * from "./library.ts";
 export * from "./media.ts";
+export * from "./media-helpers.ts";
 export * from "./movies.ts";
 export * from "./notifications.ts";
 export * from "./statistics.ts";

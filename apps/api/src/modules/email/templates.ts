@@ -37,16 +37,16 @@ function extractOrigin(rawUrl?: string | null): string {
 }
 
 function renderHeading(text: string): string {
-  return `<h1 class="ory-display" style="margin:0 0 14px;font-family:${FONT_DISPLAY};font-size:22px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;line-height:1.25;">${escapeHtml(text)}</h1>`;
+  return `<h1 class="ory-display" style="margin:0 0 14px;font-family:${FONT_DISPLAY};font-size:22px;font-weight:700;letter-spacing:-0.02em;color:#f2ede4;line-height:1.25;">${escapeHtml(text)}</h1>`;
 }
 
 function renderStatusPill(label: string, tone: "blue" | "emerald" | "rose"): string {
   const palette =
     tone === "emerald"
-      ? { bg: "#0d281f", border: "#164e3a", text: "#34d399" }
+      ? { bg: "#0f2419", border: "#1f4d35", text: "#5fb384" }
       : tone === "rose"
-        ? { bg: "#2b1218", border: "#5b1e2c", text: "#fb7185" }
-        : { bg: "#101e3d", border: "#1e3a73", text: "#60a5fa" };
+        ? { bg: "#291210", border: "#5c251f", text: "#f08375" }
+        : { bg: "#261c0a", border: "#5c4212", text: "#f2b632" };
   return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 16px;">
       <tr>
         <td style="padding:4px 11px;border-radius:999px;background-color:${palette.bg};border:1px solid ${palette.border};font-family:${FONT_BODY};font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:${palette.text};">
@@ -60,12 +60,12 @@ function renderInfoCard(rows: Array<{ label: string; value: string }>): string {
   const rowsHtml = rows
     .map(
       (row, idx) =>
-        `<div style="font-family:${FONT_BODY};${idx > 0 ? "margin-top:6px;" : ""}"><span style="font-family:${FONT_BODY};color:#7e7e94;">${escapeHtml(row.label)}:</span> <strong style="font-family:${FONT_BODY};color:#f4f4f7;font-weight:600;">${escapeHtml(row.value)}</strong></div>`,
+        `<div style="font-family:${FONT_BODY};${idx > 0 ? "margin-top:6px;" : ""}"><span style="font-family:${FONT_BODY};color:#787166;">${escapeHtml(row.label)}:</span> <strong style="font-family:${FONT_BODY};color:#f2ede4;font-weight:600;">${escapeHtml(row.value)}</strong></div>`,
     )
     .join("");
-  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;background-color:#181822;border:1px solid #262636;border-radius:10px;font-family:${FONT_BODY};">
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;background-color:#191714;border:1px solid #2a2722;border-radius:10px;font-family:${FONT_BODY};">
       <tr>
-        <td style="padding:14px 16px;font-family:${FONT_BODY};font-size:13px;line-height:1.65;color:#9898aa;">
+        <td style="padding:14px 16px;font-family:${FONT_BODY};font-size:13px;line-height:1.65;color:#a8a093;">
           ${rowsHtml}
         </td>
       </tr>
@@ -78,8 +78,8 @@ function renderCtaButton(params: { href: string; label: string; margin?: string 
   const margin = params.margin ?? "0 0 26px";
   return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:${margin};">
       <tr>
-        <td style="border-radius:999px;background-color:#2563eb;font-family:${FONT_DISPLAY};">
-          <a href="${safeHref}" class="ory-display" style="display:inline-block;padding:12px 26px;font-family:${FONT_DISPLAY};font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px;">
+        <td style="border-radius:999px;background-color:#e5a00d;font-family:${FONT_DISPLAY};">
+          <a href="${safeHref}" class="ory-display" style="display:inline-block;padding:12px 26px;font-family:${FONT_DISPLAY};font-size:14px;font-weight:700;color:#0b0a09;text-decoration:none;border-radius:999px;">
             ${safeLabel}
           </a>
         </td>
@@ -92,9 +92,9 @@ function renderFallbackLink(url: string, isIt: boolean): string {
   const hint = isIt
     ? "Se il pulsante non si apre, copia questo link nel browser:"
     : "If the button doesn&rsquo;t open, copy and paste this link into your browser:";
-  return `<p style="margin:0;font-family:${FONT_BODY};font-size:12px;line-height:1.6;color:#727286;word-break:break-all;">
+  return `<p style="margin:0;font-family:${FONT_BODY};font-size:12px;line-height:1.6;color:#787166;word-break:break-all;">
       ${hint}<br />
-      <a href="${safeUrl}" style="font-family:${FONT_BODY};color:#60a5fa;text-decoration:none;">${safeUrl}</a>
+      <a href="${safeUrl}" style="font-family:${FONT_BODY};color:#e5a00d;text-decoration:none;">${safeUrl}</a>
     </p>`;
 }
 
@@ -118,7 +118,7 @@ function renderEmailShell(params: {
             <img src="cid:${ORYVEN_LOGO_CID}" width="28" height="28" alt="" style="display:block;width:28px;height:28px;border:0;border-radius:7px;outline:none;text-decoration:none;" />
           </td>
           <td style="vertical-align:middle;">
-            <span class="ory-display" style="font-family:${FONT_DISPLAY};font-size:19px;font-weight:700;letter-spacing:-0.025em;color:#ffffff;line-height:1;">Oryven</span>
+            <span class="ory-display" style="font-family:${FONT_DISPLAY};font-size:19px;font-weight:700;letter-spacing:-0.025em;color:#f2ede4;line-height:1;">Oryven</span>
           </td>
         </tr>
       </table>`;
@@ -147,14 +147,14 @@ function renderEmailShell(params: {
   </style>
   <![endif]-->
 </head>
-<body style="margin:0;padding:0;background-color:#09090d;color:#f4f4f7;font-family:${FONT_BODY};-webkit-font-smoothing:antialiased;">
+<body style="margin:0;padding:0;background-color:#0b0a09;color:#f2ede4;font-family:${FONT_BODY};-webkit-font-smoothing:antialiased;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;font-family:${FONT_BODY};">${safePreheader}</div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#09090d;padding:40px 16px;font-family:${FONT_BODY};">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#0b0a09;padding:40px 16px;font-family:${FONT_BODY};">
     <tr>
       <td align="center" style="font-family:${FONT_BODY};">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:520px;background-color:#111118;border:1px solid #222230;border-radius:16px;overflow:hidden;font-family:${FONT_BODY};">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:520px;background-color:#131210;border:1px solid #26231e;border-radius:16px;overflow:hidden;font-family:${FONT_BODY};">
           <tr>
-            <td style="padding:24px 32px 20px;border-bottom:1px solid #1c1c28;font-family:${FONT_DISPLAY};">
+            <td style="padding:24px 32px 20px;border-bottom:1px solid #22201c;font-family:${FONT_DISPLAY};">
               ${brandHeaderHtml}
             </td>
           </tr>
@@ -164,15 +164,15 @@ function renderEmailShell(params: {
             </td>
           </tr>
           <tr>
-            <td style="padding:18px 32px;border-top:1px solid #1c1c28;font-family:${FONT_BODY};font-size:12px;line-height:1.6;color:#727286;">
+            <td style="padding:18px 32px;border-top:1px solid #22201c;font-family:${FONT_BODY};font-size:12px;line-height:1.6;color:#787166;">
               ${safeFooter}
             </td>
           </tr>
         </table>
-        <p style="margin:18px 0 0;font-family:${FONT_BODY};font-size:12px;color:#555568;">
+        <p style="margin:18px 0 0;font-family:${FONT_BODY};font-size:12px;color:#5c564d;">
           ${
             cleanAppUrl
-              ? `<a href="${escapeHtml(cleanAppUrl)}" style="font-family:${FONT_BODY};color:#727286;text-decoration:none;">${escapeHtml(hostLabel)}</a>`
+              ? `<a href="${escapeHtml(cleanAppUrl)}" style="font-family:${FONT_BODY};color:#787166;text-decoration:none;">${escapeHtml(hostLabel)}</a>`
               : "Oryven"
           }
         </p>
@@ -217,14 +217,14 @@ export function renderLocalizedEmail(
 
     const bodyHtml = `
       ${renderHeading(isIt ? "Reimposta la tua password" : "Reset your password")}
-      <p style="margin:0 0 16px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d4d4de;">
+      <p style="margin:0 0 16px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d6cfc3;">
         ${
           isIt
             ? "Abbiamo ricevuto una richiesta di recupero password per il tuo account Oryven."
             : "We received a password reset request for your Oryven account."
         }
       </p>
-      <p style="margin:0 0 26px;font-family:${FONT_BODY};font-size:14px;line-height:1.65;color:#9898aa;">
+      <p style="margin:0 0 26px;font-family:${FONT_BODY};font-size:14px;line-height:1.65;color:#a8a093;">
         ${
           isIt
             ? `Usa il pulsante qui sotto per scegliere una nuova password. Il link resta valido per ${template.expiresMinutes} minuti ed &egrave; utilizzabile una sola volta.`
@@ -290,7 +290,7 @@ export function renderLocalizedEmail(
     const bodyHtml = `
       ${renderStatusPill(isIt ? "Invito personale" : "Personal invitation", "blue")}
       ${renderHeading(isIt ? "Sei stato invitato su Oryven" : "You have been invited to Oryven")}
-      <p style="margin:0 0 18px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d4d4de;">
+      <p style="margin:0 0 18px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d6cfc3;">
         ${
           isIt
             ? "Un amministratore ti ha invitato a unirti a questa istanza Oryven per tracciare film, serie TV, collezioni e valutazioni."
@@ -298,7 +298,7 @@ export function renderLocalizedEmail(
         }
       </p>
       ${renderInfoCard(infoRows)}
-      <p style="margin:0 0 26px;font-family:${FONT_BODY};font-size:14px;line-height:1.65;color:#9898aa;">
+      <p style="margin:0 0 26px;font-family:${FONT_BODY};font-size:14px;line-height:1.65;color:#a8a093;">
         ${
           isIt
             ? "Usa il pulsante qui sotto per creare il tuo account personale."
@@ -376,7 +376,7 @@ export function renderLocalizedEmail(
       ? `
         ${renderStatusPill(isIt ? "Account approvato" : "Account approved", "emerald")}
         ${renderHeading(isIt ? "Il tuo account è pronto" : "Your account is ready")}
-        <p style="margin:0 0 26px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d4d4de;">
+        <p style="margin:0 0 26px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d6cfc3;">
           ${
             isIt
               ? "Un amministratore ha approvato la tua registrazione su Oryven. Puoi accedere subito e iniziare a costruire la tua libreria."
@@ -392,14 +392,14 @@ export function renderLocalizedEmail(
       : `
         ${renderStatusPill(isIt ? "Richiesta non approvata" : "Request not approved", "rose")}
         ${renderHeading(isIt ? "Aggiornamento sulla registrazione" : "Registration update")}
-        <p style="margin:0 0 14px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d4d4de;">
+        <p style="margin:0 0 14px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d6cfc3;">
           ${
             isIt
               ? "La tua richiesta di registrazione su questa istanza Oryven non &egrave; stata approvata."
               : "Your registration request on this Oryven instance was not approved."
           }
         </p>
-        <p style="margin:0;font-family:${FONT_BODY};font-size:14px;line-height:1.65;color:#9898aa;">
+        <p style="margin:0;font-family:${FONT_BODY};font-size:14px;line-height:1.65;color:#a8a093;">
           ${
             isIt
               ? "Se ritieni si tratti di un errore, contatta direttamente l&apos;amministratore dell&apos;istanza."
@@ -453,11 +453,11 @@ export function renderLocalizedEmail(
 
     const bodyHtml = `
       ${renderHeading(isIt ? "Benvenuto su Oryven" : "Welcome to Oryven")}
-      <p style="margin:0 0 18px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d4d4de;">
+      <p style="margin:0 0 18px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d6cfc3;">
         ${
           isIt
-            ? `Ciao <strong style="font-family:${FONT_BODY};color:#ffffff;font-weight:600;">@${safeUser}</strong>, il tuo account Oryven &egrave; pronto. La tua libreria, watchlist, valutazioni e cronologia restano sempre private nel tuo account.`
-            : `Hi <strong style="font-family:${FONT_BODY};color:#ffffff;font-weight:600;">@${safeUser}</strong>, your Oryven account is ready. Your library, watchlist, ratings, and watch history stay private to your account.`
+            ? `Ciao <strong style="font-family:${FONT_BODY};color:#f2ede4;font-weight:600;">@${safeUser}</strong>, il tuo account Oryven &egrave; pronto. La tua libreria, watchlist, valutazioni e cronologia restano sempre private nel tuo account.`
+            : `Hi <strong style="font-family:${FONT_BODY};color:#f2ede4;font-weight:600;">@${safeUser}</strong>, your Oryven account is ready. Your library, watchlist, ratings, and watch history stay private to your account.`
         }
       </p>
       ${renderInfoCard([
@@ -516,7 +516,7 @@ export function renderLocalizedEmail(
   const bodyHtml = `
     ${renderStatusPill(isIt ? "Consegna verificata" : "Delivery verified", "emerald")}
     ${renderHeading(isIt ? "Servizio email configurato correttamente" : "Email delivery verified")}
-    <p style="margin:0 0 18px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d4d4de;">
+    <p style="margin:0 0 18px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d6cfc3;">
       ${
         isIt
           ? "La tua istanza Oryven comunica correttamente con il provider email ed &egrave; pronta per inviare reset password, inviti e notifiche di approvazione."

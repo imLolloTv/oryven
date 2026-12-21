@@ -2,6 +2,7 @@ import type { LibraryStatus, TvEpisode, TvSeasonSummary } from "@oryven/shared";
 import {
   Badge,
   Button,
+  Checkbox,
   DatePicker,
   Dialog,
   Input,
@@ -365,12 +366,15 @@ export function LogActivityModal({
                 placeholder={t("logModal.notesPlaceholder")}
                 aria-label={t("logModal.notesPlaceholder")}
               />
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary">
-                <input
-                  type="checkbox"
+              <label
+                htmlFor="log-activity-rewatch"
+                className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary"
+              >
+                <Checkbox
+                  id="log-activity-rewatch"
+                  size="sm"
                   checked={isRewatch}
                   onChange={(e) => setIsRewatch(e.target.checked)}
-                  className="h-4 w-4 rounded accent-accent"
                 />
                 <Repeat className="h-3.5 w-3.5" />
                 <span>{t("logModal.isRewatch")}</span>

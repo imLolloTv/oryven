@@ -377,7 +377,7 @@ export function DatePicker({
                   aria-label={isItalian ? "Mese" : "Month"}
                   value={viewMonth}
                   onChange={(e) => setViewMonth(Number(e.target.value))}
-                  className="rounded-lg border border-ink/[0.1] bg-canvas-subtle px-1.5 py-1 text-xs font-medium text-ink focus:border-accent/60 focus:outline-none"
+                  className="rounded-lg border border-ink/[0.1] bg-canvas-subtle px-1.5 py-1 text-xs font-medium text-ink focus:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   {monthNames.map((label, mIdx) => (
                     <option key={label} value={mIdx}>
@@ -389,7 +389,7 @@ export function DatePicker({
                   aria-label={isItalian ? "Anno" : "Year"}
                   value={viewYear}
                   onChange={(e) => setViewYear(Number(e.target.value))}
-                  className="rounded-lg border border-ink/[0.1] bg-canvas-subtle px-1.5 py-1 text-xs font-medium text-ink focus:border-accent/60 focus:outline-none"
+                  className="rounded-lg border border-ink/[0.1] bg-canvas-subtle px-1.5 py-1 text-xs font-medium text-ink focus:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   {yearOptions.map((y) => (
                     <option key={y} value={y}>

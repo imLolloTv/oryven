@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import * as m from "motion/react-m";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
@@ -72,23 +72,23 @@ function exportStatsPng(data: StatisticsOverviewResponse, rangeLabel: string) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  ctx.fillStyle = "#0e0e10";
+  ctx.fillStyle = "#0b0a09";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const grad = ctx.createRadialGradient(220, 120, 20, 220, 120, 560);
-  grad.addColorStop(0, "rgba(59, 130, 246, 0.22)");
-  grad.addColorStop(1, "rgba(14, 14, 16, 0)");
+  grad.addColorStop(0, "rgba(229, 160, 13, 0.2)");
+  grad.addColorStop(1, "rgba(11, 10, 9, 0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.strokeStyle = "rgba(245, 245, 247, 0.12)";
+  ctx.strokeStyle = "rgba(242, 237, 228, 0.12)";
   ctx.lineWidth = 2;
   ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
 
-  ctx.fillStyle = "#f5f5f7";
+  ctx.fillStyle = "#f2ede4";
   ctx.font = '700 40px "DM Sans", system-ui, -apple-system, sans-serif';
   ctx.fillText("Oryven · Personal Statistics", 64, 102);
 
-  ctx.fillStyle = "#a1a1b0";
+  ctx.fillStyle = "#a8a093";
   ctx.font = '500 22px "DM Sans", system-ui, -apple-system, sans-serif';
   ctx.fillText(`Period: ${rangeLabel}`, 64, 142);
 
@@ -138,18 +138,100 @@ function exportStatsPng(data: StatisticsOverviewResponse, rangeLabel: string) {
   link.click();
 }
 
+const VALID_STATS_RANGES: readonly StatisticsRange[] = [
+  "all",
+  "7d",
+  "30d",
+  "90d",
+  "365d",
+  "custom",
+];
+
+function parseStatisticsRange(raw: string | null): StatisticsRange {
+  if (raw && (VALID_STATS_RANGES as readonly string[]).includes(raw)) {
+    return raw as StatisticsRange;
+  }
+  return "all";
+}
+
+function parseStatisticsYear(raw: string | null): string {
+  if (raw && /^\d{4}$/.test(raw)) {
+    return raw;
+  }
+  return "all";
+}
+
 export function StatisticsPage() {
   const { markSessionExpired } = useAuth();
   const { t, locale } = useI18n();
   const { notify } = useToast();
   const currentYear = new Date().getFullYear();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [selectedRange, setSelectedRange] = useState<StatisticsRange>("all");
-  const [selectedYear, setSelectedYear] = useState<string>("all");
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
-  const [compareEnabled, setCompareEnabled] = useState(false);
+  const selectedRange = parseStatisticsRange(searchParams.get("range"));
+  const selectedYear =
+    selectedRange === "all" ? parseStatisticsYear(searchParams.get("year")) : "all";
+  const customFrom = selectedRange === "custom" ? (searchParams.get("from") ?? "") : "";
+  const customTo = selectedRange === "custom" ? (searchParams.get("to") ?? "") : "";
+  const compareEnabled =
+    searchParams.get("compare") === "1" || searchParams.get("compare") === "true";
+
+  const updateFilterParams = useCallback(
+    (patch: {
+      range?: StatisticsRange;
+      year?: string;
+      from?: string;
+      to?: string;
+      compare?: boolean;
+    }) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          const nextRange = patch.range ?? parseStatisticsRange(prev.get("range"));
+          if (nextRange === "all") {
+            next.delete("range");
+          } else {
+            next.set("range", nextRange);
+          }
+
+          const nextYear =
+            nextRange === "all" ? (patch.year ?? parseStatisticsYear(prev.get("year"))) : "all";
+          if (nextYear === "all") {
+            next.delete("year");
+          } else {
+            next.set("year", nextYear);
+          }
+
+          if (nextRange === "custom") {
+            const nextFrom = patch.from !== undefined ? patch.from : (prev.get("from") ?? "");
+            const nextTo = patch.to !== undefined ? patch.to : (prev.get("to") ?? "");
+            if (nextFrom) next.set("from", nextFrom);
+            else next.delete("from");
+            if (nextTo) next.set("to", nextTo);
+            else next.delete("to");
+          } else {
+            next.delete("from");
+            next.delete("to");
+          }
+
+          const nextCompare =
+            patch.compare !== undefined
+              ? patch.compare
+              : prev.get("compare") === "1" || prev.get("compare") === "true";
+          if (nextCompare) {
+            next.set("compare", "1");
+          } else {
+            next.delete("compare");
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
   const [recordsOpen, setRecordsOpen] = useState(false);
+  const [recordsFilter, setRecordsFilter] = useState<"all" | "missing_runtime">("all");
   const [data, setData] = useState<StatisticsOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -169,43 +251,53 @@ export function StatisticsPage() {
     null,
   );
 
-  const loadStats = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const yearNum =
-        selectedRange === "all" && selectedYear !== "all"
-          ? Number.parseInt(selectedYear, 10)
-          : undefined;
-      const canCompare =
-        compareEnabled &&
-        (selectedRange !== "all" || yearNum !== undefined) &&
-        (selectedRange !== "custom" || Boolean(customFrom && customTo));
-      const res = await apiClient.getStatistics({
-        ...(yearNum ? { year: yearNum } : {}),
-        ...(selectedRange !== "all" ? { range: selectedRange } : {}),
-        ...(selectedRange === "custom" && customFrom && customTo
-          ? { from: customFrom, to: customTo }
-          : {}),
-        ...(canCompare ? { compare: true } : {}),
-      });
-      setData(res);
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
+  const loadStats = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoading(true);
       }
-      setError(err instanceof Error ? err.message : "Failed to load statistics.");
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedRange, selectedYear, customFrom, customTo, compareEnabled, markSessionExpired]);
+      setError(null);
+      try {
+        const yearNum =
+          selectedRange === "all" && selectedYear !== "all"
+            ? Number.parseInt(selectedYear, 10)
+            : undefined;
+        const canCompare =
+          compareEnabled &&
+          (selectedRange !== "all" || yearNum !== undefined) &&
+          (selectedRange !== "custom" || Boolean(customFrom && customTo));
+        const res = await apiClient.getStatistics({
+          ...(yearNum ? { year: yearNum } : {}),
+          ...(selectedRange !== "all" ? { range: selectedRange } : {}),
+          ...(selectedRange === "custom" && customFrom && customTo
+            ? { from: customFrom, to: customTo }
+            : {}),
+          ...(canCompare ? { compare: true } : {}),
+        });
+        setData(res);
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load statistics.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [selectedRange, selectedYear, customFrom, customTo, compareEnabled, markSessionExpired],
+  );
 
   useEffect(() => {
     void loadStats();
   }, [loadStats]);
 
-  useRealtimeRefresh(["activity", "statistics", "library"], loadStats);
+  useRealtimeRefresh(
+    ["activity", "statistics", "library"],
+    useCallback(() => {
+      void loadStats(true);
+    }, [loadStats]),
+  );
 
   const handleCreateGoal = async (event: FormEvent) => {
     event.preventDefault();
@@ -292,7 +384,10 @@ export function StatisticsPage() {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => setRecordsOpen(true)}
+                  onClick={() => {
+                    setRecordsFilter("all");
+                    setRecordsOpen(true);
+                  }}
                 >
                   <ListChecks className="h-3.5 w-3.5" />
                   {t("statistics.contributingRecords")}
@@ -322,8 +417,10 @@ export function StatisticsPage() {
                 key={preset}
                 type="button"
                 onClick={() => {
-                  setSelectedRange(preset);
-                  if (preset !== "all") setSelectedYear("all");
+                  updateFilterParams({
+                    range: preset,
+                    ...(preset !== "all" ? { year: "all" } : {}),
+                  });
                 }}
                 className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   selectedRange === preset
@@ -344,7 +441,7 @@ export function StatisticsPage() {
             <Select
               aria-label="Filter statistics by year"
               value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
+              onChange={(e) => updateFilterParams({ year: e.target.value })}
               className="w-32"
             >
               <option value="all">{t("statistics.allTime")}</option>
@@ -361,7 +458,7 @@ export function StatisticsPage() {
               <DatePicker
                 aria-label="Start date"
                 value={customFrom}
-                onChange={setCustomFrom}
+                onChange={(value) => updateFilterParams({ from: value })}
                 locale={locale}
                 max={customTo || undefined}
                 className="w-44"
@@ -370,7 +467,7 @@ export function StatisticsPage() {
               <DatePicker
                 aria-label="End date"
                 value={customTo}
-                onChange={setCustomTo}
+                onChange={(value) => updateFilterParams({ to: value })}
                 locale={locale}
                 min={customFrom || undefined}
                 className="w-44"
@@ -388,7 +485,7 @@ export function StatisticsPage() {
               type="button"
               size="sm"
               variant={compareEnabled ? "primary" : "secondary"}
-              onClick={() => setCompareEnabled((prev) => !prev)}
+              onClick={() => updateFilterParams({ compare: !compareEnabled })}
             >
               <TrendingUp className="h-3.5 w-3.5" />
               {t("statistics.compare")}
@@ -918,10 +1015,24 @@ export function StatisticsPage() {
           </div>
 
           {data.watchTime.missingRuntimeEvents > 0 && (
-            <p className="text-xs text-ink-muted tabular-nums">
-              Note: {data.watchTime.missingRuntimeEvents} logged watch event(s) had no TMDB runtime
-              metadata and contributed 0m to watch time.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs text-ink-muted tabular-nums">
+              <span>
+                {t("statistics.missingRuntimeNote", {
+                  count: data.watchTime.missingRuntimeEvents,
+                })}
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setRecordsFilter("missing_runtime");
+                  setRecordsOpen(true);
+                }}
+              >
+                {t("statistics.viewMissingRuntimeBtn")}
+              </Button>
+            </div>
           )}
         </>
       ) : null}
@@ -935,43 +1046,89 @@ export function StatisticsPage() {
         {!data?.contributingRecords || data.contributingRecords.length === 0 ? (
           <p className="text-sm text-ink-secondary">{t("statistics.contributingEmpty")}</p>
         ) : (
-          <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
-            {data.contributingRecords.map((rec) => (
-              <li
-                key={rec.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Link
-                      to={
-                        rec.mediaType === "tv_show"
-                          ? `/tv/${rec.mediaItemId}`
-                          : `/movies/${rec.mediaItemId}`
-                      }
-                      onClick={() => setRecordsOpen(false)}
-                      className="truncate font-medium text-ink hover:text-accent-hover"
+          (() => {
+            const allRecords = data.contributingRecords;
+            const missingCount = allRecords.filter((r) => r.missingRuntime).length;
+            const visibleRecords =
+              recordsFilter === "missing_runtime"
+                ? allRecords.filter((r) => r.missingRuntime)
+                : allRecords;
+
+            return (
+              <div className="space-y-3">
+                {missingCount > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={recordsFilter === "all" ? "primary" : "secondary"}
+                      onClick={() => setRecordsFilter("all")}
                     >
-                      {rec.title}
-                    </Link>
-                    {rec.seasonNumber !== null && rec.episodeNumber !== null && (
-                      <Badge variant="neutral">
-                        S{String(rec.seasonNumber).padStart(2, "0")}E
-                        {String(rec.episodeNumber).padStart(2, "0")}
-                      </Badge>
-                    )}
-                    {rec.isRewatch && <Badge variant="accent">Rewatch</Badge>}
+                      {t("statistics.filterAllRecords", { count: allRecords.length })}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={recordsFilter === "missing_runtime" ? "primary" : "secondary"}
+                      onClick={() => setRecordsFilter("missing_runtime")}
+                    >
+                      {t("statistics.filterMissingRuntime", { count: missingCount })}
+                    </Button>
                   </div>
-                  <div className="text-ink-muted tabular-nums">
-                    {rec.watchedAt ? new Date(rec.watchedAt).toLocaleString() : "Unknown date"}
-                  </div>
-                </div>
-                <span className="shrink-0 text-ink-secondary tabular-nums">
-                  {rec.missingRuntime ? "No runtime" : formatWatchDuration(rec.minutes)}
-                </span>
-              </li>
-            ))}
-          </ul>
+                )}
+
+                {visibleRecords.length === 0 ? (
+                  <p className="text-sm text-ink-secondary">
+                    {t("statistics.missingRuntimeEmpty")}
+                  </p>
+                ) : (
+                  <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
+                    {visibleRecords.map((rec) => (
+                      <li
+                        key={rec.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              to={
+                                rec.mediaType === "tv_show"
+                                  ? `/tv/${rec.mediaItemId}`
+                                  : `/movies/${rec.mediaItemId}`
+                              }
+                              onClick={() => setRecordsOpen(false)}
+                              className="truncate font-medium text-ink hover:text-accent-hover"
+                            >
+                              {rec.title}
+                            </Link>
+                            {rec.seasonNumber !== null && rec.episodeNumber !== null && (
+                              <Badge variant="neutral">
+                                S{String(rec.seasonNumber).padStart(2, "0")}E
+                                {String(rec.episodeNumber).padStart(2, "0")}
+                              </Badge>
+                            )}
+                            {rec.isRewatch && <Badge variant="accent">Rewatch</Badge>}
+                          </div>
+                          <div className="text-ink-muted tabular-nums">
+                            {rec.watchedAt
+                              ? new Date(rec.watchedAt).toLocaleString()
+                              : t("history.dateUnknown")}
+                          </div>
+                        </div>
+                        <span className="shrink-0 text-ink-secondary tabular-nums">
+                          {rec.missingRuntime ? (
+                            <Badge variant="warning">{t("statistics.noRuntimeBadge")}</Badge>
+                          ) : (
+                            formatWatchDuration(rec.minutes)
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })()
         )}
       </Dialog>
 

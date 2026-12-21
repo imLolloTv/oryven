@@ -6,6 +6,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   Input,
   Select,
   Skeleton,
@@ -231,13 +232,16 @@ export function AdminEmailAndNotificationsCard() {
                     aria-label={t("admin.emailSmtpPasswordPlaceholder")}
                   />
                 </div>
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-subtle">
-                  <input
-                    type="checkbox"
+                <label
+                  htmlFor="admin-smtp-tls"
+                  className="flex cursor-pointer items-center gap-2.5 text-xs text-ink-subtle"
+                >
+                  <Checkbox
+                    id="admin-smtp-tls"
+                    size="sm"
                     checked={emailCfg.smtpPort === 465 || emailCfg.smtpSecure}
                     disabled={emailCfg.smtpPort === 465}
                     onChange={(e) => setEmailCfg({ ...emailCfg, smtpSecure: e.target.checked })}
-                    className="h-4 w-4 rounded accent-accent"
                   />
                   <span>{t("admin.emailTlsHint")}</span>
                 </label>

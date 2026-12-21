@@ -11,6 +11,7 @@ export {
   type CardProps,
   CardTitle,
 } from "./components/card.tsx";
+export { Checkbox, type CheckboxProps } from "./components/checkbox.tsx";
 export { ConfirmDialog, type ConfirmDialogProps } from "./components/confirm-dialog.tsx";
 export {
   ContextMenu,
