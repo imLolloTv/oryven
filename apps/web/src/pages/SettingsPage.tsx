@@ -8,6 +8,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   ConfirmDialog,
   cn,
   Input,
@@ -769,17 +770,18 @@ export function SettingsPage() {
                         return (
                           <label
                             key={scope}
+                            htmlFor={`api-key-scope-${scope}`}
                             className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-ink/[0.09] bg-canvas-subtle px-2.5 py-1.5 text-xs text-ink-subtle"
                           >
-                            <input
-                              type="checkbox"
+                            <Checkbox
+                              id={`api-key-scope-${scope}`}
+                              size="sm"
                               checked={checked}
                               onChange={() =>
                                 setNewKeyScopes((prev) =>
                                   checked ? prev.filter((s) => s !== scope) : [...prev, scope],
                                 )
                               }
-                              className="h-3.5 w-3.5 rounded accent-ink"
                             />
                             <code>{scope}</code>
                           </label>

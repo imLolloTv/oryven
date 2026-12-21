@@ -4,6 +4,7 @@ import {
   Badge,
   Button,
   buttonVariants,
+  Checkbox,
   ConfirmDialog,
   DatePicker,
   Dialog,
@@ -370,12 +371,14 @@ export function HistoryPage() {
       >
         <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-4">
           <div className="space-y-2">
-            <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
-              <input
-                type="checkbox"
+            <label
+              htmlFor="edit-watch-unknown-date"
+              className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle"
+            >
+              <Checkbox
+                id="edit-watch-unknown-date"
                 checked={editUnknownDate}
                 onChange={(e) => setEditUnknownDate(e.target.checked)}
-                className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-accent"
               />
               {t("history.dateUnknown")}
             </label>
@@ -407,12 +410,14 @@ export function HistoryPage() {
             )}
           </div>
 
-          <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle">
-            <input
-              type="checkbox"
+          <label
+            htmlFor="edit-watch-rewatch"
+            className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink-subtle"
+          >
+            <Checkbox
+              id="edit-watch-rewatch"
               checked={editIsRewatch}
               onChange={(e) => setEditIsRewatch(e.target.checked)}
-              className="h-4 w-4 rounded border-ink/20 bg-canvas-subtle accent-ink"
             />
             {t("logModal.isRewatch")}
           </label>

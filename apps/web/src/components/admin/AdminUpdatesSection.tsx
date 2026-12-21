@@ -6,6 +6,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   Select,
   Skeleton,
   useToast,
@@ -357,7 +358,10 @@ export function AdminUpdatesSection() {
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-ink/[0.08] bg-surface p-3">
+          <label
+            htmlFor="upd-auto-enabled"
+            className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-ink/[0.08] bg-surface p-3"
+          >
             <div className="space-y-0.5">
               <div className="text-xs font-medium text-ink">
                 Enable opt-in automatic updates (non-breaking only)
@@ -369,11 +373,11 @@ export function AdminUpdatesSection() {
                 confirmation.
               </p>
             </div>
-            <input
-              type="checkbox"
+            <Checkbox
+              id="upd-auto-enabled"
               checked={autoUpdateEnabled}
               onChange={(e) => setAutoUpdateEnabled(e.target.checked)}
-              className="mt-1 h-4 w-4 accent-accent"
+              className="mt-0.5"
             />
           </label>
 

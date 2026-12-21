@@ -11,6 +11,7 @@ import {
   Badge,
   Button,
   buttonVariants,
+  Checkbox,
   ConfirmDialog,
   ContextMenu,
   type ContextMenuAction,
@@ -1087,12 +1088,11 @@ export function LibraryPage() {
                   <tr key={entry.id} className="transition-colors hover:bg-ink/[0.03]">
                     {selectMode && (
                       <td className="px-3 py-3">
-                        <input
-                          type="checkbox"
+                        <Checkbox
+                          size="sm"
                           checked={selected}
                           aria-label={`Select ${title}`}
                           onChange={() => toggleSelect(entry.id)}
-                          className="h-4 w-4 rounded accent-ink"
                         />
                       </td>
                     )}
