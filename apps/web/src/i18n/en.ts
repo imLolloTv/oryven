@@ -479,6 +479,13 @@ export const en = {
     contributingTitle: "Contributing Watch Records",
     contributingDesc: 'Underlying watch events contributing to "{{range}}" (latest 100).',
     contributingEmpty: "No watch records contributed to the selected period.",
+    missingRuntimeNote:
+      "Note: {{count}} logged watch event(s) had no TMDB runtime metadata and contributed 0m to watch time.",
+    viewMissingRuntimeBtn: "View affected events",
+    filterAllRecords: "All ({{count}})",
+    filterMissingRuntime: "Missing runtime ({{count}})",
+    noRuntimeBadge: "No runtime",
+    missingRuntimeEmpty: "No missing-runtime events in the latest 100 watch records.",
     createGoalTitle: "Create personal watching goal",
     createGoalDesc:
       "Goals are private to your account and update automatically as you log watches.",

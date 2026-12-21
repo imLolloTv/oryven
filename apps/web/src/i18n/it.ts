@@ -486,6 +486,13 @@ export const it: TranslationDictionary = {
     contributingTitle: "Visioni incluse nel calcolo",
     contributingDesc: 'Eventi di visione inclusi in "{{range}}" (ultimi 100).',
     contributingEmpty: "Nessuna visione nel periodo selezionato.",
+    missingRuntimeNote:
+      "Nota: {{count}} visione/i registrata/e non hanno metadati sulla durata da TMDB e hanno contribuito 0m al tempo totale.",
+    viewMissingRuntimeBtn: "Vedi quali sono",
+    filterAllRecords: "Tutte ({{count}})",
+    filterMissingRuntime: "Senza durata ({{count}})",
+    noRuntimeBadge: "Senza durata",
+    missingRuntimeEmpty: "Nessun evento senza durata tra le ultime 100 visioni.",
     createGoalTitle: "Crea obiettivo personale",
     createGoalDesc:
       "Gli obiettivi sono privati nel tuo account e si aggiornano automaticamente con le tue visioni.",

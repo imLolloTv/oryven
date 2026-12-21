@@ -150,6 +150,7 @@ export function StatisticsPage() {
   const [customTo, setCustomTo] = useState("");
   const [compareEnabled, setCompareEnabled] = useState(false);
   const [recordsOpen, setRecordsOpen] = useState(false);
+  const [recordsFilter, setRecordsFilter] = useState<"all" | "missing_runtime">("all");
   const [data, setData] = useState<StatisticsOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -302,7 +303,10 @@ export function StatisticsPage() {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => setRecordsOpen(true)}
+                  onClick={() => {
+                    setRecordsFilter("all");
+                    setRecordsOpen(true);
+                  }}
                 >
                   <ListChecks className="h-3.5 w-3.5" />
                   {t("statistics.contributingRecords")}
@@ -928,10 +932,24 @@ export function StatisticsPage() {
           </div>
 
           {data.watchTime.missingRuntimeEvents > 0 && (
-            <p className="text-xs text-ink-muted tabular-nums">
-              Note: {data.watchTime.missingRuntimeEvents} logged watch event(s) had no TMDB runtime
-              metadata and contributed 0m to watch time.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs text-ink-muted tabular-nums">
+              <span>
+                {t("statistics.missingRuntimeNote", {
+                  count: data.watchTime.missingRuntimeEvents,
+                })}
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setRecordsFilter("missing_runtime");
+                  setRecordsOpen(true);
+                }}
+              >
+                {t("statistics.viewMissingRuntimeBtn")}
+              </Button>
+            </div>
           )}
         </>
       ) : null}
@@ -945,43 +963,89 @@ export function StatisticsPage() {
         {!data?.contributingRecords || data.contributingRecords.length === 0 ? (
           <p className="text-sm text-ink-secondary">{t("statistics.contributingEmpty")}</p>
         ) : (
-          <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
-            {data.contributingRecords.map((rec) => (
-              <li
-                key={rec.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Link
-                      to={
-                        rec.mediaType === "tv_show"
-                          ? `/tv/${rec.mediaItemId}`
-                          : `/movies/${rec.mediaItemId}`
-                      }
-                      onClick={() => setRecordsOpen(false)}
-                      className="truncate font-medium text-ink hover:text-accent-hover"
+          (() => {
+            const allRecords = data.contributingRecords;
+            const missingCount = allRecords.filter((r) => r.missingRuntime).length;
+            const visibleRecords =
+              recordsFilter === "missing_runtime"
+                ? allRecords.filter((r) => r.missingRuntime)
+                : allRecords;
+
+            return (
+              <div className="space-y-3">
+                {missingCount > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={recordsFilter === "all" ? "primary" : "secondary"}
+                      onClick={() => setRecordsFilter("all")}
                     >
-                      {rec.title}
-                    </Link>
-                    {rec.seasonNumber !== null && rec.episodeNumber !== null && (
-                      <Badge variant="neutral">
-                        S{String(rec.seasonNumber).padStart(2, "0")}E
-                        {String(rec.episodeNumber).padStart(2, "0")}
-                      </Badge>
-                    )}
-                    {rec.isRewatch && <Badge variant="accent">Rewatch</Badge>}
+                      {t("statistics.filterAllRecords", { count: allRecords.length })}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={recordsFilter === "missing_runtime" ? "primary" : "secondary"}
+                      onClick={() => setRecordsFilter("missing_runtime")}
+                    >
+                      {t("statistics.filterMissingRuntime", { count: missingCount })}
+                    </Button>
                   </div>
-                  <div className="text-ink-muted tabular-nums">
-                    {rec.watchedAt ? new Date(rec.watchedAt).toLocaleString() : "Unknown date"}
-                  </div>
-                </div>
-                <span className="shrink-0 text-ink-secondary tabular-nums">
-                  {rec.missingRuntime ? "No runtime" : formatWatchDuration(rec.minutes)}
-                </span>
-              </li>
-            ))}
-          </ul>
+                )}
+
+                {visibleRecords.length === 0 ? (
+                  <p className="text-sm text-ink-secondary">
+                    {t("statistics.missingRuntimeEmpty")}
+                  </p>
+                ) : (
+                  <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
+                    {visibleRecords.map((rec) => (
+                      <li
+                        key={rec.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              to={
+                                rec.mediaType === "tv_show"
+                                  ? `/tv/${rec.mediaItemId}`
+                                  : `/movies/${rec.mediaItemId}`
+                              }
+                              onClick={() => setRecordsOpen(false)}
+                              className="truncate font-medium text-ink hover:text-accent-hover"
+                            >
+                              {rec.title}
+                            </Link>
+                            {rec.seasonNumber !== null && rec.episodeNumber !== null && (
+                              <Badge variant="neutral">
+                                S{String(rec.seasonNumber).padStart(2, "0")}E
+                                {String(rec.episodeNumber).padStart(2, "0")}
+                              </Badge>
+                            )}
+                            {rec.isRewatch && <Badge variant="accent">Rewatch</Badge>}
+                          </div>
+                          <div className="text-ink-muted tabular-nums">
+                            {rec.watchedAt
+                              ? new Date(rec.watchedAt).toLocaleString()
+                              : t("history.dateUnknown")}
+                          </div>
+                        </div>
+                        <span className="shrink-0 text-ink-secondary tabular-nums">
+                          {rec.missingRuntime ? (
+                            <Badge variant="warning">{t("statistics.noRuntimeBadge")}</Badge>
+                          ) : (
+                            formatWatchDuration(rec.minutes)
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })()
         )}
       </Dialog>
 
