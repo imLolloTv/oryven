@@ -93,28 +93,38 @@ export function HistoryPage() {
   const [editNotes, setEditNotes] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
-  const loadHistory = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await apiClient.listActivities({ page, pageSize: 20 });
-      setData(response);
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
+  const loadHistory = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoading(true);
       }
-      setError(err instanceof Error ? err.message : "Failed to load watch history.");
-    } finally {
-      setLoading(false);
-    }
-  }, [page, markSessionExpired]);
+      setError(null);
+      try {
+        const response = await apiClient.listActivities({ page, pageSize: 20 });
+        setData(response);
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load watch history.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [page, markSessionExpired],
+  );
 
   useEffect(() => {
     void loadHistory();
   }, [loadHistory]);
 
-  useRealtimeRefresh(["activity"], loadHistory);
+  useRealtimeRefresh(
+    ["activity"],
+    useCallback(() => {
+      void loadHistory(true);
+    }, [loadHistory]),
+  );
 
   const openEditDialog = (entry: ActivityEntry) => {
     setEditingEntry(entry);
@@ -147,7 +157,7 @@ export function HistoryPage() {
       });
       setEditingEntry(null);
       notify("Watch entry updated.", "success");
-      await loadHistory();
+      await loadHistory(true);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
@@ -167,7 +177,7 @@ export function HistoryPage() {
     try {
       await apiClient.deleteActivity(activityId);
       notify("Watch entry removed.", "info");
-      await loadHistory();
+      await loadHistory(true);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();

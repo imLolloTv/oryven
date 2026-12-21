@@ -97,28 +97,38 @@ export function CalendarPage() {
 
   const range = useMemo(() => monthRange(cursorYear, cursorMonth), [cursorYear, cursorMonth]);
 
-  const loadCalendar = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiClient.getCalendar(range);
-      setItems(res.items);
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
+  const loadCalendar = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoading(true);
       }
-      setError(err instanceof Error ? err.message : "Failed to load release calendar.");
-    } finally {
-      setLoading(false);
-    }
-  }, [range, markSessionExpired]);
+      setError(null);
+      try {
+        const res = await apiClient.getCalendar(range);
+        setItems(res.items);
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load release calendar.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [range, markSessionExpired],
+  );
 
   useEffect(() => {
     void loadCalendar();
   }, [loadCalendar]);
 
-  useRealtimeRefresh(["calendar", "library"], loadCalendar);
+  useRealtimeRefresh(
+    ["calendar", "library"],
+    useCallback(() => {
+      void loadCalendar(true);
+    }, [loadCalendar]),
+  );
 
   const shiftMonth = (delta: number) => {
     const d = new Date(cursorYear, cursorMonth + delta, 1);

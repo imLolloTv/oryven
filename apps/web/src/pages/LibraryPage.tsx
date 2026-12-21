@@ -225,59 +225,69 @@ export function LibraryPage() {
     setSearchParams,
   ]);
 
-  const fetchLibrary = useCallback(async () => {
-    const seq = ++fetchSeqRef.current;
-    setLoading(true);
-    setError(null);
-    const trimmedYear = yearFilter.trim();
-    const parsedYear = /^\d{4}$/.test(trimmedYear) ? Number(trimmedYear) : undefined;
-    try {
-      const response = await apiClient.listLibrary({
-        page,
-        pageSize: 24,
-        mediaType: mediaTypeFilter === "all" ? undefined : mediaTypeFilter,
-        status: statusFilter === "all" ? undefined : statusFilter,
-        inWatchlist: watchlistOnly ? true : undefined,
-        q: debouncedSearch.trim() ? debouncedSearch.trim() : undefined,
-        minRating:
-          ratingFilter === "9" || ratingFilter === "8" || ratingFilter === "7"
-            ? Number(ratingFilter)
-            : undefined,
-        unrated: ratingFilter === "unrated" ? true : undefined,
-        releaseYear: parsedYear,
-        sort,
-      });
-      if (seq !== fetchSeqRef.current) return;
-      setData(response);
-    } catch (err) {
-      if (seq !== fetchSeqRef.current) return;
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
+  const fetchLibrary = useCallback(
+    async (silent = false) => {
+      const seq = ++fetchSeqRef.current;
+      if (!silent) {
+        setLoading(true);
       }
-      setError(err instanceof Error ? err.message : "Failed to load your library.");
-    } finally {
-      if (seq === fetchSeqRef.current) {
-        setLoading(false);
+      setError(null);
+      const trimmedYear = yearFilter.trim();
+      const parsedYear = /^\d{4}$/.test(trimmedYear) ? Number(trimmedYear) : undefined;
+      try {
+        const response = await apiClient.listLibrary({
+          page,
+          pageSize: 24,
+          mediaType: mediaTypeFilter === "all" ? undefined : mediaTypeFilter,
+          status: statusFilter === "all" ? undefined : statusFilter,
+          inWatchlist: watchlistOnly ? true : undefined,
+          q: debouncedSearch.trim() ? debouncedSearch.trim() : undefined,
+          minRating:
+            ratingFilter === "9" || ratingFilter === "8" || ratingFilter === "7"
+              ? Number(ratingFilter)
+              : undefined,
+          unrated: ratingFilter === "unrated" ? true : undefined,
+          releaseYear: parsedYear,
+          sort,
+        });
+        if (seq !== fetchSeqRef.current) return;
+        setData(response);
+      } catch (err) {
+        if (seq !== fetchSeqRef.current) return;
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load your library.");
+      } finally {
+        if (seq === fetchSeqRef.current) {
+          setLoading(false);
+        }
       }
-    }
-  }, [
-    page,
-    mediaTypeFilter,
-    statusFilter,
-    watchlistOnly,
-    debouncedSearch,
-    ratingFilter,
-    yearFilter,
-    sort,
-    markSessionExpired,
-  ]);
+    },
+    [
+      page,
+      mediaTypeFilter,
+      statusFilter,
+      watchlistOnly,
+      debouncedSearch,
+      ratingFilter,
+      yearFilter,
+      sort,
+      markSessionExpired,
+    ],
+  );
 
   useEffect(() => {
     void fetchLibrary();
   }, [fetchLibrary]);
 
-  useRealtimeRefresh(["library", "activity"], fetchLibrary);
+  useRealtimeRefresh(
+    ["library", "activity"],
+    useCallback(() => {
+      void fetchLibrary(true);
+    }, [fetchLibrary]),
+  );
 
   useEffect(() => {
     if (selectMode && collections.length === 0) {
@@ -325,7 +335,7 @@ export function LibraryPage() {
     try {
       await apiClient.updateLibraryEntry(entry.id, patch);
       notify(msg, "success");
-      await fetchLibrary();
+      await fetchLibrary(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Update failed.", "error");
     }
@@ -335,7 +345,7 @@ export function LibraryPage() {
     try {
       await apiClient.deleteLibraryEntry(entry.id);
       notify(`Removed "${entry.mediaItem?.title ?? "title"}" from library.`, "info");
-      await fetchLibrary();
+      await fetchLibrary(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Remove failed.", "error");
     }
@@ -350,7 +360,7 @@ export function LibraryPage() {
       );
       notify(`Updated ${selectedIds.size} item(s) to "${status.replace("_", " ")}".`, "success");
       clearSelection();
-      await fetchLibrary();
+      await fetchLibrary(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Batch status update failed.", "error");
     } finally {
@@ -385,7 +395,7 @@ export function LibraryPage() {
       await Promise.all(Array.from(selectedIds).map((id) => apiClient.deleteLibraryEntry(id)));
       notify(`Removed ${selectedIds.size} item(s) from library.`, "info");
       clearSelection();
-      await fetchLibrary();
+      await fetchLibrary(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Batch removal failed.", "error");
     } finally {
@@ -1139,7 +1149,7 @@ export function LibraryPage() {
       <QuickAddModal
         open={quickAddOpen}
         onClose={() => setQuickAddOpen(false)}
-        onAdded={() => void fetchLibrary()}
+        onAdded={() => void fetchLibrary(true)}
       />
 
       <ConfirmDialog

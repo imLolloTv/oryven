@@ -127,59 +127,68 @@ export function TvShowDetailPage() {
     }
   }, []);
 
-  const loadShow = useCallback(async () => {
-    if (mediaItemId && skipNextLoadForIdRef.current === mediaItemId) {
-      skipNextLoadForIdRef.current = null;
-      return;
-    }
+  const loadShow = useCallback(
+    async (silent = false) => {
+      if (mediaItemId && skipNextLoadForIdRef.current === mediaItemId) {
+        skipNextLoadForIdRef.current = null;
+        return;
+      }
 
-    setLoading(true);
-    setError(null);
-    setSeasonCache({});
-    try {
-      if (mediaItemId) {
-        const loaded = await apiClient.getTvShowDetails(mediaItemId);
-        setDetail(loaded);
-        setPreview(null);
-        syncFormFromDetail(loaded);
-        setSelectedSeasonNumber(pickDefaultSeason(loaded.seasons));
-      } else if (tmdbId) {
-        const previewData = await apiClient.getTmdbTvShowPreview(tmdbId);
-        if (previewData.localMediaItemId) {
-          const loaded = await apiClient.getTvShowDetails(previewData.localMediaItemId);
+      if (!silent) {
+        setLoading(true);
+        setSeasonCache({});
+      }
+      setError(null);
+      try {
+        if (mediaItemId) {
+          const loaded = await apiClient.getTvShowDetails(mediaItemId);
           setDetail(loaded);
           setPreview(null);
           syncFormFromDetail(loaded);
-          setSelectedSeasonNumber(pickDefaultSeason(loaded.seasons));
+          if (!silent) {
+            setSelectedSeasonNumber(pickDefaultSeason(loaded.seasons));
+          }
+        } else if (tmdbId) {
+          const previewData = await apiClient.getTmdbTvShowPreview(tmdbId);
+          if (previewData.localMediaItemId) {
+            const loaded = await apiClient.getTvShowDetails(previewData.localMediaItemId);
+            setDetail(loaded);
+            setPreview(null);
+            syncFormFromDetail(loaded);
+            setSelectedSeasonNumber(pickDefaultSeason(loaded.seasons));
+          } else {
+            setPreview(previewData);
+            setDetail(null);
+            setSelectedSeasonNumber(null);
+          }
         } else {
-          setPreview(previewData);
-          setDetail(null);
-          setSelectedSeasonNumber(null);
+          setError("Missing TV show identifier.");
         }
-      } else {
-        setError("Missing TV show identifier.");
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof OryvenApiError ? err.message : "Failed to load TV show details.");
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
-      }
-      setError(err instanceof OryvenApiError ? err.message : "Failed to load TV show details.");
-    } finally {
-      setLoading(false);
-    }
-  }, [mediaItemId, tmdbId, syncFormFromDetail, markSessionExpired]);
+    },
+    [mediaItemId, tmdbId, syncFormFromDetail, markSessionExpired],
+  );
 
   useEffect(() => {
     void loadShow();
   }, [loadShow]);
 
   const loadSeason = useCallback(
-    async (targetMediaId: string, seasonNumber: number, forceRefresh = false) => {
+    async (targetMediaId: string, seasonNumber: number, forceRefresh = false, silent = false) => {
       if (!forceRefresh && seasonCache[seasonNumber]) {
         return;
       }
-      setLoadingSeason(true);
+      if (!silent) {
+        setLoadingSeason(true);
+      }
       setSeasonError(null);
       try {
         const seasonDetail = await apiClient.getTvSeasonDetails(targetMediaId, seasonNumber);
@@ -204,9 +213,9 @@ export function TvShowDetailPage() {
   }, [detail, selectedSeasonNumber, seasonCache, loadSeason]);
 
   useRealtimeRefresh(["activity", "library", "media"], () => {
-    void loadShow();
+    void loadShow(true);
     if (detail?.item.id && selectedSeasonNumber !== null) {
-      void loadSeason(detail.item.id, selectedSeasonNumber, true);
+      void loadSeason(detail.item.id, selectedSeasonNumber, true, true);
     }
   });
 

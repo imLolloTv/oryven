@@ -169,43 +169,53 @@ export function StatisticsPage() {
     null,
   );
 
-  const loadStats = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const yearNum =
-        selectedRange === "all" && selectedYear !== "all"
-          ? Number.parseInt(selectedYear, 10)
-          : undefined;
-      const canCompare =
-        compareEnabled &&
-        (selectedRange !== "all" || yearNum !== undefined) &&
-        (selectedRange !== "custom" || Boolean(customFrom && customTo));
-      const res = await apiClient.getStatistics({
-        ...(yearNum ? { year: yearNum } : {}),
-        ...(selectedRange !== "all" ? { range: selectedRange } : {}),
-        ...(selectedRange === "custom" && customFrom && customTo
-          ? { from: customFrom, to: customTo }
-          : {}),
-        ...(canCompare ? { compare: true } : {}),
-      });
-      setData(res);
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
+  const loadStats = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoading(true);
       }
-      setError(err instanceof Error ? err.message : "Failed to load statistics.");
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedRange, selectedYear, customFrom, customTo, compareEnabled, markSessionExpired]);
+      setError(null);
+      try {
+        const yearNum =
+          selectedRange === "all" && selectedYear !== "all"
+            ? Number.parseInt(selectedYear, 10)
+            : undefined;
+        const canCompare =
+          compareEnabled &&
+          (selectedRange !== "all" || yearNum !== undefined) &&
+          (selectedRange !== "custom" || Boolean(customFrom && customTo));
+        const res = await apiClient.getStatistics({
+          ...(yearNum ? { year: yearNum } : {}),
+          ...(selectedRange !== "all" ? { range: selectedRange } : {}),
+          ...(selectedRange === "custom" && customFrom && customTo
+            ? { from: customFrom, to: customTo }
+            : {}),
+          ...(canCompare ? { compare: true } : {}),
+        });
+        setData(res);
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load statistics.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [selectedRange, selectedYear, customFrom, customTo, compareEnabled, markSessionExpired],
+  );
 
   useEffect(() => {
     void loadStats();
   }, [loadStats]);
 
-  useRealtimeRefresh(["activity", "statistics", "library"], loadStats);
+  useRealtimeRefresh(
+    ["activity", "statistics", "library"],
+    useCallback(() => {
+      void loadStats(true);
+    }, [loadStats]),
+  );
 
   const handleCreateGoal = async (event: FormEvent) => {
     event.preventDefault();

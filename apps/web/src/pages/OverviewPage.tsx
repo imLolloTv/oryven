@@ -126,59 +126,64 @@ export function OverviewPage() {
     watchlist: 0,
   });
 
-  const loadHome = useCallback(async () => {
-    setLoading(true);
-    setHomeError(null);
-    try {
-      const [
-        allLib,
-        inProgressRes,
-        nextUpRes,
-        completedRes,
-        watchlistRes,
-        activityRes,
-        statsRes,
-        progressRes,
-      ] = await Promise.all([
-        apiClient.listLibrary({ page: 1, pageSize: 1 }),
-        apiClient.listLibrary({
-          page: 1,
-          pageSize: 24,
-          status: "in_progress",
-          sort: "updated_desc",
-        }),
-        apiClient.getNextUp(),
-        apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
-        apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
-        apiClient.listActivities({ page: 1, pageSize: 12 }),
-        apiClient.getStatistics({ range: "365d" }).catch(() => null),
-        apiClient.listPlaybackProgress().catch(() => ({ items: [] })),
-      ]);
-
-      setInProgressItems(inProgressRes.items);
-      setNextUpItems(nextUpRes.items);
-      setUpcomingNextUp(nextUpRes.upcoming ?? []);
-      setWatchlistItems(watchlistRes.items.filter((item) => item.status !== "dropped"));
-      setAllActivities(activityRes.items);
-      setRecentWatches(activityRes.items.slice(0, 6));
-      setYearStats(statsRes);
-      setPlaybackProgressItems(progressRes.items);
-      setCounts({
-        total: allLib.pagination.totalItems,
-        completed: completedRes.pagination.totalItems,
-        inProgress: inProgressRes.pagination.totalItems,
-        watchlist: watchlistRes.pagination.totalItems,
-      });
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
+  const loadHome = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoading(true);
       }
-      setHomeError(err instanceof Error ? err.message : "Failed to load your dashboard.");
-    } finally {
-      setLoading(false);
-    }
-  }, [markSessionExpired]);
+      setHomeError(null);
+      try {
+        const [
+          allLib,
+          inProgressRes,
+          nextUpRes,
+          completedRes,
+          watchlistRes,
+          activityRes,
+          statsRes,
+          progressRes,
+        ] = await Promise.all([
+          apiClient.listLibrary({ page: 1, pageSize: 1 }),
+          apiClient.listLibrary({
+            page: 1,
+            pageSize: 24,
+            status: "in_progress",
+            sort: "updated_desc",
+          }),
+          apiClient.getNextUp(),
+          apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
+          apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
+          apiClient.listActivities({ page: 1, pageSize: 12 }),
+          apiClient.getStatistics({ range: "365d" }).catch(() => null),
+          apiClient.listPlaybackProgress().catch(() => ({ items: [] })),
+        ]);
+
+        setInProgressItems(inProgressRes.items);
+        setNextUpItems(nextUpRes.items);
+        setUpcomingNextUp(nextUpRes.upcoming ?? []);
+        setWatchlistItems(watchlistRes.items.filter((item) => item.status !== "dropped"));
+        setAllActivities(activityRes.items);
+        setRecentWatches(activityRes.items.slice(0, 6));
+        setYearStats(statsRes);
+        setPlaybackProgressItems(progressRes.items);
+        setCounts({
+          total: allLib.pagination.totalItems,
+          completed: completedRes.pagination.totalItems,
+          inProgress: inProgressRes.pagination.totalItems,
+          watchlist: watchlistRes.pagination.totalItems,
+        });
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setHomeError(err instanceof Error ? err.message : "Failed to load your dashboard.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [markSessionExpired],
+  );
 
   const loadTrending = useCallback(async () => {
     setTrendingLoading(true);
@@ -199,7 +204,13 @@ export function OverviewPage() {
     }
   }, [user, loadHome, loadTrending]);
 
-  useRealtimeRefresh(["activity", "library", "upcoming", "statistics"], loadHome, Boolean(user));
+  useRealtimeRefresh(
+    ["activity", "library", "upcoming", "statistics"],
+    useCallback(() => {
+      void loadHome(true);
+    }, [loadHome]),
+    Boolean(user),
+  );
 
   const handleQuickSearch = (event: FormEvent) => {
     event.preventDefault();
