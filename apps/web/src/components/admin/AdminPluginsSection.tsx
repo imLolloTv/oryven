@@ -787,7 +787,7 @@ export function AdminPluginsSection() {
       </Card>
 
       {/* Install External Plugin */}
-      <Card>
+      <Card className="min-w-0 overflow-hidden">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Puzzle className="h-4 w-4 text-accent" />
@@ -795,10 +795,10 @@ export function AdminPluginsSection() {
           </CardTitle>
           <CardDescription>{t("admin.pluginsInstallDesc")}</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-5 md:grid-cols-2">
+        <CardContent className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2">
           <form
             onSubmit={(e) => void handleInstallPluginFromGitHub(e)}
-            className="space-y-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
+            className="min-w-0 space-y-3 overflow-hidden rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-semibold text-ink">{t("admin.pluginsFromGithub")}</div>
@@ -816,7 +816,7 @@ export function AdminPluginsSection() {
             </div>
 
             {showRepos && (
-              <div className="space-y-2 rounded-lg border border-ink/[0.1] bg-surface p-2.5">
+              <div className="min-w-0 space-y-2 overflow-hidden rounded-lg border border-ink/[0.1] bg-surface p-2.5">
                 <Input
                   value={repoQuery}
                   onChange={(e) => setRepoQuery(e.target.value)}
@@ -830,7 +830,7 @@ export function AdminPluginsSection() {
                     {t("admin.githubNoReposFound")}
                   </p>
                 ) : (
-                  <div className="max-h-48 space-y-1 overflow-y-auto pr-1">
+                  <div className="max-h-48 space-y-1 overflow-x-hidden overflow-y-auto pr-1">
                     {filteredRepos.map((repo) => (
                       <button
                         key={repo.id}
@@ -840,13 +840,13 @@ export function AdminPluginsSection() {
                           setPluginGitHubRef(repo.defaultBranch);
                           setShowRepos(false);
                         }}
-                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover"
+                        className="flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover"
                       >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 font-medium text-ink">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center gap-1.5 font-medium text-ink">
                             <span className="truncate">{repo.fullName}</span>
                             {repo.private && (
-                              <Badge variant="warning">
+                              <Badge variant="warning" className="shrink-0">
                                 <Lock aria-hidden="true" className="h-2.5 w-2.5" />
                                 {t("admin.pluginsPrivateBadge")}
                               </Badge>
@@ -888,7 +888,7 @@ export function AdminPluginsSection() {
 
           <form
             onSubmit={(e) => void handleInstallPluginFromZip(e)}
-            className="space-y-3 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
+            className="min-w-0 space-y-3 overflow-hidden rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4"
           >
             <div className="text-xs font-semibold text-ink">{t("admin.pluginsFromZip")}</div>
             <input
@@ -896,7 +896,7 @@ export function AdminPluginsSection() {
               accept=".zip,application/zip"
               aria-label={t("admin.pluginsFromZip")}
               onChange={(e) => setPluginZipFile(e.target.files?.[0] ?? null)}
-              className="block w-full cursor-pointer rounded-xl border border-ink/[0.12] bg-surface px-3 py-2 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-ink/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink hover:file:bg-ink/20"
+              className="block w-full min-w-0 max-w-full cursor-pointer rounded-xl border border-ink/[0.12] bg-surface px-3 py-2 text-xs text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-ink/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink hover:file:bg-ink/20"
             />
             <p className="text-[11px] text-ink-muted">{t("admin.pluginsZipHint")}</p>
             <Button type="submit" size="sm" disabled={installingPlugin || !pluginZipFile}>
