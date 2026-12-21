@@ -78,14 +78,32 @@ export interface EmailSendResult {
   error?: string;
 }
 
+export async function isInstanceEmailEnabled(db: OryvenDatabase): Promise<boolean> {
+  try {
+    const [row] = await db
+      .select({
+        enabled: instanceEmailSettings.enabled,
+        provider: instanceEmailSettings.provider,
+      })
+      .from(instanceEmailSettings)
+      .where(eq(instanceEmailSettings.id, 1))
+      .limit(1);
+    return Boolean(row?.enabled && row.provider !== "disabled");
+  } catch {
+    return false;
+  }
+}
+
 export async function createAuthActionToken(
   db: OryvenDatabase,
   userId: string,
   purpose: "password_reset" | "email_verify" | "magic_login",
   ttlMinutes = 30,
+  binding?: string,
 ): Promise<{ rawToken: string; expiresAt: Date }> {
   const rawToken = generateRandomToken(32);
-  const tokenHash = await sha256Hex(rawToken);
+  const hashInput = binding ? `${rawToken}:${binding}` : rawToken;
+  const tokenHash = await sha256Hex(hashInput);
   const expiresAt = new Date(Date.now() + ttlMinutes * 60_000);
 
   await db.insert(authActionTokens).values({
@@ -102,10 +120,12 @@ export async function consumeAuthActionToken(
   db: OryvenDatabase,
   rawToken: string,
   purpose: "password_reset" | "email_verify" | "magic_login",
+  binding?: string,
 ): Promise<{ userId: string } | null> {
   const trimmed = rawToken.trim();
   if (trimmed.length < 16) return null;
-  const tokenHash = await sha256Hex(trimmed);
+  const hashInput = binding ? `${trimmed}:${binding}` : trimmed;
+  const tokenHash = await sha256Hex(hashInput);
   const now = new Date();
 
   const updated = await db

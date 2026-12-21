@@ -59,6 +59,31 @@ describe("Instance Email Service & Templates (#78)", () => {
     expect(itMagic.text).toContain("15 minuti");
   });
 
+  it("renders localized email-change confirmation and previous-inbox security notice emails", () => {
+    const confirmIt = renderLocalizedEmail(
+      {
+        kind: "email_change_confirm",
+        confirmUrl: "https://oryven.example/settings?confirmEmailToken=abc&pendingEmail=new%40x.it",
+        newEmail: "new@x.it",
+        expiresMinutes: 30,
+      },
+      "it",
+    );
+    expect(confirmIt.subject).toContain("Conferma il tuo nuovo indirizzo email");
+    expect(confirmIt.html).toContain("new@x.it");
+
+    const noticeEn = renderLocalizedEmail(
+      {
+        kind: "email_change_notice",
+        newEmail: "new@x.it",
+        settingsUrl: "https://oryven.example/settings",
+      },
+      "en",
+    );
+    expect(noticeEn.subject).toContain("Email change requested");
+    expect(noticeEn.text).toContain("new@x.it");
+  });
+
   it("renders localized invite and approval emails", () => {
     const invite = renderLocalizedEmail(
       { kind: "invite", inviteUrl: "https://oryven.example/login?invite=xyz", label: "Friends" },

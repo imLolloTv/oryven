@@ -316,6 +316,16 @@ export class OryvenApiClient {
     });
   }
 
+  async confirmEmailChange(input: {
+    token: string;
+    email: string;
+  }): Promise<{ ok: boolean; email: string }> {
+    return this.request("/api/v1/auth/email-change/confirm", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
   async logout(): Promise<void> {
     await this.request<void>("/api/v1/auth/logout", { method: "POST" }, false);
   }

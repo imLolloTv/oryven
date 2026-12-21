@@ -1068,6 +1068,13 @@ export const it: TranslationDictionary = {
     emailPlaceholder: "nome@esempio.it",
     emailHint:
       "Usato per l'accesso senza password (magic link), il recupero password e le notifiche account.",
+    emailPendingBanner:
+      "Link di conferma inviato a {{email}}. Cliccalo entro 30 minuti per completare il cambio: la tua email attuale resta attiva finché non confermi.",
+    emailPendingToast: "Controlla {{email}} per confermare il nuovo indirizzo email.",
+    emailConfirmingNotice: "Conferma del nuovo indirizzo email in corso…",
+    emailConfirmedToast: "Indirizzo email confermato e aggiornato a {{email}}.",
+    emailConfirmFailed:
+      "Questo link di conferma email non è valido, è scaduto o è già stato utilizzato.",
     memberSince: "Iscritto dal {{date}}",
     passwordCardTitle: "Password e Accesso",
     passwordCardDesc:

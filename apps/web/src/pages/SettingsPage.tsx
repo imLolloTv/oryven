@@ -34,7 +34,7 @@ import {
   User,
 } from "lucide-react";
 import * as m from "motion/react-m";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { NotificationChannelsPanel } from "../components/notifications/NotificationChannelsPanel.tsx";
 import { UsernameField } from "../components/profile/UsernameField.tsx";
@@ -100,6 +100,9 @@ export function SettingsPage() {
   const [usernameValid, setUsernameValid] = useState(true);
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [confirmingEmail, setConfirmingEmail] = useState(false);
+  const emailConfirmRef = useRef(false);
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
@@ -207,6 +210,35 @@ export function SettingsPage() {
   };
 
   useEffect(() => {
+    const token = searchParams.get("confirmEmailToken");
+    const targetEmail = searchParams.get("pendingEmail");
+    if (!token || !targetEmail || emailConfirmRef.current) return;
+    emailConfirmRef.current = true;
+    setConfirmingEmail(true);
+    setProfileError(null);
+    void apiClient
+      .confirmEmailChange({ token, email: targetEmail })
+      .then((res) => {
+        setPendingEmail(null);
+        setEmail(res.email);
+        if (user) {
+          setUserProfile({ ...user, email: res.email });
+        }
+        notify(t("settings.emailConfirmedToast", { email: res.email }), "success");
+      })
+      .catch((err) => {
+        const message =
+          err instanceof OryvenApiError ? err.message : t("settings.emailConfirmFailed");
+        setProfileError(message);
+        notify(message, "error");
+      })
+      .finally(() => {
+        setConfirmingEmail(false);
+        setSearchParams({}, { replace: true });
+      });
+  }, [searchParams, setSearchParams, user, setUserProfile, notify, t]);
+
+  useEffect(() => {
     setUsername(user?.username ?? "");
     setDisplayName(user?.displayName ?? "");
     setEmail(user?.email ?? "");
@@ -252,7 +284,14 @@ export function SettingsPage() {
       });
       setUserProfile(updated);
       setProfileSaved(true);
-      notify("Profile saved.", "success");
+      if (updated.pendingEmail) {
+        setPendingEmail(updated.pendingEmail);
+        setEmail(updated.email ?? "");
+        notify(t("settings.emailPendingToast", { email: updated.pendingEmail }), "info");
+      } else {
+        setPendingEmail(null);
+        notify("Profile saved.", "success");
+      }
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
@@ -590,6 +629,19 @@ export function SettingsPage() {
                         placeholder={t("settings.emailPlaceholder")}
                       />
                       <p className="text-[11px] text-ink-muted">{t("settings.emailHint")}</p>
+                      {confirmingEmail && (
+                        <p className="text-xs font-medium text-accent">
+                          {t("settings.emailConfirmingNotice")}
+                        </p>
+                      )}
+                      {pendingEmail && (
+                        <div
+                          role="status"
+                          className="mt-2 rounded-xl border border-accent/35 bg-accent/10 p-3 text-xs text-ink"
+                        >
+                          {t("settings.emailPendingBanner", { email: pendingEmail })}
+                        </div>
+                      )}
                     </div>
                   </div>
 

@@ -34,7 +34,9 @@ import { probeOidcDiscovery } from "../auth/oidc-wizard.ts";
 import { toUserProfileDto } from "../auth/routes.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import {
+  createAuthActionToken,
   getInstanceDefaultLocale,
+  isInstanceEmailEnabled,
   parseSupportedLocale,
   renderLocalizedEmail,
   resolveEffectiveLocale,
@@ -245,6 +247,13 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       }
     }
 
+    const currentEmailLower = auth.user.email?.trim().toLowerCase() ?? null;
+    const isEmailChangingToNewAddress = Boolean(
+      normalizedEmail && normalizedEmail !== currentEmailLower,
+    );
+    const shouldConfirmEmailChange =
+      isEmailChangingToNewAddress && (await isInstanceEmailEnabled(deps.db));
+
     const shouldConfirmUsername = input.username !== undefined || input.confirmUsername === true;
 
     let updated: (typeof users.$inferSelect)[];
@@ -255,7 +264,9 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
           ...(input.username !== undefined ? { username: input.username } : {}),
           ...(shouldConfirmUsername ? { usernameConfirmed: true } : {}),
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
-          ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+          ...(normalizedEmail !== undefined && !shouldConfirmEmailChange
+            ? { email: normalizedEmail }
+            : {}),
           ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
           ...(input.locale !== undefined ? { locale: input.locale.toLowerCase() } : {}),
           updatedAt: new Date(),
@@ -294,6 +305,71 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         },
         404,
       );
+    }
+
+    if (shouldConfirmEmailChange && normalizedEmail) {
+      const { rawToken } = await createAuthActionToken(
+        deps.db,
+        auth.user.id,
+        "email_verify",
+        30,
+        normalizedEmail,
+      );
+      const baseUrl = (deps.appUrl ?? "").replace(/\/+$/, "");
+      const confirmUrl = `${baseUrl}/settings?confirmEmailToken=${encodeURIComponent(rawToken)}&pendingEmail=${encodeURIComponent(normalizedEmail)}`;
+      const settingsUrl = `${baseUrl}/settings`;
+      const effectiveLocale = await resolveEffectiveLocale(
+        deps.db,
+        row.locale,
+        c.req.header("accept-language"),
+      );
+
+      if (deps.logger) {
+        const confirmMail = renderLocalizedEmail(
+          {
+            kind: "email_change_confirm",
+            confirmUrl,
+            newEmail: normalizedEmail,
+            expiresMinutes: 30,
+            appUrl: baseUrl || undefined,
+          },
+          effectiveLocale,
+        );
+        void sendInstanceEmail(deps.db, deps.logger, {
+          to: normalizedEmail,
+          ...confirmMail,
+        }).catch(() => undefined);
+
+        if (currentEmailLower) {
+          const noticeMail = renderLocalizedEmail(
+            {
+              kind: "email_change_notice",
+              newEmail: normalizedEmail,
+              settingsUrl,
+              appUrl: baseUrl || undefined,
+            },
+            effectiveLocale,
+          );
+          void sendInstanceEmail(deps.db, deps.logger, {
+            to: currentEmailLower,
+            ...noticeMail,
+          }).catch(() => undefined);
+        }
+      }
+
+      void recordAuditLog(deps.db, {
+        category: "auth",
+        action: "auth.email_change.requested",
+        actorUserId: auth.user.id,
+        actorUsername: row.username,
+        targetType: "user",
+        targetId: auth.user.id,
+        message: `Email change confirmation requested for @${row.username}`,
+        ipAddress: extractRequestIp(c),
+        requestId: c.get("requestId"),
+      });
+
+      return c.json({ ...toUserProfileDto(row), pendingEmail: normalizedEmail }, 200);
     }
 
     return c.json(toUserProfileDto(row), 200);
