@@ -1,33 +1,34 @@
 /**
  * Shared Oryven Plugin UI Theme Stylesheet (`/api/v1/plugins/theme.css`).
  * Bundled plugin UIs link this stylesheet and use semantic `.oy-*` classes so they
- * automatically inherit Oryven's Cobalt Blue dark theme, typography, spacing, and components.
+ * automatically inherit Oryven's Obsidian & 35mm Amber dark theme, typography, spacing, and components.
  */
 export const ORYVEN_PLUGIN_THEME_CSS = `:root {
   color-scheme: dark;
-  --oy-canvas: #0e0e10;
-  --oy-canvas-subtle: #141417;
-  --oy-surface: #18181b;
-  --oy-surface-elevated: #222226;
-  --oy-surface-hover: #2a2a2f;
-  --oy-border: rgba(244, 244, 245, 0.09);
-  --oy-border-strong: rgba(244, 244, 245, 0.16);
-  --oy-ink: #f4f4f5;
-  --oy-ink-secondary: #a1a1aa;
-  --oy-ink-muted: #8e8e98;
-  --oy-accent: #3b82f6;
-  --oy-accent-hover: #60a5fa;
-  --oy-accent-active: #2563eb;
-  --oy-accent-soft: rgba(59, 130, 246, 0.16);
-  --oy-success: #34d399;
-  --oy-success-soft: rgba(52, 211, 153, 0.14);
-  --oy-warning: #f59e0b;
-  --oy-warning-soft: rgba(245, 158, 11, 0.14);
-  --oy-danger: #ef4444;
-  --oy-danger-soft: rgba(239, 68, 68, 0.14);
+  --oy-canvas: #0b0a09;
+  --oy-canvas-subtle: #131210;
+  --oy-surface: #191714;
+  --oy-surface-elevated: #22201c;
+  --oy-surface-hover: #2a2722;
+  --oy-border: rgba(242, 237, 228, 0.09);
+  --oy-border-strong: rgba(242, 237, 228, 0.16);
+  --oy-ink: #f2ede4;
+  --oy-ink-secondary: #a8a093;
+  --oy-ink-muted: #787166;
+  --oy-accent: #e5a00d;
+  --oy-accent-hover: #f2b632;
+  --oy-accent-active: #cf8c08;
+  --oy-accent-ink: #0b0a09;
+  --oy-accent-soft: rgba(229, 160, 13, 0.15);
+  --oy-success: #5fb384;
+  --oy-success-soft: rgba(95, 179, 132, 0.14);
+  --oy-warning: #e5a00d;
+  --oy-warning-soft: rgba(229, 160, 13, 0.14);
+  --oy-danger: #dc4a38;
+  --oy-danger-soft: rgba(220, 74, 56, 0.14);
   --oy-radius: 12px;
   --oy-radius-sm: 8px;
-  --oy-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --oy-font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 *, *::before, *::after {
@@ -133,7 +134,8 @@ label {
 .oy-btn-primary {
   background: var(--oy-accent);
   border-color: var(--oy-accent);
-  color: #ffffff;
+  color: var(--oy-accent-ink);
+  font-weight: 600;
 }
 
 .oy-btn-primary:hover:not(:disabled) {
@@ -212,8 +214,8 @@ textarea:focus,
 .oy-select:focus,
 .oy-textarea:focus {
   outline: none;
-  border-color: rgba(59, 130, 246, 0.8);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+  border-color: rgba(229, 160, 13, 0.8);
+  box-shadow: 0 0 0 3px rgba(229, 160, 13, 0.2);
 }
 
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):disabled,
@@ -301,10 +303,10 @@ textarea[aria-invalid="true"]:focus,
   color: var(--oy-ink-secondary);
 }
 
-.oy-badge-accent { background: var(--oy-accent-soft); color: #93c5fd; }
-.oy-badge-success { background: var(--oy-success-soft); color: #86efac; }
-.oy-badge-warning { background: var(--oy-warning-soft); color: #fcd34d; }
-.oy-badge-danger { background: var(--oy-danger-soft); color: #fca5a5; }
+.oy-badge-accent { background: var(--oy-accent-soft); color: #f5c75d; }
+.oy-badge-success { background: var(--oy-success-soft); color: #88cba4; }
+.oy-badge-warning { background: var(--oy-warning-soft); color: #f5c75d; }
+.oy-badge-danger { background: var(--oy-danger-soft); color: #f08375; }
 
 .oy-stat-grid {
   display: grid;
@@ -345,7 +347,7 @@ textarea[aria-invalid="true"]:focus,
 
 .oy-progress-bar {
   height: 100%;
-  background: linear-gradient(90deg, #3b82f6, #60a5fa);
+  background: linear-gradient(90deg, #cf8c08, #f2b632);
   transition: width 0.2s ease;
 }
 
@@ -357,10 +359,10 @@ textarea[aria-invalid="true"]:focus,
   background: var(--oy-canvas-subtle);
 }
 
-.oy-alert-info { border-color: rgba(59, 130, 246, 0.35); background: var(--oy-accent-soft); color: #dbeafe; }
-.oy-alert-success { border-color: rgba(34, 197, 94, 0.35); background: var(--oy-success-soft); color: #dcfce7; }
-.oy-alert-warning { border-color: rgba(245, 158, 11, 0.35); background: var(--oy-warning-soft); color: #fef3c7; }
-.oy-alert-danger { border-color: rgba(239, 68, 68, 0.35); background: var(--oy-danger-soft); color: #fee2e2; }
+.oy-alert-info { border-color: rgba(229, 160, 13, 0.35); background: var(--oy-accent-soft); color: #f5e6c4; }
+.oy-alert-success { border-color: rgba(95, 179, 132, 0.35); background: var(--oy-success-soft); color: #d7f2e3; }
+.oy-alert-warning { border-color: rgba(229, 160, 13, 0.35); background: var(--oy-warning-soft); color: #f5e6c4; }
+.oy-alert-danger { border-color: rgba(220, 74, 56, 0.35); background: var(--oy-danger-soft); color: #fde2de; }
 
 .oy-log {
   max-height: 220px;
@@ -410,7 +412,7 @@ textarea[aria-invalid="true"]:focus,
 .oy-cselect-trigger:focus-visible {
   outline: none;
   border-color: var(--oy-accent);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.28);
+  box-shadow: 0 0 0 2px rgba(229, 160, 13, 0.28);
 }
 .oy-cselect-caret {
   width: 14px;
@@ -456,7 +458,7 @@ textarea[aria-invalid="true"]:focus,
 }
 .oy-cselect-opt[aria-selected="true"] {
   background: var(--oy-accent-soft);
-  color: #dbeafe;
+  color: #f5c75d;
   font-weight: 600;
 }
 `;
@@ -480,14 +482,14 @@ export const ORYVEN_PLUGIN_UI_KIT_JS = `(() => {
         display: flex; align-items: center; justify-content: space-between; gap: 8px;
         width: 100%; min-height: 38px; height: 38px; padding: 0 12px;
         border-radius: var(--oy-radius-sm, 8px);
-        border: 1px solid var(--oy-border-strong, rgba(244,244,245,0.16));
-        background: var(--oy-canvas-subtle, #141417);
-        color: var(--oy-ink, #f4f4f5);
+        border: 1px solid var(--oy-border-strong, rgba(242,237,228,0.16));
+        background: var(--oy-canvas-subtle, #131210);
+        color: var(--oy-ink, #f2ede4);
         font: inherit; font-size: 13px; line-height: 1.3; text-align: left; cursor: pointer;
         transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
       }
-      .oy-cselect-trigger:hover:not(:disabled) { border-color: rgba(255,255,255,0.24); }
-      .oy-cselect-trigger:focus-visible { outline: none; border-color: var(--oy-accent, #3b82f6); box-shadow: 0 0 0 2px rgba(59,130,246,0.28); }
+      .oy-cselect-trigger:hover:not(:disabled) { border-color: rgba(242,237,228,0.24); }
+      .oy-cselect-trigger:focus-visible { outline: none; border-color: var(--oy-accent, #e5a00d); box-shadow: 0 0 0 2px rgba(229,160,13,0.28); }
       .oy-cselect-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
       .oy-cselect-caret {
         width: 14px !important; height: 14px !important; min-width: 14px !important;
@@ -500,18 +502,18 @@ export const ORYVEN_PLUGIN_UI_KIT_JS = `(() => {
         position: fixed; z-index: 99999; min-width: 140px; max-height: 240px; overflow-y: auto;
         overscroll-behavior: contain;
         padding: 4px; border-radius: var(--oy-radius-sm, 8px);
-        border: 1px solid var(--oy-border-strong, rgba(244,244,245,0.16));
-        background: var(--oy-surface, #18181b);
+        border: 1px solid var(--oy-border-strong, rgba(242,237,228,0.16));
+        background: var(--oy-surface, #191714);
         box-shadow: 0 14px 36px rgba(0,0,0,0.55);
       }
       .oy-cselect-opt {
         display: flex; align-items: center; justify-content: space-between;
         width: 100%; padding: 7px 10px; border: 0; border-radius: 6px;
-        background: transparent; color: var(--oy-ink, #f4f4f5);
+        background: transparent; color: var(--oy-ink, #f2ede4);
         font: inherit; font-size: 13px; text-align: left; cursor: pointer;
       }
-      .oy-cselect-opt:hover, .oy-cselect-opt:focus-visible { outline: none; background: rgba(255,255,255,0.08); }
-      .oy-cselect-opt[aria-selected="true"] { background: var(--oy-accent-soft, rgba(59,130,246,0.16)); color: #dbeafe; font-weight: 600; }
+      .oy-cselect-opt:hover, .oy-cselect-opt:focus-visible { outline: none; background: rgba(242,237,228,0.08); }
+      .oy-cselect-opt[aria-selected="true"] { background: var(--oy-accent-soft, rgba(229,160,13,0.15)); color: #f5c75d; font-weight: 600; }
     \`;
     (document.head || document.documentElement).appendChild(style);
   }
