@@ -10,6 +10,7 @@ import {
   Skeleton,
 } from "@oryven/ui";
 import { ArrowLeft, ExternalLink, Puzzle, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { DeclarativePluginRenderer } from "../components/plugins/DeclarativePluginRenderer.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
@@ -43,6 +44,78 @@ export function PluginExtensionPage() {
       (!extensionId || ext.id === extensionId),
   );
   useDocumentTitle(matched?.title);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [iframeHeight, setIframeHeight] = useState<number>(640);
+  const cleanupObserverRef = useRef<(() => void) | null>(null);
+
+  const measureBundledIframe = useCallback(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    try {
+      const doc = iframe.contentDocument;
+      if (!doc) return;
+      const bodyHeight = doc.body?.scrollHeight ?? 0;
+      const docHeight = doc.documentElement?.scrollHeight ?? 0;
+      const measured = Math.max(bodyHeight, docHeight);
+      if (measured > 0) {
+        setIframeHeight(Math.max(420, measured + 24));
+      }
+    } catch {
+      // Cross-origin iframe cannot be measured directly.
+    }
+  }, []);
+
+  const handleIframeLoad = useCallback(() => {
+    cleanupObserverRef.current?.();
+    cleanupObserverRef.current = null;
+    measureBundledIframe();
+
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    try {
+      const doc = iframe.contentDocument;
+      if (!doc?.body) return;
+
+      const ro = new ResizeObserver(() => measureBundledIframe());
+      ro.observe(doc.body);
+      ro.observe(doc.documentElement);
+
+      const mo = new MutationObserver(() => measureBundledIframe());
+      mo.observe(doc.body, { childList: true, subtree: true, attributes: true });
+
+      const onWinResize = () => measureBundledIframe();
+      window.addEventListener("resize", onWinResize);
+
+      cleanupObserverRef.current = () => {
+        ro.disconnect();
+        mo.disconnect();
+        window.removeEventListener("resize", onWinResize);
+      };
+    } catch {
+      // Cross-origin iframe: rely on fallback height.
+    }
+  }, [measureBundledIframe]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; extensionId?: string; height?: number } | null;
+      if (
+        data?.type === "oryven:resize" &&
+        typeof data.height === "number" &&
+        data.height > 0 &&
+        (!data.extensionId || data.extensionId === matched?.id)
+      ) {
+        setIframeHeight(Math.max(420, Math.ceil(data.height) + 24));
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      cleanupObserverRef.current?.();
+      cleanupObserverRef.current = null;
+    };
+  }, [matched?.id]);
 
   if (loading) {
     return (
@@ -76,6 +149,7 @@ export function PluginExtensionPage() {
   const hasBundledEntry = isSafeRelativeEntryPath(matched.entryPath);
   const bundledParams = new URLSearchParams(location.search);
   bundledParams.set("locale", locale);
+  bundledParams.set("extensionId", matched.id);
   const bundledSrc =
     hasBundledEntry && matched.entryPath
       ? `/api/v1/plugins/${encodeURIComponent(matched.pluginId)}/assets/${matched.entryPath}?${bundledParams.toString()}`
@@ -84,7 +158,7 @@ export function PluginExtensionPage() {
   const iframeSrc = bundledSrc ?? (hasSandboxedEntry ? (matched.entryUrl ?? null) : null);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6 pb-24 lg:pb-8">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/[0.09] pb-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -135,17 +209,25 @@ export function PluginExtensionPage() {
           context={{ locale }}
         />
       ) : iframeSrc ? (
-        <div className="overflow-hidden rounded-2xl">
+        <div className="rounded-2xl">
           <iframe
+            ref={iframeRef}
             title={`${matched.pluginName} — ${matched.title}`}
             src={iframeSrc}
+            onLoad={bundledSrc ? handleIframeLoad : undefined}
             sandbox={
               bundledSrc
                 ? "allow-scripts allow-forms allow-same-origin allow-top-navigation-by-user-activation"
                 : "allow-scripts allow-forms"
             }
             referrerPolicy="no-referrer"
-            className="h-[78dvh] w-full border-0 bg-transparent"
+            scrolling={bundledSrc ? "no" : "auto"}
+            style={bundledSrc ? { height: `${iframeHeight}px` } : undefined}
+            className={
+              bundledSrc
+                ? "block w-full border-0 bg-transparent"
+                : "block h-[78dvh] w-full border-0 bg-transparent"
+            }
           />
         </div>
       ) : (
