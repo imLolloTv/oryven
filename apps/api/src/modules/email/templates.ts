@@ -1,5 +1,3 @@
-import { ORYVEN_LOGO_CID } from "./logo-asset.ts";
-
 export type EmailTemplatePayload =
   | { kind: "password_reset"; resetUrl: string; expiresMinutes: number; appUrl?: string }
   | { kind: "magic_login"; loginUrl: string; expiresMinutes: number; appUrl?: string }
@@ -113,10 +111,15 @@ function renderEmailShell(params: {
   const cleanAppUrl = extractOrigin(params.appUrl);
   const hostLabel = cleanAppUrl ? cleanAppUrl.replace(/^https?:\/\//i, "") : "Oryven";
 
+  const isPublicHttps = cleanAppUrl.toLowerCase().startsWith("https://");
+  const logoHtml = isPublicHttps
+    ? `<img src="${escapeHtml(cleanAppUrl)}/icons/icon-192.png" width="28" height="28" alt="Oryven" style="display:block;width:28px;height:28px;border:0;border-radius:7px;outline:none;text-decoration:none;" />`
+    : `<div style="width:28px;height:28px;line-height:26px;text-align:center;border-radius:7px;background-color:#191714;border:1px solid #e5a00d;font-family:${FONT_DISPLAY};font-size:15px;font-weight:800;color:#e5a00d;">O</div>`;
+
   const brandHeaderHtml = `<table role="presentation" cellspacing="0" cellpadding="0" border="0">
         <tr>
           <td style="vertical-align:middle;padding-right:10px;">
-            <img src="cid:${ORYVEN_LOGO_CID}" width="28" height="28" alt="" style="display:block;width:28px;height:28px;border:0;border-radius:7px;outline:none;text-decoration:none;" />
+            ${logoHtml}
           </td>
           <td style="vertical-align:middle;">
             <span class="ory-display" style="font-family:${FONT_DISPLAY};font-size:19px;font-weight:700;letter-spacing:-0.025em;color:#f2ede4;line-height:1;">Oryven</span>

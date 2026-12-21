@@ -120,7 +120,8 @@ describe("Instance Email Service & Templates (#78)", () => {
     expect(enWelcome.subject).toContain("Welcome");
     expect(enWelcome.html).toContain("https://oryven.example");
     expect(enWelcome.html).toContain("<!doctype html>");
-    expect(enWelcome.html).toContain("cid:oryven-logo@oryven");
+    expect(enWelcome.html).toContain("https://oryven.example/icons/icon-192.png");
+    expect(enWelcome.html).not.toContain("cid:oryven-logo@oryven");
     expect(enWelcome.html).toContain("border-radius:999px");
 
     const mime = buildSmtpMimeMessage({
@@ -132,9 +133,8 @@ describe("Instance Email Service & Templates (#78)", () => {
       html: enWelcome.html,
       ehloHost: "example.com",
     });
-    expect(mime).toContain("Content-Type: multipart/related;");
-    expect(mime).toContain("Content-ID: <oryven-logo@oryven>");
-    expect(mime).toContain('Content-Disposition: inline; filename="oryven-logo.png"');
+    expect(mime).toContain("Content-Type: multipart/alternative;");
+    expect(mime).not.toContain('filename="oryven-logo.png"');
     expect(mime).toContain("Subject: =?UTF-8?B?");
   });
 
