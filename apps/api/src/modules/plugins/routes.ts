@@ -57,7 +57,9 @@ export interface PluginsRoutesDeps {
   appUrl?: string;
   githubOAuthClientId?: string;
   githubOAuthClientSecret?: string;
+  sessionCookieName?: string;
   sessionCookieSecure?: boolean;
+  sessionTtlSeconds?: number;
 }
 
 const GITHUB_OAUTH_STATE_COOKIE = "oryven_gh_oauth_state";
@@ -126,6 +128,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       subPath: rawSubPath,
       userId: optionalUser?.userId ?? null,
       userRole: optionalUser?.role ?? null,
+      sessionCookieName: deps.sessionCookieName,
+      sessionCookieSecure: deps.sessionCookieSecure,
+      sessionTtlSeconds: deps.sessionTtlSeconds,
     });
   });
 
@@ -140,6 +145,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       subPath: "/",
       userId: optionalUser?.userId ?? null,
       userRole: optionalUser?.role ?? null,
+      sessionCookieName: deps.sessionCookieName,
+      sessionCookieSecure: deps.sessionCookieSecure,
+      sessionTtlSeconds: deps.sessionTtlSeconds,
     });
   });
 

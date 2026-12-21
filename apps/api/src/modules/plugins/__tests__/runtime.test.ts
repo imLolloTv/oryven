@@ -1,5 +1,13 @@
+import type { OryvenDatabase } from "@oryven/database";
+import { isSensitivePluginPermission, PLUGIN_PERMISSIONS } from "@oryven/plugin-sdk";
 import { describe, expect, it } from "vitest";
-import { assertSafePluginFetchUrl, matchPluginRoutePath } from "../runtime.ts";
+import {
+  assertSafePluginFetchUrl,
+  buildPluginScopedIssuer,
+  createPluginAuthApi,
+  extractSanitizedPluginHeaders,
+  matchPluginRoutePath,
+} from "../runtime.ts";
 
 describe("Plugin runtime route matching & SSRF guard (#137)", () => {
   it("matches static and parameterized plugin routes", () => {
@@ -39,5 +47,70 @@ describe("Plugin runtime route matching & SSRF guard (#137)", () => {
     expect(() => assertSafePluginFetchUrl("file:///etc/passwd", ["example.com"])).toThrow(
       /Only http/i,
     );
+  });
+});
+
+describe("Plugin auth.session capability", () => {
+  it("registers auth.session as a sensitive plugin permission", () => {
+    expect(PLUGIN_PERMISSIONS).toContain("auth.session");
+    expect(isSensitivePluginPermission("auth.session")).toBe(true);
+  });
+
+  it("namespaces plugin issuers and rejects unsafe issuer suffixes", () => {
+    expect(buildPluginScopedIssuer("oryven-plugin-sso")).toBe("plugin:oryven-plugin-sso");
+    expect(buildPluginScopedIssuer("oryven-plugin-sso", "Proxy-1")).toBe(
+      "plugin:oryven-plugin-sso:proxy-1",
+    );
+    expect(() => buildPluginScopedIssuer("oryven-plugin-sso", "../oidc")).toThrow(/issuerSuffix/i);
+  });
+
+  it("strips credential headers while forwarding proxy headers only when auth.session is approved", () => {
+    const headers = new Headers({
+      Accept: "application/json",
+      "Accept-Language": "it-IT",
+      "Remote-User-Id": "user-42",
+      "Remote-Email": "alice@example.com",
+      "X-Proxy-Secret": "top-secret",
+      Cookie: "oryven_session=should-never-leak",
+      Authorization: "Bearer ory_pat_secret",
+      "Proxy-Authorization": "Basic abc",
+    });
+
+    const withoutPerm = extractSanitizedPluginHeaders(headers, false);
+    expect(withoutPerm).toEqual({
+      accept: "application/json",
+      "accept-language": "it-IT",
+    });
+
+    const withPerm = extractSanitizedPluginHeaders(headers, true);
+    expect(withPerm["remote-user-id"]).toBe("user-42");
+    expect(withPerm["remote-email"]).toBe("alice@example.com");
+    expect(withPerm["x-proxy-secret"]).toBe("top-secret");
+    expect(withPerm.cookie).toBeUndefined();
+    expect(withPerm.authorization).toBeUndefined();
+    expect(withPerm["proxy-authorization"]).toBeUndefined();
+  });
+
+  it("blocks ctx.auth calls when auth.session permission is not approved", async () => {
+    const authApi = createPluginAuthApi({
+      db: {} as OryvenDatabase,
+      pluginId: "oryven-plugin-sso",
+      userId: null,
+      approvedPermissions: new Set(["api.routes"]),
+      sessionTtlSeconds: 3600,
+      userAgent: null,
+      ipAddress: null,
+      acceptLanguage: null,
+      onSessionIssued: () => {},
+    });
+
+    await expect(
+      authApi.resolveOrProvisionIdentity({ subject: "sub-1", email: "a@b.com" }),
+    ).rejects.toThrow(/auth\.session/i);
+    await expect(authApi.bindIdentityToCurrentUser({ subject: "sub-1" })).rejects.toThrow(
+      /auth\.session/i,
+    );
+    await expect(authApi.getCurrentIdentityStatus()).rejects.toThrow(/auth\.session/i);
+    await expect(authApi.unbindIdentityFromCurrentUser()).rejects.toThrow(/auth\.session/i);
   });
 });
