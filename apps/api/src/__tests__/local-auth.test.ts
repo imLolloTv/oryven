@@ -366,7 +366,8 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
         set: { enabled: true, provider: "smtp", fromAddress: "noreply@example.test" },
       });
 
-    const changeEmailReq = await app.request("/api/v1/users/me", {
+    // Missing current password rejected when user has a local password
+    const missingPwEmailReq = await app.request("/api/v1/users/me", {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -374,6 +375,35 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
         Cookie: magicCookie,
       },
       body: JSON.stringify({ email: "confirmed_new@example.test" }),
+    });
+    expect(missingPwEmailReq.status).toBe(400);
+
+    // Wrong current password rejected
+    const wrongPwEmailReq = await app.request("/api/v1/users/me", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: magicCookie,
+      },
+      body: JSON.stringify({
+        email: "confirmed_new@example.test",
+        currentPassword: "WrongPassword999!",
+      }),
+    });
+    expect(wrongPwEmailReq.status).toBe(401);
+
+    const changeEmailReq = await app.request("/api/v1/users/me", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: magicCookie,
+      },
+      body: JSON.stringify({
+        email: "confirmed_new@example.test",
+        currentPassword: "UpdatedPassword456!",
+      }),
     });
     expect(changeEmailReq.status).toBe(200);
     const changeEmailBody = (await changeEmailReq.json()) as {
