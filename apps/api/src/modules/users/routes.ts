@@ -179,6 +179,14 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         description: "Updated user profile",
         content: { "application/json": { schema: userProfileSchema } },
       },
+      400: {
+        description: "Current password required to change email",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      401: {
+        description: "Current password is incorrect",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
       403: {
         description: "Cannot demote, deactivate, or reject the instance OWNER",
         content: { "application/json": { schema: apiErrorSchema } },
@@ -253,6 +261,42 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     );
     const shouldConfirmEmailChange =
       isEmailChangingToNewAddress && (await isInstanceEmailEnabled(deps.db));
+
+    if (shouldConfirmEmailChange) {
+      const [currentUser] = await deps.db
+        .select({ passwordHash: users.passwordHash })
+        .from(users)
+        .where(eq(users.id, auth.user.id))
+        .limit(1);
+
+      if (currentUser?.passwordHash) {
+        if (!input.currentPassword) {
+          return c.json(
+            {
+              error: {
+                code: "VALIDATION_ERROR" as const,
+                message: "Current password is required to request an email change.",
+                requestId: c.get("requestId"),
+              },
+            },
+            400,
+          );
+        }
+        const passwordValid = await verifyPassword(input.currentPassword, currentUser.passwordHash);
+        if (!passwordValid) {
+          return c.json(
+            {
+              error: {
+                code: "UNAUTHORIZED" as const,
+                message: "Current password is incorrect.",
+                requestId: c.get("requestId"),
+              },
+            },
+            401,
+          );
+        }
+      }
+    }
 
     const shouldConfirmUsername = input.username !== undefined || input.confirmUsername === true;
 

@@ -100,6 +100,7 @@ export function SettingsPage() {
   const [usernameValid, setUsernameValid] = useState(true);
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
+  const [emailCurrentPassword, setEmailCurrentPassword] = useState("");
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [confirmingEmail, setConfirmingEmail] = useState(false);
   const emailConfirmRef = useRef(false);
@@ -266,6 +267,10 @@ export function SettingsPage() {
     void loadSessions();
   }, [loadSessions]);
 
+  const isEmailChanged =
+    email.trim().toLowerCase() !== (user?.email ?? "").trim().toLowerCase() &&
+    email.trim().length > 0;
+
   const handleSaveProfile = async (event: FormEvent) => {
     event.preventDefault();
     if (!usernameValid) return;
@@ -280,10 +285,14 @@ export function SettingsPage() {
         ...(normalized !== user?.username ? { username: normalized } : {}),
         displayName: displayName.trim() ? displayName.trim() : null,
         email: trimmedEmail ? trimmedEmail : null,
+        ...(isEmailChanged && emailCurrentPassword
+          ? { currentPassword: emailCurrentPassword }
+          : {}),
         avatarUrl: avatarUrl.trim() ? avatarUrl.trim() : null,
       });
       setUserProfile(updated);
       setProfileSaved(true);
+      setEmailCurrentPassword("");
       if (updated.pendingEmail) {
         setPendingEmail(updated.pendingEmail);
         setEmail(updated.email ?? "");
@@ -293,7 +302,7 @@ export function SettingsPage() {
         notify("Profile saved.", "success");
       }
     } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
+      if (err instanceof OryvenApiError && err.status === 401 && !isEmailChanged) {
         markSessionExpired();
         return;
       }
@@ -629,6 +638,25 @@ export function SettingsPage() {
                         placeholder={t("settings.emailPlaceholder")}
                       />
                       <p className="text-[11px] text-ink-muted">{t("settings.emailHint")}</p>
+                      {isEmailChanged && user?.hasPassword !== false && (
+                        <div className="mt-2 space-y-1.5">
+                          <label
+                            htmlFor="profile-email-current-password"
+                            className="block text-xs font-medium text-ink-subtle"
+                          >
+                            {t("settings.emailCurrentPasswordLabel")}
+                          </label>
+                          <Input
+                            id="profile-email-current-password"
+                            type="password"
+                            autoComplete="current-password"
+                            required
+                            value={emailCurrentPassword}
+                            onChange={(e) => setEmailCurrentPassword(e.target.value)}
+                            placeholder={t("settings.emailCurrentPasswordPlaceholder")}
+                          />
+                        </div>
+                      )}
                       {confirmingEmail && (
                         <p className="text-xs font-medium text-accent">
                           {t("settings.emailConfirmingNotice")}
@@ -694,20 +722,11 @@ export function SettingsPage() {
           {activeTab === "account" && (
             <Card>
               <CardHeader>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <CardTitle className="flex items-center gap-2">
-                      <Lock className="h-4 w-4 text-accent" />
-                      {t("settings.passwordCardTitle")}
-                    </CardTitle>
-                    <CardDescription>{t("settings.passwordCardDesc")}</CardDescription>
-                  </div>
-                  <Badge variant={user?.hasPassword !== false ? "success" : "neutral"}>
-                    {user?.hasPassword !== false
-                      ? t("settings.passwordSetBadge")
-                      : t("settings.passwordNotSetBadge")}
-                  </Badge>
-                </div>
+                <CardTitle className="flex items-center gap-2">
+                  <Lock className="h-4 w-4 text-accent" />
+                  {t("settings.passwordCardTitle")}
+                </CardTitle>
+                <CardDescription>{t("settings.passwordCardDesc")}</CardDescription>
               </CardHeader>
 
               <CardContent>

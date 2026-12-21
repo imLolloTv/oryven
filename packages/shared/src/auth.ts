@@ -54,6 +54,7 @@ export const updateProfileSchema = z
       .max(320)
       .nullable()
       .optional(),
+    currentPassword: z.string().min(1).max(128).optional(),
     avatarUrl: z.string().url().max(2048).nullable().optional(),
     locale: z.string().trim().min(2).max(16).optional(),
   })
