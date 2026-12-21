@@ -15,6 +15,7 @@ import type {
   CalendarResponse,
   CatalogItem,
   CatalogListQuery,
+  ChangePasswordInput,
   CollectionDetailResponse,
   CollectionItem,
   CollectionListResponse,
@@ -286,6 +287,32 @@ export class OryvenApiClient {
     return this.request("/api/v1/users/me", {
       method: "PATCH",
       body: JSON.stringify(input),
+    });
+  }
+
+  async changeMyPassword(
+    input: ChangePasswordInput,
+  ): Promise<{ ok: boolean; hasPassword: boolean }> {
+    return this.request("/api/v1/users/me/password", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async requestMagicLink(input: {
+    email: string;
+    locale?: string;
+  }): Promise<{ ok: boolean; message: string }> {
+    return this.request("/api/v1/auth/magic-link/request", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async verifyMagicLink(token: string): Promise<LocalAuthResponse> {
+    return this.request("/api/v1/auth/magic-link/verify", {
+      method: "POST",
+      body: JSON.stringify({ token }),
     });
   }
 

@@ -35,6 +35,7 @@ export const userProfileSchema = z.object({
   role: userRoleSchema,
   isActive: z.boolean(),
   approvalStatus: approvalStatusSchema.default("approved"),
+  hasPassword: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -45,11 +46,27 @@ export const updateProfileSchema = z
     username: usernameSchema.optional(),
     confirmUsername: z.boolean().optional(),
     displayName: z.string().trim().min(1).max(128).nullable().optional(),
+    email: z
+      .string()
+      .trim()
+      .email("Please enter a valid email address.")
+      .max(320)
+      .nullable()
+      .optional(),
     avatarUrl: z.string().url().max(2048).nullable().optional(),
     locale: z.string().trim().min(2).max(16).optional(),
   })
   .strict();
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(128).optional(),
+    newPassword: z.string().min(10, "New password must be at least 10 characters long.").max(128),
+    revokeOtherSessions: z.boolean().optional(),
+  })
+  .strict();
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
 export const usernameAvailabilityQuerySchema = z.object({
   username: z.string().min(1).max(64),
@@ -161,6 +178,7 @@ export const authProvidersResponseSchema = z.object({
   oidcEnabled: z.boolean(),
   oidcProvider: oidcProviderBrandingSchema.nullable().optional(),
   localAuthEnabled: z.boolean().default(true),
+  magicLinkEnabled: z.boolean().optional(),
   publicRegistrationEnabled: z.boolean(),
   registrationMode: registrationModeSchema.default("invite_only"),
   defaultLocale: z.string().default("en").optional(),

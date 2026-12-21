@@ -99,10 +99,20 @@ export function SettingsPage() {
   const [username, setUsername] = useState(user?.username ?? "");
   const [usernameValid, setUsernameValid] = useState(true);
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
+
+  // Password change / set form state
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [revokeOtherSessions, setRevokeOtherSessions] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSaved, setPasswordSaved] = useState(false);
 
   // Sessions state
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
@@ -199,8 +209,9 @@ export function SettingsPage() {
   useEffect(() => {
     setUsername(user?.username ?? "");
     setDisplayName(user?.displayName ?? "");
+    setEmail(user?.email ?? "");
     setAvatarUrl(user?.avatarUrl ?? "");
-  }, [user?.username, user?.displayName, user?.avatarUrl]);
+  }, [user?.username, user?.displayName, user?.email, user?.avatarUrl]);
 
   const loadSessions = useCallback(async () => {
     setLoadingSessions(true);
@@ -232,9 +243,11 @@ export function SettingsPage() {
     setProfileError(null);
     try {
       const normalized = normalizeUsername(username);
+      const trimmedEmail = email.trim().toLowerCase();
       const updated = await apiClient.updateMyProfile({
         ...(normalized !== user?.username ? { username: normalized } : {}),
         displayName: displayName.trim() ? displayName.trim() : null,
+        email: trimmedEmail ? trimmedEmail : null,
         avatarUrl: avatarUrl.trim() ? avatarUrl.trim() : null,
       });
       setUserProfile(updated);
@@ -250,6 +263,49 @@ export function SettingsPage() {
       notify(message, "error");
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleChangePassword = async (event: FormEvent) => {
+    event.preventDefault();
+    setPasswordError(null);
+    setPasswordSaved(false);
+
+    if (newPassword.length < 10) {
+      setPasswordError(t("settings.passwordTooShortError"));
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError(t("settings.passwordMismatchError"));
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await apiClient.changeMyPassword({
+        ...(user?.hasPassword !== false ? { currentPassword } : {}),
+        newPassword,
+        revokeOtherSessions,
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setRevokeOtherSessions(false);
+      setPasswordSaved(true);
+      if (user) {
+        setUserProfile({ ...user, hasPassword: true });
+      }
+      notify(t("settings.passwordUpdatedToast"), "success");
+      if (revokeOtherSessions) {
+        void loadSessions();
+      }
+    } catch (err) {
+      const message =
+        err instanceof OryvenApiError ? err.message : t("settings.passwordUpdateFailed");
+      setPasswordError(message);
+      notify(message, "error");
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -456,8 +512,27 @@ export function SettingsPage() {
           {activeTab === "account" && (
             <Card>
               <CardHeader>
-                <CardTitle>{t("settings.profileCardTitle")}</CardTitle>
-                <CardDescription>{t("settings.profileCardDesc")}</CardDescription>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle>{t("settings.profileCardTitle")}</CardTitle>
+                    <CardDescription>{t("settings.profileCardDesc")}</CardDescription>
+                  </div>
+                  {user && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="accent">{user.role}</Badge>
+                      {user.createdAt && (
+                        <Badge variant="default">
+                          {t("settings.memberSince", {
+                            date: new Date(user.createdAt).toLocaleDateString(locale, {
+                              year: "numeric",
+                              month: "short",
+                            }),
+                          })}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
+                </div>
               </CardHeader>
 
               <CardContent>
@@ -497,23 +572,45 @@ export function SettingsPage() {
 
                     <div className="space-y-1.5">
                       <label
-                        htmlFor="profile-avatar-url"
+                        htmlFor="profile-email"
                         className="block text-xs font-medium text-ink-subtle"
                       >
-                        {t("settings.avatarUrlLabel")}
+                        {t("settings.emailLabel")}
                       </label>
                       <Input
-                        id="profile-avatar-url"
-                        type="url"
-                        maxLength={2048}
-                        value={avatarUrl}
+                        id="profile-email"
+                        type="email"
+                        autoComplete="email"
+                        maxLength={320}
+                        value={email}
                         onChange={(e) => {
-                          setAvatarUrl(e.target.value);
+                          setEmail(e.target.value);
                           setProfileSaved(false);
                         }}
-                        placeholder="https://…"
+                        placeholder={t("settings.emailPlaceholder")}
                       />
+                      <p className="text-[11px] text-ink-muted">{t("settings.emailHint")}</p>
                     </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="profile-avatar-url"
+                      className="block text-xs font-medium text-ink-subtle"
+                    >
+                      {t("settings.avatarUrlLabel")}
+                    </label>
+                    <Input
+                      id="profile-avatar-url"
+                      type="url"
+                      maxLength={2048}
+                      value={avatarUrl}
+                      onChange={(e) => {
+                        setAvatarUrl(e.target.value);
+                        setProfileSaved(false);
+                      }}
+                      placeholder="https://…"
+                    />
                   </div>
 
                   {profileError && (
@@ -531,6 +628,138 @@ export function SettingsPage() {
                       {savingProfile ? t("common.saving") : t("settings.saveProfile")}
                     </Button>
                     {profileSaved && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
+                        <Check className="h-3.5 w-3.5" />
+                        {t("settings.saved")}
+                      </span>
+                    )}
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "account" && (
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="flex items-center gap-2">
+                      <Lock className="h-4 w-4 text-accent" />
+                      {t("settings.passwordCardTitle")}
+                    </CardTitle>
+                    <CardDescription>{t("settings.passwordCardDesc")}</CardDescription>
+                  </div>
+                  <Badge variant={user?.hasPassword !== false ? "success" : "default"}>
+                    {user?.hasPassword !== false
+                      ? t("settings.passwordSetBadge")
+                      : t("settings.passwordNotSetBadge")}
+                  </Badge>
+                </div>
+              </CardHeader>
+
+              <CardContent>
+                <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-4">
+                  {user?.hasPassword !== false && (
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="settings-current-password"
+                        className="block text-xs font-medium text-ink-subtle"
+                      >
+                        {t("settings.currentPasswordLabel")}
+                      </label>
+                      <Input
+                        id="settings-current-password"
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                        value={currentPassword}
+                        onChange={(e) => {
+                          setCurrentPassword(e.target.value);
+                          setPasswordSaved(false);
+                        }}
+                        placeholder={t("settings.currentPasswordPlaceholder")}
+                      />
+                    </div>
+                  )}
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="settings-new-password"
+                        className="block text-xs font-medium text-ink-subtle"
+                      >
+                        {t("settings.newPasswordLabel")}
+                      </label>
+                      <Input
+                        id="settings-new-password"
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={10}
+                        value={newPassword}
+                        onChange={(e) => {
+                          setNewPassword(e.target.value);
+                          setPasswordSaved(false);
+                        }}
+                        placeholder={t("settings.newPasswordPlaceholder")}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="settings-confirm-password"
+                        className="block text-xs font-medium text-ink-subtle"
+                      >
+                        {t("settings.confirmNewPasswordLabel")}
+                      </label>
+                      <Input
+                        id="settings-confirm-password"
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={10}
+                        value={confirmNewPassword}
+                        onChange={(e) => {
+                          setConfirmNewPassword(e.target.value);
+                          setPasswordSaved(false);
+                        }}
+                        placeholder={t("settings.confirmNewPasswordPlaceholder")}
+                      />
+                    </div>
+                  </div>
+
+                  <label
+                    htmlFor="settings-revoke-other-sessions"
+                    className="flex cursor-pointer items-center gap-2.5 text-xs text-ink-secondary"
+                  >
+                    <Checkbox
+                      id="settings-revoke-other-sessions"
+                      checked={revokeOtherSessions}
+                      onChange={(e) => setRevokeOtherSessions(e.target.checked)}
+                    />
+                    <span>{t("settings.revokeOtherSessionsLabel")}</span>
+                  </label>
+
+                  {passwordError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
+                      <span>{passwordError}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button type="submit" disabled={savingPassword}>
+                      {savingPassword
+                        ? t("settings.updatingPassword")
+                        : user?.hasPassword !== false
+                          ? t("settings.changePasswordBtn")
+                          : t("settings.setPasswordBtn")}
+                    </Button>
+                    {passwordSaved && (
                       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
                         <Check className="h-3.5 w-3.5" />
                         {t("settings.saved")}
