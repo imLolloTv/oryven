@@ -67,7 +67,12 @@ import {
   LIBRARY_STATUS_BADGE,
   LIBRARY_STATUS_LABELS,
 } from "../lib/media.ts";
-import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
+import {
+  batchAffectsMediaItem,
+  isTextInputFocused,
+  type RealtimeBatch,
+  useRealtimeRefresh,
+} from "../realtime/RealtimeContext.tsx";
 
 function pickDefaultSeason(seasons: TvShowDetailResponse["seasons"]): number | null {
   const firstRegular = seasons.find((season) => season.seasonNumber > 0);
@@ -144,7 +149,9 @@ export function TvShowDetailPage() {
           const loaded = await apiClient.getTvShowDetails(mediaItemId);
           setDetail(loaded);
           setPreview(null);
-          syncFormFromDetail(loaded);
+          if (!silent || !isTextInputFocused()) {
+            syncFormFromDetail(loaded);
+          }
           if (!silent) {
             setSelectedSeasonNumber(pickDefaultSeason(loaded.seasons));
           }
@@ -212,12 +219,37 @@ export function TvShowDetailPage() {
     }
   }, [detail, selectedSeasonNumber, seasonCache, loadSeason]);
 
-  useRealtimeRefresh(["activity", "library", "media"], () => {
-    void loadShow(true);
-    if (detail?.item.id && selectedSeasonNumber !== null) {
-      void loadSeason(detail.item.id, selectedSeasonNumber, true, true);
-    }
-  });
+  useRealtimeRefresh(
+    ["activity", "library", "media", "playback"],
+    useCallback(
+      (batch: RealtimeBatch) => {
+        const currentMediaId = detail?.item.id ?? mediaItemId;
+        if (!batchAffectsMediaItem(batch, currentMediaId)) return;
+        if (
+          !batch.resyncRequired &&
+          batch.resources.has("playback") &&
+          !batch.resources.has("activity") &&
+          !batch.resources.has("library")
+        ) {
+          return;
+        }
+        void loadShow(true);
+        if (detail?.item.id && selectedSeasonNumber !== null) {
+          const targetSeasons = batch.events
+            .map((ev) => ev.payload?.seasonNumber)
+            .filter((n): n is number => typeof n === "number");
+          if (
+            batch.resyncRequired ||
+            targetSeasons.length === 0 ||
+            targetSeasons.includes(selectedSeasonNumber)
+          ) {
+            void loadSeason(detail.item.id, selectedSeasonNumber, true, true);
+          }
+        }
+      },
+      [detail?.item.id, mediaItemId, selectedSeasonNumber, loadShow, loadSeason],
+    ),
+  );
 
   const ensureImportedLocalId = async (): Promise<string> => {
     if (detail) {

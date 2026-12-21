@@ -53,7 +53,12 @@ import {
   LIBRARY_STATUS_BADGE,
   LIBRARY_STATUS_LABELS,
 } from "../lib/media.ts";
-import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
+import {
+  batchAffectsMediaItem,
+  isTextInputFocused,
+  type RealtimeBatch,
+  useRealtimeRefresh,
+} from "../realtime/RealtimeContext.tsx";
 
 export function MovieDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
@@ -111,7 +116,9 @@ export function MovieDetailPage() {
           const loaded = await apiClient.getMovieDetails(mediaItemId);
           setDetail(loaded);
           setPreview(null);
-          syncFormFromDetail(loaded);
+          if (!silent || !isTextInputFocused()) {
+            syncFormFromDetail(loaded);
+          }
         } else if (tmdbId) {
           const fetchedPreview = await apiClient.getTmdbMoviePreview(tmdbId);
           if (fetchedPreview.localMediaItemId) {
@@ -145,10 +152,23 @@ export function MovieDetailPage() {
   }, [loadMovie]);
 
   useRealtimeRefresh(
-    ["activity", "library", "media"],
-    useCallback(() => {
-      void loadMovie(true);
-    }, [loadMovie]),
+    ["activity", "library", "media", "playback"],
+    useCallback(
+      (batch: RealtimeBatch) => {
+        const currentMediaId = detail?.item.id ?? mediaItemId;
+        if (!batchAffectsMediaItem(batch, currentMediaId)) return;
+        if (
+          !batch.resyncRequired &&
+          batch.resources.has("playback") &&
+          !batch.resources.has("activity") &&
+          !batch.resources.has("library")
+        ) {
+          return;
+        }
+        void loadMovie(true);
+      },
+      [detail?.item.id, mediaItemId, loadMovie],
+    ),
   );
 
   const ensureImportedLocalId = async (): Promise<string> => {

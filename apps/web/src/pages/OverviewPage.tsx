@@ -56,7 +56,7 @@ import {
   mediaDetailPath,
   normalizeDisplayMediaType,
 } from "../lib/media.ts";
-import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
+import { type RealtimeBatch, useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 function getGreetingKey():
   | "home.greetingMorning"
@@ -204,11 +204,108 @@ export function OverviewPage() {
     }
   }, [user, loadHome, loadTrending]);
 
+  const refreshHomeTargeted = useCallback(
+    async (batch: RealtimeBatch) => {
+      if (batch.resyncRequired) {
+        await loadHome(true);
+        return;
+      }
+
+      const hasActivity = batch.resources.has("activity");
+      const hasLibrary = batch.resources.has("library");
+      const hasUpcoming = batch.resources.has("upcoming");
+      const hasStatistics = batch.resources.has("statistics");
+      const hasPlayback = batch.resources.has("playback");
+
+      const tasks: Array<Promise<void>> = [];
+
+      if (hasPlayback && !hasActivity && !hasLibrary && !hasStatistics) {
+        tasks.push(
+          apiClient
+            .listPlaybackProgress()
+            .then((res) => setPlaybackProgressItems(res.items))
+            .catch(() => {}),
+        );
+      } else {
+        if (hasUpcoming || hasActivity || hasLibrary) {
+          tasks.push(
+            apiClient
+              .getNextUp()
+              .then((res) => {
+                setNextUpItems(res.items);
+                setUpcomingNextUp(res.upcoming ?? []);
+              })
+              .catch(() => {}),
+          );
+        }
+        if (hasLibrary || hasActivity) {
+          tasks.push(
+            Promise.all([
+              apiClient.listLibrary({ page: 1, pageSize: 1 }),
+              apiClient.listLibrary({
+                page: 1,
+                pageSize: 24,
+                status: "in_progress",
+                sort: "updated_desc",
+              }),
+              apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
+              apiClient.listLibrary({
+                page: 1,
+                pageSize: 6,
+                inWatchlist: true,
+                sort: "updated_desc",
+              }),
+            ])
+              .then(([allLib, inProgressRes, completedRes, watchlistRes]) => {
+                setInProgressItems(inProgressRes.items);
+                setWatchlistItems(watchlistRes.items.filter((item) => item.status !== "dropped"));
+                setCounts({
+                  total: allLib.pagination.totalItems,
+                  completed: completedRes.pagination.totalItems,
+                  inProgress: inProgressRes.pagination.totalItems,
+                  watchlist: watchlistRes.pagination.totalItems,
+                });
+              })
+              .catch(() => {}),
+          );
+        }
+        if (hasActivity) {
+          tasks.push(
+            apiClient
+              .listActivities({ page: 1, pageSize: 12 })
+              .then((res) => {
+                setAllActivities(res.items);
+                setRecentWatches(res.items.slice(0, 6));
+              })
+              .catch(() => {}),
+          );
+        }
+        if (hasStatistics || hasActivity) {
+          tasks.push(
+            apiClient
+              .getStatistics({ range: "365d" })
+              .then((res) => setYearStats(res))
+              .catch(() => {}),
+          );
+        }
+        if (hasPlayback || hasActivity) {
+          tasks.push(
+            apiClient
+              .listPlaybackProgress()
+              .then((res) => setPlaybackProgressItems(res.items))
+              .catch(() => {}),
+          );
+        }
+      }
+
+      await Promise.all(tasks);
+    },
+    [loadHome],
+  );
+
   useRealtimeRefresh(
-    ["activity", "library", "upcoming", "statistics"],
-    useCallback(() => {
-      void loadHome(true);
-    }, [loadHome]),
+    ["activity", "library", "upcoming", "statistics", "playback"],
+    refreshHomeTargeted,
     Boolean(user),
   );
 
