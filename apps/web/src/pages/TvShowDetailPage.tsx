@@ -281,14 +281,22 @@ export function TvShowDetailPage() {
     const prevEntry = detail?.libraryEntry ?? null;
     try {
       const targetId = await ensureImportedLocalId();
-      const nextWatchlist = nextStatus === "dropped" ? false : inWatchlist;
+      const nextWatchlist =
+        nextStatus === "dropped" || nextStatus === "completed" ? false : inWatchlist;
       let entryId = prevEntry?.id ?? null;
+      if (nextStatus === "completed") {
+        // Sync all regular seasons (excluding Season 0 specials) and log unwatched episodes
+        await apiClient.markSeriesWatched(targetId, {
+          watchedAt: new Date().toISOString(),
+          forceRewatch: false,
+        });
+      }
       if (prevEntry) {
         await apiClient.updateLibraryEntry(prevEntry.id, {
           status: nextStatus,
           inWatchlist: nextWatchlist,
         });
-      } else {
+      } else if (nextStatus !== "completed") {
         const created = await apiClient.addLibraryEntry({
           mediaItemId: targetId,
           status: nextStatus,
@@ -298,8 +306,12 @@ export function TvShowDetailPage() {
       }
 
       const refreshed = await apiClient.getTvShowDetails(targetId);
+      entryId = refreshed.libraryEntry?.id ?? entryId;
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
+      if (nextStatus === "completed" && selectedSeasonNumber !== null) {
+        void loadSeason(targetId, selectedSeasonNumber, true, true);
+      }
       notify(
         t("detail.statusUpdatedToast", { status: statusDisplayLabel(nextStatus) }),
         "success",
