@@ -1075,12 +1075,12 @@ export const it: TranslationDictionary = {
     emailConfirmedToast: "Indirizzo email confermato e aggiornato a {{email}}.",
     emailConfirmFailed:
       "Questo link di conferma email non è valido, è scaduto o è già stato utilizzato.",
+    emailCurrentPasswordLabel: "Password attuale per confermare il cambio email",
+    emailCurrentPasswordPlaceholder: "Inserisci la tua password attuale",
     memberSince: "Iscritto dal {{date}}",
     passwordCardTitle: "Password e Accesso",
     passwordCardDesc:
       "Aggiorna la tua password locale oppure impostane una se accedi tramite OIDC o magic link.",
-    passwordSetBadge: "Password locale attiva",
-    passwordNotSetBadge: "Nessuna password locale",
     currentPasswordLabel: "Password attuale",
     currentPasswordPlaceholder: "Inserisci la password attuale",
     newPasswordLabel: "Nuova password",
