@@ -22,7 +22,7 @@ import {
   RefreshCw,
   ShieldAlert,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 import { useRealtimeRefresh } from "../../realtime/RealtimeContext.tsx";
 
@@ -62,43 +62,165 @@ const UTC_HOURS = [
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
 ] as const;
 
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const tokenRe =
+    /(`[^`]+`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|\*([^*]+)\*)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null = tokenRe.exec(text);
+  let idx = 0;
+
+  while (match !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    const full = match[0];
+    const key = `md-${idx++}-${match.index}`;
+    if (full.startsWith("`") && full.endsWith("`")) {
+      nodes.push(
+        <code
+          key={key}
+          className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px] text-ink"
+        >
+          {full.slice(1, -1)}
+        </code>,
+      );
+    } else if (match[2] && match[3]) {
+      nodes.push(
+        <a
+          key={key}
+          href={match[3]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-accent hover:underline"
+        >
+          {match[2]}
+        </a>,
+      );
+    } else if (match[4] || match[5]) {
+      nodes.push(
+        <strong key={key} className="font-semibold text-ink">
+          {renderInlineMarkdown(match[4] ?? match[5] ?? "")}
+        </strong>,
+      );
+    } else if (match[6]) {
+      nodes.push(
+        <del key={key} className="text-ink-muted line-through">
+          {renderInlineMarkdown(match[6])}
+        </del>,
+      );
+    } else if (match[7]) {
+      nodes.push(
+        <em key={key} className="italic">
+          {renderInlineMarkdown(match[7])}
+        </em>,
+      );
+    }
+    lastIndex = match.index + full.length;
+    match = tokenRe.exec(text);
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
 function SafeReleaseNotes({ markdown }: { markdown: string }) {
   const lines = markdown.split(/\r?\n/);
-  const keyed = lines.map((rawLine, pos) => ({
-    rawLine,
-    key: `ln-${pos}-${rawLine.slice(0, 24)}`,
-  }));
-  return (
-    <div className="space-y-1.5 text-xs text-ink-secondary">
-      {keyed.map(({ rawLine, key }) => {
-        const line = rawLine.trim();
-        if (!line) return null;
-        if (line.startsWith("### ")) {
-          return (
-            <h4 key={key} className="pt-1 text-xs font-semibold text-ink">
-              {line.slice(4)}
-            </h4>
-          );
-        }
-        if (line.startsWith("## ")) {
-          return (
-            <h3 key={key} className="pt-1.5 text-xs font-semibold text-ink">
-              {line.slice(3)}
-            </h3>
-          );
-        }
-        if (line.startsWith("- ") || line.startsWith("* ")) {
-          return (
-            <div key={key} className="flex gap-2 pl-2">
-              <span className="text-ink-muted">•</span>
-              <span>{line.slice(2)}</span>
-            </div>
-          );
-        }
-        return <p key={key}>{line}</p>;
-      })}
-    </div>
-  );
+  const blocks: ReactNode[] = [];
+  let inCodeBlock = false;
+  let codeLines: string[] = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const rawLine = lines[i] ?? "";
+    const trimmed = rawLine.trim();
+    const key = `ln-${i}`;
+
+    if (trimmed.startsWith("```")) {
+      if (inCodeBlock) {
+        blocks.push(
+          <pre
+            key={key}
+            className="overflow-x-auto rounded-lg border border-ink/[0.08] bg-surface p-2.5 font-mono text-[11px] text-ink"
+          >
+            <code>{codeLines.join("\n")}</code>
+          </pre>,
+        );
+        codeLines = [];
+        inCodeBlock = false;
+      } else {
+        inCodeBlock = true;
+      }
+      continue;
+    }
+
+    if (inCodeBlock) {
+      codeLines.push(rawLine);
+      continue;
+    }
+
+    if (!trimmed) continue;
+
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push(<hr key={key} className="my-2 border-ink/[0.08]" />);
+      continue;
+    }
+    if (trimmed.startsWith("#### ")) {
+      blocks.push(
+        <h5 key={key} className="pt-1 text-xs font-semibold text-ink">
+          {renderInlineMarkdown(trimmed.slice(5))}
+        </h5>,
+      );
+      continue;
+    }
+    if (trimmed.startsWith("### ")) {
+      blocks.push(
+        <h4 key={key} className="pt-1.5 text-xs font-semibold text-ink">
+          {renderInlineMarkdown(trimmed.slice(4))}
+        </h4>,
+      );
+      continue;
+    }
+    if (trimmed.startsWith("## ")) {
+      blocks.push(
+        <h3 key={key} className="pt-2 text-sm font-semibold text-ink">
+          {renderInlineMarkdown(trimmed.slice(3))}
+        </h3>,
+      );
+      continue;
+    }
+    if (trimmed.startsWith("# ")) {
+      blocks.push(
+        <h2 key={key} className="pt-2 text-sm font-bold text-ink">
+          {renderInlineMarkdown(trimmed.slice(2))}
+        </h2>,
+      );
+      continue;
+    }
+
+    const bulletMatch = /^(\s*)[-*]\s+(.*)$/.exec(rawLine);
+    if (bulletMatch) {
+      const indent = Math.min(2, Math.floor((bulletMatch[1]?.length ?? 0) / 2));
+      blocks.push(
+        <div key={key} className="flex gap-2" style={{ paddingLeft: `${0.5 + indent * 0.85}rem` }}>
+          <span className="text-ink-muted">•</span>
+          <span className="min-w-0 flex-1 leading-relaxed">
+            {renderInlineMarkdown(bulletMatch[2] ?? "")}
+          </span>
+        </div>,
+      );
+      continue;
+    }
+
+    blocks.push(
+      <p key={key} className="leading-relaxed">
+        {renderInlineMarkdown(trimmed)}
+      </p>,
+    );
+  }
+
+  return <div className="space-y-1.5 text-xs text-ink-secondary">{blocks}</div>;
 }
 
 export function AdminUpdatesSection() {
