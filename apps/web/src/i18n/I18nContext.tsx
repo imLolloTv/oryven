@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 import { en, type TranslationDictionary } from "./en.ts";
-import { it } from "./it.ts";
 
 export type SupportedLocale = "en" | "it";
 
@@ -17,10 +16,21 @@ export const SUPPORTED_LOCALES: ReadonlyArray<{ code: SupportedLocale; label: st
   { code: "it", label: "Italiano" },
 ];
 
-export const LOCALE_DICTIONARIES: Record<SupportedLocale, TranslationDictionary> = {
+const SUPPORTED_LOCALE_SET = new Set<string>(["en", "it"]);
+const loadedDictionaries: Partial<Record<SupportedLocale, TranslationDictionary>> = {
   en,
-  it,
 };
+
+async function loadLocaleDictionary(locale: SupportedLocale): Promise<TranslationDictionary> {
+  const cached = loadedDictionaries[locale];
+  if (cached) return cached;
+  if (locale === "it") {
+    const mod = await import("./it.ts");
+    loadedDictionaries.it = mod.it;
+    return mod.it;
+  }
+  return en;
+}
 
 const STORAGE_KEY = "oryven.locale";
 
@@ -78,7 +88,7 @@ export function detectBrowserLocale(languages?: readonly string[]): SupportedLoc
   for (const candidate of candidates) {
     if (!candidate) continue;
     const base = candidate.toLowerCase().split("-")[0];
-    if (base && base in LOCALE_DICTIONARIES) {
+    if (base && SUPPORTED_LOCALE_SET.has(base)) {
       return base as SupportedLocale;
     }
   }
@@ -88,7 +98,7 @@ export function detectBrowserLocale(languages?: readonly string[]): SupportedLoc
 function readInitialLocale(): SupportedLocale {
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored && stored in LOCALE_DICTIONARIES) {
+    if (stored && SUPPORTED_LOCALE_SET.has(stored)) {
       return stored as SupportedLocale;
     }
   } catch {
@@ -113,6 +123,9 @@ export function formatLocalizedDuration(totalMinutes: number, locale: SupportedL
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<SupportedLocale>(readInitialLocale);
+  const [activeDict, setActiveDict] = useState<TranslationDictionary>(
+    () => loadedDictionaries[readInitialLocale()] ?? en,
+  );
 
   useEffect(() => {
     try {
@@ -120,6 +133,20 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore DOM errors
     }
+    const cached = loadedDictionaries[locale];
+    if (cached) {
+      setActiveDict(cached);
+      return;
+    }
+    let cancelled = false;
+    void loadLocaleDictionary(locale).then((dict) => {
+      if (!cancelled) {
+        setActiveDict(dict);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [locale]);
 
   const setLocale = useCallback((next: SupportedLocale) => {
@@ -134,11 +161,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const t = useCallback(
     (key: TranslationKey, params?: TranslationParams) => {
-      const dict = LOCALE_DICTIONARIES[locale] ?? en;
-      const raw = resolveKey(dict, key) ?? resolveKey(en, key) ?? key;
+      const raw = resolveKey(activeDict, key) ?? resolveKey(en, key) ?? key;
       return interpolate(raw, params);
     },
-    [locale],
+    [activeDict],
   );
 
   const formatNumber = useCallback(
@@ -164,19 +190,19 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const translateApiError = useCallback(
     (code?: string | null, fallback?: string) => {
       if (code) {
-        const dict = LOCALE_DICTIONARIES[locale] ?? en;
-        const localized = resolveKey(dict, `errors.${code}`) ?? resolveKey(en, `errors.${code}`);
+        const localized =
+          resolveKey(activeDict, `errors.${code}`) ?? resolveKey(en, `errors.${code}`);
         if (localized) {
           return localized;
         }
       }
       return (
         fallback ??
-        resolveKey(LOCALE_DICTIONARIES[locale] ?? en, "errors.INTERNAL_ERROR") ??
+        resolveKey(activeDict, "errors.INTERNAL_ERROR") ??
         "Error"
       );
     },
-    [locale],
+    [activeDict],
   );
 
   const value = useMemo<I18nContextValue>(
