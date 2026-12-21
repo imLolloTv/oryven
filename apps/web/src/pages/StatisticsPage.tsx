@@ -72,23 +72,23 @@ function exportStatsPng(data: StatisticsOverviewResponse, rangeLabel: string) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  ctx.fillStyle = "#0e0e10";
+  ctx.fillStyle = "#0b0a09";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const grad = ctx.createRadialGradient(220, 120, 20, 220, 120, 560);
-  grad.addColorStop(0, "rgba(59, 130, 246, 0.22)");
-  grad.addColorStop(1, "rgba(14, 14, 16, 0)");
+  grad.addColorStop(0, "rgba(229, 160, 13, 0.2)");
+  grad.addColorStop(1, "rgba(11, 10, 9, 0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.strokeStyle = "rgba(245, 245, 247, 0.12)";
+  ctx.strokeStyle = "rgba(242, 237, 228, 0.12)";
   ctx.lineWidth = 2;
   ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
 
-  ctx.fillStyle = "#f5f5f7";
+  ctx.fillStyle = "#f2ede4";
   ctx.font = '700 40px "DM Sans", system-ui, -apple-system, sans-serif';
   ctx.fillText("Oryven · Personal Statistics", 64, 102);
 
-  ctx.fillStyle = "#a1a1b0";
+  ctx.fillStyle = "#a8a093";
   ctx.font = '500 22px "DM Sans", system-ui, -apple-system, sans-serif';
   ctx.fillText(`Period: ${rangeLabel}`, 64, 142);
 

@@ -547,7 +547,7 @@ export function LibraryPage() {
                 className={cn(
                   "inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg transition-[background-color,color,box-shadow,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-8 sm:w-8",
                   viewMode === mode
-                    ? "bg-accent-solid text-accent-ink shadow-[0_2px_10px_rgba(37,99,235,0.34)]"
+                    ? "bg-accent-solid text-accent-ink shadow-[0_2px_10px_rgba(229,160,13,0.26)]"
                     : "text-ink-secondary hover:text-ink",
                 )}
               >

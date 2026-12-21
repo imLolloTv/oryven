@@ -109,7 +109,7 @@ export function SetupPage() {
     <div className="oryven-auth-backdrop flex min-h-dvh items-center justify-center px-4 py-12 text-ink">
       <div className="animate-page-enter w-full max-w-lg space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/30 bg-accent/12 shadow-[inset_0_1px_0_rgba(244,244,245,0.1),0_8px_24px_rgba(59,130,246,0.18)]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/30 bg-accent/12 shadow-[inset_0_1px_0_rgba(242,237,228,0.1),0_8px_24px_rgba(229,160,13,0.16)]">
             <img src="/favicon.svg" alt="" className="h-7 w-7" />
           </div>
           <div>

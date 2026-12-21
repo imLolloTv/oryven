@@ -49,7 +49,7 @@ export function Checkbox({
           boxSize,
           "peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-canvas",
           isChecked || indeterminate
-            ? "border-accent-solid bg-accent-solid text-accent-ink shadow-[0_1px_6px_rgba(37,99,235,0.35)]"
+            ? "border-accent-solid bg-accent-solid text-accent-ink shadow-[0_1px_6px_rgba(229,160,13,0.28)]"
             : "border-ink/[0.22] bg-canvas-subtle text-transparent hover:border-ink/[0.38] peer-hover:border-ink/[0.38]",
         )}
       >
