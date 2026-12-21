@@ -45,7 +45,16 @@ function ToastToneIcon({ tone }: { tone: ToastTone }) {
         aria-hidden="true"
         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-state-emerald/15 text-state-emerald"
       >
-        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          className="h-4 w-4"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
         </svg>
       </span>
@@ -57,7 +66,16 @@ function ToastToneIcon({ tone }: { tone: ToastTone }) {
         aria-hidden="true"
         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-state-crimson/15 text-state-crimson-soft"
       >
-        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          className="h-4 w-4"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <circle cx="8" cy="8" r="6" />
           <path d="M8 5.2v3.2M8 10.8h.01" />
         </svg>
@@ -69,7 +87,16 @@ function ToastToneIcon({ tone }: { tone: ToastTone }) {
       aria-hidden="true"
       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent"
     >
-      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        fill="none"
+        className="h-4 w-4"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
         <circle cx="8" cy="8" r="6" />
         <path d="M8 7.5v3.3M8 5.2h.01" />
       </svg>
@@ -206,7 +233,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                       onClick={() => dismiss(toast.id)}
                       className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
-                      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        className="h-3.5 w-3.5"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      >
                         <path d="M4 4l8 8M12 4l-8 8" />
                       </svg>
                     </button>

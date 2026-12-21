@@ -196,11 +196,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
           return localized;
         }
       }
-      return (
-        fallback ??
-        resolveKey(activeDict, "errors.INTERNAL_ERROR") ??
-        "Error"
-      );
+      return fallback ?? resolveKey(activeDict, "errors.INTERNAL_ERROR") ?? "Error";
     },
     [activeDict],
   );
