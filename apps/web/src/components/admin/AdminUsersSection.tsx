@@ -25,6 +25,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings2,
   Shield,
   Trash2,
   UserCheck,
@@ -52,6 +53,7 @@ export function AdminUsersSection() {
   const [sortBy, setSortBy] = useState<string>("newest");
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [managedUserId, setManagedUserId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [latestResetUrl, setLatestResetUrl] = useState<{ username: string; url: string } | null>(
@@ -74,28 +76,33 @@ export function AdminUsersSection() {
   >(null);
   const [deletingInvite, setDeletingInvite] = useState(false);
 
-  const loadUsers = useCallback(async () => {
-    setLoadingUsers(true);
-    try {
-      const res = await apiClient.listAdminUsers(page, 20, {
-        q: searchQuery.trim() || undefined,
-        role: roleFilter || undefined,
-        status: statusFilter,
-        sort: sortBy,
-      });
-      setUsers(res.items);
-      setTotalPages(Math.max(1, res.pagination.totalPages));
-      setTotalItems(res.pagination.totalItems);
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
+  const loadUsers = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoadingUsers(true);
       }
-      notify(err instanceof Error ? err.message : "Failed to load users.", "error");
-    } finally {
-      setLoadingUsers(false);
-    }
-  }, [page, searchQuery, roleFilter, statusFilter, sortBy, markSessionExpired, notify]);
+      try {
+        const res = await apiClient.listAdminUsers(page, 20, {
+          q: searchQuery.trim() || undefined,
+          role: roleFilter || undefined,
+          status: statusFilter,
+          sort: sortBy,
+        });
+        setUsers(res.items);
+        setTotalPages(Math.max(1, res.pagination.totalPages));
+        setTotalItems(res.pagination.totalItems);
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        notify(err instanceof Error ? err.message : "Failed to load users.", "error");
+      } finally {
+        setLoadingUsers(false);
+      }
+    },
+    [page, searchQuery, roleFilter, statusFilter, sortBy, markSessionExpired, notify],
+  );
 
   const loadRegistration = useCallback(async () => {
     try {
@@ -131,7 +138,7 @@ export function AdminUsersSection() {
     try {
       await apiClient.updateAdminUser(target.id, patch);
       notify(successMsg, "success");
-      await loadUsers();
+      await loadUsers(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to update user.", "error");
     } finally {
@@ -145,8 +152,11 @@ export function AdminUsersSection() {
     try {
       await apiClient.deleteAdminUser(deleteTarget.id);
       notify(`Deleted account @${deleteTarget.username}.`, "info");
+      if (managedUserId === deleteTarget.id) {
+        setManagedUserId(null);
+      }
       setDeleteTarget(null);
-      await loadUsers();
+      await loadUsers(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to delete user.", "error");
     } finally {
@@ -281,21 +291,18 @@ export function AdminUsersSection() {
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-accent" />
-                Users &amp; Approvals ({totalItems})
+                {t("admin.usersTitle")} ({totalItems})
               </CardTitle>
-              <CardDescription>
-                Manage accounts, approvals, roles, and suspensions. Role changes are restricted to
-                approved, active accounts.
-              </CardDescription>
+              <CardDescription>{t("admin.usersDesc")}</CardDescription>
             </div>
             <Button
               size="sm"
               variant="secondary"
               disabled={loadingUsers}
-              onClick={() => void loadUsers()}
+              onClick={() => void loadUsers(true)}
             >
               <RefreshCw className={loadingUsers ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-              Refresh
+              {t("admin.usersRefresh")}
             </Button>
           </div>
         </CardHeader>
@@ -375,7 +382,7 @@ export function AdminUsersSection() {
                     <th className="px-4 py-3">{t("admin.usersColUser")}</th>
                     <th className="px-4 py-3">{t("admin.usersColRole")}</th>
                     <th className="px-4 py-3">{t("admin.usersColStatus")}</th>
-                    <th className="px-4 py-3">Joined</th>
+                    <th className="px-4 py-3">{t("admin.usersColJoined")}</th>
                     <th className="px-4 py-3 text-right">{t("admin.usersColActions")}</th>
                   </tr>
                 </thead>
@@ -388,7 +395,6 @@ export function AdminUsersSection() {
                     const isRejected = member.approvalStatus === "rejected";
                     const isApprovedActive =
                       member.approvalStatus === "approved" && member.isActive;
-                    const isSuspended = member.approvalStatus === "approved" && !member.isActive;
 
                     return (
                       <tr key={member.id} className="transition-colors hover:bg-ink/[0.03]">
@@ -403,7 +409,9 @@ export function AdminUsersSection() {
                               <div className="truncate font-medium text-ink">
                                 {member.displayName ?? member.username}{" "}
                                 {isSelf && (
-                                  <span className="text-[11px] text-ink-muted">(you)</span>
+                                  <span className="text-[11px] text-ink-muted">
+                                    {t("admin.usersYouTag")}
+                                  </span>
                                 )}
                               </div>
                               <div className="truncate text-[11px] text-ink-secondary">
@@ -424,13 +432,13 @@ export function AdminUsersSection() {
                         </td>
                         <td className="px-4 py-3">
                           {isPending ? (
-                            <Badge variant="warning">Pending</Badge>
+                            <Badge variant="warning">{t("admin.usersFilterPending")}</Badge>
                           ) : isRejected ? (
-                            <Badge variant="danger">Rejected</Badge>
+                            <Badge variant="danger">{t("admin.usersFilterRejected")}</Badge>
                           ) : isApprovedActive ? (
-                            <Badge variant="success">Active</Badge>
+                            <Badge variant="success">{t("admin.usersStatusActive")}</Badge>
                           ) : (
-                            <Badge variant="danger">Suspended</Badge>
+                            <Badge variant="danger">{t("admin.usersStatusSuspended")}</Badge>
                           )}
                         </td>
                         <td className="px-4 py-3 text-ink-secondary tabular-nums">
@@ -438,154 +446,23 @@ export function AdminUsersSection() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           {isOwner ? (
-                            <span className="text-[11px] text-ink-muted">Protected Owner</span>
+                            <span className="text-[11px] text-ink-muted">
+                              {t("admin.usersProtectedOwner")}
+                            </span>
                           ) : isSelf ? (
-                            <span className="text-[11px] text-ink-muted">Current session</span>
+                            <span className="text-[11px] text-ink-muted">
+                              {t("admin.usersCurrentSession")}
+                            </span>
                           ) : (
-                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                              {/* Pending: Approve or Reject */}
-                              {isPending && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    variant="primary"
-                                    disabled={isBusy}
-                                    onClick={() =>
-                                      void handleUpdateUser(
-                                        member,
-                                        { approvalStatus: "approved", isActive: true },
-                                        `Approved @${member.username}.`,
-                                      )
-                                    }
-                                  >
-                                    <CheckCircle2 className="h-3.5 w-3.5" />
-                                    Approve
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="danger"
-                                    disabled={isBusy}
-                                    onClick={() =>
-                                      void handleUpdateUser(
-                                        member,
-                                        { approvalStatus: "rejected", isActive: false },
-                                        `Rejected @${member.username}.`,
-                                      )
-                                    }
-                                  >
-                                    <UserX className="h-3.5 w-3.5" />
-                                    Reject
-                                  </Button>
-                                </>
-                              )}
-
-                              {/* Rejected: Approve (restore) or Delete — NEVER Promote (#54) */}
-                              {isRejected && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={isBusy}
-                                    onClick={() =>
-                                      void handleUpdateUser(
-                                        member,
-                                        { approvalStatus: "approved", isActive: true },
-                                        `Restored and approved @${member.username}.`,
-                                      )
-                                    }
-                                  >
-                                    <UserCheck className="h-3.5 w-3.5" />
-                                    Approve
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="danger"
-                                    disabled={isBusy}
-                                    onClick={() => setDeleteTarget(member)}
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                    Delete
-                                  </Button>
-                                </>
-                              )}
-
-                              {/* Approved & Active: Reset Password, Promote/Demote & Suspend */}
-                              {isApprovedActive && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    disabled={isBusy}
-                                    title={t("admin.resetPasswordBtn")}
-                                    onClick={() => void handleAdminPasswordReset(member)}
-                                  >
-                                    <KeyRound className="h-3.5 w-3.5" />
-                                    {t("admin.resetPasswordBtn")}
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    disabled={isBusy}
-                                    onClick={() =>
-                                      void handleUpdateUser(
-                                        member,
-                                        { role: member.role === "ADMIN" ? "USER" : "ADMIN" },
-                                        member.role === "ADMIN"
-                                          ? `Demoted @${member.username} to USER.`
-                                          : `Promoted @${member.username} to ADMIN.`,
-                                      )
-                                    }
-                                  >
-                                    <Shield className="h-3.5 w-3.5" />
-                                    {member.role === "ADMIN" ? "Demote" : "Promote"}
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="danger"
-                                    disabled={isBusy}
-                                    onClick={() =>
-                                      void handleUpdateUser(
-                                        member,
-                                        { isActive: false },
-                                        `Suspended @${member.username}.`,
-                                      )
-                                    }
-                                  >
-                                    Suspend
-                                  </Button>
-                                </>
-                              )}
-
-                              {/* Suspended: Reactivate or Delete — NEVER Promote (#54) */}
-                              {isSuspended && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={isBusy}
-                                    onClick={() =>
-                                      void handleUpdateUser(
-                                        member,
-                                        { isActive: true },
-                                        `Reactivated @${member.username}.`,
-                                      )
-                                    }
-                                  >
-                                    <UserCheck className="h-3.5 w-3.5" />
-                                    Reactivate
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="danger"
-                                    disabled={isBusy}
-                                    onClick={() => setDeleteTarget(member)}
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                    Delete
-                                  </Button>
-                                </>
-                              )}
-                            </div>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={isBusy}
+                              onClick={() => setManagedUserId(member.id)}
+                            >
+                              <Settings2 className="h-3.5 w-3.5" />
+                              {t("admin.usersManageBtn")}
+                            </Button>
                           )}
                         </td>
                       </tr>
@@ -769,19 +646,256 @@ export function AdminUsersSection() {
         </CardContent>
       </Card>
 
+      {/* Dedicated User Management Modal */}
+      {(() => {
+        const managed = managedUserId ? (users.find((u) => u.id === managedUserId) ?? null) : null;
+        if (!managed) return null;
+        const isBusy = updatingUserId === managed.id;
+        const isPending = managed.approvalStatus === "pending";
+        const isRejected = managed.approvalStatus === "rejected";
+        const isApprovedActive = managed.approvalStatus === "approved" && managed.isActive;
+        const isSuspended = managed.approvalStatus === "approved" && !managed.isActive;
+        const resetForManaged =
+          latestResetUrl && latestResetUrl.username === managed.username ? latestResetUrl : null;
+
+        return (
+          <Dialog
+            open
+            onClose={() => setManagedUserId(null)}
+            title={t("admin.usersManageTitle")}
+            description={`@${managed.username}`}
+          >
+            <div className="space-y-4">
+              {/* User identity header */}
+              <div className="flex items-center gap-3.5 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5">
+                <Avatar
+                  src={managed.avatarUrl}
+                  name={managed.displayName ?? managed.username}
+                  size="lg"
+                />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-sm font-semibold text-ink">
+                      {managed.displayName ?? managed.username}
+                    </span>
+                    <Badge variant={managed.role === "ADMIN" ? "accent" : "neutral"}>
+                      {managed.role}
+                    </Badge>
+                    {isPending ? (
+                      <Badge variant="warning">{t("admin.usersFilterPending")}</Badge>
+                    ) : isRejected ? (
+                      <Badge variant="danger">{t("admin.usersFilterRejected")}</Badge>
+                    ) : isApprovedActive ? (
+                      <Badge variant="success">{t("admin.usersStatusActive")}</Badge>
+                    ) : (
+                      <Badge variant="danger">{t("admin.usersStatusSuspended")}</Badge>
+                    )}
+                  </div>
+                  <div className="truncate text-xs text-ink-secondary">
+                    @{managed.username}
+                    {managed.email ? ` · ${managed.email}` : ""}
+                  </div>
+                  <div className="text-[11px] text-ink-muted tabular-nums">
+                    {t("admin.usersColJoined")}: {new Date(managed.createdAt).toLocaleDateString()}
+                  </div>
+                </div>
+              </div>
+
+              {/* Approval actions (pending or rejected) */}
+              {(isPending || isRejected) && (
+                <div className="space-y-2.5 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5">
+                  <div className="text-xs font-semibold text-ink">
+                    {t("admin.usersManageApprovalSection")}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void handleUpdateUser(
+                          managed,
+                          { approvalStatus: "approved", isActive: true },
+                          `Approved @${managed.username}.`,
+                        )
+                      }
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {t("admin.usersApprove")}
+                    </Button>
+                    {isPending && (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void handleUpdateUser(
+                            managed,
+                            { approvalStatus: "rejected", isActive: false },
+                            `Rejected @${managed.username}.`,
+                          )
+                        }
+                      >
+                        <UserX className="h-3.5 w-3.5" />
+                        {t("admin.usersReject")}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Role & Permissions (approved & active only) */}
+              {isApprovedActive && (
+                <div className="space-y-2.5 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5">
+                  <div>
+                    <div className="text-xs font-semibold text-ink">
+                      {t("admin.usersManageRoleSection")}
+                    </div>
+                    <p className="text-[11px] text-ink-muted">{t("admin.usersManageRoleDesc")}</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={isBusy}
+                    onClick={() =>
+                      void handleUpdateUser(
+                        managed,
+                        { role: managed.role === "ADMIN" ? "USER" : "ADMIN" },
+                        managed.role === "ADMIN"
+                          ? `Demoted @${managed.username} to USER.`
+                          : `Promoted @${managed.username} to ADMIN.`,
+                      )
+                    }
+                  >
+                    <Shield className="h-3.5 w-3.5" />
+                    {managed.role === "ADMIN" ? t("admin.usersDemote") : t("admin.usersPromote")}
+                  </Button>
+                </div>
+              )}
+
+              {/* Security & Access (approved active or suspended) */}
+              {(isApprovedActive || isSuspended) && (
+                <div className="space-y-2.5 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5">
+                  <div>
+                    <div className="text-xs font-semibold text-ink">
+                      {t("admin.usersManageSecuritySection")}
+                    </div>
+                    <p className="text-[11px] text-ink-muted">
+                      {t("admin.usersManageSecurityDesc")}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {isApprovedActive && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={isBusy}
+                          onClick={() => void handleAdminPasswordReset(managed)}
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          {t("admin.resetPasswordBtn")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleUpdateUser(
+                              managed,
+                              { isActive: false },
+                              `Suspended @${managed.username}.`,
+                            )
+                          }
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                          {t("admin.usersSuspend")}
+                        </Button>
+                      </>
+                    )}
+                    {isSuspended && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void handleUpdateUser(
+                            managed,
+                            { isActive: true },
+                            `Reactivated @${managed.username}.`,
+                          )
+                        }
+                      >
+                        <UserCheck className="h-3.5 w-3.5" />
+                        {t("admin.usersReactivate")}
+                      </Button>
+                    )}
+                  </div>
+                  {resetForManaged && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-state-amber/30 bg-state-amber/10 px-3 py-2 text-xs">
+                      <code className="min-w-0 flex-1 truncate text-ink">
+                        {resetForManaged.url}
+                      </code>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(resetForManaged.url);
+                          notify(t("admin.resetLinkCopiedToast"), "success");
+                        }}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        {t("common.copy")}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Danger Zone */}
+              {(isRejected || isSuspended) && (
+                <div className="space-y-2.5 rounded-xl border border-state-crimson/30 bg-state-crimson/5 p-3.5">
+                  <div>
+                    <div className="text-xs font-semibold text-state-crimson-pale">
+                      {t("admin.usersManageDangerSection")}
+                    </div>
+                    <p className="text-[11px] text-ink-muted">{t("admin.usersManageDangerDesc")}</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={isBusy}
+                    onClick={() => setDeleteTarget(managed)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {t("common.delete")}
+                  </Button>
+                </div>
+              )}
+
+              <div className="flex justify-end pt-1">
+                <Button variant="ghost" size="sm" onClick={() => setManagedUserId(null)}>
+                  {t("nav.close")}
+                </Button>
+              </div>
+            </div>
+          </Dialog>
+        );
+      })()}
+
       {/* Delete Confirmation Dialog */}
       <Dialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title={`Delete @${deleteTarget?.username ?? ""}?`}
-        description="This permanently removes the user account and all associated personal data. This action cannot be undone."
+        title={t("admin.usersDeleteTitle", { username: deleteTarget?.username ?? "" })}
+        description={t("admin.usersDeleteDesc")}
       >
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="ghost" onClick={() => setDeleteTarget(null)}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button variant="danger" disabled={deleting} onClick={() => void handleConfirmDelete()}>
-            {deleting ? "Deleting…" : "Confirm delete"}
+            {deleting ? t("admin.usersDeleting") : t("admin.usersConfirmDelete")}
           </Button>
         </div>
       </Dialog>
