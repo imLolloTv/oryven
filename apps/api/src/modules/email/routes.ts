@@ -1,6 +1,12 @@
 import { type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Logger } from "@oryven/config";
-import { instanceEmailSettings, type OryvenDatabase, userSessions, users } from "@oryven/database";
+import {
+  instanceEmailSettings,
+  type OryvenDatabase,
+  userSessions,
+  users,
+  withSystemBypassRls,
+} from "@oryven/database";
 import { eq, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import { setCookie } from "hono/cookie";
@@ -448,8 +454,10 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       .update(users)
       .set({ passwordHash, updatedAt: new Date() })
       .where(eq(users.id, consumed.userId));
-    // Revoke existing sessions on password reset
-    await deps.db.delete(userSessions).where(eq(userSessions.userId, consumed.userId));
+    // Revoke existing sessions on password reset (user_sessions has FORCE RLS)
+    await withSystemBypassRls(deps.db, async (tx) => {
+      await tx.delete(userSessions).where(eq(userSessions.userId, consumed.userId));
+    });
 
     void recordAuditLog(deps.db, {
       category: "auth",
@@ -567,13 +575,15 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
     const ttlSeconds = deps.sessionTtlSeconds ?? 60 * 60 * 24 * 30;
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
 
-    await deps.db.insert(userSessions).values({
-      userId: user.id,
-      tokenHash,
-      userAgent: c.req.header("user-agent") ?? null,
-      ipAddress,
-      expiresAt,
-      lastSeenAt: new Date(),
+    await withSystemBypassRls(deps.db, async (tx) => {
+      await tx.insert(userSessions).values({
+        userId: user.id,
+        tokenHash,
+        userAgent: c.req.header("user-agent") ?? null,
+        ipAddress,
+        expiresAt,
+        lastSeenAt: new Date(),
+      });
     });
 
     setCookie(c, deps.sessionCookieName ?? "oryven_session", rawSessionToken, {

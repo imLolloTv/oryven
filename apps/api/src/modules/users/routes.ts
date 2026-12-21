@@ -388,9 +388,11 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       .where(eq(users.id, auth.user.id));
 
     if (input.revokeOtherSessions) {
-      await deps.db
-        .delete(userSessions)
-        .where(and(eq(userSessions.userId, auth.user.id), ne(userSessions.id, auth.sessionId)));
+      await withUserContext(deps.db, auth.user.id, async (tx) => {
+        await tx
+          .delete(userSessions)
+          .where(and(eq(userSessions.userId, auth.user.id), ne(userSessions.id, auth.sessionId)));
+      });
     }
 
     void recordAuditLog(deps.db, {
