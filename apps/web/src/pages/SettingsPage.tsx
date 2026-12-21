@@ -731,7 +731,14 @@ export function SettingsPage() {
 
               <CardContent>
                 <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-4">
-                  {user?.hasPassword !== false && (
+                  {user?.hasPassword === false ? (
+                    <div
+                      role="note"
+                      className="rounded-xl border border-ink/[0.1] bg-canvas-subtle px-3.5 py-3 text-xs leading-relaxed text-ink-secondary"
+                    >
+                      {t("settings.passwordNotSetNotice")}
+                    </div>
+                  ) : (
                     <div className="space-y-1.5">
                       <label
                         htmlFor="settings-current-password"
