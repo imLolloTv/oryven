@@ -695,7 +695,7 @@ export function LoginPage() {
                     htmlFor="magic-email"
                     className="block text-xs font-medium text-ink-subtle"
                   >
-                    {t("auth.emailAddress")}
+                    {t("settings.emailLabel")}
                   </label>
                   <div className="relative">
                     <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -707,7 +707,7 @@ export function LoginPage() {
                       required
                       value={magicEmail}
                       onChange={(e) => setMagicEmail(e.target.value)}
-                      placeholder={t("auth.emailPlaceholder")}
+                      placeholder={t("settings.emailPlaceholder")}
                       className="pl-10"
                     />
                   </div>

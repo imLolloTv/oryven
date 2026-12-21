@@ -521,7 +521,7 @@ export function SettingsPage() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant="accent">{user.role}</Badge>
                       {user.createdAt && (
-                        <Badge variant="default">
+                        <Badge variant="neutral">
                           {t("settings.memberSince", {
                             date: new Date(user.createdAt).toLocaleDateString(locale, {
                               year: "numeric",
@@ -650,7 +650,7 @@ export function SettingsPage() {
                     </CardTitle>
                     <CardDescription>{t("settings.passwordCardDesc")}</CardDescription>
                   </div>
-                  <Badge variant={user?.hasPassword !== false ? "success" : "default"}>
+                  <Badge variant={user?.hasPassword !== false ? "success" : "neutral"}>
                     {user?.hasPassword !== false
                       ? t("settings.passwordSetBadge")
                       : t("settings.passwordNotSetBadge")}
