@@ -751,7 +751,21 @@ export class OryvenApiClient {
   }
 
   async getCommunityProfile(username: string): Promise<CommunityProfileResponse> {
-    return this.request(`/api/v1/community/profiles/${encodeURIComponent(username)}`);
+    const raw = await this.request<CommunityProfileResponse>(
+      `/api/v1/community/profiles/${encodeURIComponent(username)}`,
+    );
+    return {
+      ...raw,
+      stats: {
+        ...raw.stats,
+        libraryCount: raw.stats?.libraryCount ?? 0,
+        watchesCount: raw.stats?.watchesCount ?? 0,
+      },
+      featuredLibrary: raw.featuredLibrary ?? [],
+      recentActivity: raw.recentActivity ?? [],
+      reviews: raw.reviews ?? [],
+      collections: raw.collections ?? [],
+    };
   }
 
   async followUser(userId: string): Promise<void> {

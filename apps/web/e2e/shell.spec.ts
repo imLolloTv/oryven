@@ -1679,7 +1679,9 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await page.goto("/admin/users");
     await expect(page.getByRole("heading", { name: /^Administration$/i })).toBeVisible();
     await expect(page.getByText("@new_member")).toBeVisible();
+    await page.getByRole("button", { name: /^Manage$/i }).click();
     await page.getByRole("button", { name: /^Approve$/i }).click();
+    await page.keyboard.press("Escape");
     await expect(page.getByText("Pending approval")).toHaveCount(0);
 
     await page.getByRole("tab", { name: /Moderation/i }).click();
