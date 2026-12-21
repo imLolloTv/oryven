@@ -21,10 +21,14 @@ import {
   Calendar,
   Clock,
   Compass,
+  ExternalLink,
+  Eye,
+  Film,
   MonitorPlay,
   Pencil,
   Repeat,
   Trash2,
+  Tv,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -47,14 +51,16 @@ import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 function groupByMonth(
   items: readonly ActivityEntry[],
+  localeTag: string,
+  unknownLabel: string,
 ): Array<{ label: string; entries: ActivityEntry[] }> {
   const groups = new Map<string, ActivityEntry[]>();
   for (const item of items) {
     const parsed = item.watchedAt ? new Date(item.watchedAt) : null;
     const key =
       !parsed || Number.isNaN(parsed.getTime())
-        ? "Unknown date"
-        : parsed.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+        ? unknownLabel
+        : parsed.toLocaleDateString(localeTag, { month: "long", year: "numeric" });
     const list = groups.get(key) ?? [];
     list.push(item);
     groups.set(key, list);
@@ -82,6 +88,7 @@ export function HistoryPage() {
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [pendingDeleteEntry, setPendingDeleteEntry] = useState<ActivityEntry | null>(null);
+  const [detailEntry, setDetailEntry] = useState<ActivityEntry | null>(null);
 
   // Edit dialog state
   const [editingEntry, setEditingEntry] = useState<ActivityEntry | null>(null);
@@ -156,7 +163,7 @@ export function HistoryPage() {
         notes: editNotes.trim() ? editNotes.trim() : null,
       });
       setEditingEntry(null);
-      notify("Watch entry updated.", "success");
+      notify(t("history.updatedToast"), "success");
       await loadHistory(true);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
@@ -176,7 +183,7 @@ export function HistoryPage() {
     setError(null);
     try {
       await apiClient.deleteActivity(activityId);
-      notify("Watch entry removed.", "info");
+      notify(t("history.deletedToast"), "info");
       await loadHistory(true);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
@@ -191,7 +198,15 @@ export function HistoryPage() {
     }
   };
 
-  const grouped = useMemo(() => groupByMonth(data?.items ?? []), [data?.items]);
+  const grouped = useMemo(
+    () =>
+      groupByMonth(
+        data?.items ?? [],
+        locale === "it" ? "it-IT" : "en-US",
+        t("history.dateUnknown"),
+      ),
+    [data?.items, locale, t],
+  );
 
   return (
     <div className="space-y-7">
@@ -293,6 +308,16 @@ export function HistoryPage() {
                               {year && (
                                 <span className="text-xs text-ink-muted tabular-nums">{year}</span>
                               )}
+                              <Badge variant="neutral">
+                                {entry.mediaItem?.mediaType === "tv_show" ? (
+                                  <Tv className="h-3 w-3" />
+                                ) : (
+                                  <Film className="h-3 w-3" />
+                                )}
+                                {entry.mediaItem?.mediaType === "tv_show"
+                                  ? t("common.tvShow")
+                                  : t("common.movie")}
+                              </Badge>
                               {entry.episode && (
                                 <Badge variant="info">
                                   {formatEpisodeCode(
@@ -337,7 +362,16 @@ export function HistoryPage() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            aria-label={`Edit watch entry for ${entry.mediaItem?.title ?? "title"}`}
+                            aria-label={`${t("history.detailsBtn")} ${entry.mediaItem?.title ?? ""}`}
+                            onClick={() => setDetailEntry(entry)}
+                          >
+                            <Eye aria-hidden="true" className="h-3.5 w-3.5" />
+                            {t("history.detailsBtn")}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`${t("common.edit")} ${entry.mediaItem?.title ?? ""}`}
                             onClick={() => openEditDialog(entry)}
                           >
                             <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
@@ -366,11 +400,165 @@ export function HistoryPage() {
             page={data.pagination.page}
             totalPages={data.pagination.totalPages}
             totalItems={data.pagination.totalItems}
-            itemLabel="watches"
+            itemLabel={t("history.watchesCountLabel")}
             onPageChange={setPage}
           />
         </div>
       )}
+
+      {/* Watch Details Dialog */}
+      <Dialog
+        open={Boolean(detailEntry)}
+        onClose={() => setDetailEntry(null)}
+        title={t("history.detailsTitle")}
+        description={detailEntry?.mediaItem?.title ?? undefined}
+      >
+        {detailEntry &&
+          (() => {
+            const { source, cleanNotes } = extractActivitySource(detailEntry);
+            const detailYear = formatReleaseYear(detailEntry.mediaItem?.releaseDate);
+            const detailHref = mediaDetailPath(
+              detailEntry.mediaItemId,
+              detailEntry.mediaItem?.mediaType,
+            );
+            const isTv = detailEntry.mediaItem?.mediaType === "tv_show";
+            return (
+              <div className="space-y-5">
+                <div className="flex items-start gap-4">
+                  <Link
+                    to={detailHref}
+                    onClick={() => setDetailEntry(null)}
+                    className="w-16 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <MediaPoster
+                      src={detailEntry.mediaItem?.posterUrl}
+                      alt={detailEntry.mediaItem?.title ?? "Media poster"}
+                      mediaType={normalizeDisplayMediaType(detailEntry.mediaItem?.mediaType)}
+                      size="compact"
+                    />
+                  </Link>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to={detailHref}
+                        onClick={() => setDetailEntry(null)}
+                        className="text-base font-semibold text-ink hover:text-accent-hover"
+                      >
+                        {detailEntry.mediaItem?.title ?? "Title"}
+                      </Link>
+                      {detailYear && (
+                        <span className="text-xs text-ink-muted tabular-nums">{detailYear}</span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="neutral">
+                        {isTv ? <Tv className="h-3 w-3" /> : <Film className="h-3 w-3" />}
+                        {isTv ? t("common.tvShow") : t("common.movie")}
+                      </Badge>
+                      {detailEntry.episode && (
+                        <Badge variant="info">
+                          {formatEpisodeCode(
+                            detailEntry.episode.seasonNumber,
+                            detailEntry.episode.episodeNumber,
+                          )}{" "}
+                          · {detailEntry.episode.name}
+                        </Badge>
+                      )}
+                      {detailEntry.isRewatch && (
+                        <Badge variant="accent">
+                          <Repeat className="h-3 w-3" />
+                          {t("history.rewatch")}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <dl className="grid grid-cols-1 gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4 text-xs sm:grid-cols-2">
+                  <div className="space-y-0.5">
+                    <dt className="text-ink-muted">{t("history.detailsWatchedAt")}</dt>
+                    <dd className="font-medium text-ink tabular-nums">
+                      {detailEntry.watchedAt
+                        ? formatDisplayDateTime(detailEntry.watchedAt, detailEntry.watchedTimeKnown)
+                        : t("history.dateUnknown")}
+                    </dd>
+                  </div>
+                  <div className="space-y-0.5">
+                    <dt className="text-ink-muted">{t("history.detailsSource")}</dt>
+                    <dd className="font-medium text-ink">
+                      {source ?? (
+                        <span className="text-ink-muted">{t("history.detailsSourceNotSet")}</span>
+                      )}
+                    </dd>
+                  </div>
+                  <div className="space-y-0.5">
+                    <dt className="text-ink-muted">{t("history.detailsWatchType")}</dt>
+                    <dd className="font-medium text-ink">
+                      {detailEntry.isRewatch
+                        ? t("history.rewatch")
+                        : t("history.detailsFirstWatch")}
+                    </dd>
+                  </div>
+                  <div className="space-y-0.5">
+                    <dt className="text-ink-muted">{t("history.detailsLoggedAt")}</dt>
+                    <dd className="font-medium text-ink tabular-nums">
+                      {formatDisplayDateTime(detailEntry.createdAt, true)}
+                    </dd>
+                  </div>
+                  {detailEntry.updatedAt && detailEntry.updatedAt !== detailEntry.createdAt && (
+                    <div className="space-y-0.5 sm:col-span-2">
+                      <dt className="text-ink-muted">{t("history.detailsUpdatedAt")}</dt>
+                      <dd className="font-medium text-ink tabular-nums">
+                        {formatDisplayDateTime(detailEntry.updatedAt, true)}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+
+                <div className="space-y-1.5">
+                  <div className="text-xs font-medium text-ink-muted">
+                    {t("history.detailsNotes")}
+                  </div>
+                  <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 text-sm leading-relaxed text-ink-subtle">
+                    {cleanNotes ? (
+                      <p className="whitespace-pre-wrap">{cleanNotes}</p>
+                    ) : (
+                      <span className="text-xs text-ink-muted">{t("history.detailsNoNotes")}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <Link
+                    to={detailHref}
+                    onClick={() => setDetailEntry(null)}
+                    className={buttonVariants({ variant: "secondary", size: "sm" })}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    {t("history.detailsOpenTitle")}
+                  </Link>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        const entryToEdit = detailEntry;
+                        setDetailEntry(null);
+                        openEditDialog(entryToEdit);
+                      }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      {t("common.edit")}
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setDetailEntry(null)}>
+                      {t("nav.close")}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+      </Dialog>
 
       {/* Edit Activity Dialog */}
       <Dialog
