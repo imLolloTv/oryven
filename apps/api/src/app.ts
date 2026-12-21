@@ -250,6 +250,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     registerCalendarRoutes(app, {
       db: options.db,
       requireAuth,
+      tmdb,
     });
 
     registerNotificationsRoutes(app, {

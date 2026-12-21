@@ -13,14 +13,17 @@ import {
   type LibraryStatus,
   type MediaType,
 } from "@oryven/shared";
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, lte } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
+import type { TmdbAdapterClient } from "../movies/tmdb.ts";
+import { TvService } from "../tv/service.ts";
 
 export interface CalendarRoutesDeps {
   db: OryvenDatabase;
   requireAuth: MiddlewareHandler<AppEnv>;
+  tmdb?: TmdbAdapterClient;
 }
 
 function isoDate(d: Date): string {
@@ -36,6 +39,7 @@ export async function loadCalendarItems(
   userId: string,
   from: string,
   to: string,
+  tmdb?: TmdbAdapterClient,
 ): Promise<CalendarReleaseItem[]> {
   const libraryRows = await withUserContext(db, userId, async (tx) =>
     tx
@@ -76,6 +80,68 @@ export async function loadCalendarItems(
 
   const tvMediaIds = Array.from(tvByMediaId.keys());
   if (tvMediaIds.length > 0) {
+    // Best-effort on-demand sync: if a tracked TV show's latest regular season has never had
+    // its episodes synced from TMDB yet, sync up to 5 shows so upcoming episodes appear
+    // automatically without requiring the user to visit each show's detail page.
+    if (tmdb) {
+      try {
+        const latestSeasons = await db
+          .select({
+            seasonId: tvSeasons.id,
+            mediaItemId: tvSeasons.mediaItemId,
+            seasonNumber: tvSeasons.seasonNumber,
+          })
+          .from(tvSeasons)
+          .where(and(inArray(tvSeasons.mediaItemId, tvMediaIds), gt(tvSeasons.seasonNumber, 0)))
+          .orderBy(desc(tvSeasons.seasonNumber));
+
+        const latestByShow = new Map<string, { seasonId: string; seasonNumber: number }>();
+        for (const s of latestSeasons) {
+          if (!latestByShow.has(s.mediaItemId)) {
+            latestByShow.set(s.mediaItemId, {
+              seasonId: s.seasonId,
+              seasonNumber: s.seasonNumber,
+            });
+          }
+        }
+
+        const latestSeasonIds = Array.from(latestByShow.values()).map((s) => s.seasonId);
+        if (latestSeasonIds.length > 0) {
+          const syncedRows = await db
+            .select({ seasonId: tvEpisodes.seasonId })
+            .from(tvEpisodes)
+            .where(inArray(tvEpisodes.seasonId, latestSeasonIds));
+          const syncedSeasonSet = new Set(syncedRows.map((r) => r.seasonId));
+
+          const unsynced: Array<{ mediaItemId: string; seasonNumber: number; priority: number }> =
+            [];
+          for (const [mediaItemId, latest] of latestByShow.entries()) {
+            if (!syncedSeasonSet.has(latest.seasonId)) {
+              const showStatus = tvByMediaId.get(mediaItemId)?.status;
+              const priority = showStatus === "in_progress" ? 0 : showStatus === "planned" ? 1 : 2;
+              unsynced.push({ mediaItemId, seasonNumber: latest.seasonNumber, priority });
+            }
+          }
+
+          if (unsynced.length > 0) {
+            unsynced.sort((a, b) => a.priority - b.priority);
+            const tvService = new TvService(db, tmdb);
+            await Promise.all(
+              unsynced
+                .slice(0, 5)
+                .map((target) =>
+                  tvService
+                    .getSeasonDetails(target.mediaItemId, target.seasonNumber, userId)
+                    .catch(() => null),
+                ),
+            );
+          }
+        }
+      } catch {
+        // Non-fatal: continue with already-synced episodes in PostgreSQL
+      }
+    }
+
     const epRows = await db
       .select({
         episodeId: tvEpisodes.id,
@@ -153,7 +219,7 @@ export function registerCalendarRoutes(app: OpenAPIHono<AppEnv>, deps: CalendarR
     const from = query.from ?? isoDate(defaultFrom);
     const to = query.to ?? isoDate(defaultTo);
 
-    const items = await loadCalendarItems(deps.db, auth.user.id, from, to);
+    const items = await loadCalendarItems(deps.db, auth.user.id, from, to, deps.tmdb);
 
     return c.json({ from, to, items }, 200);
   });
