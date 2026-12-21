@@ -20,11 +20,17 @@ Major visual identity refresh, targeted realtime updates, performance & accessib
 - **Bundle & Runtime Optimizations:** Removed runtime Zod schemas from `@oryven/api-client` browser bundles and extracted zero-Zod helpers in `@oryven/shared` (`AuthContext` chunk reduced `-84%`, zero bytes of `zod` in `@oryven/web`), lazy-loaded non-default i18n dictionaries, eliminated auth boot waterfall, downscaled TMDB card posters, added `content-visibility` on cards, and configured `Content-Security-Policy` & `Permissions-Policy` headers in nginx.
 - **WCAG 2.2 AA Accessibility (Lighthouse 100/100):** Raised `ink-muted` contrast, added `<main>` landmarks to auth/setup/onboarding/loading views, added `DatePicker` focus rings, and wrapped root routes in `SectionErrorBoundary`.
 
+### Account Settings & Passwordless Auth
+
+- **Expanded Account Settings (`#203`):** Added editable email address (`PATCH /api/v1/users/me` with uniqueness validation), Role / Member Since badges, and a dedicated **Password & Sign-In** card (`POST /api/v1/users/me/password`) to change or set a local password with optional revocation of other active sessions.
+- **Passwordless Magic Link Login (`#203`, `#205`):** Added non-enumerable `POST /api/v1/auth/magic-link/request` and single-use `POST /api/v1/auth/magic-link/verify` endpoints backed by `auth_action_tokens` and `user_sessions` (strict RLS compliant), `magicLinkEnabled` on `/api/v1/auth/providers`, localized EN/IT magic-link emails, and automatic `?magicToken=` sign-in on `/login`.
+- **Clean Email Rendering (`#205`):** Switched email header logos from inline CID attachments to direct HTTPS `/icons/icon-192.png` (with HTML/CSS amber monogram fallback) so Gmail and other clients no longer display `oryven-logo.png` as an attachment pill.
+
 ### Plugin Platform & Fixes
 
 - **Generic `auth.session` Capability:** Added permission-gated `auth.session` (`ctx.auth`) capability and auth sync events for external auth plugins.
-- **Shared Self-Hosted Plugin Fonts:** Injected self-hosted `DM Sans` `@font-face` declarations into `/api/v1/plugins/theme.css` and bundled plugin HTML iframes, plus auto-resizing bundled plugin iframes and mobile bottom scroll clearance.
-- **Fixes:** Auto-synced unsynced latest TV seasons in Calendar, marked all unwatched regular episodes watched when setting a series to completed (`markTvSeriesWatched`), validated required plugin bundle files on GitHub/ZIP install (`#197`), fixed `.env.example` `CORS_ORIGIN`, hid revoked API keys after 24h with archive toggle, and removed redundant Section Visibility card from `PublicProfilePage`.
+- **Shared Self-Hosted Plugin Fonts & Downloads (`#204`):** Injected self-hosted `DM Sans` `@font-face` declarations into `/api/v1/plugins/theme.css` and bundled plugin HTML iframes, enabled downloads in bundled plugin iframes, and added auto-resizing with mobile bottom scroll clearance.
+- **Fixes:** Prevented mobile horizontal overflow in Admin Plugins GitHub repo picker & ZIP form (`#202`), auto-synced unsynced latest TV seasons in Calendar, marked all unwatched regular episodes watched when setting a series to completed (`markTvSeriesWatched`), validated required plugin bundle files on GitHub/ZIP install (`#197`), fixed `.env.example` `CORS_ORIGIN`, hid revoked API keys after 24h with archive toggle, and removed redundant Section Visibility card from `PublicProfilePage`.
 
 ## [1.0.0] — 2026-12-20
 
