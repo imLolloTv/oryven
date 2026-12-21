@@ -1,5 +1,11 @@
 import { createLogger } from "@oryven/config";
-import { createDatabase, runMigrations, users, withSystemBypassRls } from "@oryven/database";
+import {
+  createDatabase,
+  instanceEmailSettings,
+  runMigrations,
+  users,
+  withSystemBypassRls,
+} from "@oryven/database";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -350,5 +356,67 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
       headers: { Cookie: magicCookie },
     });
     expect(currentSessionCheck.status).toBe(200);
+
+    // 9. Email change requires magic-link confirmation when instance email is enabled
+    await ownerConn.db
+      .insert(instanceEmailSettings)
+      .values({ id: 1, enabled: true, provider: "smtp", fromAddress: "noreply@example.test" })
+      .onConflictDoUpdate({
+        target: instanceEmailSettings.id,
+        set: { enabled: true, provider: "smtp", fromAddress: "noreply@example.test" },
+      });
+
+    const changeEmailReq = await app.request("/api/v1/users/me", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: magicCookie,
+      },
+      body: JSON.stringify({ email: "confirmed_new@example.test" }),
+    });
+    expect(changeEmailReq.status).toBe(200);
+    const changeEmailBody = (await changeEmailReq.json()) as {
+      email: string | null;
+      pendingEmail?: string | null;
+    };
+    expect(changeEmailBody.email).toBe("waiting_user@example.test");
+    expect(changeEmailBody.pendingEmail).toBe("confirmed_new@example.test");
+
+    const { rawToken: confirmToken } = await createAuthActionToken(
+      appConn.db,
+      pendingBody.user.id,
+      "email_verify",
+      30,
+      "confirmed_new@example.test",
+    );
+
+    // Tampered email with valid token must fail
+    const tamperedConfirm = await app.request("/api/v1/auth/email-change/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: confirmToken, email: "attacker@example.test" }),
+    });
+    expect(tamperedConfirm.status).toBe(401);
+
+    // Matching email + token updates user email
+    const validConfirm = await app.request("/api/v1/auth/email-change/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: confirmToken, email: "confirmed_new@example.test" }),
+    });
+    expect(validConfirm.status).toBe(200);
+
+    const meAfterConfirm = await app.request("/api/v1/auth/me", {
+      headers: { Cookie: magicCookie },
+    });
+    const meAfterBody = (await meAfterConfirm.json()) as { user: { email: string | null } };
+    expect(meAfterBody.user.email).toBe("confirmed_new@example.test");
+
+    // Clean up email settings
+    await ownerConn.db
+      .update(instanceEmailSettings)
+      .set({ enabled: false, provider: "disabled" })
+      .where(eq(instanceEmailSettings.id, 1));
   });
 });

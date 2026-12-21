@@ -1,6 +1,19 @@
 export type EmailTemplatePayload =
   | { kind: "password_reset"; resetUrl: string; expiresMinutes: number; appUrl?: string }
   | { kind: "magic_login"; loginUrl: string; expiresMinutes: number; appUrl?: string }
+  | {
+      kind: "email_change_confirm";
+      confirmUrl: string;
+      newEmail: string;
+      expiresMinutes: number;
+      appUrl?: string;
+    }
+  | {
+      kind: "email_change_notice";
+      newEmail: string;
+      settingsUrl: string;
+      appUrl?: string;
+    }
   | { kind: "invite"; inviteUrl: string; label?: string | null; appUrl?: string }
   | { kind: "approval"; approved: boolean; loginUrl: string; appUrl?: string }
   | { kind: "welcome"; username: string; appUrl: string }
@@ -318,6 +331,146 @@ export function renderLocalizedEmail(
       footerText: isIt
         ? "Se non hai richiesto questo accesso, puoi ignorare questa email in tutta sicurezza."
         : "If you did not request this sign-in link, you can safely ignore this email.",
+    });
+
+    return { subject, text, html };
+  }
+
+  if (template.kind === "email_change_confirm") {
+    const appUrl = template.appUrl ?? extractOrigin(template.confirmUrl);
+    const subject = isIt
+      ? "Conferma il tuo nuovo indirizzo email su Oryven"
+      : "Confirm your new Oryven email address";
+    const text = isIt
+      ? [
+          `Hai richiesto di cambiare l'indirizzo email del tuo account Oryven in ${template.newEmail}.`,
+          "",
+          "Clicca il link qui sotto per confermare il nuovo indirizzo email:",
+          template.confirmUrl,
+          "",
+          `Il link scade tra ${template.expiresMinutes} minuti ed è utilizzabile una sola volta.`,
+          "Se non hai richiesto tu questa modifica, ignora questa email.",
+          "",
+          "— Oryven",
+        ].join("\n")
+      : [
+          `You requested to change your Oryven account email address to ${template.newEmail}.`,
+          "",
+          "Click the link below to confirm your new email address:",
+          template.confirmUrl,
+          "",
+          `This link expires in ${template.expiresMinutes} minutes and can only be used once.`,
+          "If you did not request this change, you can safely ignore this email.",
+          "",
+          "— Oryven",
+        ].join("\n");
+
+    const bodyHtml = `
+      ${renderStatusPill(isIt ? "Conferma email" : "Email confirmation", "blue")}
+      ${renderHeading(isIt ? "Conferma la tua nuova email" : "Confirm your new email")}
+      <p style="margin:0 0 18px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d6cfc3;">
+        ${
+          isIt
+            ? "Hai richiesto di associare questo indirizzo email al tuo account Oryven."
+            : "You requested to associate this email address with your Oryven account."
+        }
+      </p>
+      ${renderInfoCard([{ label: isIt ? "Nuova email" : "New email", value: template.newEmail }])}
+      <p style="margin:0 0 26px;font-family:${FONT_BODY};font-size:14px;line-height:1.65;color:#a8a093;">
+        ${
+          isIt
+            ? `Clicca il pulsante qui sotto per completare il cambio. Il link resta valido per ${template.expiresMinutes} minuti.`
+            : `Click the button below to complete the change. This link stays valid for ${template.expiresMinutes} minutes.`
+        }
+      </p>
+      ${renderCtaButton({
+        href: template.confirmUrl,
+        label: isIt ? "Conferma nuova email" : "Confirm new email",
+      })}
+      ${renderFallbackLink(template.confirmUrl, isIt)}
+    `;
+
+    const html = renderEmailShell({
+      lang,
+      title: subject,
+      preheader: isIt
+        ? `Conferma ${template.newEmail} come nuova email del tuo account Oryven.`
+        : `Confirm ${template.newEmail} as your new Oryven account email.`,
+      appUrl,
+      bodyHtml,
+      footerText: isIt
+        ? "Se non hai richiesto tu il cambio email, ignora questa email: il tuo account non verrà modificato."
+        : "If you did not request an email change, you can safely ignore this email.",
+    });
+
+    return { subject, text, html };
+  }
+
+  if (template.kind === "email_change_notice") {
+    const appUrl = template.appUrl ?? extractOrigin(template.settingsUrl);
+    const subject = isIt
+      ? "Richiesta di cambio email sul tuo account Oryven"
+      : "Email change requested on your Oryven account";
+    const text = isIt
+      ? [
+          `È stata avviata una richiesta per cambiare l'indirizzo email del tuo account Oryven in ${template.newEmail}.`,
+          "",
+          "Il cambio diventerà effettivo solo dopo la conferma del link inviato al nuovo indirizzo.",
+          "Se non sei stato tu, accedi subito alle impostazioni del tuo account per cambiare la password e revocare le sessioni attive:",
+          template.settingsUrl,
+          "",
+          "— Oryven",
+        ].join("\n")
+      : [
+          `A request was started to change your Oryven account email address to ${template.newEmail}.`,
+          "",
+          "The change will only take effect after the confirmation link sent to the new address is clicked.",
+          "If this was not you, open your account settings right away to change your password and revoke active sessions:",
+          template.settingsUrl,
+          "",
+          "— Oryven",
+        ].join("\n");
+
+    const bodyHtml = `
+      ${renderStatusPill(isIt ? "Avviso di sicurezza" : "Security notice", "rose")}
+      ${renderHeading(isIt ? "Richiesta di cambio email" : "Email change requested")}
+      <p style="margin:0 0 18px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d6cfc3;">
+        ${
+          isIt
+            ? "Qualcuno ha richiesto di cambiare l'indirizzo email associato al tuo account Oryven."
+            : "Someone requested to change the email address associated with your Oryven account."
+        }
+      </p>
+      ${renderInfoCard([
+        {
+          label: isIt ? "Nuovo indirizzo richiesto" : "Requested new email",
+          value: template.newEmail,
+        },
+      ])}
+      <p style="margin:0 0 26px;font-family:${FONT_BODY};font-size:14px;line-height:1.65;color:#a8a093;">
+        ${
+          isIt
+            ? "La tua email attuale rester&agrave; attiva finch&eacute; il nuovo indirizzo non verr&agrave; confermato. Se non sei stato tu, cambia subito la password e revoca le altre sessioni."
+            : "Your current email will remain active until the new address is confirmed. If this was not you, change your password and revoke other sessions immediately."
+        }
+      </p>
+      ${renderCtaButton({
+        href: template.settingsUrl,
+        label: isIt ? "Apri impostazioni sicurezza" : "Review account security",
+      })}
+    `;
+
+    const html = renderEmailShell({
+      lang,
+      title: subject,
+      preheader: isIt
+        ? `Richiesto cambio email verso ${template.newEmail} sul tuo account Oryven.`
+        : `Email change to ${template.newEmail} requested on your Oryven account.`,
+      appUrl,
+      bodyHtml,
+      footerText: isIt
+        ? "Se hai avviato tu questa modifica, non devi fare nulla su questa casella: conferma il link nella nuova email."
+        : "If you initiated this change, no action is needed here — just confirm the link in your new inbox.",
     });
 
     return { subject, text, html };

@@ -30,6 +30,7 @@ export const userProfileSchema = z.object({
   usernameConfirmed: z.boolean().default(true),
   displayName: z.string().nullable(),
   email: z.string().nullable(),
+  pendingEmail: z.string().nullable().optional(),
   avatarUrl: z.string().nullable(),
   locale: z.string().min(2).max(16).default("en"),
   role: userRoleSchema,

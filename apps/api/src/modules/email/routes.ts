@@ -7,7 +7,7 @@ import {
   users,
   withSystemBypassRls,
 } from "@oryven/database";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import { setCookie } from "hono/cookie";
 import type { AppEnv } from "../../types.ts";
@@ -608,5 +608,91 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
     });
 
     return c.json({ user: toUserProfileDto(user), pendingApproval: false }, 200);
+  });
+
+  // ── Confirm Pending Email Change via One-Time Magic Link ───────────────────
+  app.post("/api/v1/auth/email-change/confirm", async (c) => {
+    const raw = (await c.req.json().catch(() => ({}))) as { token?: string; email?: string };
+    const token = raw.token?.trim() ?? "";
+    const normalizedEmail = raw.email?.trim().toLowerCase() ?? "";
+
+    if (token.length < 16 || !normalizedEmail.includes("@") || normalizedEmail.length > 320) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Invalid email confirmation link",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const consumed = await consumeAuthActionToken(deps.db, token, "email_verify", normalizedEmail);
+    if (!consumed) {
+      return c.json(
+        {
+          error: {
+            code: "UNAUTHORIZED" as const,
+            message: "Confirmation link is invalid, expired, or has already been used",
+            requestId: c.get("requestId"),
+          },
+        },
+        401,
+      );
+    }
+
+    const conflict = await deps.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(sql`LOWER(${users.email}) = ${normalizedEmail}`, ne(users.id, consumed.userId)))
+      .limit(1);
+
+    if (conflict.length > 0) {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT" as const,
+            message: "This email address is already associated with another account.",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
+      );
+    }
+
+    const [updated] = await deps.db
+      .update(users)
+      .set({ email: normalizedEmail, updatedAt: new Date() })
+      .where(eq(users.id, consumed.userId))
+      .returning({ id: users.id, username: users.username });
+
+    if (!updated) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "User not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    void recordAuditLog(deps.db, {
+      category: "auth",
+      action: "auth.email_change.confirmed",
+      actorUserId: updated.id,
+      actorUsername: updated.username,
+      targetType: "user",
+      targetId: updated.id,
+      message: `Email address updated and confirmed for @${updated.username}`,
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
+    return c.json({ ok: true, email: normalizedEmail }, 200);
   });
 }
