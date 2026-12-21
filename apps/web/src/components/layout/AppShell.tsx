@@ -778,7 +778,13 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
               transition={{ duration: 0.28, ease: [0.19, 1, 0.22, 1] }}
               className="oryven-dock pointer-events-auto inline-flex h-9 max-w-[min(82vw,300px)] cursor-pointer items-center justify-center gap-2 rounded-full px-3.5 text-xs font-semibold tracking-tight text-ink transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <img src="/favicon.svg?v=3" alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0" />
+              <img
+                src="/favicon.svg?v=3"
+                alt=""
+                width={18}
+                height={18}
+                className="h-[18px] w-[18px] shrink-0"
+              />
               <span className="truncate">
                 {(() => {
                   if (location.pathname === "/") return t("app.name");
@@ -792,7 +798,10 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                   );
                   if (matchedPlugin) return matchedPlugin.title;
                   if (location.pathname.startsWith("/settings")) return t("nav.settings");
-                  if (location.pathname.startsWith("/profile") || location.pathname.startsWith("/u/"))
+                  if (
+                    location.pathname.startsWith("/profile") ||
+                    location.pathname.startsWith("/u/")
+                  )
                     return t("nav.profile");
                   if (location.pathname.startsWith("/admin")) return t("nav.admin");
                   return t("app.name");
@@ -971,11 +980,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
               : "text-ink-secondary hover:text-ink",
           )}
         >
-          {moreSheetOpen ? (
-            <X className="h-5 w-5" />
-          ) : (
-            <LayoutGrid className="h-5 w-5" />
-          )}
+          {moreSheetOpen ? <X className="h-5 w-5" /> : <LayoutGrid className="h-5 w-5" />}
         </button>
       </nav>
 
@@ -1008,122 +1013,185 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
               transition={{ duration: 0.32, ease: [0.19, 1, 0.22, 1] }}
               className="oryven-glass-panel pb-safe relative z-10 max-h-[86dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[28px] border-b-0 px-4 pt-3 pb-6"
             >
-            <div className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-ink/[0.18]" aria-hidden="true" />
+              <div
+                className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-ink/[0.18]"
+                aria-hidden="true"
+              />
 
-            {/* Top Bar: Profile + Quick Actions (Search & Quick Log) */}
-            <div className="mb-4 flex items-center justify-between gap-2">
-              {user ? (
-                <Link
-                  to="/profile"
-                  onClick={() => setMoreSheetOpen(false)}
-                  aria-current={location.pathname.startsWith("/profile") ? "page" : undefined}
-                  className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-full border border-ink/[0.08] bg-surface/80 py-1.5 pr-3 pl-1.5 transition-colors hover:border-ink/[0.18]"
-                >
-                  <Avatar
-                    src={user.avatarUrl}
-                    name={user.displayName ?? user.username}
-                    size="sm"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-semibold text-ink">
-                      {user.displayName ?? user.username}
+              {/* Top Bar: Profile + Quick Actions (Search & Quick Log) */}
+              <div className="mb-4 flex items-center justify-between gap-2">
+                {user ? (
+                  <Link
+                    to="/profile"
+                    onClick={() => setMoreSheetOpen(false)}
+                    aria-current={location.pathname.startsWith("/profile") ? "page" : undefined}
+                    className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-full border border-ink/[0.08] bg-surface/80 py-1.5 pr-3 pl-1.5 transition-colors hover:border-ink/[0.18]"
+                  >
+                    <Avatar
+                      src={user.avatarUrl}
+                      name={user.displayName ?? user.username}
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-semibold text-ink">
+                        {user.displayName ?? user.username}
+                      </div>
+                      <div className="truncate text-[10px] text-ink-muted">@{user.username}</div>
                     </div>
-                    <div className="truncate text-[10px] text-ink-muted">@{user.username}</div>
-                  </div>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform group-hover:translate-x-0.5" />
-                </Link>
-              ) : (
-                <h2 className="px-1 text-base font-semibold tracking-tight text-ink">
-                  {t("nav.moreSheetTitle")}
-                </h2>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform group-hover:translate-x-0.5" />
+                  </Link>
+                ) : (
+                  <h2 className="px-1 text-base font-semibold tracking-tight text-ink">
+                    {t("nav.moreSheetTitle")}
+                  </h2>
+                )}
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={t("nav.searchAria")}
+                    onClick={() => {
+                      setMoreSheetOpen(false);
+                      setCommandOpen(true);
+                    }}
+                    className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-ink/[0.09] bg-surface text-ink-secondary transition-colors hover:border-ink/[0.2] hover:text-ink"
+                  >
+                    <Search className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t("quickAdd.title")}
+                    onClick={() => {
+                      setMoreSheetOpen(false);
+                      setQuickAddInitialQuery("");
+                      setQuickAddOpen(true);
+                    }}
+                    className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_2px_10px_rgba(229,160,13,0.3)] transition-colors hover:bg-accent-hover"
+                  >
+                    <Plus className="h-4 w-4 stroke-[2.5]" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Asymmetric Bento Section: 2 Featured Tiles + 3 Balanced Archive Tiles */}
+              <div className="space-y-2">
+                <div className="grid grid-cols-12 gap-2">
+                  <Link
+                    to="/statistics"
+                    onClick={() => setMoreSheetOpen(false)}
+                    aria-current={location.pathname.startsWith("/statistics") ? "page" : undefined}
+                    className={cn(
+                      "col-span-7 flex min-h-[92px] flex-col justify-between rounded-2xl border p-3.5 transition-[background-color,border-color,transform] duration-150 active:scale-[0.98]",
+                      location.pathname.startsWith("/statistics")
+                        ? "border-accent/45 bg-accent/14 text-ink"
+                        : "border-ink/[0.09] bg-surface-elevated/90 text-ink hover:border-ink/[0.18]",
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-accent/15 text-accent">
+                        <BarChart3 className="h-4 w-4" />
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-ink-muted" />
+                    </div>
+                    <div className="mt-2.5">
+                      <div className="text-sm font-semibold text-ink">{t("nav.statistics")}</div>
+                      <div className="mt-0.5 text-[11px] text-ink-secondary">
+                        {locale === "it" ? "Ore, streak e obiettivi" : "Hours, streaks & goals"}
+                      </div>
+                    </div>
+                  </Link>
+
+                  <Link
+                    to="/calendar"
+                    onClick={() => setMoreSheetOpen(false)}
+                    aria-current={location.pathname.startsWith("/calendar") ? "page" : undefined}
+                    className={cn(
+                      "col-span-5 flex min-h-[92px] flex-col justify-between rounded-2xl border p-3.5 transition-[background-color,border-color,transform] duration-150 active:scale-[0.98]",
+                      location.pathname.startsWith("/calendar")
+                        ? "border-accent/45 bg-accent/14 text-ink"
+                        : "border-ink/[0.09] bg-surface text-ink hover:border-ink/[0.18]",
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-ink/[0.07] text-ink-subtle">
+                        <Calendar className="h-4 w-4" />
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-ink-muted" />
+                    </div>
+                    <div className="mt-2.5">
+                      <div className="text-sm font-semibold text-ink">{t("nav.calendar")}</div>
+                      <div className="mt-0.5 text-[11px] text-ink-secondary">
+                        {locale === "it" ? "Prossime uscite" : "Upcoming"}
+                      </div>
+                    </div>
+                  </Link>
+                </div>
+
+                {/* Balanced 3-Column Archive Row (zero orphan tile!) */}
+                <div className="grid grid-cols-3 gap-2">
+                  {MORE_ARCHIVE_ITEMS.filter(
+                    (item) => item.to !== "/statistics" && item.to !== "/calendar",
+                  ).map((item) => {
+                    const Icon = item.icon;
+                    const active = item.match(location.pathname);
+                    return (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setMoreSheetOpen(false)}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "flex min-h-[70px] min-w-0 flex-col justify-between rounded-2xl border p-2.5 transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] min-[380px]:p-3",
+                          active
+                            ? "border-accent/45 bg-accent/14 text-accent-hover"
+                            : "border-ink/[0.08] bg-surface text-ink-subtle hover:border-ink/[0.16] hover:bg-surface-hover",
+                        )}
+                      >
+                        <Icon
+                          className={cn(
+                            "h-[18px] w-[18px] shrink-0",
+                            active ? "text-accent" : "text-ink-secondary",
+                          )}
+                        />
+                        <span className="mt-2 truncate text-[11px] font-semibold text-ink min-[380px]:text-xs">
+                          {t(item.labelKey)}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Installed Plugin Extensions (sleek horizontal pills when present) */}
+              {pluginNavItems.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {pluginNavItems.map((ext) => {
+                    const targetPath = `/plugins/${encodeURIComponent(ext.pluginId)}/${encodeURIComponent(ext.id)}`;
+                    const isExtActive = location.pathname === targetPath;
+                    return (
+                      <Link
+                        key={`mobile-${ext.pluginId}:${ext.id}`}
+                        to={targetPath}
+                        onClick={() => setMoreSheetOpen(false)}
+                        aria-current={isExtActive ? "page" : undefined}
+                        className={cn(
+                          "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                          isExtActive
+                            ? "border-accent/45 bg-accent/15 text-accent-hover"
+                            : "border-ink/[0.09] bg-surface text-ink-secondary hover:text-ink",
+                        )}
+                      >
+                        <Puzzle className="h-3.5 w-3.5 text-accent" />
+                        <span className="truncate">{ext.title}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
               )}
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  aria-label={t("nav.search")}
-                  onClick={() => {
-                    setMoreSheetOpen(false);
-                    setCommandOpen(true);
-                  }}
-                  className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-ink/[0.09] bg-surface text-ink-secondary transition-colors hover:border-ink/[0.2] hover:text-ink"
-                >
-                  <Search className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("quickAdd.title")}
-                  onClick={() => {
-                    setMoreSheetOpen(false);
-                    setQuickAddInitialQuery("");
-                    setQuickAddOpen(true);
-                  }}
-                  className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_2px_10px_rgba(229,160,13,0.3)] transition-colors hover:bg-accent-hover"
-                >
-                  <Plus className="h-4 w-4 stroke-[2.5]" />
-                </button>
-              </div>
-            </div>
-
-            {/* Asymmetric Bento Section: 2 Featured Tiles + 3 Balanced Archive Tiles */}
-            <div className="space-y-2">
-              <div className="grid grid-cols-12 gap-2">
-                <Link
-                  to="/statistics"
-                  onClick={() => setMoreSheetOpen(false)}
-                  aria-current={location.pathname.startsWith("/statistics") ? "page" : undefined}
-                  className={cn(
-                    "col-span-7 flex min-h-[92px] flex-col justify-between rounded-2xl border p-3.5 transition-[background-color,border-color,transform] duration-150 active:scale-[0.98]",
-                    location.pathname.startsWith("/statistics")
-                      ? "border-accent/45 bg-accent/14 text-ink"
-                      : "border-ink/[0.09] bg-surface-elevated/90 text-ink hover:border-ink/[0.18]",
-                  )}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-accent/15 text-accent">
-                      <BarChart3 className="h-4 w-4" />
-                    </span>
-                    <ChevronRight className="h-4 w-4 text-ink-muted" />
-                  </div>
-                  <div className="mt-2.5">
-                    <div className="text-sm font-semibold text-ink">{t("nav.statistics")}</div>
-                    <div className="mt-0.5 text-[11px] text-ink-secondary">
-                      {locale === "it" ? "Ore, streak e obiettivi" : "Hours, streaks & goals"}
-                    </div>
-                  </div>
-                </Link>
-
-                <Link
-                  to="/calendar"
-                  onClick={() => setMoreSheetOpen(false)}
-                  aria-current={location.pathname.startsWith("/calendar") ? "page" : undefined}
-                  className={cn(
-                    "col-span-5 flex min-h-[92px] flex-col justify-between rounded-2xl border p-3.5 transition-[background-color,border-color,transform] duration-150 active:scale-[0.98]",
-                    location.pathname.startsWith("/calendar")
-                      ? "border-accent/45 bg-accent/14 text-ink"
-                      : "border-ink/[0.09] bg-surface text-ink hover:border-ink/[0.18]",
-                  )}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-ink/[0.07] text-ink-subtle">
-                      <Calendar className="h-4 w-4" />
-                    </span>
-                    <ChevronRight className="h-4 w-4 text-ink-muted" />
-                  </div>
-                  <div className="mt-2.5">
-                    <div className="text-sm font-semibold text-ink">{t("nav.calendar")}</div>
-                    <div className="mt-0.5 text-[11px] text-ink-secondary">
-                      {locale === "it" ? "Prossime uscite" : "Upcoming"}
-                    </div>
-                  </div>
-                </Link>
-              </div>
-
-              {/* Balanced 3-Column Archive Row (zero orphan tile!) */}
-              <div className="grid grid-cols-3 gap-2">
-                {MORE_ARCHIVE_ITEMS.filter(
-                  (item) => item.to !== "/statistics" && item.to !== "/calendar",
-                ).map((item) => {
+              {/* Bottom Segmented Utility Dock: responsive stacked cells on narrow phones, horizontal on wider */}
+              <div className="mt-4 flex items-stretch gap-1 rounded-2xl border border-ink/[0.08] bg-canvas-subtle/90 p-1.5">
+                {MORE_ACCOUNT_ITEMS.filter((item) => item.to !== "/profile").map((item) => {
                   const Icon = item.icon;
                   const active = item.match(location.pathname);
                   return (
@@ -1133,111 +1201,51 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                       onClick={() => setMoreSheetOpen(false)}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex min-h-[70px] min-w-0 flex-col justify-between rounded-2xl border p-2.5 transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] min-[380px]:p-3",
+                        "flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11px] font-medium transition-colors sm:min-h-10 sm:flex-row sm:gap-1.5 sm:px-2.5 sm:text-xs",
                         active
-                          ? "border-accent/45 bg-accent/14 text-accent-hover"
-                          : "border-ink/[0.08] bg-surface text-ink-subtle hover:border-ink/[0.16] hover:bg-surface-hover",
+                          ? "bg-accent/15 text-accent-hover"
+                          : "text-ink-secondary hover:bg-surface hover:text-ink",
                       )}
                     >
-                      <Icon
-                        className={cn(
-                          "h-[18px] w-[18px] shrink-0",
-                          active ? "text-accent" : "text-ink-secondary",
-                        )}
-                      />
-                      <span className="mt-2 truncate text-[11px] font-semibold text-ink min-[380px]:text-xs">
-                        {t(item.labelKey)}
-                      </span>
+                      <Icon className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
+                      <span className="max-w-full truncate">{t(item.labelKey)}</span>
                     </Link>
                   );
                 })}
-              </div>
-            </div>
 
-            {/* Installed Plugin Extensions (sleek horizontal pills when present) */}
-            {pluginNavItems.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {pluginNavItems.map((ext) => {
-                  const targetPath = `/plugins/${encodeURIComponent(ext.pluginId)}/${encodeURIComponent(ext.id)}`;
-                  const isExtActive = location.pathname === targetPath;
-                  return (
-                    <Link
-                      key={`mobile-${ext.pluginId}:${ext.id}`}
-                      to={targetPath}
-                      onClick={() => setMoreSheetOpen(false)}
-                      aria-current={isExtActive ? "page" : undefined}
-                      className={cn(
-                        "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-                        isExtActive
-                          ? "border-accent/45 bg-accent/15 text-accent-hover"
-                          : "border-ink/[0.09] bg-surface text-ink-secondary hover:text-ink",
-                      )}
-                    >
-                      <Puzzle className="h-3.5 w-3.5 text-accent" />
-                      <span className="truncate">{ext.title}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Bottom Segmented Utility Dock: responsive stacked cells on narrow phones, horizontal on wider */}
-            <div className="mt-4 flex items-stretch gap-1 rounded-2xl border border-ink/[0.08] bg-canvas-subtle/90 p-1.5">
-              {MORE_ACCOUNT_ITEMS.filter((item) => item.to !== "/profile").map((item) => {
-                const Icon = item.icon;
-                const active = item.match(location.pathname);
-                return (
+                {isAdminRole(user?.role) && (
                   <Link
-                    key={item.to}
-                    to={item.to}
+                    to="/admin"
                     onClick={() => setMoreSheetOpen(false)}
-                    aria-current={active ? "page" : undefined}
+                    aria-current={location.pathname.startsWith("/admin") ? "page" : undefined}
                     className={cn(
                       "flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11px] font-medium transition-colors sm:min-h-10 sm:flex-row sm:gap-1.5 sm:px-2.5 sm:text-xs",
-                      active
+                      location.pathname.startsWith("/admin")
                         ? "bg-accent/15 text-accent-hover"
                         : "text-ink-secondary hover:bg-surface hover:text-ink",
                     )}
                   >
-                    <Icon className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
-                    <span className="max-w-full truncate">{t(item.labelKey)}</span>
+                    <Shield className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
+                    <span className="max-w-full truncate">{t("nav.admin")}</span>
                   </Link>
-                );
-              })}
+                )}
 
-              {isAdminRole(user?.role) && (
-                <Link
-                  to="/admin"
-                  onClick={() => setMoreSheetOpen(false)}
-                  aria-current={location.pathname.startsWith("/admin") ? "page" : undefined}
-                  className={cn(
-                    "flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11px] font-medium transition-colors sm:min-h-10 sm:flex-row sm:gap-1.5 sm:px-2.5 sm:text-xs",
-                    location.pathname.startsWith("/admin")
-                      ? "bg-accent/15 text-accent-hover"
-                      : "text-ink-secondary hover:bg-surface hover:text-ink",
-                  )}
-                >
-                  <Shield className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
-                  <span className="max-w-full truncate">{t("nav.admin")}</span>
-                </Link>
-              )}
-
-              {user && onLogout && (
-                <button
-                  type="button"
-                  aria-label={t("nav.signOut")}
-                  title={t("nav.signOut")}
-                  onClick={() => {
-                    setMoreSheetOpen(false);
-                    onLogout();
-                  }}
-                  className="flex min-h-[48px] min-w-[52px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium text-state-crimson-soft transition-colors hover:bg-state-crimson/12 sm:min-h-10 sm:min-w-10 sm:flex-row sm:px-2.5"
-                >
-                  <LogOut className="h-4 w-4 shrink-0" />
-                  <span className="max-w-full truncate sm:sr-only">{t("nav.signOut")}</span>
-                </button>
-              )}
-            </div>
+                {user && onLogout && (
+                  <button
+                    type="button"
+                    aria-label={t("nav.signOut")}
+                    title={t("nav.signOut")}
+                    onClick={() => {
+                      setMoreSheetOpen(false);
+                      onLogout();
+                    }}
+                    className="flex min-h-[48px] min-w-[52px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium text-state-crimson-soft transition-colors hover:bg-state-crimson/12 sm:min-h-10 sm:min-w-10 sm:flex-row sm:px-2.5"
+                  >
+                    <LogOut className="h-4 w-4 shrink-0" />
+                    <span className="max-w-full truncate sm:sr-only">{t("nav.signOut")}</span>
+                  </button>
+                )}
+              </div>
             </m.div>
           </m.dialog>
         )}

@@ -286,7 +286,7 @@ export function TvShowDetailPage() {
       let entryId = prevEntry?.id ?? null;
       if (nextStatus === "completed") {
         // Sync all regular seasons (excluding Season 0 specials) and log unwatched episodes
-        await apiClient.markSeriesWatched(targetId, {
+        await apiClient.markTvSeriesWatched(targetId, {
           watchedAt: new Date().toISOString(),
           forceRewatch: false,
         });
