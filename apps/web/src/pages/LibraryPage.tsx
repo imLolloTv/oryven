@@ -234,7 +234,7 @@ export function LibraryPage() {
     try {
       const response = await apiClient.listLibrary({
         page,
-        pageSize: 20,
+        pageSize: 24,
         mediaType: mediaTypeFilter === "all" ? undefined : mediaTypeFilter,
         status: statusFilter === "all" ? undefined : statusFilter,
         inWatchlist: watchlistOnly ? true : undefined,
@@ -874,10 +874,12 @@ export function LibraryPage() {
 
       {loading &&
         (viewMode === "grid" ? (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10"].map((key) => (
-              <PosterSkeleton key={key} />
-            ))}
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
+            {["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12"].map(
+              (key) => (
+                <PosterSkeleton key={key} />
+              ),
+            )}
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -933,7 +935,7 @@ export function LibraryPage() {
       )}
 
       {!loading && !error && filteredItems.length > 0 && viewMode === "grid" && (
-        <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <div className="stagger-grid grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
           {filteredItems.map((entry) => {
             const media = entry.mediaItem;
             const title = media?.title ?? "Untitled";

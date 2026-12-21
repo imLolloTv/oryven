@@ -918,7 +918,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
 
         <div
           key={location.pathname}
-          className="animate-page-enter mx-auto w-full max-w-[1360px] px-4 py-5 sm:px-6 lg:px-10 lg:py-7"
+          className="animate-page-enter mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 lg:px-10 lg:py-7"
         >
           {children}
         </div>
