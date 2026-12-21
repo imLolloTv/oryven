@@ -2,6 +2,7 @@ import { ORYVEN_LOGO_CID } from "./logo-asset.ts";
 
 export type EmailTemplatePayload =
   | { kind: "password_reset"; resetUrl: string; expiresMinutes: number; appUrl?: string }
+  | { kind: "magic_login"; loginUrl: string; expiresMinutes: number; appUrl?: string }
   | { kind: "invite"; inviteUrl: string; label?: string | null; appUrl?: string }
   | { kind: "approval"; approved: boolean; loginUrl: string; appUrl?: string }
   | { kind: "welcome"; username: string; appUrl: string }
@@ -249,6 +250,71 @@ export function renderLocalizedEmail(
       footerText: isIt
         ? "Se non hai richiesto tu il reset della password, ignora questa email: la tua password attuale resterà invariata."
         : "If you did not request a password reset, you can safely ignore this email — your current password will remain unchanged.",
+    });
+
+    return { subject, text, html };
+  }
+
+  if (template.kind === "magic_login") {
+    const appUrl = template.appUrl ?? extractOrigin(template.loginUrl);
+    const subject = isIt ? "Il tuo link di accesso a Oryven" : "Your Oryven sign-in link";
+    const text = isIt
+      ? [
+          "Usa questo link monouso per accedere al tuo account Oryven senza password:",
+          "",
+          template.loginUrl,
+          "",
+          `Il link scade tra ${template.expiresMinutes} minuti ed è utilizzabile una sola volta.`,
+          "Se non hai richiesto questo accesso, puoi ignorare questa email.",
+          "",
+          "— Oryven",
+        ].join("\n")
+      : [
+          "Use this one-time link to sign in to your Oryven account without a password:",
+          "",
+          template.loginUrl,
+          "",
+          `This link expires in ${template.expiresMinutes} minutes and can only be used once.`,
+          "If you did not request this sign-in link, you can safely ignore this email.",
+          "",
+          "— Oryven",
+        ].join("\n");
+
+    const bodyHtml = `
+      ${renderStatusPill(isIt ? "Accesso senza password" : "Passwordless sign-in", "blue")}
+      ${renderHeading(isIt ? "Accedi al tuo account Oryven" : "Sign in to your Oryven account")}
+      <p style="margin:0 0 18px;font-family:${FONT_BODY};font-size:15px;line-height:1.65;color:#d6cfc3;">
+        ${
+          isIt
+            ? "Abbiamo ricevuto una richiesta di accesso rapido via email per il tuo account."
+            : "We received a request to sign in to your account with a one-time magic link."
+        }
+      </p>
+      <p style="margin:0 0 26px;font-family:${FONT_BODY};font-size:14px;line-height:1.65;color:#a8a093;">
+        ${
+          isIt
+            ? `Clicca il pulsante qui sotto per accedere subito. Il link scade tra ${template.expiresMinutes} minuti ed &egrave; monouso.`
+            : `Click the button below to sign in immediately. This link expires in ${template.expiresMinutes} minutes and can only be used once.`
+        }
+      </p>
+      ${renderCtaButton({
+        href: template.loginUrl,
+        label: isIt ? "Accedi a Oryven" : "Sign in to Oryven",
+      })}
+      ${renderFallbackLink(template.loginUrl, isIt)}
+    `;
+
+    const html = renderEmailShell({
+      lang,
+      title: subject,
+      preheader: isIt
+        ? `Link monouso valido per ${template.expiresMinutes} minuti per accedere a Oryven.`
+        : `One-time sign-in link valid for ${template.expiresMinutes} minutes.`,
+      appUrl,
+      bodyHtml,
+      footerText: isIt
+        ? "Se non hai richiesto questo accesso, puoi ignorare questa email in tutta sicurezza."
+        : "If you did not request this sign-in link, you can safely ignore this email.",
     });
 
     return { subject, text, html };
