@@ -68,6 +68,57 @@ export interface GitHubPluginBundleResult {
   isPrivate: boolean;
 }
 
+/**
+ * Collects all local bundled file paths declared by a plugin manifest (server route handlers,
+ * event handlers, HTML/JSON UI entries, and client scripts).
+ */
+export function getRequiredManifestBundleFiles(manifest: PluginManifest): string[] {
+  const required = new Set<string>();
+  if (manifest.eventHandler) {
+    required.add(manifest.eventHandler.replace(/^\/+/, ""));
+  }
+  for (const route of manifest.routes ?? []) {
+    if (route.handler) {
+      required.add(route.handler.replace(/^\/+/, ""));
+    }
+  }
+  for (const ext of manifest.uiExtensions ?? []) {
+    if (ext.entryPath) {
+      required.add(ext.entryPath.replace(/^\/+/, ""));
+    }
+    if (ext.uiSchemaPath) {
+      required.add(ext.uiSchemaPath.replace(/^\/+/, ""));
+    }
+  }
+  for (const script of manifest.clientScripts ?? []) {
+    if (script.entryPath) {
+      required.add(script.entryPath.replace(/^\/+/, ""));
+    }
+    for (const asset of script.publicAssets ?? []) {
+      required.add(asset.replace(/^\/+/, ""));
+    }
+  }
+  return Array.from(required);
+}
+
+/**
+ * Verifies that every local entry file declared in the manifest exists in the extracted bundle.
+ * Returns the list of missing relative file paths (empty when valid).
+ */
+export function validatePluginBundleAssets(
+  manifest: PluginManifest,
+  files: Map<string, Uint8Array>,
+): string[] {
+  const required = getRequiredManifestBundleFiles(manifest);
+  const missing: string[] = [];
+  for (const relPath of required) {
+    if (!files.has(relPath)) {
+      missing.push(relPath);
+    }
+  }
+  return missing;
+}
+
 export interface PluginChangelogEntry {
   version: string;
   date?: string;
@@ -326,7 +377,8 @@ export async function fetchGitHubPluginBundle(
   const headers = buildGitHubHeaders(token);
 
   // 1. Inspect repo metadata (resolves default branch and private flag)
-  let resolvedRef = ref?.trim() ? validateGitRef(ref) : "";
+  const explicitRef = Boolean(ref?.trim());
+  let resolvedRef = explicitRef ? validateGitRef(ref as string) : "";
   let isPrivate = false;
   const repoMetaRes = await fetchImpl(
     `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`,
@@ -345,63 +397,117 @@ export async function fetchGitHubPluginBundle(
       `GitHub API access denied (HTTP ${repoMetaRes.status}). Reconnect your GitHub account or check rate limits.`,
     );
   }
+  let defaultBranch = "main";
   if (repoMetaRes.ok) {
     const repoMeta = (await repoMetaRes.json()) as {
       default_branch?: string;
       private?: boolean;
     };
     isPrivate = Boolean(repoMeta.private);
-    if (!resolvedRef) {
-      resolvedRef = repoMeta.default_branch?.trim() || "main";
-    }
-  } else if (!resolvedRef) {
-    resolvedRef = "main";
+    defaultBranch = repoMeta.default_branch?.trim() || "main";
   }
 
-  // 2. Resolve exact commit SHA for the target ref (used for accurate update detection)
-  let commitSha: string | null = null;
-  try {
-    const commitRes = await fetchImpl(
-      `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/commits/${encodeURIComponent(resolvedRef)}`,
-      { headers, signal: AbortSignal.timeout(10_000) },
-    );
-    if (commitRes.ok) {
-      const commitData = (await commitRes.json()) as { sha?: string };
-      if (typeof commitData.sha === "string" && commitData.sha.length >= 7) {
-        commitSha = commitData.sha;
+  // When no ref is specified, prefer the latest published release or tag if available,
+  // falling back to the repository's default branch (#197).
+  const candidateRefs: string[] = [];
+  if (explicitRef) {
+    candidateRefs.push(resolvedRef);
+  } else {
+    try {
+      const latestRelRes = await fetchImpl(
+        `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/releases/latest`,
+        { headers, signal: AbortSignal.timeout(8_000) },
+      );
+      if (latestRelRes.ok) {
+        const rel = (await latestRelRes.json()) as { tag_name?: string; draft?: boolean };
+        if (!rel.draft && rel.tag_name?.trim()) {
+          candidateRefs.push(validateGitRef(rel.tag_name));
+        }
+      }
+    } catch {
+      // Non-fatal: continue to tags / default branch
+    }
+    if (candidateRefs.length === 0) {
+      try {
+        const tagsRes = await fetchImpl(
+          `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/tags?per_page=1`,
+          { headers, signal: AbortSignal.timeout(8_000) },
+        );
+        if (tagsRes.ok) {
+          const tags = (await tagsRes.json()) as Array<{ name?: string }>;
+          if (tags[0]?.name?.trim()) {
+            candidateRefs.push(validateGitRef(tags[0].name));
+          }
+        }
+      } catch {
+        // Non-fatal: continue to default branch
       }
     }
-  } catch {
-    // Non-fatal: continue with zipball download
+    if (!candidateRefs.includes(defaultBranch)) {
+      candidateRefs.push(defaultBranch);
+    }
   }
 
-  // 3. Download zipball archive so bundled UI assets (ui/index.html, etc.) are installed too
-  const zipRes = await fetchImpl(
-    `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/zipball/${encodeURIComponent(resolvedRef)}`,
-    {
-      headers,
-      redirect: "follow",
-      signal: AbortSignal.timeout(30_000),
-    },
-  );
+  let lastError: Error | null = null;
+  for (const candidateRef of candidateRefs) {
+    resolvedRef = candidateRef;
 
-  if (!zipRes.ok) {
-    throw new Error(
-      `Failed to download GitHub archive for ${repo.owner}/${repo.repo}@${resolvedRef} (HTTP ${zipRes.status}).`,
+    // 2. Resolve exact commit SHA for the target ref (used for accurate update detection)
+    let commitSha: string | null = null;
+    try {
+      const commitRes = await fetchImpl(
+        `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/commits/${encodeURIComponent(resolvedRef)}`,
+        { headers, signal: AbortSignal.timeout(10_000) },
+      );
+      if (commitRes.ok) {
+        const commitData = (await commitRes.json()) as { sha?: string };
+        if (typeof commitData.sha === "string" && commitData.sha.length >= 7) {
+          commitSha = commitData.sha;
+        }
+      }
+    } catch {
+      // Non-fatal: continue with zipball download
+    }
+
+    // 3. Download zipball archive so bundled UI & server assets are installed too
+    const zipRes = await fetchImpl(
+      `https://api.github.com/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/zipball/${encodeURIComponent(resolvedRef)}`,
+      {
+        headers,
+        redirect: "follow",
+        signal: AbortSignal.timeout(30_000),
+      },
     );
+
+    if (!zipRes.ok) {
+      lastError = new Error(
+        `Failed to download GitHub archive for ${repo.owner}/${repo.repo}@${resolvedRef} (HTTP ${zipRes.status}).`,
+      );
+      continue;
+    }
+
+    const bytes = new Uint8Array(await zipRes.arrayBuffer());
+    const { manifest, files, unknownManifestFields } = extractPluginBundleFromZip(bytes);
+    const missingAssets = validatePluginBundleAssets(manifest, files);
+    if (missingAssets.length > 0) {
+      lastError = new Error(
+        `Plugin bundle for ${repo.owner}/${repo.repo}@${resolvedRef} is missing required files declared in its manifest: ${missingAssets.join(", ")}. Specify a release tag ref or upload a built plugin ZIP.`,
+      );
+      continue;
+    }
+
+    return {
+      manifest,
+      unknownManifestFields,
+      files,
+      repo,
+      resolvedRef,
+      commitSha,
+      isPrivate,
+    };
   }
 
-  const bytes = new Uint8Array(await zipRes.arrayBuffer());
-  const { manifest, files, unknownManifestFields } = extractPluginBundleFromZip(bytes);
-  return {
-    manifest,
-    unknownManifestFields,
-    files,
-    repo,
-    resolvedRef,
-    commitSha,
-    isPrivate,
-  };
+  throw lastError ?? new Error(`Failed to install plugin bundle from ${repo.owner}/${repo.repo}.`);
 }
 
 /**

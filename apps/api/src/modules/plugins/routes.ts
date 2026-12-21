@@ -32,8 +32,10 @@ import {
   fetchGitHubPluginBundle,
   fetchGitHubPluginManifest,
   fetchGitHubUserProfile,
+  getRequiredManifestBundleFiles,
   listGitHubRepositories,
   type PluginChangelogEntry,
+  validatePluginBundleAssets,
 } from "./installer.ts";
 import { createPluginStorageApi, dispatchPluginCustomRoute } from "./runtime.ts";
 import { ORYVEN_PLUGIN_THEME_CSS, ORYVEN_PLUGIN_UI_KIT_JS } from "./theme.ts";
@@ -1420,9 +1422,25 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       unknownFields = bundle.unknownManifestFields;
       await writePluginBundleFiles(manifest.id, bundle.files);
     } catch (bundleErr) {
-      // Fallback to manifest-only fetch if archive download fails for a public manifest-only repo
+      // Fallback to manifest-only fetch ONLY if the plugin declares zero local server/UI bundle files (#197)
       try {
         const fetched = await fetchGitHubPluginManifest(body.repositoryUrl, body.ref, { token });
+        const requiredFiles = getRequiredManifestBundleFiles(fetched.manifest);
+        if (requiredFiles.length > 0) {
+          return c.json(
+            {
+              error: {
+                code: "VALIDATION_ERROR",
+                message:
+                  bundleErr instanceof Error
+                    ? bundleErr.message
+                    : `Plugin requires bundled files (${requiredFiles.join(", ")}) that could not be downloaded from GitHub.`,
+                requestId: c.get("requestId"),
+              },
+            },
+            400,
+          );
+        }
         manifest = fetched.manifest;
         repoInfo = fetched.repo;
         resolvedRef = fetched.resolvedRef;
@@ -1687,6 +1705,19 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     }
 
     const { manifest, files, unknownManifestFields } = bundle;
+    const missingAssets = validatePluginBundleAssets(manifest, files);
+    if (missingAssets.length > 0) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: `Plugin ZIP archive is missing required files declared in its manifest: ${missingAssets.join(", ")}.`,
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
     const warnings =
       unknownManifestFields.length > 0
         ? [
