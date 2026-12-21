@@ -82,7 +82,7 @@ export function Tabs<T extends string>({
             {active && (
               <m.span
                 layoutId={`tabs-pill-${indicatorId}`}
-                transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.75 }}
+                transition={{ type: "spring", stiffness: 240, damping: 24, mass: 0.95 }}
                 aria-hidden="true"
                 className="absolute inset-0 rounded-lg bg-accent/18 ring-1 ring-inset ring-accent/40"
               />

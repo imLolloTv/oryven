@@ -95,11 +95,11 @@ export function isLowPowerDevice(): boolean {
   if (
     typeof nav.hardwareConcurrency === "number" &&
     nav.hardwareConcurrency > 0 &&
-    nav.hardwareConcurrency <= 4
+    nav.hardwareConcurrency <= 2
   ) {
     return true;
   }
-  if (typeof nav.deviceMemory === "number" && nav.deviceMemory > 0 && nav.deviceMemory <= 4) {
+  if (typeof nav.deviceMemory === "number" && nav.deviceMemory > 0 && nav.deviceMemory <= 2) {
     return true;
   }
   return false;
