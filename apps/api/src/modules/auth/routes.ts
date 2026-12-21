@@ -86,13 +86,15 @@ export function toUserProfileDto(user: AuthenticatedUser) {
     role: user.role,
     isActive: user.isActive,
     approvalStatus,
+    hasPassword: Boolean((user as { passwordHash?: string | null }).passwordHash),
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };
 }
 
 import type { Logger } from "@oryven/config";
-import type { OryvenDatabase } from "@oryven/database";
+import { instanceEmailSettings, type OryvenDatabase } from "@oryven/database";
+import { eq } from "drizzle-orm";
 import {
   getInstanceDefaultLocale,
   renderLocalizedEmail,
@@ -231,9 +233,21 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
   });
 
   app.openapi(providersRoute, async (c) => {
-    const [registrationMode, defaultLocale] = await Promise.all([
+    const [registrationMode, defaultLocale, emailRow] = await Promise.all([
       deps.authService.getEffectiveRegistrationMode(),
       deps.db ? getInstanceDefaultLocale(deps.db) : Promise.resolve("en" as const),
+      deps.db
+        ? deps.db
+            .select({
+              enabled: instanceEmailSettings.enabled,
+              provider: instanceEmailSettings.provider,
+            })
+            .from(instanceEmailSettings)
+            .where(eq(instanceEmailSettings.id, 1))
+            .limit(1)
+            .then((rows) => rows[0] ?? null)
+            .catch(() => null)
+        : Promise.resolve(null),
     ]);
     return c.json(
       {
@@ -242,6 +256,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
           ? detectOidcProviderBranding(deps.authService.oidcIssuerUrl)
           : null,
         localAuthEnabled: true,
+        magicLinkEnabled: Boolean(emailRow?.enabled && emailRow.provider !== "disabled"),
         publicRegistrationEnabled: registrationMode === "open",
         registrationMode,
         defaultLocale,

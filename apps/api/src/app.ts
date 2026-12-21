@@ -263,6 +263,9 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       logger: options.logger,
       appUrl: options.appUrl,
       requireAuth,
+      sessionCookieName: cookieName,
+      sessionCookieSecure: options.sessionCookieSecure ?? false,
+      sessionTtlSeconds: options.sessionTtlSeconds,
     });
 
     registerStatisticsRoutes(app, {

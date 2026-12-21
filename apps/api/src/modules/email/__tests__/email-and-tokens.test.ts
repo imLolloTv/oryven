@@ -34,6 +34,31 @@ describe("Instance Email Service & Templates (#78)", () => {
     expect(itMail.text).toContain("30 minuti");
   });
 
+  it("renders localized Italian and English passwordless magic-link emails", () => {
+    const enMagic = renderLocalizedEmail(
+      {
+        kind: "magic_login",
+        loginUrl: "https://oryven.example/login?magicToken=tok123",
+        expiresMinutes: 15,
+      },
+      "en",
+    );
+    expect(enMagic.subject).toContain("sign-in link");
+    expect(enMagic.text).toContain("15 minutes");
+    expect(enMagic.html).toContain("https://oryven.example/login?magicToken=tok123");
+
+    const itMagic = renderLocalizedEmail(
+      {
+        kind: "magic_login",
+        loginUrl: "https://oryven.example/login?magicToken=tok123",
+        expiresMinutes: 15,
+      },
+      "it",
+    );
+    expect(itMagic.subject).toContain("link di accesso");
+    expect(itMagic.text).toContain("15 minuti");
+  });
+
   it("renders localized invite and approval emails", () => {
     const invite = renderLocalizedEmail(
       { kind: "invite", inviteUrl: "https://oryven.example/login?invite=xyz", label: "Friends" },
