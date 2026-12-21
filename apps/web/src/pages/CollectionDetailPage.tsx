@@ -555,10 +555,10 @@ export function CollectionDetailPage() {
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <Button variant="ghost" onClick={() => setEditOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={savingEdit || !editName.trim()}>
-              {savingEdit ? "Saving…" : "Save changes"}
+              {savingEdit ? t("common.saving") : t("collections.saveChangesBtn")}
             </Button>
           </div>
         </form>
@@ -571,9 +571,10 @@ export function CollectionDetailPage() {
           setConfirmDeleteOpen(false);
           await handleDeleteCollection();
         }}
-        title={`Delete "${collection.name}"?`}
-        description="This permanently deletes the collection and its ordering. Titles remain in your personal library."
-        confirmLabel="Delete collection"
+        title={t("collections.deleteConfirmTitle", { name: collection.name })}
+        description={t("collections.deleteConfirmDesc")}
+        confirmLabel={t("collections.deleteCollectionBtn")}
+        cancelLabel={t("common.cancel")}
         busy={deletingCollection}
       />
     </div>

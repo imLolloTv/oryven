@@ -73,17 +73,6 @@ type RatingFilter = "any" | "9" | "8" | "7" | "unrated";
 
 const VIEW_STORAGE_KEY = "oryven.library.view";
 
-const STATUS_TABS = [
-  { value: "all" as const, label: "All" },
-  ...LIBRARY_STATUS_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label })),
-];
-
-const MEDIA_TYPE_TABS = [
-  { value: "all" as const, label: "All", icon: <Sparkles className="h-3.5 w-3.5" /> },
-  { value: "movie" as const, label: "Movies", icon: <Film className="h-3.5 w-3.5" /> },
-  { value: "tv_show" as const, label: "TV Shows", icon: <Tv className="h-3.5 w-3.5" /> },
-];
-
 function parseMediaTypeFilter(raw: string | null): MediaType | "all" {
   if (raw === "movie" || raw === "tv_show") {
     return raw;
@@ -473,6 +462,35 @@ export function LibraryPage() {
     ];
   };
 
+  const statusTabs = useMemo(
+    () => [
+      { value: "all" as const, label: t("common.all") },
+      { value: "planned" as const, label: t("common.planned") },
+      { value: "in_progress" as const, label: t("common.inProgress") },
+      { value: "completed" as const, label: t("common.completed") },
+      { value: "paused" as const, label: t("common.onHold") },
+      { value: "dropped" as const, label: t("common.dropped") },
+    ],
+    [t],
+  );
+
+  const mediaTypeTabs = useMemo(
+    () => [
+      { value: "all" as const, label: t("common.all"), icon: <Sparkles className="h-3.5 w-3.5" /> },
+      {
+        value: "movie" as const,
+        label: t("common.movies"),
+        icon: <Film className="h-3.5 w-3.5" />,
+      },
+      {
+        value: "tv_show" as const,
+        label: t("common.tvShows"),
+        icon: <Tv className="h-3.5 w-3.5" />,
+      },
+    ],
+    [t],
+  );
+
   const pageHeading = watchlistOnly
     ? t("common.watchlist")
     : statusFilter === "in_progress"
@@ -639,14 +657,14 @@ export function LibraryPage() {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <Tabs
             ariaLabel="Filter library by status"
-            items={STATUS_TABS}
+            items={statusTabs}
             value={statusFilter}
             onChange={(nextStatus) => updateQuery({ status: nextStatus })}
           />
 
           <Tabs
             ariaLabel="Filter library by media type"
-            items={MEDIA_TYPE_TABS}
+            items={mediaTypeTabs}
             value={mediaTypeFilter}
             onChange={(nextType) => updateQuery({ mediaType: nextType })}
           />
@@ -1170,6 +1188,7 @@ export function LibraryPage() {
             : undefined
         }
         confirmLabel={t("library.removeBtn")}
+        cancelLabel={t("common.cancel")}
       />
 
       <ConfirmDialog
@@ -1182,6 +1201,7 @@ export function LibraryPage() {
         title={t("library.batchRemoveConfirmTitle", { count: selectedIds.size })}
         description={t("library.batchRemoveConfirmDesc")}
         confirmLabel={t("library.removeSelectedBtn")}
+        cancelLabel={t("common.cancel")}
         busy={batchBusy}
       />
     </div>

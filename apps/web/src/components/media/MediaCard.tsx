@@ -2,7 +2,7 @@ import type { LibraryStatus } from "@oryven/shared";
 import { cn, ProgressBar } from "@oryven/ui";
 import { Bookmark, Database, Star, Tv } from "lucide-react";
 import { Link } from "react-router-dom";
-import { LIBRARY_STATUS_LABELS } from "../../lib/media.ts";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 import { MediaPoster } from "./MediaPoster.tsx";
 
 export interface MediaCardProps {
@@ -44,6 +44,7 @@ export function MediaCard({
   onClick,
   className,
 }: MediaCardProps) {
+  const { t } = useI18n();
   const effectiveRatingSource = ratingSource ?? (status ? "personal" : "catalog");
   const normalizedRating =
     rating !== null && rating !== undefined && rating > 0
@@ -53,7 +54,22 @@ export function MediaCard({
       : null;
   const hasProgress = progressPercent !== null && progressPercent !== undefined;
   const fallbackSubtitle =
-    mediaType === "tv_show" ? "TV Show" : mediaType === "anime" ? "Anime" : "Movie";
+    mediaType === "tv_show"
+      ? t("common.tvShow")
+      : mediaType === "anime"
+        ? "Anime"
+        : t("common.movie");
+  const statusLabel = status
+    ? status === "planned"
+      ? t("common.planned")
+      : status === "in_progress"
+        ? t("common.inProgress")
+        : status === "completed"
+          ? t("common.completed")
+          : status === "paused"
+            ? t("common.onHold")
+            : t("common.dropped")
+    : null;
 
   return (
     <Link
@@ -142,13 +158,13 @@ export function MediaCard({
         </h3>
         <div className="flex items-center justify-between gap-2 text-xs text-ink-secondary tabular-nums">
           <span className="truncate">{subtitle ?? fallbackSubtitle}</span>
-          {status && (
+          {status && statusLabel && (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] text-ink-subtle">
               <span
                 aria-hidden="true"
                 className={cn("h-1.5 w-1.5 rounded-full", statusDotColor[status])}
               />
-              {LIBRARY_STATUS_LABELS[status]}
+              {statusLabel}
             </span>
           )}
         </div>
