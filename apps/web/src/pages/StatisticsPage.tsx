@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import * as m from "motion/react-m";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
@@ -138,17 +138,98 @@ function exportStatsPng(data: StatisticsOverviewResponse, rangeLabel: string) {
   link.click();
 }
 
+const VALID_STATS_RANGES: readonly StatisticsRange[] = [
+  "all",
+  "7d",
+  "30d",
+  "90d",
+  "365d",
+  "custom",
+];
+
+function parseStatisticsRange(raw: string | null): StatisticsRange {
+  if (raw && (VALID_STATS_RANGES as readonly string[]).includes(raw)) {
+    return raw as StatisticsRange;
+  }
+  return "all";
+}
+
+function parseStatisticsYear(raw: string | null): string {
+  if (raw && /^\d{4}$/.test(raw)) {
+    return raw;
+  }
+  return "all";
+}
+
 export function StatisticsPage() {
   const { markSessionExpired } = useAuth();
   const { t, locale } = useI18n();
   const { notify } = useToast();
   const currentYear = new Date().getFullYear();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [selectedRange, setSelectedRange] = useState<StatisticsRange>("all");
-  const [selectedYear, setSelectedYear] = useState<string>("all");
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
-  const [compareEnabled, setCompareEnabled] = useState(false);
+  const selectedRange = parseStatisticsRange(searchParams.get("range"));
+  const selectedYear =
+    selectedRange === "all" ? parseStatisticsYear(searchParams.get("year")) : "all";
+  const customFrom = selectedRange === "custom" ? (searchParams.get("from") ?? "") : "";
+  const customTo = selectedRange === "custom" ? (searchParams.get("to") ?? "") : "";
+  const compareEnabled =
+    searchParams.get("compare") === "1" || searchParams.get("compare") === "true";
+
+  const updateFilterParams = useCallback(
+    (patch: {
+      range?: StatisticsRange;
+      year?: string;
+      from?: string;
+      to?: string;
+      compare?: boolean;
+    }) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          const nextRange = patch.range ?? parseStatisticsRange(prev.get("range"));
+          if (nextRange === "all") {
+            next.delete("range");
+          } else {
+            next.set("range", nextRange);
+          }
+
+          const nextYear =
+            nextRange === "all" ? (patch.year ?? parseStatisticsYear(prev.get("year"))) : "all";
+          if (nextYear === "all") {
+            next.delete("year");
+          } else {
+            next.set("year", nextYear);
+          }
+
+          if (nextRange === "custom") {
+            const nextFrom = patch.from !== undefined ? patch.from : (prev.get("from") ?? "");
+            const nextTo = patch.to !== undefined ? patch.to : (prev.get("to") ?? "");
+            if (nextFrom) next.set("from", nextFrom);
+            else next.delete("from");
+            if (nextTo) next.set("to", nextTo);
+            else next.delete("to");
+          } else {
+            next.delete("from");
+            next.delete("to");
+          }
+
+          const nextCompare =
+            patch.compare !== undefined
+              ? patch.compare
+              : prev.get("compare") === "1" || prev.get("compare") === "true";
+          if (nextCompare) {
+            next.set("compare", "1");
+          } else {
+            next.delete("compare");
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [recordsFilter, setRecordsFilter] = useState<"all" | "missing_runtime">("all");
   const [data, setData] = useState<StatisticsOverviewResponse | null>(null);
@@ -336,8 +417,10 @@ export function StatisticsPage() {
                 key={preset}
                 type="button"
                 onClick={() => {
-                  setSelectedRange(preset);
-                  if (preset !== "all") setSelectedYear("all");
+                  updateFilterParams({
+                    range: preset,
+                    ...(preset !== "all" ? { year: "all" } : {}),
+                  });
                 }}
                 className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   selectedRange === preset
@@ -358,7 +441,7 @@ export function StatisticsPage() {
             <Select
               aria-label="Filter statistics by year"
               value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
+              onChange={(e) => updateFilterParams({ year: e.target.value })}
               className="w-32"
             >
               <option value="all">{t("statistics.allTime")}</option>
@@ -375,7 +458,7 @@ export function StatisticsPage() {
               <DatePicker
                 aria-label="Start date"
                 value={customFrom}
-                onChange={setCustomFrom}
+                onChange={(value) => updateFilterParams({ from: value })}
                 locale={locale}
                 max={customTo || undefined}
                 className="w-44"
@@ -384,7 +467,7 @@ export function StatisticsPage() {
               <DatePicker
                 aria-label="End date"
                 value={customTo}
-                onChange={setCustomTo}
+                onChange={(value) => updateFilterParams({ to: value })}
                 locale={locale}
                 min={customFrom || undefined}
                 className="w-44"
@@ -402,7 +485,7 @@ export function StatisticsPage() {
               type="button"
               size="sm"
               variant={compareEnabled ? "primary" : "secondary"}
-              onClick={() => setCompareEnabled((prev) => !prev)}
+              onClick={() => updateFilterParams({ compare: !compareEnabled })}
             >
               <TrendingUp className="h-3.5 w-3.5" />
               {t("statistics.compare")}
