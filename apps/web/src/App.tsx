@@ -11,6 +11,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
+import { SectionErrorBoundary } from "./components/common/SectionErrorBoundary.tsx";
 import { AppShell } from "./components/layout/AppShell.tsx";
 import { PluginClientScripts } from "./components/plugins/PluginClientScripts.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
@@ -396,7 +397,12 @@ export function App() {
         <ToastProvider>
           <AuthProvider>
             <RealtimeProvider>
-              <AppRoutes />
+              <SectionErrorBoundary
+                title="Unable to render page"
+                description="An unexpected error occurred. Try reloading or returning to Home."
+              >
+                <AppRoutes />
+              </SectionErrorBoundary>
             </RealtimeProvider>
           </AuthProvider>
         </ToastProvider>
