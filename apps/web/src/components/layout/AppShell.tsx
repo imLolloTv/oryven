@@ -204,7 +204,7 @@ function OryvenBrand({ collapsed = false }: { collapsed?: boolean }) {
         collapsed && "justify-center",
       )}
     >
-      <img src="/favicon.svg?v=3" alt="" className="h-7 w-7 shrink-0" />
+      <img src="/favicon.svg?v=3" alt="" width={28} height={28} className="h-7 w-7 shrink-0" />
       {!collapsed && (
         <span className="text-[15px] font-semibold tracking-tight text-ink">{t("app.name")}</span>
       )}
@@ -778,7 +778,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
               transition={{ duration: 0.28, ease: [0.19, 1, 0.22, 1] }}
               className="oryven-dock pointer-events-auto inline-flex h-9 max-w-[min(82vw,300px)] cursor-pointer items-center justify-center gap-2 rounded-full px-3.5 text-xs font-semibold tracking-tight text-ink transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <img src="/favicon.svg?v=3" alt="" className="h-[18px] w-[18px] shrink-0" />
+              <img src="/favicon.svg?v=3" alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0" />
               <span className="truncate">
                 {(() => {
                   if (location.pathname === "/") return t("app.name");

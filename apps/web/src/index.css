@@ -61,7 +61,7 @@
   --color-ink: #f2ede4;
   --color-ink-subtle: #d6cfc3;
   --color-ink-secondary: #a8a093;
-  --color-ink-muted: #787166;
+  --color-ink-muted: #938b7f;
 
   /* 35mm edge-code amber primary accent */
   --color-accent: #e5a00d;
@@ -101,7 +101,7 @@
 
     --oryven-text: #f2ede4;
     --oryven-text-secondary: #a8a093;
-    --oryven-text-muted: #787166;
+    --oryven-text-muted: #938b7f;
 
     --oryven-accent: #e5a00d;
     --oryven-accent-solid: #e5a00d;

@@ -58,7 +58,7 @@ export function StatusErrorPage() {
       <div className="animate-page-enter w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/30 bg-accent/12 shadow-[inset_0_1px_0_rgba(242,237,228,0.1),0_8px_24px_rgba(229,160,13,0.16)]">
-            <img src="/favicon.svg" alt="" className="h-7 w-7" />
+            <img src="/favicon.svg?v=3" alt="" width={28} height={28} className="h-7 w-7" />
           </div>
           <div className="text-xl font-semibold tracking-tight text-ink">Oryven</div>
         </div>

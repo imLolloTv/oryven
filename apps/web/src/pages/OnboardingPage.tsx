@@ -73,7 +73,7 @@ export function OnboardingPage() {
       <div className="animate-page-enter w-full max-w-md space-y-6">
         <div className="flex items-center justify-center gap-2.5">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-accent/30 bg-accent/12 shadow-[inset_0_1px_0_rgba(242,237,228,0.1),0_8px_24px_rgba(229,160,13,0.16)]">
-            <img src="/favicon.svg" alt="" className="h-6 w-6" />
+            <img src="/favicon.svg?v=3" alt="" width={24} height={24} className="h-6 w-6" />
           </div>
           <div>
             <div className="text-lg font-semibold tracking-tight text-ink">Oryven</div>
