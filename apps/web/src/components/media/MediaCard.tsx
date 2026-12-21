@@ -92,7 +92,7 @@ export function MediaCard({
         {/* Edge-riding metadata indicators — poster stays untinted */}
         <div className="absolute top-2 left-2 flex items-center gap-1.5">
           {(mediaType === "tv_show" || mediaType === "anime") && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.14] bg-canvas/78 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-ink uppercase backdrop-blur-sm">
+            <span className="inline-flex items-center gap-1 rounded-md border border-ink/[0.14] bg-canvas/88 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-ink uppercase">
               <Tv aria-hidden="true" className="h-2.5 w-2.5 text-ink" />
               {mediaType === "anime" ? "ANIME" : "TV"}
             </span>
@@ -102,7 +102,7 @@ export function MediaCard({
               role="img"
               title="In your watchlist"
               aria-label="In your watchlist"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/80 text-accent-hover backdrop-blur-sm"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/90 text-accent-hover"
             >
               <Bookmark aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
             </span>
@@ -110,7 +110,7 @@ export function MediaCard({
           {isLocal && !inWatchlist && !status && (
             <span
               title="Synced in instance catalog"
-              className="inline-flex items-center gap-1 rounded-md border border-ink/[0.16] bg-canvas/78 px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle backdrop-blur-sm"
+              className="inline-flex items-center gap-1 rounded-md border border-ink/[0.16] bg-canvas/88 px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle"
             >
               <Database aria-hidden="true" className="h-2.5 w-2.5 text-ink-secondary" />
               Catalog
@@ -125,10 +125,10 @@ export function MediaCard({
                 effectiveRatingSource === "personal" ? "Your personal rating" : "Catalog rating"
               }
               className={cn(
-                "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-sm",
+                "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
                 effectiveRatingSource === "personal"
-                  ? "border-accent/50 bg-canvas/84 text-ink"
-                  : "border-ink/[0.14] bg-canvas/78 text-ink-subtle",
+                  ? "border-accent/50 bg-canvas/90 text-ink"
+                  : "border-ink/[0.14] bg-canvas/88 text-ink-subtle",
               )}
             >
               <Star

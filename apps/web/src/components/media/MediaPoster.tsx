@@ -7,7 +7,23 @@ export interface MediaPosterProps {
   alt: string;
   mediaType?: "movie" | "tv_show";
   size?: "compact" | "default" | "large";
+  priority?: boolean;
   className?: string;
+}
+
+function optimizeTmdbPosterUrl(
+  rawUrl: string | null | undefined,
+  size: "compact" | "default" | "large",
+): string | null {
+  if (!rawUrl) return null;
+  if (!rawUrl.includes("image.tmdb.org/t/p/")) return rawUrl;
+  if (size === "compact") {
+    return rawUrl.replace(/\/t\/p\/(w500|w780|original)\//, "/t/p/w185/");
+  }
+  if (size === "default") {
+    return rawUrl.replace(/\/t\/p\/(w500|w780|original)\//, "/t/p/w342/");
+  }
+  return rawUrl;
 }
 
 export function MediaPoster({
@@ -15,15 +31,17 @@ export function MediaPoster({
   alt,
   mediaType = "movie",
   size = "default",
+  priority = false,
   className,
 }: MediaPosterProps) {
+  const optimizedSrc = optimizeTmdbPosterUrl(src, size);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-  const failed = Boolean(src && failedSrc === src);
-  const loaded = Boolean(src && loadedSrc === src);
+  const failed = Boolean(optimizedSrc && failedSrc === optimizedSrc);
+  const loaded = priority || Boolean(optimizedSrc && loadedSrc === optimizedSrc);
   const Icon = mediaType === "tv_show" ? Tv : Film;
 
-  if (!src || failed) {
+  if (!optimizedSrc || failed) {
     return (
       <div
         className={cn(
@@ -56,16 +74,18 @@ export function MediaPoster({
     >
       {!loaded && <div aria-hidden="true" className="skeleton-shimmer absolute inset-0" />}
       <img
-        src={src}
+        src={optimizedSrc}
         alt={alt}
-        width={300}
-        height={450}
-        loading="lazy"
+        width={size === "compact" ? 185 : size === "default" ? 342 : 500}
+        height={size === "compact" ? 278 : size === "default" ? 513 : 750}
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : undefined}
         decoding="async"
-        onLoad={() => setLoadedSrc(src)}
-        onError={() => setFailedSrc(src)}
+        onLoad={() => setLoadedSrc(optimizedSrc)}
+        onError={() => setFailedSrc(optimizedSrc)}
         className={cn(
-          "h-full w-full object-cover transition-opacity duration-300 ease-out",
+          "h-full w-full object-cover",
+          !priority && "transition-opacity duration-200 ease-out",
           loaded ? "opacity-100" : "opacity-0",
         )}
       />
