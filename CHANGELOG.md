@@ -22,7 +22,7 @@ Major visual identity refresh, targeted realtime updates, performance & accessib
 
 ### Account Settings & Passwordless Auth
 
-- **Expanded Account Settings (`#203`):** Added editable email address (`PATCH /api/v1/users/me` with uniqueness validation), Role / Member Since badges, and a dedicated **Password & Sign-In** card (`POST /api/v1/users/me/password`) to change or set a local password with optional revocation of other active sessions.
+- **Expanded Account Settings (`#203`, `#206`):** Added editable email address (`PATCH /api/v1/users/me` with uniqueness validation), 1-click magic-link confirmation in the new inbox plus security notification in the previous inbox when instance email is enabled (`POST /api/v1/auth/email-change/confirm`), Role / Member Since badges, and a dedicated **Password & Sign-In** card (`POST /api/v1/users/me/password`) to change or set a local password with optional revocation of other active sessions.
 - **Passwordless Magic Link Login (`#203`, `#205`):** Added non-enumerable `POST /api/v1/auth/magic-link/request` and single-use `POST /api/v1/auth/magic-link/verify` endpoints backed by `auth_action_tokens` and `user_sessions` (strict RLS compliant), `magicLinkEnabled` on `/api/v1/auth/providers`, localized EN/IT magic-link emails, and automatic `?magicToken=` sign-in on `/login`.
 - **Clean Email Rendering (`#205`):** Switched email header logos from inline CID attachments to direct HTTPS `/icons/icon-192.png` (with HTML/CSS amber monogram fallback) so Gmail and other clients no longer display `oryven-logo.png` as an attachment pill.
 
