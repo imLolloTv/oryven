@@ -1055,6 +1055,12 @@ export const en = {
     emailPlaceholder: "you@example.com",
     emailHint:
       "Used for passwordless magic-link sign-in, password recovery, and account notifications.",
+    emailPendingBanner:
+      "Confirmation link sent to {{email}}. Click it within 30 minutes to complete the change — your current email stays active until confirmed.",
+    emailPendingToast: "Check {{email}} to confirm your new email address.",
+    emailConfirmingNotice: "Confirming your new email address…",
+    emailConfirmedToast: "Email address confirmed and updated to {{email}}.",
+    emailConfirmFailed: "This email confirmation link is invalid, expired, or already used.",
     memberSince: "Member since {{date}}",
     passwordCardTitle: "Password & Sign-In",
     passwordCardDesc:
