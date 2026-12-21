@@ -34,6 +34,7 @@ export const it: TranslationDictionary = {
   },
   common: {
     all: "Tutti",
+    copy: "Copia",
     movies: "Film",
     movie: "Film",
     tvShows: "Serie TV",

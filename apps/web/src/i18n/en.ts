@@ -32,6 +32,7 @@ export const en = {
   },
   common: {
     all: "All",
+    copy: "Copy",
     movies: "Movies",
     movie: "Movie",
     tvShows: "TV Shows",
