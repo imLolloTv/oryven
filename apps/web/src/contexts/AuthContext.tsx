@@ -52,9 +52,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setAuthError(null);
       try {
-        const [bootstrap, providers] = await Promise.all([
+        const [bootstrap, providers, meResult] = await Promise.all([
           apiClient.getBootstrapStatus(),
           apiClient.getAuthProviders().catch(() => null),
+          apiClient.getMe().then(
+            (data) => ({ ok: true as const, data }),
+            (err) => ({ ok: false as const, err }),
+          ),
         ]);
         setBootstrapStatus(bootstrap);
         setAuthProviders(providers);
@@ -65,15 +69,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        try {
-          const me = await apiClient.getMe();
-          setUser(me.user);
-          setSession(me.session);
+        if (meResult.ok) {
+          setUser(meResult.data.user);
+          setSession(meResult.data.session);
           setSessionExpired(false);
-          if (me.user.locale === "en" || me.user.locale === "it") {
-            setLocale(me.user.locale as SupportedLocale);
+          if (meResult.data.user.locale === "en" || meResult.data.user.locale === "it") {
+            setLocale(meResult.data.user.locale as SupportedLocale);
           }
-        } catch (err) {
+        } else {
+          const err = meResult.err;
           if (err instanceof OryvenApiError && (err.status === 401 || err.status === 403)) {
             setUser(null);
             setSession(null);
@@ -113,6 +117,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refreshAuth();
   }, [refreshAuth]);
 
+  useEffect(() => {
+    function handleExternalAuthChange() {
+      void refreshAuth({ silent: true });
+    }
+    window.addEventListener("oryven:auth-changed", handleExternalAuthChange);
+    return () => {
+      window.removeEventListener("oryven:auth-changed", handleExternalAuthChange);
+    };
+  }, [refreshAuth]);
+
   const setUserProfile = useCallback((updated: UserProfile) => {
     setUser(updated);
   }, []);
@@ -138,6 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setSession(null);
       setSessionExpired(false);
+      window.dispatchEvent(new CustomEvent("oryven:auth-logout"));
     }
   }, []);
 
@@ -152,6 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setSession(null);
       setSessionExpired(false);
+      window.dispatchEvent(new CustomEvent("oryven:auth-logout"));
     }
   }, []);
 

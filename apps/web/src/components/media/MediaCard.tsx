@@ -17,6 +17,7 @@ export interface MediaCardProps {
   inWatchlist?: boolean;
   isLocal?: boolean;
   progressPercent?: number | null;
+  priority?: boolean;
   onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   className?: string;
 }
@@ -41,6 +42,7 @@ export function MediaCard({
   inWatchlist,
   isLocal,
   progressPercent,
+  priority = false,
   onClick,
   className,
 }: MediaCardProps) {
@@ -77,6 +79,7 @@ export function MediaCard({
       onClick={onClick}
       className={cn(
         "group flex flex-col rounded-xl transition-transform duration-200 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
+        !priority && "media-card-cv",
         className,
       )}
     >
@@ -86,6 +89,7 @@ export function MediaCard({
             src={posterUrl}
             alt={title}
             mediaType={mediaType === "anime" ? "tv_show" : mediaType}
+            priority={priority}
           />
         </div>
 

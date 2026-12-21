@@ -373,6 +373,11 @@
   border-color: var(--oryven-border);
 }
 
+.media-card-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: 180px 320px;
+}
+
 .shelf-scroll {
   scrollbar-width: none;
 }

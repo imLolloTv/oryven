@@ -450,6 +450,7 @@ export function OverviewPage() {
                                 alt={item.title}
                                 mediaType="tv_show"
                                 size="compact"
+                                priority
                               />
                             </Link>
 
