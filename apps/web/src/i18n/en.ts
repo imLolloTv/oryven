@@ -1067,6 +1067,8 @@ export const en = {
     passwordCardTitle: "Password & Sign-In",
     passwordCardDesc:
       "Update your local password or set one if you previously signed in via OIDC or magic link.",
+    passwordNotSetNotice:
+      "This account does not have a local password yet (you sign in via OIDC or magic link). Set one below to also sign in with your username or email and password.",
     currentPasswordLabel: "Current password",
     currentPasswordPlaceholder: "Enter your current password",
     newPasswordLabel: "New password",

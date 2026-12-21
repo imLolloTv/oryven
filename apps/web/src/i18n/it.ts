@@ -1081,6 +1081,8 @@ export const it: TranslationDictionary = {
     passwordCardTitle: "Password e Accesso",
     passwordCardDesc:
       "Aggiorna la tua password locale oppure impostane una se accedi tramite OIDC o magic link.",
+    passwordNotSetNotice:
+      "Questo account non ha ancora una password locale (accedi tramite OIDC o magic link). Impostane una qui sotto per poter accedere anche con username/email e password.",
     currentPasswordLabel: "Password attuale",
     currentPasswordPlaceholder: "Inserisci la password attuale",
     newPasswordLabel: "Nuova password",
