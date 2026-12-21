@@ -66,7 +66,7 @@ import {
   mediaDetailPath,
   normalizeDisplayMediaType,
 } from "../lib/media.ts";
-import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
+import { type RealtimeBatch, useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 type ViewMode = "grid" | "list" | "table";
 type RatingFilter = "any" | "9" | "8" | "7" | "unrated";
@@ -273,9 +273,45 @@ export function LibraryPage() {
 
   useRealtimeRefresh(
     ["library", "activity"],
-    useCallback(() => {
-      void fetchLibrary(true);
-    }, [fetchLibrary]),
+    useCallback(
+      (batch: RealtimeBatch) => {
+        if (
+          !batch.resyncRequired &&
+          !batch.resources.has("activity") &&
+          batch.events.length > 0 &&
+          batch.events.every(
+            (ev) =>
+              ev.type === "library.item.updated" &&
+              typeof ev.payload?.libraryEntryId === "string" &&
+              statusFilter === "all" &&
+              !watchlistOnly,
+          )
+        ) {
+          setData((prev) => {
+            if (!prev) return prev;
+            let changed = false;
+            const nextItems = prev.items.map((entry) => {
+              const matchingEvent = batch.events.find(
+                (ev) => ev.payload?.libraryEntryId === entry.id,
+              );
+              if (!matchingEvent) return entry;
+              changed = true;
+              const p = matchingEvent.payload;
+              return {
+                ...entry,
+                ...(typeof p.status === "string" ? { status: p.status as LibraryStatus } : {}),
+                ...(typeof p.inWatchlist === "boolean" ? { inWatchlist: p.inWatchlist } : {}),
+                ...(typeof p.rating === "number" || p.rating === null ? { rating: p.rating } : {}),
+              };
+            });
+            return changed ? { ...prev, items: nextItems } : prev;
+          });
+          return;
+        }
+        void fetchLibrary(true);
+      },
+      [fetchLibrary, statusFilter, watchlistOnly],
+    ),
   );
 
   useEffect(() => {
