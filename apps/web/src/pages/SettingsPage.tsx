@@ -66,6 +66,14 @@ const API_KEY_SCOPES = [
   "collections:write",
 ] as const;
 
+const REVOKED_KEY_AUTO_HIDE_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+function isArchivedRevokedKey(item: PersonalApiKeyItem): boolean {
+  if (!item.revokedAt) return false;
+  const revokedMs = new Date(item.revokedAt).getTime();
+  return Number.isFinite(revokedMs) && Date.now() - revokedMs >= REVOKED_KEY_AUTO_HIDE_MS;
+}
+
 export function SettingsPage() {
   const { user, setUserProfile, markSessionExpired, logoutAll } = useAuth();
   const { locale, setLocale, t } = useI18n();
@@ -120,6 +128,7 @@ export function SettingsPage() {
   // Personal API Keys state (#14)
   const [apiKeys, setApiKeys] = useState<PersonalApiKeyItem[]>([]);
   const [loadingKeys, setLoadingKeys] = useState(false);
+  const [showArchivedRevokedKeys, setShowArchivedRevokedKeys] = useState(false);
   const [newKeyName, setNewKeyName] = useState("");
   const [newKeyScopes, setNewKeyScopes] = useState<string[]>(["library:read", "activity:read"]);
   const [creatingKey, setCreatingKey] = useState(false);
@@ -182,7 +191,7 @@ export function SettingsPage() {
       credentials: "include",
     });
     if (res.ok) {
-      notify("API key revoked.", "info");
+      notify(t("settings.apiKeyRevokedToast"), "info");
       await loadApiKeys();
     }
   };
@@ -798,11 +807,11 @@ export function SettingsPage() {
                         variant="secondary"
                         onClick={() => {
                           void navigator.clipboard.writeText(latestCreatedToken);
-                          notify("API key copied to clipboard.", "success");
+                          notify(t("settings.apiKeyCopiedToast"), "success");
                         }}
                       >
                         <Copy className="h-3.5 w-3.5" />
-                        Copy
+                        {t("common.copy")}
                       </Button>
                     </div>
                   )}
@@ -810,52 +819,101 @@ export function SettingsPage() {
                   {loadingKeys ? (
                     <Skeleton className="h-16 w-full rounded-xl" />
                   ) : apiKeys.length === 0 ? (
-                    <p className="text-xs text-ink-secondary">No personal API keys created yet.</p>
+                    <p className="text-xs text-ink-secondary">{t("settings.apiKeysEmpty")}</p>
                   ) : (
-                    <ul className="space-y-2.5">
-                      {apiKeys.map((item) => (
-                        <li
-                          key={item.id}
-                          className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 text-xs sm:flex-row sm:items-center"
-                        >
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-ink">{item.name}</span>
-                              <code className="text-ink-secondary">{item.keyPrefix}…</code>
-                              {item.revokedAt ? (
-                                <Badge variant="danger">Revoked</Badge>
-                              ) : (
-                                <Badge variant="success">Active</Badge>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap gap-1">
-                              {item.scopes.map((s) => (
-                                <Badge key={s} variant="neutral">
-                                  {s}
-                                </Badge>
-                              ))}
-                            </div>
-                            <div className="text-[11px] text-ink-muted tabular-nums">
-                              Created {new Date(item.createdAt).toLocaleDateString()}
-                              {item.lastUsedAt
-                                ? ` · Last used ${new Date(item.lastUsedAt).toLocaleString()}`
-                                : " · Never used"}
-                            </div>
-                          </div>
+                    (() => {
+                      const archivedRevoked = apiKeys.filter(isArchivedRevokedKey);
+                      const displayedKeys = showArchivedRevokedKeys
+                        ? apiKeys
+                        : apiKeys.filter((item) => !isArchivedRevokedKey(item));
+                      return (
+                        <div className="space-y-3">
+                          {displayedKeys.length === 0 ? (
+                            <p className="text-xs text-ink-secondary">
+                              {t("settings.apiKeysEmpty")}
+                            </p>
+                          ) : (
+                            <ul className="space-y-2.5">
+                              {displayedKeys.map((item) => (
+                                <li
+                                  key={item.id}
+                                  className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 text-xs sm:flex-row sm:items-center"
+                                >
+                                  <div className="space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-semibold text-ink">{item.name}</span>
+                                      <code className="text-ink-secondary">{item.keyPrefix}…</code>
+                                      {item.revokedAt ? (
+                                        <Badge variant="danger">
+                                          {t("settings.apiKeyStatusRevoked")}
+                                        </Badge>
+                                      ) : (
+                                        <Badge variant="success">
+                                          {t("settings.apiKeyStatusActive")}
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1">
+                                      {item.scopes.map((s) => (
+                                        <Badge key={s} variant="neutral">
+                                          {s}
+                                        </Badge>
+                                      ))}
+                                    </div>
+                                    <div className="text-[11px] text-ink-muted tabular-nums">
+                                      {t("settings.apiKeyCreatedOn", {
+                                        date: new Date(item.createdAt).toLocaleDateString(),
+                                      })}
+                                      {" · "}
+                                      {item.lastUsedAt
+                                        ? t("settings.apiKeyLastUsed", {
+                                            date: new Date(item.lastUsedAt).toLocaleString(),
+                                          })
+                                        : t("settings.apiKeyNeverUsed")}
+                                      {item.revokedAt
+                                        ? ` · ${t("settings.apiKeyRevokedOn", {
+                                            date: new Date(item.revokedAt).toLocaleDateString(),
+                                          })}`
+                                        : ""}
+                                    </div>
+                                  </div>
 
-                          {!item.revokedAt && (
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              onClick={() => setPendingRevokeKey({ id: item.id, name: item.name })}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Revoke
-                            </Button>
+                                  {!item.revokedAt && (
+                                    <Button
+                                      size="sm"
+                                      variant="danger"
+                                      onClick={() =>
+                                        setPendingRevokeKey({ id: item.id, name: item.name })
+                                      }
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                      {t("settings.revoke")}
+                                    </Button>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
                           )}
-                        </li>
-                      ))}
-                    </ul>
+
+                          {archivedRevoked.length > 0 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-ink-muted">
+                              <span>{t("settings.apiKeyAutoHideHint")}</span>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setShowArchivedRevokedKeys((prev) => !prev)}
+                              >
+                                {showArchivedRevokedKeys
+                                  ? t("settings.apiKeyHideOlderRevoked")
+                                  : t("settings.apiKeyShowOlderRevoked", {
+                                      count: archivedRevoked.length,
+                                    })}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
                   )}
                 </CardContent>
               </Card>
@@ -863,13 +921,8 @@ export function SettingsPage() {
               {/* Connected Apps, OAuth & MCP Integration (#14) */}
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">
-                    Connected Apps, OAuth &amp; MCP Clients
-                  </CardTitle>
-                  <CardDescription>
-                    Connect external scripts, importer plugins, or MCP assistants to your Oryven
-                    account using a scoped Personal API Key above.
-                  </CardDescription>
+                  <CardTitle className="text-base">{t("settings.connectedAppsTitle")}</CardTitle>
+                  <CardDescription>{t("settings.connectedAppsDesc")}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 text-xs text-ink-secondary">
                   <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 font-mono text-[11px] text-ink">
@@ -881,10 +934,7 @@ export function SettingsPage() {
                     </div>
                     <div>Header: Authorization: Bearer ory_pat_&lt;your-personal-key&gt;</div>
                   </div>
-                  <p className="text-ink-muted">
-                    Every Personal API Key is strictly isolated to your personal account and can be
-                    revoked immediately at any time.
-                  </p>
+                  <p className="text-ink-muted">{t("settings.connectedAppsNote")}</p>
                 </CardContent>
               </Card>
             </div>
