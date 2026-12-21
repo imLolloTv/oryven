@@ -549,7 +549,7 @@ export function PublicProfilePage() {
                           />
                         ) : (
                           <div className="flex h-full items-center justify-center text-[10px] text-ink-muted">
-                            â€”
+                            —
                           </div>
                         )}
                       </div>
@@ -632,37 +632,39 @@ export function PublicProfilePage() {
             </div>
           ))}
 
-        {/* Compact Section Visibility Overview */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">{t("profile.sectionVisibilityTitle")}</CardTitle>
-            <CardDescription>
-              {t("profile.sectionVisibilityDesc", { username: member.username })}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-              {sectionItems.map((sec) => (
-                <div
-                  key={sec.key}
-                  className="flex items-center justify-between rounded-lg border border-ink/[0.08] bg-canvas-subtle px-3 py-2 text-xs"
-                >
-                  <span className="flex items-center gap-2 text-ink">
-                    {sec.visible ? (
-                      <Eye className="h-3.5 w-3.5 text-state-emerald" />
-                    ) : (
-                      <EyeOff className="h-3.5 w-3.5 text-ink-muted" />
-                    )}
-                    {sec.label}
-                  </span>
-                  <Badge variant={sec.visible ? "success" : "neutral"}>
-                    {sec.visible ? "Shared" : "Private"}
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        {/* Compact Section Visibility Overview (only visible to profile owner) */}
+        {isSelf && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">{t("profile.sectionVisibilityTitle")}</CardTitle>
+              <CardDescription>
+                {t("profile.sectionVisibilityDesc", { username: member.username })}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                {sectionItems.map((sec) => (
+                  <div
+                    key={sec.key}
+                    className="flex items-center justify-between rounded-lg border border-ink/[0.08] bg-canvas-subtle px-3 py-2 text-xs"
+                  >
+                    <span className="flex items-center gap-2 text-ink">
+                      {sec.visible ? (
+                        <Eye className="h-3.5 w-3.5 text-state-emerald" />
+                      ) : (
+                        <EyeOff className="h-3.5 w-3.5 text-ink-muted" />
+                      )}
+                      {sec.label}
+                    </span>
+                    <Badge variant={sec.visible ? "success" : "neutral"}>
+                      {sec.visible ? "Shared" : "Private"}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
       <ReportDialog
         open={reportOpen}
