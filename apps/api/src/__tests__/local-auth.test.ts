@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { ensureInstanceBootstrapState } from "../modules/auth/bootstrap.ts";
 import type { OidcProviderClient } from "../modules/auth/oidc.ts";
+import { createAuthActionToken } from "../modules/email/service.ts";
 
 const OWNER_DATABASE_URL =
   process.env.DATABASE_MIGRATE_URL ??
@@ -275,5 +276,79 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
       body: JSON.stringify({ identifier: "waiting_user", password: "UserPassword123!" }),
     });
     expect(approvedLogin.status).toBe(200);
+
+    // 7. Passwordless magic-link flow under strict PostgreSQL RLS (oryven_app)
+    const userCookie = extractSessionCookie(approvedLogin);
+    const updateEmailRes = await app.request("/api/v1/users/me", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: userCookie,
+      },
+      body: JSON.stringify({ email: "waiting_user@example.test" }),
+    });
+    expect(updateEmailRes.status).toBe(200);
+
+    const magicReq = await app.request("/api/v1/auth/magic-link/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ email: "waiting_user@example.test" }),
+    });
+    expect(magicReq.status).toBe(200);
+
+    const { rawToken: magicToken } = await createAuthActionToken(
+      appConn.db,
+      pendingBody.user.id,
+      "magic_login",
+      15,
+    );
+    const magicVerify = await app.request("/api/v1/auth/magic-link/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: magicToken }),
+    });
+    expect(magicVerify.status).toBe(200);
+    const magicCookie = extractSessionCookie(magicVerify);
+
+    const meViaMagic = await app.request("/api/v1/auth/me", {
+      headers: { Cookie: magicCookie },
+    });
+    expect(meViaMagic.status).toBe(200);
+
+    // Single-use token cannot be replayed
+    const replayVerify = await app.request("/api/v1/auth/magic-link/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: magicToken }),
+    });
+    expect(replayVerify.status).toBe(401);
+
+    // 8. Change password + revoke other sessions under strict RLS
+    const changePw = await app.request("/api/v1/users/me/password", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: magicCookie,
+      },
+      body: JSON.stringify({
+        currentPassword: "UserPassword123!",
+        newPassword: "UpdatedPassword456!",
+        revokeOtherSessions: true,
+      }),
+    });
+    expect(changePw.status).toBe(200);
+
+    // Old session revoked, current magic session stays valid
+    const oldSessionCheck = await app.request("/api/v1/auth/me", {
+      headers: { Cookie: userCookie },
+    });
+    expect(oldSessionCheck.status).toBe(401);
+
+    const currentSessionCheck = await app.request("/api/v1/auth/me", {
+      headers: { Cookie: magicCookie },
+    });
+    expect(currentSessionCheck.status).toBe(200);
   });
 });

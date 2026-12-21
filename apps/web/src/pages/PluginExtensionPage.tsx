@@ -217,7 +217,7 @@ export function PluginExtensionPage() {
             onLoad={bundledSrc ? handleIframeLoad : undefined}
             sandbox={
               bundledSrc
-                ? "allow-scripts allow-forms allow-same-origin allow-top-navigation-by-user-activation"
+                ? "allow-scripts allow-forms allow-same-origin allow-downloads allow-top-navigation-by-user-activation"
                 : "allow-scripts allow-forms"
             }
             referrerPolicy="no-referrer"

@@ -81,7 +81,7 @@ export interface EmailSendResult {
 export async function createAuthActionToken(
   db: OryvenDatabase,
   userId: string,
-  purpose: "password_reset" | "email_verify",
+  purpose: "password_reset" | "email_verify" | "magic_login",
   ttlMinutes = 30,
 ): Promise<{ rawToken: string; expiresAt: Date }> {
   const rawToken = generateRandomToken(32);
@@ -101,7 +101,7 @@ export async function createAuthActionToken(
 export async function consumeAuthActionToken(
   db: OryvenDatabase,
   rawToken: string,
-  purpose: "password_reset" | "email_verify",
+  purpose: "password_reset" | "email_verify" | "magic_login",
 ): Promise<{ userId: string } | null> {
   const trimmed = rawToken.trim();
   if (trimmed.length < 16) return null;

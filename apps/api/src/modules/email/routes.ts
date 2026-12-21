@@ -1,11 +1,19 @@
 import { type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Logger } from "@oryven/config";
-import { instanceEmailSettings, type OryvenDatabase, userSessions, users } from "@oryven/database";
+import {
+  instanceEmailSettings,
+  type OryvenDatabase,
+  userSessions,
+  users,
+  withSystemBypassRls,
+} from "@oryven/database";
 import { eq, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
+import { setCookie } from "hono/cookie";
 import type { AppEnv } from "../../types.ts";
 import { extractRequestIp, recordAuditLog } from "../audit/service.ts";
-import { hashPassword } from "../auth/crypto.ts";
+import { generateRandomToken, hashPassword, sha256Hex } from "../auth/crypto.ts";
+import { toUserProfileDto } from "../auth/routes.ts";
 import { requireRole } from "../authorization/middleware.ts";
 import {
   consumeAuthActionToken,
@@ -20,6 +28,9 @@ export interface EmailRoutesDeps {
   logger: Logger;
   appUrl: string;
   requireAuth: MiddlewareHandler<AppEnv>;
+  sessionCookieName?: string;
+  sessionCookieSecure?: boolean;
+  sessionTtlSeconds?: number;
 }
 
 const updateEmailSettingsSchema = z
@@ -443,8 +454,10 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       .update(users)
       .set({ passwordHash, updatedAt: new Date() })
       .where(eq(users.id, consumed.userId));
-    // Revoke existing sessions on password reset
-    await deps.db.delete(userSessions).where(eq(userSessions.userId, consumed.userId));
+    // Revoke existing sessions on password reset (user_sessions has FORCE RLS)
+    await withSystemBypassRls(deps.db, async (tx) => {
+      await tx.delete(userSessions).where(eq(userSessions.userId, consumed.userId));
+    });
 
     void recordAuditLog(deps.db, {
       category: "auth",
@@ -458,5 +471,142 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
     });
 
     return c.json({ ok: true }, 200);
+  });
+
+  // ── Passwordless Magic Link Login Endpoints ────────────────────────────────
+  app.post("/api/v1/auth/magic-link/request", async (c) => {
+    const raw = (await c.req.json().catch(() => ({}))) as { email?: string; locale?: string };
+    const email = raw.email?.trim().toLowerCase();
+    if (email?.includes("@")) {
+      const [user] = await deps.db
+        .select()
+        .from(users)
+        .where(sql`LOWER(${users.email}) = ${email}`)
+        .limit(1);
+
+      if (user?.isActive && user.approvalStatus === "approved") {
+        const { rawToken } = await createAuthActionToken(deps.db, user.id, "magic_login", 15);
+        const loginUrl = `${deps.appUrl.replace(/\/+$/, "")}/login?magicToken=${encodeURIComponent(rawToken)}`;
+        const effectiveLocale = await resolveEffectiveLocale(
+          deps.db,
+          user.locale,
+          raw.locale ?? c.req.header("accept-language"),
+        );
+        const rendered = renderLocalizedEmail(
+          { kind: "magic_login", loginUrl, expiresMinutes: 15, appUrl: deps.appUrl },
+          effectiveLocale,
+        );
+        void sendInstanceEmail(deps.db, deps.logger, { to: email, ...rendered }).catch(
+          () => undefined,
+        );
+        void recordAuditLog(deps.db, {
+          category: "auth",
+          action: "auth.magic_link.requested",
+          actorUserId: user.id,
+          actorUsername: user.username,
+          targetType: "user",
+          targetId: user.id,
+          message: `Passwordless magic link requested for @${user.username}`,
+          ipAddress: extractRequestIp(c),
+          requestId: c.get("requestId"),
+        });
+      }
+    }
+
+    // Always return identical 200 response to prevent account enumeration
+    return c.json(
+      {
+        ok: true,
+        message: "If an account with that email exists, a sign-in link has been sent.",
+      },
+      200,
+    );
+  });
+
+  app.post("/api/v1/auth/magic-link/verify", async (c) => {
+    const raw = (await c.req.json().catch(() => ({}))) as { token?: string };
+    const token = raw.token?.trim() ?? "";
+
+    if (token.length < 16) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Invalid or missing magic sign-in token",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const consumed = await consumeAuthActionToken(deps.db, token, "magic_login");
+    if (!consumed) {
+      return c.json(
+        {
+          error: {
+            code: "UNAUTHORIZED" as const,
+            message: "Sign-in link is invalid, expired, or has already been used",
+            requestId: c.get("requestId"),
+          },
+        },
+        401,
+      );
+    }
+
+    const [user] = await deps.db.select().from(users).where(eq(users.id, consumed.userId)).limit(1);
+
+    if (!user || !user.isActive || user.approvalStatus !== "approved") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message: "Account is inactive or pending administrator approval",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+
+    const ipAddress = extractRequestIp(c) ?? null;
+    const rawSessionToken = generateRandomToken(32);
+    const tokenHash = await sha256Hex(rawSessionToken);
+    const ttlSeconds = deps.sessionTtlSeconds ?? 60 * 60 * 24 * 30;
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+
+    await withSystemBypassRls(deps.db, async (tx) => {
+      await tx.insert(userSessions).values({
+        userId: user.id,
+        tokenHash,
+        userAgent: c.req.header("user-agent") ?? null,
+        ipAddress,
+        expiresAt,
+        lastSeenAt: new Date(),
+      });
+    });
+
+    setCookie(c, deps.sessionCookieName ?? "oryven_session", rawSessionToken, {
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/",
+      secure: deps.sessionCookieSecure ?? false,
+      expires: expiresAt,
+    });
+
+    void recordAuditLog(deps.db, {
+      category: "auth",
+      action: "auth.login",
+      actorUserId: user.id,
+      actorUsername: user.username,
+      targetType: "user",
+      targetId: user.id,
+      message: `User @${user.username} signed in (magic_link)`,
+      metadata: { method: "magic_link" },
+      ipAddress,
+      requestId: c.get("requestId"),
+    });
+
+    return c.json({ user: toUserProfileDto(user), pendingApproval: false }, 200);
   });
 }
