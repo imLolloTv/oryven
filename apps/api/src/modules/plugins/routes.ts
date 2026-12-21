@@ -38,7 +38,11 @@ import {
   validatePluginBundleAssets,
 } from "./installer.ts";
 import { createPluginStorageApi, dispatchPluginCustomRoute } from "./runtime.ts";
-import { ORYVEN_PLUGIN_THEME_CSS, ORYVEN_PLUGIN_UI_KIT_JS } from "./theme.ts";
+import {
+  ORYVEN_PLUGIN_FONTS_CSS,
+  ORYVEN_PLUGIN_THEME_CSS,
+  ORYVEN_PLUGIN_UI_KIT_JS,
+} from "./theme.ts";
 import {
   checkAllGitHubPluginUpdates,
   getStoredGitHubSettings,
@@ -97,6 +101,12 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       /\/api\/v1\/plugins\/theme\.css(?=["'])/g,
       `/api/v1/plugins/theme.css?v=${uiKitBootVersion}`,
     );
+    if (!html.includes("data-oryven-fonts")) {
+      const fontStyleTag = `<style data-oryven-fonts>${ORYVEN_PLUGIN_FONTS_CSS}\n:root { --oy-font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }\nhtml, body, button, input, select, textarea { font-family: var(--oy-font-sans); }</style>`;
+      html = html.includes("</head>")
+        ? html.replace("</head>", `${fontStyleTag}</head>`)
+        : `${fontStyleTag}${html}`;
+    }
     if (!html.includes("/api/v1/plugins/ui-kit.js")) {
       const injectTag = `<script src="/api/v1/plugins/ui-kit.js?v=${uiKitBootVersion}" defer></script>`;
       html = html.includes("</body>")
