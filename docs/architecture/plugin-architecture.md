@@ -82,6 +82,8 @@ Both placements receive the same contextual bindings: `context.mediaType` (`movi
 
 Declarative buttons may set `iconPath` to a safe relative path for a decorative icon bundled in the plugin archive (for example, `ui/logo.svg`). Oryven serves that asset through the plugin asset endpoint and renders it at a consistent size beside the button label. The button label remains the accessible name; the image is treated as decorative.
 
+Set `adminOnly: true` on an extension that should only appear for administrators and owners, such as a plugin configuration page. The API omits that extension from the UI extension list for other users.
+
 Example manifest fragment:
 
 ```json

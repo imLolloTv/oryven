@@ -629,6 +629,8 @@ export const it: TranslationDictionary = {
       "I plugin con permesso ui.register approvato compaiono qui con il proprio spazio dedicato.",
     manageInAdmin: "Gestisci plugin in Admin",
     openAction: "Apri",
+    linkConfigurationLoading: "Impostazioni del plugin in caricamento. Riprova tra un momento.",
+    linkConfigurationMissing: "Configura questo plugin prima di aprire il collegamento.",
     importHistoryTitle: "Cronologia importazioni",
     importHistoryDesc:
       "Importazioni idempotenti eseguite dai plugin di importazione installati per il tuo account.",
