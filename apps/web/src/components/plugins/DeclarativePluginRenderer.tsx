@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 
 export interface DeclarativePluginRendererProps {
   pluginId: string;
@@ -65,6 +66,19 @@ function interpolateTemplate(
   });
 }
 
+function hasMissingConfigBinding(template: string, config: Record<string, unknown>): boolean {
+  const bindings = template.matchAll(/\{\{\s*(config\.[A-Za-z0-9_.-]+)\s*\}\}/g);
+  for (const match of bindings) {
+    const binding = match[1];
+    if (!binding) continue;
+    const value = getByPath({ config }, binding);
+    if (value === undefined || value === null || (typeof value === "string" && !value.trim())) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function resolveRoutePath(
   pluginId: string,
   rawPath: string,
@@ -91,6 +105,7 @@ export function DeclarativePluginRenderer({
   context = {},
 }: DeclarativePluginRendererProps) {
   const { notify } = useToast();
+  const { t } = useI18n();
   const [configState, setConfigState] = useState<Record<string, unknown>>({});
   const [localState, setLocalState] = useState<Record<string, unknown>>({});
   const [dataState, setDataState] = useState<Record<string, unknown>>({});
@@ -170,6 +185,14 @@ export function DeclarativePluginRenderer({
     }
 
     if (action.type === "link") {
+      if (loading) {
+        notify(t("plugins.linkConfigurationLoading"), "info");
+        return;
+      }
+      if (hasMissingConfigBinding(action.href, configState)) {
+        notify(t("plugins.linkConfigurationMissing"), "error");
+        return;
+      }
       const href = interpolateTemplate(action.href, scope);
       if (href.startsWith("https://")) {
         window.open(href, "_blank", "noopener,noreferrer");

@@ -617,6 +617,8 @@ export const en = {
       "Plugins with approved ui.register permissions appear here with their own dedicated workspace.",
     manageInAdmin: "Manage Plugins in Admin",
     openAction: "Open",
+    linkConfigurationLoading: "Plugin settings are still loading. Try again in a moment.",
+    linkConfigurationMissing: "Configure this plugin before opening its link.",
     importHistoryTitle: "Import History",
     importHistoryDesc:
       "Idempotent import runs executed by installed importer plugins for your account.",
