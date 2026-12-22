@@ -5,14 +5,17 @@ import type { TmdbAdapterClient } from "../tmdb.ts";
 
 describe("MoviesService discovery pagination", () => {
   it("fills a grid page from short provider pages and resumes without overlap", async () => {
-    const getTrending = vi.fn(async (query: { page?: number }) => {
+    const getTrending = vi.fn(async function (
+      this: { attribution: string },
+      query: { page?: number },
+    ) {
       const page = query.page ?? 1;
       const items = Array.from({ length: 13 }, (_, index) => {
         const id = String((page - 1) * 13 + index + 1);
         return {
           tmdbId: id,
           mediaType: "movie" as const,
-          title: `Title ${id}`,
+          title: `${this.attribution} Title ${id}`,
           originalTitle: null,
           overview: null,
           releaseDate: null,
@@ -31,6 +34,7 @@ describe("MoviesService discovery pagination", () => {
 
     const firstPage = await service.getTrendingDiscover({ type: "movie", page: 1, pageSize: 21 });
     expect(firstPage.items).toHaveLength(21);
+    expect(firstPage.items[0]?.title).toBe("TMDB Title 1");
     expect(firstPage.pagination).toMatchObject({
       page: 1,
       pageSize: 21,

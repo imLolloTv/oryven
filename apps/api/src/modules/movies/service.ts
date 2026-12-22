@@ -404,11 +404,15 @@ export class MoviesService {
 
     const fetchTrendingSource = async (page: number) => {
       if (query.type !== "all") {
-        return getTrending({ type: query.type, page, language: query.language });
+        return getTrending.call(this.tmdb, {
+          type: query.type,
+          page,
+          language: query.language,
+        });
       }
       const [movies, shows] = await Promise.all([
-        getTrending({ type: "movie", page, language: query.language }),
-        getTrending({ type: "tv_show", page, language: query.language }),
+        getTrending.call(this.tmdb, { type: "movie", page, language: query.language }),
+        getTrending.call(this.tmdb, { type: "tv_show", page, language: query.language }),
       ]);
       return {
         items: [...movies.items, ...shows.items].sort(
