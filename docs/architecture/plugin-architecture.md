@@ -63,12 +63,44 @@ Core mutations write domain records and an `event_outbox` row inside the **same 
 Plugins cannot inject arbitrary DOM scripts into the frontend. Instead, they declare extensions targeting official slots:
 
 - `settings.page`
+- `media.detail.actions`
 - `media.detail.section`
 - `dashboard.widget`
 - `media.context.action`
 - `navigation.item`
 
-In Milestone 3–4, these slots will render either schema-driven declarative UI cards or sandboxed `iframe` views speaking a strict `postMessage` theme/context protocol aligned with Oryven's dark/violet design tokens.
+Slots render schema-driven declarative UI or sandboxed `iframe` views using Oryven's design system and a strict `postMessage` theme/context protocol.
+
+### Media detail placements
+
+Media detail extensions can choose between two reusable placements:
+
+- `media.detail.actions` renders compact plugin actions in the hero action row, alongside Oryven's built-in actions. Use it for a focused button or a small set of controls that act on the currently viewed title.
+- `media.detail.section` renders a full-width section below the main media details. Use it for richer plugin UI, cards, and supporting information.
+
+Both placements receive the same contextual bindings: `context.mediaType` (`movie` or `tv`), `context.tmdbId`, `context.mediaId`, `context.title`, `context.locale`, and `context.extensionId`. Declarative extensions can reference these in labels, values, and action URLs. The action placement supports both declarative UI and sandboxed entry-point views; entry-point views start at a compact height and can request resizing through the existing `oryven:resize` message protocol.
+
+Example manifest fragment:
+
+```json
+{
+  "id": "open-in-catalog",
+  "point": "media.detail.actions",
+  "title": "Open in Catalog",
+  "declarativeUi": {
+    "schemaVersion": 1,
+    "root": {
+      "type": "button",
+      "label": "Open in Catalog",
+      "action": {
+        "type": "link",
+        "href": "https://catalog.example/{{context.mediaType}}/{{context.tmdbId}}",
+        "external": true
+      }
+    }
+  }
+}
+```
 
 ## 6. First-Party Reference Plugin: `oryven-plugin-streamvault`
 

@@ -5,6 +5,7 @@ import { pluginPermissionSchema } from "./permissions.ts";
 
 export const PLUGIN_UI_EXTENSION_POINTS = [
   "settings.page",
+  "media.detail.actions",
   "media.detail.section",
   "dashboard.widget",
   "media.context.action",
