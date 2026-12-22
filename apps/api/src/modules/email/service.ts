@@ -104,7 +104,21 @@ export async function createAuthActionToken(
   const rawToken = generateRandomToken(32);
   const hashInput = binding ? `${rawToken}:${binding}` : rawToken;
   const tokenHash = await sha256Hex(hashInput);
-  const expiresAt = new Date(Date.now() + ttlMinutes * 60_000);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
+
+  // Invalidate any previous unconsumed tokens of the same purpose for this user
+  // so only the latest issued link remains valid.
+  await db
+    .update(authActionTokens)
+    .set({ consumedAt: now })
+    .where(
+      and(
+        eq(authActionTokens.userId, userId),
+        eq(authActionTokens.purpose, purpose),
+        isNull(authActionTokens.consumedAt),
+      ),
+    );
 
   await db.insert(authActionTokens).values({
     userId,
@@ -114,6 +128,16 @@ export async function createAuthActionToken(
   });
 
   return { rawToken, expiresAt };
+}
+
+export async function invalidateUserAuthActionTokens(
+  db: OryvenDatabase,
+  userId: string,
+): Promise<void> {
+  await db
+    .update(authActionTokens)
+    .set({ consumedAt: new Date() })
+    .where(and(eq(authActionTokens.userId, userId), isNull(authActionTokens.consumedAt)));
 }
 
 export async function consumeAuthActionToken(
