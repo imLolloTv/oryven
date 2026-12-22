@@ -72,6 +72,16 @@ type ViewMode = "grid" | "list" | "table";
 type RatingFilter = "any" | "9" | "8" | "7" | "unrated";
 
 const VIEW_STORAGE_KEY = "oryven.library.view";
+const STANDARD_LIBRARY_PAGE_SIZE = 24;
+
+function getLibraryGridColumns(width: number): number {
+  if (width >= 1536) return 7;
+  if (width >= 1280) return 6;
+  if (width >= 1024) return 5;
+  if (width >= 768) return 4;
+  if (width >= 640) return 3;
+  return 2;
+}
 
 function parseMediaTypeFilter(raw: string | null): MediaType | "all" {
   if (raw === "movie" || raw === "tv_show") {
@@ -142,6 +152,14 @@ export function LibraryPage() {
     }
     return "grid";
   });
+  const [gridColumns, setGridColumns] = useState(() => getLibraryGridColumns(window.innerWidth));
+  const pageSize = useMemo(
+    () =>
+      viewMode === "grid"
+        ? Math.ceil(STANDARD_LIBRARY_PAGE_SIZE / gridColumns) * gridColumns
+        : STANDARD_LIBRARY_PAGE_SIZE,
+    [gridColumns, viewMode],
+  );
 
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -149,6 +167,20 @@ export function LibraryPage() {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [batchCollectionId, setBatchCollectionId] = useState("");
+  const previousPageSizeRef = useRef(pageSize);
+
+  useEffect(() => {
+    const updateColumns = () => setGridColumns(getLibraryGridColumns(window.innerWidth));
+    window.addEventListener("resize", updateColumns);
+    return () => window.removeEventListener("resize", updateColumns);
+  }, []);
+
+  useEffect(() => {
+    if (previousPageSizeRef.current !== pageSize) {
+      previousPageSizeRef.current = pageSize;
+      setPage(1);
+    }
+  }, [pageSize]);
 
   const [data, setData] = useState<PaginatedLibraryResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -226,7 +258,7 @@ export function LibraryPage() {
       try {
         const response = await apiClient.listLibrary({
           page,
-          pageSize: 24,
+          pageSize,
           mediaType: mediaTypeFilter === "all" ? undefined : mediaTypeFilter,
           status: statusFilter === "all" ? undefined : statusFilter,
           inWatchlist: watchlistOnly ? true : undefined,
@@ -256,6 +288,7 @@ export function LibraryPage() {
     },
     [
       page,
+      pageSize,
       mediaTypeFilter,
       statusFilter,
       watchlistOnly,
