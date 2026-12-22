@@ -285,7 +285,8 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
 
     // 7. Passwordless magic-link flow under strict PostgreSQL RLS (oryven_app)
     const userCookie = extractSessionCookie(approvedLogin);
-    const updateEmailRes = await app.request("/api/v1/users/me", {
+    // Changing email without currentPassword is rejected even when instance email is disabled
+    const updateEmailMissingPw = await app.request("/api/v1/users/me", {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -293,6 +294,20 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
         Cookie: userCookie,
       },
       body: JSON.stringify({ email: "waiting_user@example.test" }),
+    });
+    expect(updateEmailMissingPw.status).toBe(400);
+
+    const updateEmailRes = await app.request("/api/v1/users/me", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: userCookie,
+      },
+      body: JSON.stringify({
+        email: "waiting_user@example.test",
+        currentPassword: "UserPassword123!",
+      }),
     });
     expect(updateEmailRes.status).toBe(200);
 
@@ -303,12 +318,26 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
     });
     expect(magicReq.status).toBe(200);
 
+    // Issuing a newer magic token invalidates any previous unconsumed magic token
+    const { rawToken: olderMagicToken } = await createAuthActionToken(
+      appConn.db,
+      pendingBody.user.id,
+      "magic_login",
+      15,
+    );
     const { rawToken: magicToken } = await createAuthActionToken(
       appConn.db,
       pendingBody.user.id,
       "magic_login",
       15,
     );
+    const olderVerify = await app.request("/api/v1/auth/magic-link/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: olderMagicToken }),
+    });
+    expect(olderVerify.status).toBe(401);
+
     const magicVerify = await app.request("/api/v1/auth/magic-link/verify", {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
@@ -330,7 +359,13 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
     });
     expect(replayVerify.status).toBe(401);
 
-    // 8. Change password + revoke other sessions under strict RLS
+    // 8. Change password + revoke other sessions + invalidate pending magic tokens under strict RLS
+    const { rawToken: preChangeMagicToken } = await createAuthActionToken(
+      appConn.db,
+      pendingBody.user.id,
+      "magic_login",
+      15,
+    );
     const changePw = await app.request("/api/v1/users/me/password", {
       method: "POST",
       headers: {
@@ -345,6 +380,14 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
       }),
     });
     expect(changePw.status).toBe(200);
+
+    // Pending magic token issued before password change is now invalidated
+    const postChangeMagicVerify = await app.request("/api/v1/auth/magic-link/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: preChangeMagicToken }),
+    });
+    expect(postChangeMagicVerify.status).toBe(401);
 
     // Old session revoked, current magic session stays valid
     const oldSessionCheck = await app.request("/api/v1/auth/me", {

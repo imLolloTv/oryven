@@ -140,7 +140,7 @@ export function ActivityHeatmapCard({
   };
 
   return (
-    <Card>
+    <Card className="min-w-0 overflow-hidden">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -203,13 +203,13 @@ export function ActivityHeatmapCard({
           </div>
         </div>
 
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2">
           <div
             ref={scrollContainerRef}
             role="img"
             aria-label={`Activity heatmap over the past 52 weeks: ${stats.activeDays} active days, ${stats.totalHours} hours logged, longest streak ${stats.longestStreak} days.`}
             onMouseLeave={() => setHoveredDay(null)}
-            className="overflow-x-auto pb-1"
+            className="max-w-full overflow-x-auto pb-1"
           >
             <div className="inline-grid grid-flow-col gap-1">
               {stats.weeks.map((week, wIdx) => (

@@ -984,26 +984,23 @@ export class AuthService {
       let consumedInvite = false;
 
       if (inviteTokenHash) {
-        const invites = await tx
-          .select()
-          .from(registrationInvites)
-          .where(eq(registrationInvites.tokenHash, inviteTokenHash))
-          .limit(1);
-        const inv = invites[0];
-        if (
-          !inv ||
-          inv.revokedAt ||
-          (inv.expiresAt && inv.expiresAt <= now) ||
-          inv.useCount >= inv.maxUses
-        ) {
+        const consumedRows = await tx
+          .update(registrationInvites)
+          .set({ useCount: sql`${registrationInvites.useCount} + 1` })
+          .where(
+            and(
+              eq(registrationInvites.tokenHash, inviteTokenHash),
+              isNull(registrationInvites.revokedAt),
+              or(isNull(registrationInvites.expiresAt), gt(registrationInvites.expiresAt, now)),
+              lt(registrationInvites.useCount, registrationInvites.maxUses),
+            ),
+          )
+          .returning({ id: registrationInvites.id });
+        if (consumedRows.length === 0) {
           throw new HTTPException(403, {
             message: "Invalid, expired, or already used invite token",
           });
         }
-        await tx
-          .update(registrationInvites)
-          .set({ useCount: sql`${registrationInvites.useCount} + 1` })
-          .where(eq(registrationInvites.id, inv.id));
         consumedInvite = true;
       } else if (registrationMode === "invite_only") {
         throw new HTTPException(403, {

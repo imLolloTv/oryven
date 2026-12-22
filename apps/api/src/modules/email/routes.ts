@@ -18,10 +18,42 @@ import { requireRole } from "../authorization/middleware.ts";
 import {
   consumeAuthActionToken,
   createAuthActionToken,
+  invalidateUserAuthActionTokens,
   renderLocalizedEmail,
   resolveEffectiveLocale,
   sendInstanceEmail,
 } from "./service.ts";
+
+const EMAIL_ACTION_WINDOW_MS = 15 * 60 * 1000;
+const EMAIL_ACTION_MAX_PER_WINDOW = 5;
+
+function createPerEmailActionLimiter(
+  maxPerWindow = EMAIL_ACTION_MAX_PER_WINDOW,
+  windowMs = EMAIL_ACTION_WINDOW_MS,
+) {
+  const buckets = new Map<string, number[]>();
+  return {
+    consume(key: string): boolean {
+      const now = Date.now();
+      const cutoff = now - windowMs;
+      if (buckets.size > 5_000) {
+        for (const [k, timestamps] of buckets) {
+          if (timestamps.length === 0 || (timestamps[timestamps.length - 1] ?? 0) <= cutoff) {
+            buckets.delete(k);
+          }
+        }
+      }
+      const existing = (buckets.get(key) ?? []).filter((ts) => ts > cutoff);
+      if (existing.length >= maxPerWindow) {
+        buckets.set(key, existing);
+        return false;
+      }
+      existing.push(now);
+      buckets.set(key, existing);
+      return true;
+    },
+  };
+}
 
 export interface EmailRoutesDeps {
   db: OryvenDatabase;
@@ -365,10 +397,12 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
   );
 
   // ── Non-enumerable Password Reset Endpoints (#78) ──────────────────────────
+  const perEmailLimiter = createPerEmailActionLimiter();
+
   app.post("/api/v1/auth/password-reset/request", async (c) => {
     const raw = (await c.req.json().catch(() => ({}))) as { email?: string; locale?: string };
     const email = raw.email?.trim().toLowerCase();
-    if (email?.includes("@")) {
+    if (email?.includes("@") && perEmailLimiter.consume(`password_reset:${email}`)) {
       const [user] = await deps.db
         .select()
         .from(users)
@@ -454,10 +488,11 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       .update(users)
       .set({ passwordHash, updatedAt: new Date() })
       .where(eq(users.id, consumed.userId));
-    // Revoke existing sessions on password reset (user_sessions has FORCE RLS)
+    // Revoke existing sessions and any pending action tokens on password reset
     await withSystemBypassRls(deps.db, async (tx) => {
       await tx.delete(userSessions).where(eq(userSessions.userId, consumed.userId));
     });
+    await invalidateUserAuthActionTokens(deps.db, consumed.userId);
 
     void recordAuditLog(deps.db, {
       category: "auth",
@@ -477,7 +512,7 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
   app.post("/api/v1/auth/magic-link/request", async (c) => {
     const raw = (await c.req.json().catch(() => ({}))) as { email?: string; locale?: string };
     const email = raw.email?.trim().toLowerCase();
-    if (email?.includes("@")) {
+    if (email?.includes("@") && perEmailLimiter.consume(`magic_login:${email}`)) {
       const [user] = await deps.db
         .select()
         .from(users)
