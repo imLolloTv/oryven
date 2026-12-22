@@ -60,7 +60,7 @@ const safeBindKeySchema = z
   .max(96)
   .regex(/^(config|state)\.[A-Za-z0-9_.-]+$/, "Binding must start with 'config.' or 'state.'");
 
-export const pluginUiNodeSchema: z.ZodType<PluginUiNode, z.ZodTypeDef, unknown> = z.lazy(() =>
+export const pluginUiNodeSchema: z.ZodType<PluginUiNode> = z.lazy(() =>
   z.discriminatedUnion("type", [
     z.object({
       type: z.literal("page"),
