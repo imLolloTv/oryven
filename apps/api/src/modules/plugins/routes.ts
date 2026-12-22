@@ -26,6 +26,7 @@ import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
 import { type RealtimeEventType, realtimeHub } from "../realtime/hub.ts";
 import {
+  compareSemverVersions,
   exchangeGitHubOAuthCode,
   extractPluginBundleFromZip,
   extractPluginChangelog,
@@ -1297,7 +1298,34 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     actorUserId: string,
     sourceMeta: Record<string, unknown>,
     changelog: PluginChangelogEntry[] = [],
+    bundleFiles?: Map<string, Uint8Array>,
   ) {
+    const [existing] = await deps.db
+      .select({ version: installedPlugins.version })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.id, manifest.id))
+      .limit(1);
+    if (existing && compareSemverVersions(manifest.version, existing.version) < 0) {
+      return false;
+    }
+    if (bundleFiles) await writePluginBundleFiles(manifest.id, bundleFiles);
+    if (!bundleFiles) {
+      const missingAssets = [];
+      for (const relativePath of getRequiredManifestBundleFiles(manifest)) {
+        const pluginDir = resolve(pluginsRootDir, manifest.id);
+        const assetPath = resolve(pluginDir, relativePath);
+        if (!assetPath.startsWith(`${pluginDir}${sep}`)) {
+          missingAssets.push(relativePath);
+          continue;
+        }
+        try {
+          await access(assetPath);
+        } catch {
+          missingAssets.push(relativePath);
+        }
+      }
+      if (missingAssets.length > 0) return null;
+    }
     const initialConfig: Record<string, unknown> = {
       _source: sourceMeta,
       ...(changelog.length > 0 ? { _changelog: changelog } : {}),
@@ -1344,6 +1372,32 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         },
       });
     });
+    return true;
+  }
+
+  function installError(c: Context<AppEnv>, result: boolean | null) {
+    if (result === false) {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT",
+            message: "Plugin downgrade is not allowed.",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
+      );
+    }
+    return c.json(
+      {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Plugin manifest declares files that are missing from the installed bundle.",
+          requestId: c.get("requestId"),
+        },
+      },
+      400,
+    );
   }
 
   app.post("/api/v1/admin/plugins/install", async (c) => {
@@ -1374,12 +1428,13 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           ]
         : [];
 
-    await installValidatedPlugin(
+    const installed = await installValidatedPlugin(
       manifest,
       auth.user.id,
       { type: "manifest" },
       extractPluginChangelog(null, manifest),
     );
+    if (!installed) return installError(c, installed);
 
     return c.json(
       {
@@ -1425,11 +1480,13 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     let commitSha: string | null = null;
     let isPrivate = false;
     let bundledFiles = 0;
+    let fetchedBundle: Awaited<ReturnType<typeof fetchGitHubPluginBundle>> | null = null;
     let changelog: PluginChangelogEntry[] = [];
     let unknownFields: string[] = [];
 
     try {
       const bundle = await fetchGitHubPluginBundle(body.repositoryUrl, body.ref, { token });
+      fetchedBundle = bundle;
       manifest = bundle.manifest;
       repoInfo = bundle.repo;
       resolvedRef = bundle.resolvedRef;
@@ -1438,7 +1495,6 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       bundledFiles = bundle.files.size;
       changelog = extractPluginChangelog(bundle.files, manifest);
       unknownFields = bundle.unknownManifestFields;
-      await writePluginBundleFiles(manifest.id, bundle.files);
     } catch (bundleErr) {
       // Fallback to manifest-only fetch ONLY if the plugin declares zero local server/UI bundle files (#197)
       try {
@@ -1500,7 +1556,14 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           ]
         : [];
 
-    await installValidatedPlugin(manifest, auth.user.id, sourceMeta, changelog);
+    const installed = await installValidatedPlugin(
+      manifest,
+      auth.user.id,
+      sourceMeta,
+      changelog,
+      fetchedBundle?.files,
+    );
+    if (!installed) return installError(c, installed);
 
     return c.json(
       {
@@ -1590,6 +1653,19 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           },
         },
         400,
+      );
+    }
+
+    if (compareSemverVersions(bundle.manifest.version, plugin.version) < 0) {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT",
+            message: "Plugin downgrade is not allowed.",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
       );
     }
 
@@ -1742,9 +1818,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
             `Unrecognized manifest fields were ignored by this Oryven version: ${unknownManifestFields.join(", ")}.`,
           ]
         : [];
-    await writePluginBundleFiles(manifest.id, files);
-
-    await installValidatedPlugin(
+    const installed = await installValidatedPlugin(
       manifest,
       auth.user.id,
       {
@@ -1753,7 +1827,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         bundledFiles: files.size,
       },
       extractPluginChangelog(files, manifest),
+      files,
     );
+    if (!installed) return installError(c, installed);
 
     return c.json(
       {
