@@ -8,6 +8,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   ConfirmDialog,
   cn,
   Input,
@@ -33,7 +34,7 @@ import {
   User,
 } from "lucide-react";
 import * as m from "motion/react-m";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { NotificationChannelsPanel } from "../components/notifications/NotificationChannelsPanel.tsx";
 import { UsernameField } from "../components/profile/UsernameField.tsx";
@@ -65,6 +66,14 @@ const API_KEY_SCOPES = [
   "collections:write",
 ] as const;
 
+const REVOKED_KEY_AUTO_HIDE_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+function isArchivedRevokedKey(item: PersonalApiKeyItem): boolean {
+  if (!item.revokedAt) return false;
+  const revokedMs = new Date(item.revokedAt).getTime();
+  return Number.isFinite(revokedMs) && Date.now() - revokedMs >= REVOKED_KEY_AUTO_HIDE_MS;
+}
+
 export function SettingsPage() {
   const { user, setUserProfile, markSessionExpired, logoutAll } = useAuth();
   const { locale, setLocale, t } = useI18n();
@@ -90,10 +99,24 @@ export function SettingsPage() {
   const [username, setUsername] = useState(user?.username ?? "");
   const [usernameValid, setUsernameValid] = useState(true);
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
+  const [emailCurrentPassword, setEmailCurrentPassword] = useState("");
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [confirmingEmail, setConfirmingEmail] = useState(false);
+  const emailConfirmRef = useRef(false);
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
+
+  // Password change / set form state
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [revokeOtherSessions, setRevokeOtherSessions] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSaved, setPasswordSaved] = useState(false);
 
   // Sessions state
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
@@ -119,6 +142,7 @@ export function SettingsPage() {
   // Personal API Keys state (#14)
   const [apiKeys, setApiKeys] = useState<PersonalApiKeyItem[]>([]);
   const [loadingKeys, setLoadingKeys] = useState(false);
+  const [showArchivedRevokedKeys, setShowArchivedRevokedKeys] = useState(false);
   const [newKeyName, setNewKeyName] = useState("");
   const [newKeyScopes, setNewKeyScopes] = useState<string[]>(["library:read", "activity:read"]);
   const [creatingKey, setCreatingKey] = useState(false);
@@ -181,16 +205,46 @@ export function SettingsPage() {
       credentials: "include",
     });
     if (res.ok) {
-      notify("API key revoked.", "info");
+      notify(t("settings.apiKeyRevokedToast"), "info");
       await loadApiKeys();
     }
   };
 
   useEffect(() => {
+    const token = searchParams.get("confirmEmailToken");
+    const targetEmail = searchParams.get("pendingEmail");
+    if (!token || !targetEmail || emailConfirmRef.current) return;
+    emailConfirmRef.current = true;
+    setConfirmingEmail(true);
+    setProfileError(null);
+    void apiClient
+      .confirmEmailChange({ token, email: targetEmail })
+      .then((res) => {
+        setPendingEmail(null);
+        setEmail(res.email);
+        if (user) {
+          setUserProfile({ ...user, email: res.email });
+        }
+        notify(t("settings.emailConfirmedToast", { email: res.email }), "success");
+      })
+      .catch((err) => {
+        const message =
+          err instanceof OryvenApiError ? err.message : t("settings.emailConfirmFailed");
+        setProfileError(message);
+        notify(message, "error");
+      })
+      .finally(() => {
+        setConfirmingEmail(false);
+        setSearchParams({}, { replace: true });
+      });
+  }, [searchParams, setSearchParams, user, setUserProfile, notify, t]);
+
+  useEffect(() => {
     setUsername(user?.username ?? "");
     setDisplayName(user?.displayName ?? "");
+    setEmail(user?.email ?? "");
     setAvatarUrl(user?.avatarUrl ?? "");
-  }, [user?.username, user?.displayName, user?.avatarUrl]);
+  }, [user?.username, user?.displayName, user?.email, user?.avatarUrl]);
 
   const loadSessions = useCallback(async () => {
     setLoadingSessions(true);
@@ -213,6 +267,10 @@ export function SettingsPage() {
     void loadSessions();
   }, [loadSessions]);
 
+  const isEmailChanged =
+    email.trim().toLowerCase() !== (user?.email ?? "").trim().toLowerCase() &&
+    email.trim().length > 0;
+
   const handleSaveProfile = async (event: FormEvent) => {
     event.preventDefault();
     if (!usernameValid) return;
@@ -222,16 +280,29 @@ export function SettingsPage() {
     setProfileError(null);
     try {
       const normalized = normalizeUsername(username);
+      const trimmedEmail = email.trim().toLowerCase();
       const updated = await apiClient.updateMyProfile({
         ...(normalized !== user?.username ? { username: normalized } : {}),
         displayName: displayName.trim() ? displayName.trim() : null,
+        email: trimmedEmail ? trimmedEmail : null,
+        ...(isEmailChanged && emailCurrentPassword
+          ? { currentPassword: emailCurrentPassword }
+          : {}),
         avatarUrl: avatarUrl.trim() ? avatarUrl.trim() : null,
       });
       setUserProfile(updated);
       setProfileSaved(true);
-      notify("Profile saved.", "success");
+      setEmailCurrentPassword("");
+      if (updated.pendingEmail) {
+        setPendingEmail(updated.pendingEmail);
+        setEmail(updated.email ?? "");
+        notify(t("settings.emailPendingToast", { email: updated.pendingEmail }), "info");
+      } else {
+        setPendingEmail(null);
+        notify("Profile saved.", "success");
+      }
     } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
+      if (err instanceof OryvenApiError && err.status === 401 && !isEmailChanged) {
         markSessionExpired();
         return;
       }
@@ -240,6 +311,49 @@ export function SettingsPage() {
       notify(message, "error");
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleChangePassword = async (event: FormEvent) => {
+    event.preventDefault();
+    setPasswordError(null);
+    setPasswordSaved(false);
+
+    if (newPassword.length < 10) {
+      setPasswordError(t("settings.passwordTooShortError"));
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError(t("settings.passwordMismatchError"));
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await apiClient.changeMyPassword({
+        ...(user?.hasPassword !== false ? { currentPassword } : {}),
+        newPassword,
+        revokeOtherSessions,
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setRevokeOtherSessions(false);
+      setPasswordSaved(true);
+      if (user) {
+        setUserProfile({ ...user, hasPassword: true });
+      }
+      notify(t("settings.passwordUpdatedToast"), "success");
+      if (revokeOtherSessions) {
+        void loadSessions();
+      }
+    } catch (err) {
+      const message =
+        err instanceof OryvenApiError ? err.message : t("settings.passwordUpdateFailed");
+      setPasswordError(message);
+      notify(message, "error");
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -446,8 +560,27 @@ export function SettingsPage() {
           {activeTab === "account" && (
             <Card>
               <CardHeader>
-                <CardTitle>{t("settings.profileCardTitle")}</CardTitle>
-                <CardDescription>{t("settings.profileCardDesc")}</CardDescription>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle>{t("settings.profileCardTitle")}</CardTitle>
+                    <CardDescription>{t("settings.profileCardDesc")}</CardDescription>
+                  </div>
+                  {user && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="accent">{user.role}</Badge>
+                      {user.createdAt && (
+                        <Badge variant="neutral">
+                          {t("settings.memberSince", {
+                            date: new Date(user.createdAt).toLocaleDateString(locale, {
+                              year: "numeric",
+                              month: "short",
+                            }),
+                          })}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
+                </div>
               </CardHeader>
 
               <CardContent>
@@ -487,23 +620,77 @@ export function SettingsPage() {
 
                     <div className="space-y-1.5">
                       <label
-                        htmlFor="profile-avatar-url"
+                        htmlFor="profile-email"
                         className="block text-xs font-medium text-ink-subtle"
                       >
-                        {t("settings.avatarUrlLabel")}
+                        {t("settings.emailLabel")}
                       </label>
                       <Input
-                        id="profile-avatar-url"
-                        type="url"
-                        maxLength={2048}
-                        value={avatarUrl}
+                        id="profile-email"
+                        type="email"
+                        autoComplete="email"
+                        maxLength={320}
+                        value={email}
                         onChange={(e) => {
-                          setAvatarUrl(e.target.value);
+                          setEmail(e.target.value);
                           setProfileSaved(false);
                         }}
-                        placeholder="https://…"
+                        placeholder={t("settings.emailPlaceholder")}
                       />
+                      <p className="text-[11px] text-ink-muted">{t("settings.emailHint")}</p>
+                      {isEmailChanged && user?.hasPassword !== false && (
+                        <div className="mt-2 space-y-1.5">
+                          <label
+                            htmlFor="profile-email-current-password"
+                            className="block text-xs font-medium text-ink-subtle"
+                          >
+                            {t("settings.emailCurrentPasswordLabel")}
+                          </label>
+                          <Input
+                            id="profile-email-current-password"
+                            type="password"
+                            autoComplete="current-password"
+                            required
+                            value={emailCurrentPassword}
+                            onChange={(e) => setEmailCurrentPassword(e.target.value)}
+                            placeholder={t("settings.emailCurrentPasswordPlaceholder")}
+                          />
+                        </div>
+                      )}
+                      {confirmingEmail && (
+                        <p className="text-xs font-medium text-accent">
+                          {t("settings.emailConfirmingNotice")}
+                        </p>
+                      )}
+                      {pendingEmail && (
+                        <div
+                          role="status"
+                          className="mt-2 rounded-xl border border-accent/35 bg-accent/10 p-3 text-xs text-ink"
+                        >
+                          {t("settings.emailPendingBanner", { email: pendingEmail })}
+                        </div>
+                      )}
                     </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="profile-avatar-url"
+                      className="block text-xs font-medium text-ink-subtle"
+                    >
+                      {t("settings.avatarUrlLabel")}
+                    </label>
+                    <Input
+                      id="profile-avatar-url"
+                      type="url"
+                      maxLength={2048}
+                      value={avatarUrl}
+                      onChange={(e) => {
+                        setAvatarUrl(e.target.value);
+                        setProfileSaved(false);
+                      }}
+                      placeholder="https://…"
+                    />
                   </div>
 
                   {profileError && (
@@ -521,6 +708,136 @@ export function SettingsPage() {
                       {savingProfile ? t("common.saving") : t("settings.saveProfile")}
                     </Button>
                     {profileSaved && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
+                        <Check className="h-3.5 w-3.5" />
+                        {t("settings.saved")}
+                      </span>
+                    )}
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "account" && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Lock className="h-4 w-4 text-accent" />
+                  {t("settings.passwordCardTitle")}
+                </CardTitle>
+                <CardDescription>{t("settings.passwordCardDesc")}</CardDescription>
+              </CardHeader>
+
+              <CardContent>
+                <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-4">
+                  {user?.hasPassword === false ? (
+                    <div
+                      role="note"
+                      className="rounded-xl border border-ink/[0.1] bg-canvas-subtle px-3.5 py-3 text-xs leading-relaxed text-ink-secondary"
+                    >
+                      {t("settings.passwordNotSetNotice")}
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="settings-current-password"
+                        className="block text-xs font-medium text-ink-subtle"
+                      >
+                        {t("settings.currentPasswordLabel")}
+                      </label>
+                      <Input
+                        id="settings-current-password"
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                        value={currentPassword}
+                        onChange={(e) => {
+                          setCurrentPassword(e.target.value);
+                          setPasswordSaved(false);
+                        }}
+                        placeholder={t("settings.currentPasswordPlaceholder")}
+                      />
+                    </div>
+                  )}
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="settings-new-password"
+                        className="block text-xs font-medium text-ink-subtle"
+                      >
+                        {t("settings.newPasswordLabel")}
+                      </label>
+                      <Input
+                        id="settings-new-password"
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={10}
+                        value={newPassword}
+                        onChange={(e) => {
+                          setNewPassword(e.target.value);
+                          setPasswordSaved(false);
+                        }}
+                        placeholder={t("settings.newPasswordPlaceholder")}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="settings-confirm-password"
+                        className="block text-xs font-medium text-ink-subtle"
+                      >
+                        {t("settings.confirmNewPasswordLabel")}
+                      </label>
+                      <Input
+                        id="settings-confirm-password"
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={10}
+                        value={confirmNewPassword}
+                        onChange={(e) => {
+                          setConfirmNewPassword(e.target.value);
+                          setPasswordSaved(false);
+                        }}
+                        placeholder={t("settings.confirmNewPasswordPlaceholder")}
+                      />
+                    </div>
+                  </div>
+
+                  <label
+                    htmlFor="settings-revoke-other-sessions"
+                    className="flex cursor-pointer items-center gap-2.5 text-xs text-ink-secondary"
+                  >
+                    <Checkbox
+                      id="settings-revoke-other-sessions"
+                      checked={revokeOtherSessions}
+                      onChange={(e) => setRevokeOtherSessions(e.target.checked)}
+                    />
+                    <span>{t("settings.revokeOtherSessionsLabel")}</span>
+                  </label>
+
+                  {passwordError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3 text-xs text-state-crimson-pale"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
+                      <span>{passwordError}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button type="submit" disabled={savingPassword}>
+                      {savingPassword
+                        ? t("settings.updatingPassword")
+                        : user?.hasPassword !== false
+                          ? t("settings.changePasswordBtn")
+                          : t("settings.setPasswordBtn")}
+                    </Button>
+                    {passwordSaved && (
                       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
                         <Check className="h-3.5 w-3.5" />
                         {t("settings.saved")}
@@ -769,17 +1086,18 @@ export function SettingsPage() {
                         return (
                           <label
                             key={scope}
+                            htmlFor={`api-key-scope-${scope}`}
                             className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-ink/[0.09] bg-canvas-subtle px-2.5 py-1.5 text-xs text-ink-subtle"
                           >
-                            <input
-                              type="checkbox"
+                            <Checkbox
+                              id={`api-key-scope-${scope}`}
+                              size="sm"
                               checked={checked}
                               onChange={() =>
                                 setNewKeyScopes((prev) =>
                                   checked ? prev.filter((s) => s !== scope) : [...prev, scope],
                                 )
                               }
-                              className="h-3.5 w-3.5 rounded accent-ink"
                             />
                             <code>{scope}</code>
                           </label>
@@ -796,11 +1114,11 @@ export function SettingsPage() {
                         variant="secondary"
                         onClick={() => {
                           void navigator.clipboard.writeText(latestCreatedToken);
-                          notify("API key copied to clipboard.", "success");
+                          notify(t("settings.apiKeyCopiedToast"), "success");
                         }}
                       >
                         <Copy className="h-3.5 w-3.5" />
-                        Copy
+                        {t("common.copy")}
                       </Button>
                     </div>
                   )}
@@ -808,52 +1126,101 @@ export function SettingsPage() {
                   {loadingKeys ? (
                     <Skeleton className="h-16 w-full rounded-xl" />
                   ) : apiKeys.length === 0 ? (
-                    <p className="text-xs text-ink-secondary">No personal API keys created yet.</p>
+                    <p className="text-xs text-ink-secondary">{t("settings.apiKeysEmpty")}</p>
                   ) : (
-                    <ul className="space-y-2.5">
-                      {apiKeys.map((item) => (
-                        <li
-                          key={item.id}
-                          className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 text-xs sm:flex-row sm:items-center"
-                        >
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-ink">{item.name}</span>
-                              <code className="text-ink-secondary">{item.keyPrefix}…</code>
-                              {item.revokedAt ? (
-                                <Badge variant="danger">Revoked</Badge>
-                              ) : (
-                                <Badge variant="success">Active</Badge>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap gap-1">
-                              {item.scopes.map((s) => (
-                                <Badge key={s} variant="neutral">
-                                  {s}
-                                </Badge>
-                              ))}
-                            </div>
-                            <div className="text-[11px] text-ink-muted tabular-nums">
-                              Created {new Date(item.createdAt).toLocaleDateString()}
-                              {item.lastUsedAt
-                                ? ` · Last used ${new Date(item.lastUsedAt).toLocaleString()}`
-                                : " · Never used"}
-                            </div>
-                          </div>
+                    (() => {
+                      const archivedRevoked = apiKeys.filter(isArchivedRevokedKey);
+                      const displayedKeys = showArchivedRevokedKeys
+                        ? apiKeys
+                        : apiKeys.filter((item) => !isArchivedRevokedKey(item));
+                      return (
+                        <div className="space-y-3">
+                          {displayedKeys.length === 0 ? (
+                            <p className="text-xs text-ink-secondary">
+                              {t("settings.apiKeysEmpty")}
+                            </p>
+                          ) : (
+                            <ul className="space-y-2.5">
+                              {displayedKeys.map((item) => (
+                                <li
+                                  key={item.id}
+                                  className="flex flex-col justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 text-xs sm:flex-row sm:items-center"
+                                >
+                                  <div className="space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-semibold text-ink">{item.name}</span>
+                                      <code className="text-ink-secondary">{item.keyPrefix}…</code>
+                                      {item.revokedAt ? (
+                                        <Badge variant="danger">
+                                          {t("settings.apiKeyStatusRevoked")}
+                                        </Badge>
+                                      ) : (
+                                        <Badge variant="success">
+                                          {t("settings.apiKeyStatusActive")}
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1">
+                                      {item.scopes.map((s) => (
+                                        <Badge key={s} variant="neutral">
+                                          {s}
+                                        </Badge>
+                                      ))}
+                                    </div>
+                                    <div className="text-[11px] text-ink-muted tabular-nums">
+                                      {t("settings.apiKeyCreatedOn", {
+                                        date: new Date(item.createdAt).toLocaleDateString(),
+                                      })}
+                                      {" · "}
+                                      {item.lastUsedAt
+                                        ? t("settings.apiKeyLastUsed", {
+                                            date: new Date(item.lastUsedAt).toLocaleString(),
+                                          })
+                                        : t("settings.apiKeyNeverUsed")}
+                                      {item.revokedAt
+                                        ? ` · ${t("settings.apiKeyRevokedOn", {
+                                            date: new Date(item.revokedAt).toLocaleDateString(),
+                                          })}`
+                                        : ""}
+                                    </div>
+                                  </div>
 
-                          {!item.revokedAt && (
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              onClick={() => setPendingRevokeKey({ id: item.id, name: item.name })}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Revoke
-                            </Button>
+                                  {!item.revokedAt && (
+                                    <Button
+                                      size="sm"
+                                      variant="danger"
+                                      onClick={() =>
+                                        setPendingRevokeKey({ id: item.id, name: item.name })
+                                      }
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                      {t("settings.revoke")}
+                                    </Button>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
                           )}
-                        </li>
-                      ))}
-                    </ul>
+
+                          {archivedRevoked.length > 0 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-ink-muted">
+                              <span>{t("settings.apiKeyAutoHideHint")}</span>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setShowArchivedRevokedKeys((prev) => !prev)}
+                              >
+                                {showArchivedRevokedKeys
+                                  ? t("settings.apiKeyHideOlderRevoked")
+                                  : t("settings.apiKeyShowOlderRevoked", {
+                                      count: archivedRevoked.length,
+                                    })}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
                   )}
                 </CardContent>
               </Card>
@@ -861,13 +1228,8 @@ export function SettingsPage() {
               {/* Connected Apps, OAuth & MCP Integration (#14) */}
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">
-                    Connected Apps, OAuth &amp; MCP Clients
-                  </CardTitle>
-                  <CardDescription>
-                    Connect external scripts, importer plugins, or MCP assistants to your Oryven
-                    account using a scoped Personal API Key above.
-                  </CardDescription>
+                  <CardTitle className="text-base">{t("settings.connectedAppsTitle")}</CardTitle>
+                  <CardDescription>{t("settings.connectedAppsDesc")}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 text-xs text-ink-secondary">
                   <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 font-mono text-[11px] text-ink">
@@ -879,10 +1241,7 @@ export function SettingsPage() {
                     </div>
                     <div>Header: Authorization: Bearer ory_pat_&lt;your-personal-key&gt;</div>
                   </div>
-                  <p className="text-ink-muted">
-                    Every Personal API Key is strictly isolated to your personal account and can be
-                    revoked immediately at any time.
-                  </p>
+                  <p className="text-ink-muted">{t("settings.connectedAppsNote")}</p>
                 </CardContent>
               </Card>
             </div>

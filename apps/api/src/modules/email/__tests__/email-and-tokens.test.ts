@@ -34,6 +34,56 @@ describe("Instance Email Service & Templates (#78)", () => {
     expect(itMail.text).toContain("30 minuti");
   });
 
+  it("renders localized Italian and English passwordless magic-link emails", () => {
+    const enMagic = renderLocalizedEmail(
+      {
+        kind: "magic_login",
+        loginUrl: "https://oryven.example/login?magicToken=tok123",
+        expiresMinutes: 15,
+      },
+      "en",
+    );
+    expect(enMagic.subject).toContain("sign-in link");
+    expect(enMagic.text).toContain("15 minutes");
+    expect(enMagic.html).toContain("https://oryven.example/login?magicToken=tok123");
+
+    const itMagic = renderLocalizedEmail(
+      {
+        kind: "magic_login",
+        loginUrl: "https://oryven.example/login?magicToken=tok123",
+        expiresMinutes: 15,
+      },
+      "it",
+    );
+    expect(itMagic.subject).toContain("link di accesso");
+    expect(itMagic.text).toContain("15 minuti");
+  });
+
+  it("renders localized email-change confirmation and previous-inbox security notice emails", () => {
+    const confirmIt = renderLocalizedEmail(
+      {
+        kind: "email_change_confirm",
+        confirmUrl: "https://oryven.example/settings?confirmEmailToken=abc&pendingEmail=new%40x.it",
+        newEmail: "new@x.it",
+        expiresMinutes: 30,
+      },
+      "it",
+    );
+    expect(confirmIt.subject).toContain("Conferma il tuo nuovo indirizzo email");
+    expect(confirmIt.html).toContain("new@x.it");
+
+    const noticeEn = renderLocalizedEmail(
+      {
+        kind: "email_change_notice",
+        newEmail: "new@x.it",
+        settingsUrl: "https://oryven.example/settings",
+      },
+      "en",
+    );
+    expect(noticeEn.subject).toContain("Email change requested");
+    expect(noticeEn.text).toContain("new@x.it");
+  });
+
   it("renders localized invite and approval emails", () => {
     const invite = renderLocalizedEmail(
       { kind: "invite", inviteUrl: "https://oryven.example/login?invite=xyz", label: "Friends" },
@@ -95,7 +145,8 @@ describe("Instance Email Service & Templates (#78)", () => {
     expect(enWelcome.subject).toContain("Welcome");
     expect(enWelcome.html).toContain("https://oryven.example");
     expect(enWelcome.html).toContain("<!doctype html>");
-    expect(enWelcome.html).toContain("cid:oryven-logo@oryven");
+    expect(enWelcome.html).toContain("https://oryven.example/icons/icon-192.png");
+    expect(enWelcome.html).not.toContain("cid:oryven-logo@oryven");
     expect(enWelcome.html).toContain("border-radius:999px");
 
     const mime = buildSmtpMimeMessage({
@@ -107,9 +158,8 @@ describe("Instance Email Service & Templates (#78)", () => {
       html: enWelcome.html,
       ehloHost: "example.com",
     });
-    expect(mime).toContain("Content-Type: multipart/related;");
-    expect(mime).toContain("Content-ID: <oryven-logo@oryven>");
-    expect(mime).toContain('Content-Disposition: inline; filename="oryven-logo.png"');
+    expect(mime).toContain("Content-Type: multipart/alternative;");
+    expect(mime).not.toContain('filename="oryven-logo.png"');
     expect(mime).toContain("Subject: =?UTF-8?B?");
   });
 

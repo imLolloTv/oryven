@@ -174,13 +174,19 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
         open={Boolean(previewUrl)}
         onClose={() => setPreviewUrl(null)}
         title={t("detail.imagePreview")}
+        className="max-w-[94vw] sm:max-w-5xl lg:max-w-6xl"
       >
         {previewUrl && (
-          <img
-            src={previewUrl}
-            alt="Full preview"
-            className="max-h-[75vh] w-full rounded-xl object-contain"
-          />
+          <div className="flex items-center justify-center">
+            <img
+              src={previewUrl.replace(
+                /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:w\d+)(\/)/,
+                "$1original$2",
+              )}
+              alt="Full preview"
+              className="max-h-[82dvh] w-auto max-w-full rounded-xl object-contain"
+            />
+          </div>
         )}
       </Dialog>
     </div>

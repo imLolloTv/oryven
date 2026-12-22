@@ -22,6 +22,7 @@ export const PLUGIN_PERMISSIONS = [
   "notifications.write",
   "ui.register",
   "ui.script",
+  "auth.session",
 ] as const;
 
 export const pluginPermissionSchema = z.enum(PLUGIN_PERMISSIONS);
@@ -42,6 +43,7 @@ export const SENSITIVE_PLUGIN_PERMISSIONS: readonly PluginPermission[] = [
   "collections.write",
   "events.emit",
   "notifications.write",
+  "auth.session",
 ] as const;
 
 const sensitiveSet = new Set<string>(SENSITIVE_PLUGIN_PERMISSIONS);
@@ -159,6 +161,12 @@ export const PLUGIN_PERMISSION_METADATA: Record<
   "ui.script": {
     label: "Inject Client Scripts",
     description: "Load custom JavaScript bundles in the browser (requires explicit admin review).",
+    sensitive: true,
+  },
+  "auth.session": {
+    label: "Authenticate & Bind User Sessions",
+    description:
+      "Inspect reverse-proxy/SSO request headers, resolve or provision external identities, bind them to existing accounts, and establish Oryven sessions.",
     sensitive: true,
   },
 };

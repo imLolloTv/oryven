@@ -1,86 +1,6 @@
 import { z } from "zod";
 import { paginationMetaSchema } from "./api.ts";
-
-export const USERNAME_MIN_LENGTH = 3;
-export const USERNAME_MAX_LENGTH = 32;
-export const USERNAME_REGEX = /^[a-z0-9](?:[a-z0-9_-]{1,30}[a-z0-9])$/;
-
-export const RESERVED_USERNAMES = new Set([
-  "admin",
-  "administrator",
-  "root",
-  "system",
-  "oryven",
-  "api",
-  "auth",
-  "login",
-  "logout",
-  "setup",
-  "onboarding",
-  "settings",
-  "profile",
-  "discover",
-  "library",
-  "history",
-  "movies",
-  "movie",
-  "tv",
-  "shows",
-  "collections",
-  "statistics",
-  "me",
-  "null",
-  "undefined",
-  "support",
-  "help",
-]);
-
-export function normalizeUsername(raw: string): string {
-  return raw.trim().toLowerCase();
-}
-
-export function validateUsername(
-  raw: string,
-): { valid: true; normalized: string } | { valid: false; normalized: string; reason: string } {
-  const normalized = normalizeUsername(raw);
-  if (normalized.length < USERNAME_MIN_LENGTH) {
-    return {
-      valid: false,
-      normalized,
-      reason: `Username must be at least ${USERNAME_MIN_LENGTH} characters long.`,
-    };
-  }
-  if (normalized.length > USERNAME_MAX_LENGTH) {
-    return {
-      valid: false,
-      normalized,
-      reason: `Username must be at most ${USERNAME_MAX_LENGTH} characters long.`,
-    };
-  }
-  if (!USERNAME_REGEX.test(normalized)) {
-    return {
-      valid: false,
-      normalized,
-      reason:
-        "Use only lowercase letters, numbers, underscores, or hyphens, starting and ending with a letter or number.",
-    };
-  }
-  if (normalized.includes("--") || normalized.includes("__")) {
-    return {
-      valid: false,
-      normalized,
-      reason: "Username cannot contain consecutive hyphens or underscores.",
-    };
-  }
-  if (RESERVED_USERNAMES.has(normalized)) {
-    return {
-      valid: false,
-      normalized,
-      reason: "This username is reserved and cannot be used.",
-    };
-  }
-  return { valid: true, normalized };
-}
+import { normalizeUsername, validateUsername } from "./auth-helpers.ts";
 
 export const usernameSchema = z
   .string()
@@ -98,10 +18,6 @@ export const usernameSchema = z
 export const userRoleSchema = z.enum(["OWNER", "ADMIN", "USER"]);
 export type UserRole = z.infer<typeof userRoleSchema>;
 
-export function isAdminRole(role: string | null | undefined): boolean {
-  return role === "OWNER" || role === "ADMIN";
-}
-
 export const registrationModeSchema = z.enum(["open", "invite_only", "approval_required"]);
 export type RegistrationMode = z.infer<typeof registrationModeSchema>;
 
@@ -114,11 +30,13 @@ export const userProfileSchema = z.object({
   usernameConfirmed: z.boolean().default(true),
   displayName: z.string().nullable(),
   email: z.string().nullable(),
+  pendingEmail: z.string().nullable().optional(),
   avatarUrl: z.string().nullable(),
   locale: z.string().min(2).max(16).default("en"),
   role: userRoleSchema,
   isActive: z.boolean(),
   approvalStatus: approvalStatusSchema.default("approved"),
+  hasPassword: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -129,11 +47,28 @@ export const updateProfileSchema = z
     username: usernameSchema.optional(),
     confirmUsername: z.boolean().optional(),
     displayName: z.string().trim().min(1).max(128).nullable().optional(),
+    email: z
+      .string()
+      .trim()
+      .email("Please enter a valid email address.")
+      .max(320)
+      .nullable()
+      .optional(),
+    currentPassword: z.string().min(1).max(128).optional(),
     avatarUrl: z.string().url().max(2048).nullable().optional(),
     locale: z.string().trim().min(2).max(16).optional(),
   })
   .strict();
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(128).optional(),
+    newPassword: z.string().min(10, "New password must be at least 10 characters long.").max(128),
+    revokeOtherSessions: z.boolean().optional(),
+  })
+  .strict();
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
 export const usernameAvailabilityQuerySchema = z.object({
   username: z.string().min(1).max(64),
@@ -245,6 +180,7 @@ export const authProvidersResponseSchema = z.object({
   oidcEnabled: z.boolean(),
   oidcProvider: oidcProviderBrandingSchema.nullable().optional(),
   localAuthEnabled: z.boolean().default(true),
+  magicLinkEnabled: z.boolean().optional(),
   publicRegistrationEnabled: z.boolean(),
   registrationMode: registrationModeSchema.default("invite_only"),
   defaultLocale: z.string().default("en").optional(),

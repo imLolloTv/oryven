@@ -19,7 +19,7 @@ function classifyMutation(
   path: string,
 ): { type: RealtimeEventType; resources: string[] } | null {
   if (path.startsWith("/api/v1/watches/progress") || path.startsWith("/api/v1/activity/progress")) {
-    return { type: "playback.progress", resources: ["activity", "upcoming", "media"] };
+    return { type: "playback.progress", resources: ["playback", "upcoming", "media"] };
   }
   if (
     path.startsWith("/api/v1/watches") ||
@@ -58,6 +58,57 @@ function classifyMutation(
   return null;
 }
 
+function extractEntityPayload(path: string, responseBody: unknown): Record<string, unknown> {
+  const extra: Record<string, unknown> = {};
+
+  const tvMatch = /^\/api\/v1\/tv\/([^/]+)(?:\/seasons\/(\d+))?\/watch/.exec(path);
+  if (tvMatch?.[1]) {
+    extra.mediaItemId = tvMatch[1];
+    if (tvMatch[2]) {
+      extra.seasonNumber = Number.parseInt(tvMatch[2], 10);
+    }
+  }
+
+  const libraryMatch = /^\/api\/v1\/library\/([^/]+)/.exec(path);
+  if (libraryMatch?.[1]) {
+    extra.libraryEntryId = libraryMatch[1];
+  }
+
+  const collectionMatch = /^\/api\/v1\/collections\/([^/]+)/.exec(path);
+  if (collectionMatch?.[1]) {
+    extra.collectionId = collectionMatch[1];
+  }
+
+  const watchMatch = /^\/api\/v1\/(?:watches|activity)\/([^/]+)/.exec(path);
+  if (watchMatch?.[1] && watchMatch[1] !== "progress" && watchMatch[1] !== "batch") {
+    extra.activityId = watchMatch[1];
+  }
+
+  if (responseBody && typeof responseBody === "object" && !Array.isArray(responseBody)) {
+    const rec = responseBody as Record<string, unknown>;
+    if (typeof rec.mediaItemId === "string" && !extra.mediaItemId) {
+      extra.mediaItemId = rec.mediaItemId;
+    }
+    if (typeof rec.tvEpisodeId === "string") {
+      extra.tvEpisodeId = rec.tvEpisodeId;
+    }
+    if (typeof rec.status === "string") {
+      extra.status = rec.status;
+    }
+    if (typeof rec.inWatchlist === "boolean") {
+      extra.inWatchlist = rec.inWatchlist;
+    }
+    if (typeof rec.rating === "number" || rec.rating === null) {
+      extra.rating = rec.rating;
+    }
+    if (path.startsWith("/api/v1/library") && typeof rec.id === "string" && !extra.libraryEntryId) {
+      extra.libraryEntryId = rec.id;
+    }
+  }
+
+  return extra;
+}
+
 /**
  * Automatically broadcasts typed realtime events to all connected clients of the
  * authenticated user whenever a mutating API request succeeds (2xx).
@@ -79,14 +130,28 @@ export function createRealtimeMutationMiddleware(options?: {
     const classification = classifyMutation(method, c.req.path);
     if (!classification) return;
 
+    let responseBody: unknown = null;
+    const contentType = c.res.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      try {
+        responseBody = await c.res.clone().json();
+      } catch {
+        responseBody = null;
+      }
+    }
+
+    const entityPayload = extractEntityPayload(c.req.path, responseBody);
+    const payload = {
+      method,
+      path: c.req.path,
+      ...entityPayload,
+    };
+
     realtimeHub.publish({
       type: classification.type,
       userId: auth.user.id,
       resources: classification.resources,
-      payload: {
-        method,
-        path: c.req.path,
-      },
+      payload,
     });
 
     if (
@@ -99,7 +164,7 @@ export function createRealtimeMutationMiddleware(options?: {
         pluginsRootDir: options.pluginsRootDir,
         eventType: classification.type as CoreEventType,
         userId: auth.user.id,
-        payload: { method, path: c.req.path },
+        payload,
         logger: options.logger,
       });
     }

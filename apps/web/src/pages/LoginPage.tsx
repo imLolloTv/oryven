@@ -16,11 +16,12 @@ import {
   Copy,
   Lock,
   LogIn,
+  Mail,
   RefreshCw,
   ShieldAlert,
   User,
 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { OidcProviderButton } from "../components/auth/OidcProviderButton.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
@@ -110,7 +111,8 @@ export function LoginPage() {
 
   const initialInvite = searchParams.get("invite") ?? "";
   const initialResetToken = searchParams.get("resetToken") ?? "";
-  const [mode, setMode] = useState<"signin" | "register" | "forgot" | "reset">(
+  const initialMagicToken = searchParams.get("magicToken") ?? "";
+  const [mode, setMode] = useState<"signin" | "register" | "forgot" | "reset" | "magic">(
     initialResetToken ? "reset" : initialInvite ? "register" : "signin",
   );
   const [identifier, setIdentifier] = useState("");
@@ -120,6 +122,9 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [resetEmail, setResetEmail] = useState("");
+  const [magicEmail, setMagicEmail] = useState("");
+  const [verifyingMagic, setVerifyingMagic] = useState(Boolean(initialMagicToken));
+  const magicConsumedRef = useRef(false);
   const [resetToken, setResetToken] = useState(initialResetToken);
   const [inviteToken, setInviteToken] = useState(initialInvite);
   const [submitting, setSubmitting] = useState(false);
@@ -127,12 +132,32 @@ export function LoginPage() {
   const [pendingNotice, setPendingNotice] = useState<string | null>(null);
   const [copiedRequestId, setCopiedRequestId] = useState(false);
 
+  const state = location.state as { from?: string } | null;
+  const fromPath = state?.from?.startsWith("/") && !state.from.startsWith("//") ? state.from : "/";
+
+  useEffect(() => {
+    if (!initialMagicToken || magicConsumedRef.current) return;
+    magicConsumedRef.current = true;
+    setVerifyingMagic(true);
+    setFormError(null);
+    void apiClient
+      .verifyMagicLink(initialMagicToken)
+      .then(async () => {
+        await refreshAuth();
+        navigate(fromPath, { replace: true });
+      })
+      .catch((err) => {
+        setFormError(err instanceof OryvenApiError ? err.message : t("auth.magicLinkVerifyFailed"));
+        navigate("/login", { replace: true });
+      })
+      .finally(() => {
+        setVerifyingMagic(false);
+      });
+  }, [initialMagicToken, refreshAuth, navigate, fromPath, t]);
+
   if (!loading && bootstrapStatus?.status === "UNINITIALIZED") {
     return <Navigate to="/setup" replace />;
   }
-
-  const state = location.state as { from?: string } | null;
-  const fromPath = state?.from?.startsWith("/") && !state.from.startsWith("//") ? state.from : "/";
 
   if (!loading && user) {
     if (!user.usernameConfirmed) {
@@ -153,7 +178,7 @@ export function LoginPage() {
     Boolean(initialInvite.trim()) ||
     (Boolean(authProviders) &&
       (registrationMode === "open" || registrationMode === "approval_required"));
-  const effectiveMode: "signin" | "register" | "forgot" | "reset" =
+  const effectiveMode: "signin" | "register" | "forgot" | "reset" | "magic" =
     mode === "register" && !canSignup ? "signin" : mode;
   const loginHref = `${authProviders?.loginPath ?? "/api/v1/auth/login"}?redirectTo=${encodeURIComponent(fromPath)}${
     inviteToken.trim() ? `&invite=${encodeURIComponent(inviteToken.trim())}` : ""
@@ -283,12 +308,29 @@ export function LoginPage() {
     }
   };
 
+  const handleRequestMagicLink = async (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setFormError(null);
+    setPendingNotice(null);
+    try {
+      await apiClient.requestMagicLink({ email: magicEmail.trim(), locale });
+      setPendingNotice(t("auth.magicLinkSentNotice"));
+      setMagicEmail("");
+      setMode("signin");
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : t("auth.magicLinkRequestFailed"));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <div className="oryven-auth-backdrop flex min-h-dvh items-center justify-center px-4 py-12 text-ink">
+    <main className="oryven-auth-backdrop flex min-h-dvh items-center justify-center px-4 py-12 text-ink">
       <div className="animate-page-enter w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/30 bg-accent/12 shadow-[inset_0_1px_0_rgba(244,244,245,0.1),0_8px_24px_rgba(59,130,246,0.18)]">
-            <img src="/favicon.svg" alt="" className="h-7 w-7" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/30 bg-accent/12 shadow-[inset_0_1px_0_rgba(242,237,228,0.1),0_8px_24px_rgba(229,160,13,0.16)]">
+            <img src="/favicon.svg?v=3" alt="" width={28} height={28} className="h-7 w-7" />
           </div>
           <div>
             <div className="text-xl font-semibold tracking-tight text-ink">Oryven</div>
@@ -299,13 +341,15 @@ export function LoginPage() {
         <Card elevated className="oryven-glass-panel rounded-2xl">
           <CardHeader className="space-y-1.5">
             <CardTitle className="text-xl">
-              {effectiveMode === "forgot"
-                ? t("auth.forgotPasswordTitle")
-                : effectiveMode === "reset"
-                  ? t("auth.resetPasswordTitle")
-                  : effectiveMode === "signin"
-                    ? t("auth.signInToOryven")
-                    : t("auth.createAccountTitle")}
+              {effectiveMode === "magic"
+                ? t("auth.magicLinkTitle")
+                : effectiveMode === "forgot"
+                  ? t("auth.forgotPasswordTitle")
+                  : effectiveMode === "reset"
+                    ? t("auth.resetPasswordTitle")
+                    : effectiveMode === "signin"
+                      ? t("auth.signInToOryven")
+                      : t("auth.createAccountTitle")}
             </CardTitle>
             <CardDescription>
               {effectiveMode === "forgot"
@@ -398,6 +442,16 @@ export function LoginPage() {
                   <RefreshCw className="h-3.5 w-3.5" />
                   Retry connection
                 </Button>
+              </div>
+            )}
+
+            {verifyingMagic && (
+              <div
+                role="status"
+                className="flex items-center gap-2.5 rounded-xl border border-accent/35 bg-accent/10 p-3.5 text-xs text-ink"
+              >
+                <Mail className="h-4 w-4 shrink-0 text-accent" />
+                <span>{t("auth.magicLinkVerifying")}</span>
               </div>
             )}
 
@@ -614,6 +668,66 @@ export function LoginPage() {
                   <LogIn className="h-4 w-4" />
                   {submitting ? t("auth.signingIn") : t("auth.signIn")}
                 </Button>
+
+                {authProviders?.magicLinkEnabled && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="lg"
+                    className="w-full"
+                    disabled={loading || submitting}
+                    onClick={() => {
+                      setMode("magic");
+                      setFormError(null);
+                      setPendingNotice(null);
+                    }}
+                  >
+                    <Mail className="h-4 w-4" />
+                    {t("auth.magicLinkButton")}
+                  </Button>
+                )}
+              </form>
+            ) : effectiveMode === "magic" ? (
+              <form onSubmit={(e) => void handleRequestMagicLink(e)} className="space-y-3.5">
+                <p className="text-xs text-ink-secondary">{t("auth.magicLinkDesc")}</p>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="magic-email"
+                    className="block text-xs font-medium text-ink-subtle"
+                  >
+                    {t("settings.emailLabel")}
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                    <Input
+                      id="magic-email"
+                      name="magicEmail"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={magicEmail}
+                      onChange={(e) => setMagicEmail(e.target.value)}
+                      placeholder={t("settings.emailPlaceholder")}
+                      className="pl-10"
+                    />
+                  </div>
+                </div>
+
+                <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+                  <Mail className="h-4 w-4" />
+                  {submitting ? t("auth.magicLinkSending") : t("auth.magicLinkSendBtn")}
+                </Button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("signin");
+                    setFormError(null);
+                  }}
+                  className="block w-full cursor-pointer text-center text-xs text-ink-secondary hover:text-ink"
+                >
+                  {t("auth.backToSignIn")}
+                </button>
               </form>
             ) : (
               <form onSubmit={(e) => void handleLocalRegister(e)} className="space-y-3.5">
@@ -756,6 +870,6 @@ export function LoginPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }

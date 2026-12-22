@@ -309,7 +309,8 @@ describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & M
       method: "POST",
       headers: hdrs(alice.cookie, false),
     });
-    expect(((await followRes.json()) as { status: string }).status).toBe("pending");
+    const initialFollow = (await followRes.json()) as { id: string; status: string };
+    expect(initialFollow.status).toBe("pending");
 
     const imp = await app.request("/api/v1/movies/tmdb/27205/import", {
       method: "POST",
@@ -375,11 +376,118 @@ describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & M
     });
     expect(appealRes.status).toBe(201);
 
-    // 5. Strict reciprocal block (PD-031): Bob blocks Alice -> mutual invisibility
+    // 4b. Privacy regression checks (v1.1.0 audit):
+    // - reviewsVisibility=followers hides community reviews from non-followers in list & feed
+    await app.request("/api/v1/community/privacy", {
+      method: "PATCH",
+      headers: hdrs(bob.cookie),
+      body: JSON.stringify({
+        reviewsVisibility: "followers",
+        listsVisibility: "community",
+      }),
+    });
+
+    const revListNonFollower = await app.request("/api/v1/community/reviews", {
+      headers: { cookie: `oryven_session=${alice.cookie}` },
+    });
+    const revListJson = (await revListNonFollower.json()) as {
+      items: Array<{ id: string }>;
+    };
+    expect(revListJson.items.some((r) => r.id === reviewId)).toBe(false);
+
+    const feedNonFollower = await app.request(
+      "/api/v1/community/feed?mode=chronological&scope=discover",
+      {
+        headers: { cookie: `oryven_session=${alice.cookie}` },
+      },
+    );
+    const feedNonFollowerJson = (await feedNonFollower.json()) as {
+      items: Array<{ targetId: string }>;
+    };
+    expect(feedNonFollowerJson.items.some((i) => i.targetId === reviewId)).toBe(false);
+
+    const acceptFollow = await app.request(`/api/v1/community/follows/${initialFollow.id}/accept`, {
+      method: "POST",
+      headers: hdrs(bob.cookie),
+    });
+    expect(acceptFollow.status).toBe(200);
+    const repeatedFollow = await app.request(`/api/v1/community/users/${bob.userId}/follow`, {
+      method: "POST",
+      headers: hdrs(alice.cookie, false),
+    });
+    expect(((await repeatedFollow.json()) as { status: string }).status).toBe("accepted");
+
+    // - friends-visibility collection is not exposed on profile to non-friends
+    const friendsColRes = await app.request("/api/v1/collections", {
+      method: "POST",
+      headers: hdrs(bob.cookie),
+      body: JSON.stringify({
+        name: "Friends Only List",
+        visibility: "friends",
+      }),
+    });
+    expect(friendsColRes.status).toBe(201);
+    const friendsColId = ((await friendsColRes.json()) as { id: string }).id;
+
+    const aliceViewsBobBeforeBlock = await app.request("/api/v1/community/profiles/bob_m5", {
+      headers: { cookie: `oryven_session=${alice.cookie}` },
+    });
+    expect(aliceViewsBobBeforeBlock.status).toBe(200);
+    const bobProfileBeforeBlock = (await aliceViewsBobBeforeBlock.json()) as {
+      collections: Array<{ id: string }>;
+    };
+    expect(bobProfileBeforeBlock.collections.some((col) => col.id === friendsColId)).toBe(false);
+
+    const friendRequest = await app.request(`/api/v1/community/users/${bob.userId}/friend`, {
+      method: "POST",
+      headers: hdrs(alice.cookie),
+    });
+    expect(friendRequest.status).toBe(200);
+    const friendAccept = await app.request(`/api/v1/community/users/${alice.userId}/friend`, {
+      method: "POST",
+      headers: hdrs(bob.cookie),
+    });
+    expect(((await friendAccept.json()) as { status: string }).status).toBe("accepted");
+    const repeatedFriend = await app.request(`/api/v1/community/users/${bob.userId}/friend`, {
+      method: "POST",
+      headers: hdrs(alice.cookie),
+    });
+    expect(((await repeatedFriend.json()) as { status: string }).status).toBe("accepted");
+
+    // - shared private collection collaboration is severed when owner blocks collaborator
+    const sharedColRes = await app.request("/api/v1/collections", {
+      method: "POST",
+      headers: hdrs(bob.cookie),
+      body: JSON.stringify({
+        name: "Shared Private List",
+        visibility: "private",
+      }),
+    });
+    expect(sharedColRes.status).toBe(201);
+    const sharedColId = ((await sharedColRes.json()) as { id: string }).id;
+
+    const addCollabRes = await app.request(`/api/v1/collections/${sharedColId}/collaborators`, {
+      method: "POST",
+      headers: hdrs(bob.cookie),
+      body: JSON.stringify({ username: "alice_m5", role: "editor" }),
+    });
+    expect(addCollabRes.status).toBe(201);
+
+    const aliceReadsSharedBefore = await app.request(`/api/v1/collections/${sharedColId}`, {
+      headers: { cookie: `oryven_session=${alice.cookie}` },
+    });
+    expect(aliceReadsSharedBefore.status).toBe(200);
+
+    // 5. Strict reciprocal block (PD-031): Bob blocks Alice -> mutual invisibility & severed collaboration
     await app.request(`/api/v1/community/users/${alice.userId}/block`, {
       method: "POST",
       headers: hdrs(bob.cookie, false),
     });
+
+    const aliceReadsSharedAfter = await app.request(`/api/v1/collections/${sharedColId}`, {
+      headers: { cookie: `oryven_session=${alice.cookie}` },
+    });
+    expect(aliceReadsSharedAfter.status).toBe(404);
 
     const aliceViewsBob = await app.request("/api/v1/community/profiles/bob_m5", {
       headers: { cookie: `oryven_session=${alice.cookie}` },

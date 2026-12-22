@@ -67,6 +67,94 @@ export interface PluginTmdbApi {
   ): Promise<T | null>;
 }
 
+export interface PluginAuthUser {
+  id: string;
+  username: string;
+  displayName: string | null;
+  email: string | null;
+  role: string;
+  isActive: boolean;
+}
+
+export interface PluginAuthResolveInput {
+  /** Stable external user identifier (e.g. reverse-proxy Remote-User-Id or SSO sub). */
+  subject: string;
+  email?: string | null;
+  username?: string | null;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+  /** Optional sub-namespace appended to the plugin's scoped issuer (`plugin:<pluginId>:<suffix>`). */
+  issuerSuffix?: string;
+  /** Create a new Oryven user when no matching identity exists (default: true). */
+  autoProvision?: boolean;
+  /** Promote USER role to ADMIN when external role policy grants admin privileges (default: false). */
+  grantAdmin?: boolean;
+  /**
+   * When false (default), an existing account matching only by email is NEVER silently linked;
+   * returns `{ status: "binding_required", existingEmail }` instead.
+   */
+  autoLinkByEmail?: boolean;
+  /** Mark newly provisioned user's username as confirmed (default: true). */
+  confirmUsername?: boolean;
+}
+
+export type PluginAuthResolveResult =
+  | {
+      status: "authenticated";
+      provisioned: boolean;
+      user: PluginAuthUser;
+      session: { expiresAt: string };
+    }
+  | { status: "binding_required"; existingEmail: string }
+  | { status: "provisioning_disabled" }
+  | { status: "pending_approval" }
+  | { status: "account_rejected" }
+  | { status: "account_disabled" }
+  | { status: "uninitialized" };
+
+export interface PluginAuthBindInput {
+  /** Stable external user identifier to bind to the currently authenticated Oryven user. */
+  subject: string;
+  email?: string | null;
+  displayName?: string | null;
+  issuerSuffix?: string;
+  grantAdmin?: boolean;
+}
+
+export type PluginAuthBindResult =
+  { ok: true; user: PluginAuthUser } | { ok: false; status: number; error: string };
+
+export interface PluginAuthIdentityStatus {
+  authenticated: boolean;
+  bound: boolean;
+  subject: string | null;
+  email: string | null;
+}
+
+export interface PluginAuthApi {
+  /**
+   * Resolves an external identity scoped to this plugin, optionally provisions a new user,
+   * creates a server-side Oryven session, and instructs the host to attach the HttpOnly session cookie.
+   * Requires the `auth.session` permission.
+   */
+  resolveOrProvisionIdentity(input: PluginAuthResolveInput): Promise<PluginAuthResolveResult>;
+  /**
+   * Explicitly binds an external identity to the currently authenticated Oryven user (`ctx.userId`).
+   * Requires the `auth.session` permission.
+   */
+  bindIdentityToCurrentUser(input: PluginAuthBindInput): Promise<PluginAuthBindResult>;
+  /**
+   * Checks whether the currently authenticated Oryven user has an identity bound for this plugin.
+   * Requires the `auth.session` permission.
+   */
+  getCurrentIdentityStatus(issuerSuffix?: string): Promise<PluginAuthIdentityStatus>;
+  /**
+   * Removes the plugin-scoped external identity binding from the currently authenticated user.
+   * Requires the `auth.session` permission.
+   */
+  unbindIdentityFromCurrentUser(issuerSuffix?: string): Promise<{ ok: boolean; unbound: boolean }>;
+}
+
 export interface PluginRouteRequest {
   method: string;
   path: string;
@@ -92,6 +180,8 @@ export interface PluginRouteContext<TConfig = Record<string, unknown>>
   readonly data: PluginDataApi;
   readonly events: PluginEventsApi;
   readonly tmdb: PluginTmdbApi;
+  /** Mediated external identity & session API (provided on HTTP routes; requires `auth.session`). */
+  readonly auth?: PluginAuthApi;
   readonly fetch: (url: string, init?: RequestInit) => Promise<Response>;
 }
 

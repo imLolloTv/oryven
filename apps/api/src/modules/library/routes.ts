@@ -1,8 +1,11 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import {
+  mediaActivity,
   mediaItems,
   movieDetails,
   type OryvenDatabase,
+  type OryvenTransaction,
+  tvEpisodes,
   type UserMediaRow,
   userMedia,
   withUserContext,
@@ -16,7 +19,7 @@ import {
   paginatedLibraryResponseSchema,
   updateLibraryEntrySchema,
 } from "@oryven/shared";
-import { and, asc, count, desc, eq, gte, ilike, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
@@ -45,6 +48,53 @@ function toLibraryEntryDto(
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+async function markUnwatchedRegularEpisodesCompleted(
+  tx: OryvenTransaction,
+  userId: string,
+  mediaItemId: string,
+): Promise<void> {
+  const regularEpisodes = await tx
+    .select({ id: tvEpisodes.id })
+    .from(tvEpisodes)
+    .where(and(eq(tvEpisodes.mediaItemId, mediaItemId), gte(tvEpisodes.seasonNumber, 1)));
+
+  if (regularEpisodes.length === 0) {
+    return;
+  }
+
+  const watchedRows = await tx
+    .select({ tvEpisodeId: mediaActivity.tvEpisodeId })
+    .from(mediaActivity)
+    .where(
+      and(
+        eq(mediaActivity.userId, userId),
+        eq(mediaActivity.mediaItemId, mediaItemId),
+        isNotNull(mediaActivity.tvEpisodeId),
+      ),
+    );
+
+  const watchedIds = new Set(
+    watchedRows.map((row) => row.tvEpisodeId).filter((id): id is string => Boolean(id)),
+  );
+  const unwatched = regularEpisodes.filter((ep) => !watchedIds.has(ep.id));
+
+  if (unwatched.length === 0) {
+    return;
+  }
+
+  const now = new Date();
+  await tx.insert(mediaActivity).values(
+    unwatched.map((ep) => ({
+      userId,
+      mediaItemId,
+      tvEpisodeId: ep.id,
+      watchedAt: now,
+      isRewatch: false,
+      notes: null,
+    })),
+  );
 }
 
 export interface LibraryRoutesDeps {
@@ -285,6 +335,10 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         throw new Error("Failed to insert library entry");
       }
 
+      if (input.status === "completed") {
+        await markUnwatchedRegularEpisodesCompleted(tx, auth.user.id, input.mediaItemId);
+      }
+
       return { kind: "created" as const, entry: toLibraryEntryDto(row, media) };
     });
 
@@ -414,7 +468,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
       const resolvedInWatchlist =
         input.inWatchlist !== undefined
           ? input.inWatchlist
-          : input.status === "dropped"
+          : input.status === "dropped" || input.status === "completed"
             ? false
             : undefined;
       const rows = await tx
@@ -430,7 +484,11 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         })
         .where(and(eq(userMedia.id, entryId), eq(userMedia.userId, auth.user.id)))
         .returning();
-      return rows[0] ?? null;
+      const updatedRow = rows[0] ?? null;
+      if (updatedRow && input.status === "completed") {
+        await markUnwatchedRegularEpisodesCompleted(tx, auth.user.id, updatedRow.mediaItemId);
+      }
+      return updatedRow;
     });
 
     if (!updated) {

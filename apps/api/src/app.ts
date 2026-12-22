@@ -146,6 +146,11 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     app.use("/api/v1/auth/login/local", authRateLimiter);
     app.use("/api/v1/auth/register", authRateLimiter);
     app.use("/api/v1/auth/callback", authRateLimiter);
+    app.use("/api/v1/auth/magic-link/request", authRateLimiter);
+    app.use("/api/v1/auth/magic-link/verify", authRateLimiter);
+    app.use("/api/v1/auth/password-reset/request", authRateLimiter);
+    app.use("/api/v1/auth/password-reset/confirm", authRateLimiter);
+    app.use("/api/v1/auth/email-change/confirm", authRateLimiter);
     app.use("/api/v1/bootstrap/start", authRateLimiter);
     app.use("/api/v1/bootstrap/local", authRateLimiter);
     app.use(
@@ -250,6 +255,7 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
     registerCalendarRoutes(app, {
       db: options.db,
       requireAuth,
+      tmdb,
     });
 
     registerNotificationsRoutes(app, {
@@ -262,6 +268,9 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       logger: options.logger,
       appUrl: options.appUrl,
       requireAuth,
+      sessionCookieName: cookieName,
+      sessionCookieSecure: options.sessionCookieSecure ?? false,
+      sessionTtlSeconds: options.sessionTtlSeconds,
     });
 
     registerStatisticsRoutes(app, {
@@ -305,7 +314,9 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
       appUrl: options.appUrl,
       githubOAuthClientId: options.githubOAuthClientId,
       githubOAuthClientSecret: options.githubOAuthClientSecret,
+      sessionCookieName: cookieName,
       sessionCookieSecure: options.sessionCookieSecure,
+      sessionTtlSeconds: options.sessionTtlSeconds,
     });
   }
 

@@ -67,7 +67,12 @@ import {
   LIBRARY_STATUS_BADGE,
   LIBRARY_STATUS_LABELS,
 } from "../lib/media.ts";
-import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
+import {
+  batchAffectsMediaItem,
+  isTextInputFocused,
+  type RealtimeBatch,
+  useRealtimeRefresh,
+} from "../realtime/RealtimeContext.tsx";
 
 function pickDefaultSeason(seasons: TvShowDetailResponse["seasons"]): number | null {
   const firstRegular = seasons.find((season) => season.seasonNumber > 0);
@@ -127,59 +132,70 @@ export function TvShowDetailPage() {
     }
   }, []);
 
-  const loadShow = useCallback(async () => {
-    if (mediaItemId && skipNextLoadForIdRef.current === mediaItemId) {
-      skipNextLoadForIdRef.current = null;
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    setSeasonCache({});
-    try {
-      if (mediaItemId) {
-        const loaded = await apiClient.getTvShowDetails(mediaItemId);
-        setDetail(loaded);
-        setPreview(null);
-        syncFormFromDetail(loaded);
-        setSelectedSeasonNumber(pickDefaultSeason(loaded.seasons));
-      } else if (tmdbId) {
-        const previewData = await apiClient.getTmdbTvShowPreview(tmdbId);
-        if (previewData.localMediaItemId) {
-          const loaded = await apiClient.getTvShowDetails(previewData.localMediaItemId);
-          setDetail(loaded);
-          setPreview(null);
-          syncFormFromDetail(loaded);
-          setSelectedSeasonNumber(pickDefaultSeason(loaded.seasons));
-        } else {
-          setPreview(previewData);
-          setDetail(null);
-          setSelectedSeasonNumber(null);
-        }
-      } else {
-        setError("Missing TV show identifier.");
-      }
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
+  const loadShow = useCallback(
+    async (silent = false) => {
+      if (mediaItemId && skipNextLoadForIdRef.current === mediaItemId) {
+        skipNextLoadForIdRef.current = null;
         return;
       }
-      setError(err instanceof OryvenApiError ? err.message : "Failed to load TV show details.");
-    } finally {
-      setLoading(false);
-    }
-  }, [mediaItemId, tmdbId, syncFormFromDetail, markSessionExpired]);
+
+      if (!silent) {
+        setLoading(true);
+        setSeasonCache({});
+      }
+      setError(null);
+      try {
+        if (mediaItemId) {
+          const loaded = await apiClient.getTvShowDetails(mediaItemId);
+          setDetail(loaded);
+          setPreview(null);
+          if (!silent || !isTextInputFocused()) {
+            syncFormFromDetail(loaded);
+          }
+          if (!silent) {
+            setSelectedSeasonNumber(pickDefaultSeason(loaded.seasons));
+          }
+        } else if (tmdbId) {
+          const previewData = await apiClient.getTmdbTvShowPreview(tmdbId);
+          if (previewData.localMediaItemId) {
+            const loaded = await apiClient.getTvShowDetails(previewData.localMediaItemId);
+            setDetail(loaded);
+            setPreview(null);
+            syncFormFromDetail(loaded);
+            setSelectedSeasonNumber(pickDefaultSeason(loaded.seasons));
+          } else {
+            setPreview(previewData);
+            setDetail(null);
+            setSelectedSeasonNumber(null);
+          }
+        } else {
+          setError("Missing TV show identifier.");
+        }
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof OryvenApiError ? err.message : "Failed to load TV show details.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [mediaItemId, tmdbId, syncFormFromDetail, markSessionExpired],
+  );
 
   useEffect(() => {
     void loadShow();
   }, [loadShow]);
 
   const loadSeason = useCallback(
-    async (targetMediaId: string, seasonNumber: number, forceRefresh = false) => {
+    async (targetMediaId: string, seasonNumber: number, forceRefresh = false, silent = false) => {
       if (!forceRefresh && seasonCache[seasonNumber]) {
         return;
       }
-      setLoadingSeason(true);
+      if (!silent) {
+        setLoadingSeason(true);
+      }
       setSeasonError(null);
       try {
         const seasonDetail = await apiClient.getTvSeasonDetails(targetMediaId, seasonNumber);
@@ -203,12 +219,37 @@ export function TvShowDetailPage() {
     }
   }, [detail, selectedSeasonNumber, seasonCache, loadSeason]);
 
-  useRealtimeRefresh(["activity", "library", "media"], () => {
-    void loadShow();
-    if (detail?.item.id && selectedSeasonNumber !== null) {
-      void loadSeason(detail.item.id, selectedSeasonNumber, true);
-    }
-  });
+  useRealtimeRefresh(
+    ["activity", "library", "media", "playback"],
+    useCallback(
+      (batch: RealtimeBatch) => {
+        const currentMediaId = detail?.item.id ?? mediaItemId;
+        if (!batchAffectsMediaItem(batch, currentMediaId)) return;
+        if (
+          !batch.resyncRequired &&
+          batch.resources.has("playback") &&
+          !batch.resources.has("activity") &&
+          !batch.resources.has("library")
+        ) {
+          return;
+        }
+        void loadShow(true);
+        if (detail?.item.id && selectedSeasonNumber !== null) {
+          const targetSeasons = batch.events
+            .map((ev) => ev.payload?.seasonNumber)
+            .filter((n): n is number => typeof n === "number");
+          if (
+            batch.resyncRequired ||
+            targetSeasons.length === 0 ||
+            targetSeasons.includes(selectedSeasonNumber)
+          ) {
+            void loadSeason(detail.item.id, selectedSeasonNumber, true, true);
+          }
+        }
+      },
+      [detail?.item.id, mediaItemId, selectedSeasonNumber, loadShow, loadSeason],
+    ),
+  );
 
   const ensureImportedLocalId = async (): Promise<string> => {
     if (detail) {
@@ -272,14 +313,22 @@ export function TvShowDetailPage() {
     const prevEntry = detail?.libraryEntry ?? null;
     try {
       const targetId = await ensureImportedLocalId();
-      const nextWatchlist = nextStatus === "dropped" ? false : inWatchlist;
+      const nextWatchlist =
+        nextStatus === "dropped" || nextStatus === "completed" ? false : inWatchlist;
       let entryId = prevEntry?.id ?? null;
+      if (nextStatus === "completed") {
+        // Sync all regular seasons (excluding Season 0 specials) and log unwatched episodes
+        await apiClient.markTvSeriesWatched(targetId, {
+          watchedAt: new Date().toISOString(),
+          forceRewatch: false,
+        });
+      }
       if (prevEntry) {
         await apiClient.updateLibraryEntry(prevEntry.id, {
           status: nextStatus,
           inWatchlist: nextWatchlist,
         });
-      } else {
+      } else if (nextStatus !== "completed") {
         const created = await apiClient.addLibraryEntry({
           mediaItemId: targetId,
           status: nextStatus,
@@ -289,8 +338,12 @@ export function TvShowDetailPage() {
       }
 
       const refreshed = await apiClient.getTvShowDetails(targetId);
+      entryId = refreshed.libraryEntry?.id ?? entryId;
       setDetail(refreshed);
       syncFormFromDetail(refreshed);
+      if (nextStatus === "completed" && selectedSeasonNumber !== null) {
+        void loadSeason(targetId, selectedSeasonNumber, true, true);
+      }
       notify(
         t("detail.statusUpdatedToast", { status: statusDisplayLabel(nextStatus) }),
         "success",

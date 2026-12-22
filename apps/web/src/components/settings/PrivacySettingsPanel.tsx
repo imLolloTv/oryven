@@ -7,6 +7,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   Input,
   Select,
   Skeleton,
@@ -210,14 +211,17 @@ export function PrivacySettingsPanel() {
             </div>
 
             <div className="space-y-2.5 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4">
-              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-subtle">
-                <input
-                  type="checkbox"
+              <label
+                htmlFor="privacy-require-follow"
+                className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-subtle"
+              >
+                <Checkbox
+                  id="privacy-require-follow"
                   checked={privacy.requireFollowApproval}
                   onChange={(e) =>
                     setPrivacy({ ...privacy, requireFollowApproval: e.target.checked })
                   }
-                  className="mt-0.5 h-4 w-4 rounded accent-accent"
+                  className="mt-0.5"
                 />
                 <span>
                   <span className="block font-medium text-ink">
@@ -230,20 +234,21 @@ export function PrivacySettingsPanel() {
               </label>
 
               <label
+                htmlFor="privacy-auto-publish"
                 className={
                   privacy.activityVisibility === "private"
                     ? "flex cursor-not-allowed items-start gap-2.5 text-sm text-ink-muted opacity-60"
                     : "flex cursor-pointer items-start gap-2.5 text-sm text-ink-subtle"
                 }
               >
-                <input
-                  type="checkbox"
+                <Checkbox
+                  id="privacy-auto-publish"
                   checked={privacy.autoPublishActivity}
                   disabled={privacy.activityVisibility === "private"}
                   onChange={(e) =>
                     setPrivacy({ ...privacy, autoPublishActivity: e.target.checked })
                   }
-                  className="mt-0.5 h-4 w-4 rounded accent-accent disabled:cursor-not-allowed"
+                  className="mt-0.5"
                 />
                 <span>
                   <span className="block font-medium text-ink">

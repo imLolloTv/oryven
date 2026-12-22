@@ -233,7 +233,10 @@ export function PlaybackProgressControl({
               placeholder={t("detail.playbackPositionPlaceholder")}
               aria-label={t("detail.playbackProgressTitle")}
               className="w-40"
-              autoFocus
+              autoFocus={
+                typeof window !== "undefined" &&
+                window.matchMedia?.("(pointer: fine)").matches === true
+              }
             />
             <Button type="submit" size="sm" disabled={saving || !inputValue.trim()}>
               {saving ? t("common.saving") : t("common.save")}

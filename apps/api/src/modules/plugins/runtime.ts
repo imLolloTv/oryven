@@ -4,12 +4,17 @@ import { pathToFileURL } from "node:url";
 import {
   collections,
   installedPlugins,
+  instanceState,
   mediaActivity,
   mediaItems,
   type OryvenDatabase,
+  type OryvenTransaction,
   pluginKvStorage,
   userApiKeys,
+  userIdentities,
   userMedia,
+  userSessions,
+  users,
   withSystemBypassRls,
   withUserContext,
 } from "@oryven/database";
@@ -17,6 +22,13 @@ import {
   type CoreEventType,
   PLUGIN_SDK_VERSION,
   type PluginApiRoute,
+  type PluginAuthApi,
+  type PluginAuthBindInput,
+  type PluginAuthBindResult,
+  type PluginAuthIdentityStatus,
+  type PluginAuthResolveInput,
+  type PluginAuthResolveResult,
+  type PluginAuthUser,
   type PluginManifest,
   type PluginRouteContext,
   type PluginRouteHandler,
@@ -24,16 +36,478 @@ import {
   type PluginRouteResponse,
   validatePluginManifest,
 } from "@oryven/plugin-sdk";
-import { and, desc, eq, like } from "drizzle-orm";
+import { RESERVED_USERNAMES } from "@oryven/shared";
+import { and, desc, eq, like, ne, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../../types.ts";
-import { sha256Hex } from "../auth/crypto.ts";
+import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { loadCalendarItems } from "../calendar/routes.ts";
+import { resolveEffectiveLocale } from "../email/service.ts";
 import { type RealtimeEventType, realtimeHub } from "../realtime/hub.ts";
 
 const PLUGIN_ROUTE_TIMEOUT_MS = 10_000;
 const MAX_PLUGIN_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MiB
 const MAX_PLUGIN_KV_VALUE_BYTES = 256 * 1024; // 256 KiB
+const DEFAULT_PLUGIN_SESSION_TTL_SECONDS = 604_800; // 7 days
+const STRIPPED_PLUGIN_AUTH_HEADERS = new Set(["cookie", "authorization", "proxy-authorization"]);
+
+function sanitizePluginUsernameCandidate(
+  raw: string | null | undefined,
+  fallbackPrefix = "user",
+): string {
+  const cleaned = (raw ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "_")
+    .replace(/[_-]{2,}/g, "_")
+    .replace(/^[_-]+|[_-]+$/g, "")
+    .slice(0, 28);
+  if (cleaned.length < 3 || RESERVED_USERNAMES.has(cleaned)) {
+    return fallbackPrefix;
+  }
+  return cleaned;
+}
+
+async function allocateUniquePluginUsername(
+  tx: OryvenTransaction,
+  preferred: string | null | undefined,
+  email: string | null | undefined,
+): Promise<string> {
+  const base = sanitizePluginUsernameCandidate(preferred ?? email?.split("@")[0], "oryven_user");
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const candidate =
+      attempt === 0 ? base : `${base.slice(0, 22)}_${generateRandomToken(3).toLowerCase()}`;
+    const existing = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(sql`LOWER(${users.username}) = ${candidate}`)
+      .limit(1);
+    if (existing.length === 0) {
+      return candidate;
+    }
+  }
+  return `user_${crypto.randomUUID().slice(0, 12)}`;
+}
+
+/**
+ * Builds the plugin-scoped `user_identities.issuer` identifier so a plugin can never collide with
+ * OIDC issuers or another plugin's identities.
+ */
+export function buildPluginScopedIssuer(pluginId: string, issuerSuffix?: string): string {
+  const cleanSuffix = issuerSuffix?.trim();
+  if (!cleanSuffix) {
+    return `plugin:${pluginId}`;
+  }
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(cleanSuffix)) {
+    throw new Error("Invalid issuerSuffix: must match /^[a-z0-9][a-z0-9._-]{0,63}$/i");
+  }
+  return `plugin:${pluginId}:${cleanSuffix.toLowerCase()}`;
+}
+
+/**
+ * Extracts request headers for plugin route handlers.
+ * Standard plugins only receive `accept` and `accept-language`; plugins with approved
+ * `auth.session` permission also receive non-credential headers (e.g. reverse-proxy identity
+ * headers) while `cookie`, `authorization`, and `proxy-authorization` remain strictly stripped.
+ */
+export function extractSanitizedPluginHeaders(
+  rawHeaders: Headers,
+  includeAuthHeaders: boolean,
+): Record<string, string> {
+  if (!includeAuthHeaders) {
+    return {
+      accept: rawHeaders.get("accept") ?? "*/*",
+      "accept-language": rawHeaders.get("accept-language") ?? "",
+    };
+  }
+  const out: Record<string, string> = {};
+  rawHeaders.forEach((value, key) => {
+    const lk = key.toLowerCase();
+    if (STRIPPED_PLUGIN_AUTH_HEADERS.has(lk)) return;
+    out[lk] = value;
+  });
+  if (!("accept" in out)) out.accept = "*/*";
+  if (!("accept-language" in out)) out["accept-language"] = "";
+  return out;
+}
+
+function toPluginAuthUser(row: typeof users.$inferSelect): PluginAuthUser {
+  return {
+    id: row.id,
+    username: row.username,
+    displayName: row.displayName,
+    email: row.email,
+    role: row.role,
+    isActive: row.isActive,
+  };
+}
+
+export function createPluginAuthApi(params: {
+  db: OryvenDatabase;
+  pluginId: string;
+  userId: string | null;
+  approvedPermissions: ReadonlySet<string>;
+  sessionTtlSeconds: number;
+  userAgent: string | null;
+  ipAddress: string | null;
+  acceptLanguage: string | null;
+  onSessionIssued: (rawToken: string, expiresAt: Date) => void;
+}): PluginAuthApi {
+  const {
+    db,
+    pluginId,
+    userId,
+    approvedPermissions,
+    sessionTtlSeconds,
+    userAgent,
+    ipAddress,
+    acceptLanguage,
+    onSessionIssued,
+  } = params;
+
+  function requireAuthPermission(): void {
+    if (!approvedPermissions.has("auth.session")) {
+      throw new Error("Permission 'auth.session' not approved for this plugin");
+    }
+  }
+
+  return {
+    async resolveOrProvisionIdentity(
+      input: PluginAuthResolveInput,
+    ): Promise<PluginAuthResolveResult> {
+      requireAuthPermission();
+      const subject = input.subject?.trim();
+      if (!subject || subject.length > 255) {
+        throw new Error("External identity subject is required (1-255 characters)");
+      }
+      const issuer = buildPluginScopedIssuer(pluginId, input.issuerSuffix);
+      const normalizedEmail = input.email?.trim().toLowerCase() || null;
+      const cleanDisplayName = input.displayName?.trim().slice(0, 128) || null;
+      const cleanAvatarUrl = input.avatarUrl?.trim().slice(0, 2048) || null;
+      const autoProvision = input.autoProvision !== false;
+      const grantAdmin = input.grantAdmin === true;
+      const autoLinkByEmail = input.autoLinkByEmail === true;
+      const confirmUsername = input.confirmUsername !== false;
+
+      const rawToken = generateRandomToken(32);
+      const tokenHash = await sha256Hex(rawToken);
+      const expiresAt = new Date(
+        Date.now() + (sessionTtlSeconds || DEFAULT_PLUGIN_SESSION_TTL_SECONDS) * 1000,
+      );
+
+      const outcome = await withSystemBypassRls(
+        db,
+        async (tx): Promise<PluginAuthResolveResult> => {
+          const [inst] = await tx
+            .select({ status: instanceState.status })
+            .from(instanceState)
+            .where(eq(instanceState.id, 1))
+            .limit(1);
+
+          if (inst?.status !== "INITIALIZED") {
+            return { status: "uninitialized" };
+          }
+
+          const [existingIdentity] = await tx
+            .select({
+              identityId: userIdentities.id,
+              user: users,
+            })
+            .from(userIdentities)
+            .innerJoin(users, eq(userIdentities.userId, users.id))
+            .where(and(eq(userIdentities.issuer, issuer), eq(userIdentities.subject, subject)))
+            .limit(1);
+
+          if (existingIdentity) {
+            let resolvedUser = existingIdentity.user;
+            if (resolvedUser.approvalStatus === "pending") {
+              return { status: "pending_approval" };
+            }
+            if (resolvedUser.approvalStatus === "rejected") {
+              return { status: "account_rejected" };
+            }
+            if (!resolvedUser.isActive) {
+              return { status: "account_disabled" };
+            }
+
+            const updates: Partial<typeof users.$inferInsert> = {};
+            if (cleanDisplayName && cleanDisplayName !== resolvedUser.displayName) {
+              updates.displayName = cleanDisplayName;
+            }
+            if (grantAdmin && resolvedUser.role === "USER") {
+              updates.role = "ADMIN";
+            }
+            if (Object.keys(updates).length > 0) {
+              updates.updatedAt = new Date();
+              const [updated] = await tx
+                .update(users)
+                .set(updates)
+                .where(eq(users.id, resolvedUser.id))
+                .returning();
+              if (updated) resolvedUser = updated;
+            }
+
+            await tx.insert(userSessions).values({
+              userId: resolvedUser.id,
+              tokenHash,
+              expiresAt,
+              userAgent: userAgent?.slice(0, 512) ?? null,
+              ipAddress: ipAddress?.slice(0, 64) ?? null,
+            });
+
+            return {
+              status: "authenticated",
+              provisioned: false,
+              user: toPluginAuthUser(resolvedUser),
+              session: { expiresAt: expiresAt.toISOString() },
+            };
+          }
+
+          if (normalizedEmail) {
+            const [existingByEmail] = await tx
+              .select()
+              .from(users)
+              .where(sql`LOWER(${users.email}) = ${normalizedEmail}`)
+              .limit(1);
+
+            if (existingByEmail) {
+              if (!autoLinkByEmail) {
+                return {
+                  status: "binding_required",
+                  existingEmail: existingByEmail.email ?? normalizedEmail,
+                };
+              }
+              if (existingByEmail.approvalStatus === "pending") {
+                return { status: "pending_approval" };
+              }
+              if (existingByEmail.approvalStatus === "rejected") {
+                return { status: "account_rejected" };
+              }
+              if (!existingByEmail.isActive) {
+                return { status: "account_disabled" };
+              }
+
+              await tx.insert(userIdentities).values({
+                userId: existingByEmail.id,
+                issuer,
+                subject,
+                email: normalizedEmail,
+              });
+
+              let linkedUser = existingByEmail;
+              if (grantAdmin && linkedUser.role === "USER") {
+                const [updated] = await tx
+                  .update(users)
+                  .set({ role: "ADMIN", updatedAt: new Date() })
+                  .where(eq(users.id, linkedUser.id))
+                  .returning();
+                if (updated) linkedUser = updated;
+              }
+
+              await tx.insert(userSessions).values({
+                userId: linkedUser.id,
+                tokenHash,
+                expiresAt,
+                userAgent: userAgent?.slice(0, 512) ?? null,
+                ipAddress: ipAddress?.slice(0, 64) ?? null,
+              });
+
+              return {
+                status: "authenticated",
+                provisioned: false,
+                user: toPluginAuthUser(linkedUser),
+                session: { expiresAt: expiresAt.toISOString() },
+              };
+            }
+          }
+
+          if (!autoProvision) {
+            return { status: "provisioning_disabled" };
+          }
+
+          const username = await allocateUniquePluginUsername(
+            tx,
+            input.username ?? cleanDisplayName,
+            normalizedEmail,
+          );
+          const resolvedLocale = await resolveEffectiveLocale(db, null, acceptLanguage);
+          const [createdUser] = await tx
+            .insert(users)
+            .values({
+              username,
+              usernameConfirmed: confirmUsername,
+              displayName: cleanDisplayName ?? username,
+              email: normalizedEmail,
+              avatarUrl: cleanAvatarUrl,
+              locale: resolvedLocale,
+              role: grantAdmin ? "ADMIN" : "USER",
+              isActive: true,
+              approvalStatus: "approved",
+            })
+            .returning();
+
+          if (!createdUser) {
+            throw new Error("Failed to provision user record");
+          }
+
+          await tx.insert(userIdentities).values({
+            userId: createdUser.id,
+            issuer,
+            subject,
+            email: normalizedEmail,
+          });
+
+          await tx.insert(userSessions).values({
+            userId: createdUser.id,
+            tokenHash,
+            expiresAt,
+            userAgent: userAgent?.slice(0, 512) ?? null,
+            ipAddress: ipAddress?.slice(0, 64) ?? null,
+          });
+
+          return {
+            status: "authenticated",
+            provisioned: true,
+            user: toPluginAuthUser(createdUser),
+            session: { expiresAt: expiresAt.toISOString() },
+          };
+        },
+      );
+
+      if (outcome.status === "authenticated") {
+        onSessionIssued(rawToken, expiresAt);
+      }
+
+      return outcome;
+    },
+
+    async bindIdentityToCurrentUser(input: PluginAuthBindInput): Promise<PluginAuthBindResult> {
+      requireAuthPermission();
+      if (!userId) {
+        return {
+          ok: false,
+          status: 401,
+          error: "Authentication required to bind external identity",
+        };
+      }
+      const subject = input.subject?.trim();
+      if (!subject || subject.length > 255) {
+        return { ok: false, status: 400, error: "External identity subject is required" };
+      }
+      const issuer = buildPluginScopedIssuer(pluginId, input.issuerSuffix);
+      const normalizedEmail = input.email?.trim().toLowerCase() || null;
+      const cleanDisplayName = input.displayName?.trim().slice(0, 128) || null;
+      const grantAdmin = input.grantAdmin === true;
+
+      return withSystemBypassRls(db, async (tx): Promise<PluginAuthBindResult> => {
+        const [boundToOther] = await tx
+          .select({ userId: userIdentities.userId })
+          .from(userIdentities)
+          .where(
+            and(
+              eq(userIdentities.issuer, issuer),
+              eq(userIdentities.subject, subject),
+              ne(userIdentities.userId, userId),
+            ),
+          )
+          .limit(1);
+
+        if (boundToOther) {
+          return {
+            ok: false,
+            status: 409,
+            error: "This external identity is already linked to another account.",
+          };
+        }
+
+        const [existingForUser] = await tx
+          .select({ id: userIdentities.id, subject: userIdentities.subject })
+          .from(userIdentities)
+          .where(and(eq(userIdentities.userId, userId), eq(userIdentities.issuer, issuer)))
+          .limit(1);
+
+        if (existingForUser && existingForUser.subject !== subject) {
+          return {
+            ok: false,
+            status: 409,
+            error: "This account is already linked to another external identity.",
+          };
+        }
+
+        const [targetUser] = await tx.select().from(users).where(eq(users.id, userId)).limit(1);
+        if (!targetUser) {
+          return { ok: false, status: 404, error: "User not found" };
+        }
+
+        if (!existingForUser) {
+          await tx.insert(userIdentities).values({
+            userId,
+            issuer,
+            subject,
+            email: normalizedEmail ?? targetUser.email,
+          });
+        }
+
+        let finalUser = targetUser;
+        const updates: Partial<typeof users.$inferInsert> = {};
+        if (cleanDisplayName && !targetUser.displayName) {
+          updates.displayName = cleanDisplayName;
+        }
+        if (grantAdmin && targetUser.role === "USER") {
+          updates.role = "ADMIN";
+        }
+        if (Object.keys(updates).length > 0) {
+          updates.updatedAt = new Date();
+          const [updated] = await tx
+            .update(users)
+            .set(updates)
+            .where(eq(users.id, userId))
+            .returning();
+          if (updated) finalUser = updated;
+        }
+
+        return { ok: true, user: toPluginAuthUser(finalUser) };
+      });
+    },
+
+    async getCurrentIdentityStatus(issuerSuffix?: string): Promise<PluginAuthIdentityStatus> {
+      requireAuthPermission();
+      if (!userId) {
+        return { authenticated: false, bound: false, subject: null, email: null };
+      }
+      const issuer = buildPluginScopedIssuer(pluginId, issuerSuffix);
+      const [row] = await withSystemBypassRls(db, async (tx) =>
+        tx
+          .select({ subject: userIdentities.subject, email: userIdentities.email })
+          .from(userIdentities)
+          .where(and(eq(userIdentities.userId, userId), eq(userIdentities.issuer, issuer)))
+          .limit(1),
+      );
+      return {
+        authenticated: true,
+        bound: Boolean(row),
+        subject: row?.subject ?? null,
+        email: row?.email ?? null,
+      };
+    },
+
+    async unbindIdentityFromCurrentUser(
+      issuerSuffix?: string,
+    ): Promise<{ ok: boolean; unbound: boolean }> {
+      requireAuthPermission();
+      if (!userId) {
+        return { ok: false, unbound: false };
+      }
+      const issuer = buildPluginScopedIssuer(pluginId, issuerSuffix);
+      const deleted = await withSystemBypassRls(db, async (tx) =>
+        tx
+          .delete(userIdentities)
+          .where(and(eq(userIdentities.userId, userId), eq(userIdentities.issuer, issuer)))
+          .returning({ id: userIdentities.id }),
+      );
+      return { ok: true, unbound: deleted.length > 0 };
+    },
+  };
+}
 
 // Per-(pluginId, routeId) sliding-window rate limiter
 const routeRateBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -435,6 +909,9 @@ export async function dispatchPluginCustomRoute(params: {
   subPath: string;
   userId: string | null;
   userRole: string | null;
+  sessionCookieName?: string;
+  sessionCookieSecure?: boolean;
+  sessionTtlSeconds?: number;
 }): Promise<Response> {
   const { c, db, pluginsRootDir, pluginId, subPath } = params;
   const requestId = c.get("requestId");
@@ -686,6 +1163,13 @@ export async function dispatchPluginCustomRoute(params: {
     publicConfig[k] = v;
   }
 
+  let pendingSessionCookie: string | null = null;
+  const sessionCookieName = params.sessionCookieName ?? "oryven_session";
+  const sessionCookieSecure = params.sessionCookieSecure ?? false;
+  const sessionTtlSeconds = params.sessionTtlSeconds ?? DEFAULT_PLUGIN_SESSION_TTL_SECONDS;
+  const requestIp =
+    c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? null;
+
   const ctx: PluginRouteContext = {
     pluginId,
     sdkVersion: PLUGIN_SDK_VERSION,
@@ -707,6 +1191,19 @@ export async function dispatchPluginCustomRoute(params: {
     storage: createPluginStorageApi(db, pluginId, effectiveUserId, approvedSet),
     data: createPluginDataApi(db, effectiveUserId, approvedSet),
     tmdb: createPluginTmdbApi(approvedSet),
+    auth: createPluginAuthApi({
+      db,
+      pluginId,
+      userId: effectiveUserId,
+      approvedPermissions: approvedSet,
+      sessionTtlSeconds,
+      userAgent: c.req.header("user-agent") ?? null,
+      ipAddress: requestIp,
+      acceptLanguage: c.req.header("accept-language") ?? null,
+      onSessionIssued: (rawToken, expiresAt) => {
+        pendingSessionCookie = `${sessionCookieName}=${rawToken}; Path=/; HttpOnly; SameSite=Lax; Expires=${expiresAt.toUTCString()}${sessionCookieSecure ? "; Secure" : ""}`;
+      },
+    }),
     events: {
       async emit(type: CoreEventType, payload: Record<string, unknown>, targetUserId?: string) {
         if (!approvedSet.has("events.emit")) {
@@ -736,10 +1233,7 @@ export async function dispatchPluginCustomRoute(params: {
     path: subPath,
     params: routeParams,
     query: queryObj,
-    headers: {
-      accept: c.req.header("accept") ?? "*/*",
-      "accept-language": c.req.header("accept-language") ?? "",
-    },
+    headers: extractSanitizedPluginHeaders(c.req.raw.headers, approvedSet.has("auth.session")),
     body: parsedBody,
   };
 
@@ -818,9 +1312,18 @@ export async function dispatchPluginCustomRoute(params: {
       );
     }
 
-    return new Response(bodyStr, { status, headers: safeHeaders });
+    const responseHeaders = new Headers(safeHeaders);
+    if (pendingSessionCookie) {
+      responseHeaders.append("set-cookie", pendingSessionCookie);
+      responseHeaders.set("cache-control", "no-store");
+    }
+
+    return new Response(bodyStr, { status, headers: responseHeaders });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Plugin route execution failed";
+    const internalMessage = err instanceof Error ? err.message : "Plugin route execution failed";
+    const message = internalMessage.includes("not approved")
+      ? internalMessage
+      : "Plugin route execution failed";
     const status = message.includes("not approved") ? 403 : 500;
     return c.json(
       {

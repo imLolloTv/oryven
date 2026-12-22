@@ -78,15 +78,47 @@ export interface EmailSendResult {
   error?: string;
 }
 
+export async function isInstanceEmailEnabled(db: OryvenDatabase): Promise<boolean> {
+  try {
+    const [row] = await db
+      .select({
+        enabled: instanceEmailSettings.enabled,
+        provider: instanceEmailSettings.provider,
+      })
+      .from(instanceEmailSettings)
+      .where(eq(instanceEmailSettings.id, 1))
+      .limit(1);
+    return Boolean(row?.enabled && row.provider !== "disabled");
+  } catch {
+    return false;
+  }
+}
+
 export async function createAuthActionToken(
   db: OryvenDatabase,
   userId: string,
-  purpose: "password_reset" | "email_verify",
+  purpose: "password_reset" | "email_verify" | "magic_login",
   ttlMinutes = 30,
+  binding?: string,
 ): Promise<{ rawToken: string; expiresAt: Date }> {
   const rawToken = generateRandomToken(32);
-  const tokenHash = await sha256Hex(rawToken);
-  const expiresAt = new Date(Date.now() + ttlMinutes * 60_000);
+  const hashInput = binding ? `${rawToken}:${binding}` : rawToken;
+  const tokenHash = await sha256Hex(hashInput);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
+
+  // Invalidate any previous unconsumed tokens of the same purpose for this user
+  // so only the latest issued link remains valid.
+  await db
+    .update(authActionTokens)
+    .set({ consumedAt: now })
+    .where(
+      and(
+        eq(authActionTokens.userId, userId),
+        eq(authActionTokens.purpose, purpose),
+        isNull(authActionTokens.consumedAt),
+      ),
+    );
 
   await db.insert(authActionTokens).values({
     userId,
@@ -98,14 +130,26 @@ export async function createAuthActionToken(
   return { rawToken, expiresAt };
 }
 
+export async function invalidateUserAuthActionTokens(
+  db: OryvenDatabase,
+  userId: string,
+): Promise<void> {
+  await db
+    .update(authActionTokens)
+    .set({ consumedAt: new Date() })
+    .where(and(eq(authActionTokens.userId, userId), isNull(authActionTokens.consumedAt)));
+}
+
 export async function consumeAuthActionToken(
   db: OryvenDatabase,
   rawToken: string,
-  purpose: "password_reset" | "email_verify",
+  purpose: "password_reset" | "email_verify" | "magic_login",
+  binding?: string,
 ): Promise<{ userId: string } | null> {
   const trimmed = rawToken.trim();
   if (trimmed.length < 16) return null;
-  const tokenHash = await sha256Hex(trimmed);
+  const hashInput = binding ? `${trimmed}:${binding}` : trimmed;
+  const tokenHash = await sha256Hex(hashInput);
   const now = new Date();
 
   const updated = await db

@@ -31,6 +31,18 @@ import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 type CalendarView = "agenda" | "month";
 
+const CALENDAR_VIEW_STORAGE_KEY = "oryven.calendar.view";
+
+function readStoredCalendarView(): CalendarView {
+  try {
+    const saved = window.localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY);
+    if (saved === "month" || saved === "agenda") return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return "agenda";
+}
+
 function toIsoDate(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -60,11 +72,14 @@ function formatDayHeading(iso: string): string {
 
 export function CalendarPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const now = useMemo(() => new Date(), []);
 
-  const view: CalendarView = searchParams.get("view") === "month" ? "month" : "agenda";
+  const [savedView, setSavedView] = useState<CalendarView>(() => readStoredCalendarView());
+  const urlViewParam = searchParams.get("view");
+  const view: CalendarView =
+    urlViewParam === "month" || urlViewParam === "agenda" ? urlViewParam : savedView;
   const cursorYear = useMemo(() => {
     const parsed = Number(searchParams.get("year"));
     return Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2100
@@ -80,6 +95,14 @@ export function CalendarPage() {
     const nextView = next.view ?? view;
     const nextYear = next.year ?? cursorYear;
     const nextMonth = next.month ?? cursorMonth;
+    if (next.view) {
+      setSavedView(next.view);
+      try {
+        window.localStorage.setItem(CALENDAR_VIEW_STORAGE_KEY, next.view);
+      } catch {
+        // ignore storage errors
+      }
+    }
     const params: Record<string, string> = {};
     if (nextView !== "agenda") params.view = nextView;
     if (nextYear !== now.getFullYear() || nextMonth !== now.getMonth()) {
@@ -97,28 +120,38 @@ export function CalendarPage() {
 
   const range = useMemo(() => monthRange(cursorYear, cursorMonth), [cursorYear, cursorMonth]);
 
-  const loadCalendar = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiClient.getCalendar(range);
-      setItems(res.items);
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
+  const loadCalendar = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoading(true);
       }
-      setError(err instanceof Error ? err.message : "Failed to load release calendar.");
-    } finally {
-      setLoading(false);
-    }
-  }, [range, markSessionExpired]);
+      setError(null);
+      try {
+        const res = await apiClient.getCalendar(range);
+        setItems(res.items);
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load release calendar.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [range, markSessionExpired],
+  );
 
   useEffect(() => {
     void loadCalendar();
   }, [loadCalendar]);
 
-  useRealtimeRefresh(["calendar", "library"], loadCalendar);
+  useRealtimeRefresh(
+    ["calendar", "library"],
+    useCallback(() => {
+      void loadCalendar(true);
+    }, [loadCalendar]),
+  );
 
   const shiftMonth = (delta: number) => {
     const d = new Date(cursorYear, cursorMonth + delta, 1);
@@ -130,10 +163,13 @@ export function CalendarPage() {
     updateCalendarParams({ year: today.getFullYear(), month: today.getMonth() });
   };
 
-  const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
+  const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString(
+    locale === "it" ? "it-IT" : "en-US",
+    {
+      month: "long",
+      year: "numeric",
+    },
+  );
 
   const groupedByDate = useMemo(() => {
     const map = new Map<string, CalendarReleaseItem[]>();

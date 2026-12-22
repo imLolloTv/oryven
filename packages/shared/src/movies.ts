@@ -3,9 +3,6 @@ import { paginationMetaSchema } from "./api.ts";
 import { catalogItemSchema } from "./catalog.ts";
 import { libraryEntrySchema } from "./library.ts";
 
-export const TMDB_ATTRIBUTION_TEXT =
-  "This product uses the TMDB API but is not endorsed or certified by TMDB." as const;
-
 export const tmdbSearchQuerySchema = z.object({
   q: z.string().trim().min(1, "Search query is required").max(200),
   page: z.coerce.number().int().min(1).max(500).default(1),

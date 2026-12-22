@@ -53,7 +53,12 @@ import {
   LIBRARY_STATUS_BADGE,
   LIBRARY_STATUS_LABELS,
 } from "../lib/media.ts";
-import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
+import {
+  batchAffectsMediaItem,
+  isTextInputFocused,
+  type RealtimeBatch,
+  useRealtimeRefresh,
+} from "../realtime/RealtimeContext.tsx";
 
 export function MovieDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
@@ -96,50 +101,75 @@ export function MovieDetailPage() {
     }
   }, []);
 
-  const loadMovie = useCallback(async () => {
-    if (mediaItemId && skipNextLoadForIdRef.current === mediaItemId) {
-      skipNextLoadForIdRef.current = null;
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      if (mediaItemId) {
-        const loaded = await apiClient.getMovieDetails(mediaItemId);
-        setDetail(loaded);
-        setPreview(null);
-        syncFormFromDetail(loaded);
-      } else if (tmdbId) {
-        const fetchedPreview = await apiClient.getTmdbMoviePreview(tmdbId);
-        if (fetchedPreview.localMediaItemId) {
-          navigate(`/movies/${fetchedPreview.localMediaItemId}`, { replace: true });
-          return;
-        }
-        setPreview(fetchedPreview);
-        setDetail(null);
-        setStatus("planned");
-        setInWatchlist(false);
-        setRatingValue(null);
-        setNotesInput("");
-      } else {
-        setError("Missing movie identifier.");
-      }
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
+  const loadMovie = useCallback(
+    async (silent = false) => {
+      if (mediaItemId && skipNextLoadForIdRef.current === mediaItemId) {
+        skipNextLoadForIdRef.current = null;
         return;
       }
-      setError(err instanceof OryvenApiError ? err.message : "Failed to load movie details.");
-    } finally {
-      setLoading(false);
-    }
-  }, [mediaItemId, tmdbId, navigate, markSessionExpired, syncFormFromDetail]);
+      if (!silent) {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        if (mediaItemId) {
+          const loaded = await apiClient.getMovieDetails(mediaItemId);
+          setDetail(loaded);
+          setPreview(null);
+          if (!silent || !isTextInputFocused()) {
+            syncFormFromDetail(loaded);
+          }
+        } else if (tmdbId) {
+          const fetchedPreview = await apiClient.getTmdbMoviePreview(tmdbId);
+          if (fetchedPreview.localMediaItemId) {
+            navigate(`/movies/${fetchedPreview.localMediaItemId}`, { replace: true });
+            return;
+          }
+          setPreview(fetchedPreview);
+          setDetail(null);
+          setStatus("planned");
+          setInWatchlist(false);
+          setRatingValue(null);
+          setNotesInput("");
+        } else {
+          setError("Missing movie identifier.");
+        }
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setError(err instanceof OryvenApiError ? err.message : "Failed to load movie details.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [mediaItemId, tmdbId, navigate, markSessionExpired, syncFormFromDetail],
+  );
 
   useEffect(() => {
     void loadMovie();
   }, [loadMovie]);
 
-  useRealtimeRefresh(["activity", "library", "media"], loadMovie);
+  useRealtimeRefresh(
+    ["activity", "library", "media", "playback"],
+    useCallback(
+      (batch: RealtimeBatch) => {
+        const currentMediaId = detail?.item.id ?? mediaItemId;
+        if (!batchAffectsMediaItem(batch, currentMediaId)) return;
+        if (
+          !batch.resyncRequired &&
+          batch.resources.has("playback") &&
+          !batch.resources.has("activity") &&
+          !batch.resources.has("library")
+        ) {
+          return;
+        }
+        void loadMovie(true);
+      },
+      [detail?.item.id, mediaItemId, loadMovie],
+    ),
+  );
 
   const ensureImportedLocalId = async (): Promise<string> => {
     if (detail) {

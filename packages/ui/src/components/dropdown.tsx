@@ -1,3 +1,5 @@
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../utils.ts";
@@ -136,28 +138,34 @@ export function DropdownMenu({
   return (
     <div ref={containerRef} className={cn("relative", className)}>
       {trigger({ open, toggle: () => setOpen((prev) => !prev) })}
-      {open &&
-        coords &&
-        typeof document !== "undefined" &&
+      {typeof document !== "undefined" &&
         createPortal(
-          <div
-            ref={menuRef}
-            role="menu"
-            style={{
-              position: "fixed",
-              top: coords.top,
-              bottom: coords.bottom,
-              left: coords.left,
-              maxHeight: coords.maxHeight,
-              maxWidth: "calc(100vw - 16px)",
-            }}
-            className="animate-scale-in oryven-glass-panel z-[80] min-w-[208px] overflow-y-auto overscroll-contain rounded-xl p-1.5"
-          >
-            {children(() => {
-              setOpen(false);
-              triggerElRef.current?.focus();
-            })}
-          </div>,
+          <AnimatePresence>
+            {open && coords && (
+              <m.div
+                ref={menuRef}
+                role="menu"
+                initial={{ opacity: 0, scale: 0.93, y: coords.bottom !== undefined ? 8 : -8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: coords.bottom !== undefined ? 6 : -6 }}
+                transition={{ duration: 0.24, ease: [0.19, 1, 0.22, 1] }}
+                style={{
+                  position: "fixed",
+                  top: coords.top,
+                  bottom: coords.bottom,
+                  left: coords.left,
+                  maxHeight: coords.maxHeight,
+                  maxWidth: "calc(100vw - 16px)",
+                }}
+                className="oryven-glass-panel z-[80] min-w-[208px] overflow-y-auto overscroll-contain rounded-xl p-1.5"
+              >
+                {children(() => {
+                  setOpen(false);
+                  triggerElRef.current?.focus();
+                })}
+              </m.div>
+            )}
+          </AnimatePresence>,
           document.body,
         )}
     </div>

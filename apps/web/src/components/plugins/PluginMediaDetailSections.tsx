@@ -89,7 +89,7 @@ export function PluginMediaDetailSections({
             <iframe
               src={src}
               title={ext.title}
-              sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+              sandbox="allow-scripts allow-same-origin allow-downloads allow-popups allow-popups-to-escape-sandbox"
               style={{ height: `${frameHeight}px` }}
               className="w-full rounded-xl border-0 bg-transparent"
             />

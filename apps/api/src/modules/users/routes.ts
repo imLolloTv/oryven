@@ -5,6 +5,7 @@ import {
   type OryvenDatabase,
   registrationInvites,
   userApiKeys,
+  userSessions,
   users,
   withSystemBypassRls,
   withUserContext,
@@ -13,6 +14,7 @@ import {
   adminRegistrationSettingsSchema,
   adminUpdateUserSchema,
   apiErrorSchema,
+  changePasswordSchema,
   createdRegistrationInviteResponseSchema,
   createRegistrationInviteSchema,
   paginationMetaSchema,
@@ -27,12 +29,15 @@ import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { extractRequestIp, recordAuditLog } from "../audit/service.ts";
-import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
+import { generateRandomToken, hashPassword, sha256Hex, verifyPassword } from "../auth/crypto.ts";
 import { probeOidcDiscovery } from "../auth/oidc-wizard.ts";
 import { toUserProfileDto } from "../auth/routes.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import {
+  createAuthActionToken,
   getInstanceDefaultLocale,
+  invalidateUserAuthActionTokens,
+  isInstanceEmailEnabled,
   parseSupportedLocale,
   renderLocalizedEmail,
   resolveEffectiveLocale,
@@ -175,6 +180,14 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         description: "Updated user profile",
         content: { "application/json": { schema: userProfileSchema } },
       },
+      400: {
+        description: "Current password required to change email",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      401: {
+        description: "Current password is incorrect",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
       403: {
         description: "Cannot demote, deactivate, or reject the instance OWNER",
         content: { "application/json": { schema: apiErrorSchema } },
@@ -215,6 +228,77 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       }
     }
 
+    const normalizedEmail =
+      input.email === undefined
+        ? undefined
+        : input.email === null
+          ? null
+          : input.email.trim().toLowerCase();
+
+    if (normalizedEmail) {
+      const emailConflict = await deps.db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(sql`LOWER(${users.email}) = ${normalizedEmail}`, ne(users.id, auth.user.id)))
+        .limit(1);
+
+      if (emailConflict.length > 0) {
+        return c.json(
+          {
+            error: {
+              code: "CONFLICT" as const,
+              message: "This email address is already associated with another account.",
+              requestId: c.get("requestId"),
+            },
+          },
+          409,
+        );
+      }
+    }
+
+    const currentEmailLower = auth.user.email?.trim().toLowerCase() ?? null;
+    const isEmailChangingToNewAddress = Boolean(
+      normalizedEmail && normalizedEmail !== currentEmailLower,
+    );
+    const shouldConfirmEmailChange =
+      isEmailChangingToNewAddress && (await isInstanceEmailEnabled(deps.db));
+
+    if (isEmailChangingToNewAddress) {
+      const [currentUser] = await deps.db
+        .select({ passwordHash: users.passwordHash })
+        .from(users)
+        .where(eq(users.id, auth.user.id))
+        .limit(1);
+
+      if (currentUser?.passwordHash) {
+        if (!input.currentPassword) {
+          return c.json(
+            {
+              error: {
+                code: "VALIDATION_ERROR" as const,
+                message: "Current password is required to change your email address.",
+                requestId: c.get("requestId"),
+              },
+            },
+            400,
+          );
+        }
+        const passwordValid = await verifyPassword(input.currentPassword, currentUser.passwordHash);
+        if (!passwordValid) {
+          return c.json(
+            {
+              error: {
+                code: "UNAUTHORIZED" as const,
+                message: "Current password is incorrect.",
+                requestId: c.get("requestId"),
+              },
+            },
+            401,
+          );
+        }
+      }
+    }
+
     const shouldConfirmUsername = input.username !== undefined || input.confirmUsername === true;
 
     let updated: (typeof users.$inferSelect)[];
@@ -225,6 +309,9 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
           ...(input.username !== undefined ? { username: input.username } : {}),
           ...(shouldConfirmUsername ? { usernameConfirmed: true } : {}),
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+          ...(normalizedEmail !== undefined && !shouldConfirmEmailChange
+            ? { email: normalizedEmail }
+            : {}),
           ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
           ...(input.locale !== undefined ? { locale: input.locale.toLowerCase() } : {}),
           updatedAt: new Date(),
@@ -265,7 +352,189 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       );
     }
 
+    if (shouldConfirmEmailChange && normalizedEmail) {
+      const { rawToken } = await createAuthActionToken(
+        deps.db,
+        auth.user.id,
+        "email_verify",
+        30,
+        normalizedEmail,
+      );
+      const baseUrl = (deps.appUrl ?? "").replace(/\/+$/, "");
+      const confirmUrl = `${baseUrl}/settings?confirmEmailToken=${encodeURIComponent(rawToken)}&pendingEmail=${encodeURIComponent(normalizedEmail)}`;
+      const settingsUrl = `${baseUrl}/settings`;
+      const effectiveLocale = await resolveEffectiveLocale(
+        deps.db,
+        row.locale,
+        c.req.header("accept-language"),
+      );
+
+      if (deps.logger) {
+        const confirmMail = renderLocalizedEmail(
+          {
+            kind: "email_change_confirm",
+            confirmUrl,
+            newEmail: normalizedEmail,
+            expiresMinutes: 30,
+            appUrl: baseUrl || undefined,
+          },
+          effectiveLocale,
+        );
+        void sendInstanceEmail(deps.db, deps.logger, {
+          to: normalizedEmail,
+          ...confirmMail,
+        }).catch(() => undefined);
+
+        if (currentEmailLower) {
+          const noticeMail = renderLocalizedEmail(
+            {
+              kind: "email_change_notice",
+              newEmail: normalizedEmail,
+              settingsUrl,
+              appUrl: baseUrl || undefined,
+            },
+            effectiveLocale,
+          );
+          void sendInstanceEmail(deps.db, deps.logger, {
+            to: currentEmailLower,
+            ...noticeMail,
+          }).catch(() => undefined);
+        }
+      }
+
+      void recordAuditLog(deps.db, {
+        category: "auth",
+        action: "auth.email_change.requested",
+        actorUserId: auth.user.id,
+        actorUsername: row.username,
+        targetType: "user",
+        targetId: auth.user.id,
+        message: `Email change confirmation requested for @${row.username}`,
+        ipAddress: extractRequestIp(c),
+        requestId: c.get("requestId"),
+      });
+
+      return c.json({ ...toUserProfileDto(row), pendingEmail: normalizedEmail }, 200);
+    }
+
     return c.json(toUserProfileDto(row), 200);
+  });
+
+  const changePasswordRoute = createRoute({
+    method: "post",
+    path: "/api/v1/users/me/password",
+    tags: ["Users"],
+    summary: "Change or set the authenticated user's local password",
+    request: {
+      body: {
+        required: true,
+        content: { "application/json": { schema: changePasswordSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: "Password updated",
+        content: {
+          "application/json": {
+            schema: z.object({ ok: z.boolean(), hasPassword: z.boolean() }),
+          },
+        },
+      },
+      400: {
+        description: "Current password missing or invalid",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      401: {
+        description: "Current password is incorrect",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+      404: {
+        description: "User not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(changePasswordRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const input = c.req.valid("json");
+
+    const [current] = await deps.db.select().from(users).where(eq(users.id, auth.user.id)).limit(1);
+
+    if (!current) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "User not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    if (current.passwordHash) {
+      if (!input.currentPassword) {
+        return c.json(
+          {
+            error: {
+              code: "VALIDATION_ERROR" as const,
+              message: "Current password is required to set a new password.",
+              requestId: c.get("requestId"),
+            },
+          },
+          400,
+        );
+      }
+      const valid = await verifyPassword(input.currentPassword, current.passwordHash);
+      if (!valid) {
+        return c.json(
+          {
+            error: {
+              code: "UNAUTHORIZED" as const,
+              message: "Current password is incorrect.",
+              requestId: c.get("requestId"),
+            },
+          },
+          401,
+        );
+      }
+    }
+
+    const nextHash = await hashPassword(input.newPassword);
+    await deps.db
+      .update(users)
+      .set({ passwordHash: nextHash, updatedAt: new Date() })
+      .where(eq(users.id, auth.user.id));
+
+    // Invalidate any pending magic-link / reset / email-verify tokens on password change
+    await invalidateUserAuthActionTokens(deps.db, auth.user.id);
+
+    if (input.revokeOtherSessions) {
+      await withUserContext(deps.db, auth.user.id, async (tx) => {
+        await tx
+          .delete(userSessions)
+          .where(and(eq(userSessions.userId, auth.user.id), ne(userSessions.id, auth.sessionId)));
+      });
+    }
+
+    void recordAuditLog(deps.db, {
+      category: "auth",
+      action: "auth.password.changed",
+      actorUserId: auth.user.id,
+      actorUsername: auth.user.username,
+      targetType: "user",
+      targetId: auth.user.id,
+      message: current.passwordHash
+        ? `User @${auth.user.username} changed local password`
+        : `User @${auth.user.username} set a local password`,
+      metadata: { revokeOtherSessions: Boolean(input.revokeOtherSessions) },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+
+    return c.json({ ok: true, hasPassword: true }, 200);
   });
 
   const adminListUsersRoute = createRoute({

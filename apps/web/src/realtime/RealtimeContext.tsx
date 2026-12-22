@@ -19,7 +19,41 @@ export interface RealtimeClientEvent {
   payload: Record<string, unknown>;
 }
 
-type ResourceListener = (event: RealtimeClientEvent | null) => void;
+export interface RealtimeBatch {
+  events: readonly RealtimeClientEvent[];
+  resources: ReadonlySet<string>;
+  resyncRequired: boolean;
+}
+
+/**
+ * Returns true if the coalesced realtime batch could affect the specified media item.
+ * Always returns true on `resyncRequired` or when an event omits `mediaItemId`.
+ */
+export function batchAffectsMediaItem(
+  batch: RealtimeBatch,
+  mediaItemId: string | null | undefined,
+): boolean {
+  if (batch.resyncRequired || !mediaItemId) return true;
+  if (batch.events.length === 0) return true;
+  return batch.events.some((ev) => {
+    const targetId = ev.payload?.mediaItemId;
+    return typeof targetId !== "string" || targetId === mediaItemId;
+  });
+}
+
+/**
+ * Returns true when focus is currently inside a text input/textarea so silent realtime
+ * refreshes do not clobber unsaved user text (#198).
+ */
+export function isTextInputFocused(): boolean {
+  if (typeof document === "undefined") return false;
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = el.tagName.toLowerCase();
+  return tag === "textarea" || (tag === "input" && (el as HTMLInputElement).type !== "checkbox");
+}
+
+type ResourceListener = (batch: RealtimeBatch) => void;
 
 interface RealtimeContextValue {
   connected: boolean;
@@ -56,12 +90,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const pendingFlushRef = useRef<{
     timer: ReturnType<typeof setTimeout> | null;
     resources: Set<string>;
-    lastEvent: RealtimeClientEvent | null;
+    events: RealtimeClientEvent[];
     resyncAll: boolean;
   }>({
     timer: null,
     resources: new Set(),
-    lastEvent: null,
+    events: [],
     resyncAll: false,
   });
 
@@ -70,7 +104,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     if (resyncAll) {
       state.resyncAll = true;
     } else if (event) {
-      state.lastEvent = event;
+      state.events.push(event);
       for (const r of event.resources) {
         state.resources.add(r);
       }
@@ -79,27 +113,37 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     if (state.timer !== null) return;
     state.timer = setTimeout(() => {
       const batchResources = new Set(state.resources);
-      const latest = state.lastEvent;
+      const batchEvents = state.events.slice();
       const shouldResyncAll = state.resyncAll;
       state.resources.clear();
-      state.lastEvent = null;
+      state.events = [];
       state.resyncAll = false;
       state.timer = null;
 
       for (const entry of listenersRef.current) {
         if (shouldResyncAll) {
-          entry.listener(null);
+          entry.listener({
+            events: batchEvents,
+            resources: batchResources,
+            resyncRequired: true,
+          });
           continue;
         }
-        let matches = false;
+        const matchedResources = new Set<string>();
         for (const r of batchResources) {
           if (entry.resources.has("*") || entry.resources.has(r)) {
-            matches = true;
-            break;
+            matchedResources.add(r);
           }
         }
-        if (matches) {
-          entry.listener(latest);
+        if (matchedResources.size > 0) {
+          const matchedEvents = entry.resources.has("*")
+            ? batchEvents
+            : batchEvents.filter((ev) => ev.resources.some((r) => entry.resources.has(r)));
+          entry.listener({
+            events: matchedEvents,
+            resources: matchedResources,
+            resyncRequired: false,
+          });
         }
       }
     }, COALESCE_WINDOW_MS);
@@ -270,7 +314,7 @@ export function useRealtime() {
  */
 export function useRealtimeRefresh(
   resources: readonly string[],
-  onRefresh: () => void | Promise<void>,
+  onRefresh: (batch: RealtimeBatch) => void | Promise<void>,
   enabled = true,
 ): void {
   const { subscribe } = useRealtime();
@@ -281,8 +325,8 @@ export function useRealtimeRefresh(
   useEffect(() => {
     if (!enabled || !key) return;
     const list = key.split("|");
-    return subscribe(list, () => {
-      void callbackRef.current();
+    return subscribe(list, (batch) => {
+      void callbackRef.current(batch);
     });
   }, [enabled, key, subscribe]);
 }

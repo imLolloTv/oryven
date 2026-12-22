@@ -56,7 +56,7 @@ import {
   mediaDetailPath,
   normalizeDisplayMediaType,
 } from "../lib/media.ts";
-import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
+import { type RealtimeBatch, useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 function getGreetingKey():
   | "home.greetingMorning"
@@ -81,7 +81,7 @@ function ProgrammeSectionHeader({
 }) {
   return (
     <div className="flex items-end justify-between gap-4 border-b border-ink/[0.08] pb-3">
-      <div>
+      <div className="min-w-0">
         <h2 className="text-base font-semibold tracking-tight text-ink sm:text-lg">{title}</h2>
         {subtitle && <p className="mt-0.5 text-xs text-ink-secondary">{subtitle}</p>}
       </div>
@@ -126,59 +126,64 @@ export function OverviewPage() {
     watchlist: 0,
   });
 
-  const loadHome = useCallback(async () => {
-    setLoading(true);
-    setHomeError(null);
-    try {
-      const [
-        allLib,
-        inProgressRes,
-        nextUpRes,
-        completedRes,
-        watchlistRes,
-        activityRes,
-        statsRes,
-        progressRes,
-      ] = await Promise.all([
-        apiClient.listLibrary({ page: 1, pageSize: 1 }),
-        apiClient.listLibrary({
-          page: 1,
-          pageSize: 24,
-          status: "in_progress",
-          sort: "updated_desc",
-        }),
-        apiClient.getNextUp(),
-        apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
-        apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
-        apiClient.listActivities({ page: 1, pageSize: 12 }),
-        apiClient.getStatistics({ range: "365d" }).catch(() => null),
-        apiClient.listPlaybackProgress().catch(() => ({ items: [] })),
-      ]);
-
-      setInProgressItems(inProgressRes.items);
-      setNextUpItems(nextUpRes.items);
-      setUpcomingNextUp(nextUpRes.upcoming ?? []);
-      setWatchlistItems(watchlistRes.items.filter((item) => item.status !== "dropped"));
-      setAllActivities(activityRes.items);
-      setRecentWatches(activityRes.items.slice(0, 6));
-      setYearStats(statsRes);
-      setPlaybackProgressItems(progressRes.items);
-      setCounts({
-        total: allLib.pagination.totalItems,
-        completed: completedRes.pagination.totalItems,
-        inProgress: inProgressRes.pagination.totalItems,
-        watchlist: watchlistRes.pagination.totalItems,
-      });
-    } catch (err) {
-      if (err instanceof OryvenApiError && err.status === 401) {
-        markSessionExpired();
-        return;
+  const loadHome = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoading(true);
       }
-      setHomeError(err instanceof Error ? err.message : "Failed to load your dashboard.");
-    } finally {
-      setLoading(false);
-    }
-  }, [markSessionExpired]);
+      setHomeError(null);
+      try {
+        const [
+          allLib,
+          inProgressRes,
+          nextUpRes,
+          completedRes,
+          watchlistRes,
+          activityRes,
+          statsRes,
+          progressRes,
+        ] = await Promise.all([
+          apiClient.listLibrary({ page: 1, pageSize: 1 }),
+          apiClient.listLibrary({
+            page: 1,
+            pageSize: 24,
+            status: "in_progress",
+            sort: "updated_desc",
+          }),
+          apiClient.getNextUp(),
+          apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
+          apiClient.listLibrary({ page: 1, pageSize: 6, inWatchlist: true, sort: "updated_desc" }),
+          apiClient.listActivities({ page: 1, pageSize: 12 }),
+          apiClient.getStatistics({ range: "365d" }).catch(() => null),
+          apiClient.listPlaybackProgress().catch(() => ({ items: [] })),
+        ]);
+
+        setInProgressItems(inProgressRes.items);
+        setNextUpItems(nextUpRes.items);
+        setUpcomingNextUp(nextUpRes.upcoming ?? []);
+        setWatchlistItems(watchlistRes.items.filter((item) => item.status !== "dropped"));
+        setAllActivities(activityRes.items);
+        setRecentWatches(activityRes.items.slice(0, 6));
+        setYearStats(statsRes);
+        setPlaybackProgressItems(progressRes.items);
+        setCounts({
+          total: allLib.pagination.totalItems,
+          completed: completedRes.pagination.totalItems,
+          inProgress: inProgressRes.pagination.totalItems,
+          watchlist: watchlistRes.pagination.totalItems,
+        });
+      } catch (err) {
+        if (err instanceof OryvenApiError && err.status === 401) {
+          markSessionExpired();
+          return;
+        }
+        setHomeError(err instanceof Error ? err.message : "Failed to load your dashboard.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [markSessionExpired],
+  );
 
   const loadTrending = useCallback(async () => {
     setTrendingLoading(true);
@@ -199,7 +204,110 @@ export function OverviewPage() {
     }
   }, [user, loadHome, loadTrending]);
 
-  useRealtimeRefresh(["activity", "library", "upcoming", "statistics"], loadHome, Boolean(user));
+  const refreshHomeTargeted = useCallback(
+    async (batch: RealtimeBatch) => {
+      if (batch.resyncRequired) {
+        await loadHome(true);
+        return;
+      }
+
+      const hasActivity = batch.resources.has("activity");
+      const hasLibrary = batch.resources.has("library");
+      const hasUpcoming = batch.resources.has("upcoming");
+      const hasStatistics = batch.resources.has("statistics");
+      const hasPlayback = batch.resources.has("playback");
+
+      const tasks: Array<Promise<void>> = [];
+
+      if (hasPlayback && !hasActivity && !hasLibrary && !hasStatistics) {
+        tasks.push(
+          apiClient
+            .listPlaybackProgress()
+            .then((res) => setPlaybackProgressItems(res.items))
+            .catch(() => {}),
+        );
+      } else {
+        if (hasUpcoming || hasActivity || hasLibrary) {
+          tasks.push(
+            apiClient
+              .getNextUp()
+              .then((res) => {
+                setNextUpItems(res.items);
+                setUpcomingNextUp(res.upcoming ?? []);
+              })
+              .catch(() => {}),
+          );
+        }
+        if (hasLibrary || hasActivity) {
+          tasks.push(
+            Promise.all([
+              apiClient.listLibrary({ page: 1, pageSize: 1 }),
+              apiClient.listLibrary({
+                page: 1,
+                pageSize: 24,
+                status: "in_progress",
+                sort: "updated_desc",
+              }),
+              apiClient.listLibrary({ page: 1, pageSize: 1, status: "completed" }),
+              apiClient.listLibrary({
+                page: 1,
+                pageSize: 6,
+                inWatchlist: true,
+                sort: "updated_desc",
+              }),
+            ])
+              .then(([allLib, inProgressRes, completedRes, watchlistRes]) => {
+                setInProgressItems(inProgressRes.items);
+                setWatchlistItems(watchlistRes.items.filter((item) => item.status !== "dropped"));
+                setCounts({
+                  total: allLib.pagination.totalItems,
+                  completed: completedRes.pagination.totalItems,
+                  inProgress: inProgressRes.pagination.totalItems,
+                  watchlist: watchlistRes.pagination.totalItems,
+                });
+              })
+              .catch(() => {}),
+          );
+        }
+        if (hasActivity) {
+          tasks.push(
+            apiClient
+              .listActivities({ page: 1, pageSize: 12 })
+              .then((res) => {
+                setAllActivities(res.items);
+                setRecentWatches(res.items.slice(0, 6));
+              })
+              .catch(() => {}),
+          );
+        }
+        if (hasStatistics || hasActivity) {
+          tasks.push(
+            apiClient
+              .getStatistics({ range: "365d" })
+              .then((res) => setYearStats(res))
+              .catch(() => {}),
+          );
+        }
+        if (hasPlayback || hasActivity) {
+          tasks.push(
+            apiClient
+              .listPlaybackProgress()
+              .then((res) => setPlaybackProgressItems(res.items))
+              .catch(() => {}),
+          );
+        }
+      }
+
+      await Promise.all(tasks);
+    },
+    [loadHome],
+  );
+
+  useRealtimeRefresh(
+    ["activity", "library", "upcoming", "statistics", "playback"],
+    refreshHomeTargeted,
+    Boolean(user),
+  );
 
   const handleQuickSearch = (event: FormEvent) => {
     event.preventDefault();
@@ -301,7 +409,7 @@ export function OverviewPage() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 space-y-8">
       {/* Top Personal Command Band + Inline Archive Telemetry */}
       <header className="space-y-5 border-b border-ink/[0.09] pb-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
@@ -400,7 +508,7 @@ export function OverviewPage() {
       {!isLibraryCompletelyEmpty && (
         <div className="grid gap-8 xl:grid-cols-12 xl:items-start">
           {/* Left Primary Stage: Active Queue & Shelves */}
-          <div className="space-y-8 xl:col-span-8">
+          <div className="min-w-0 space-y-8 xl:col-span-8">
             {/* Next Up Episodes — Compact Horizontal Cinema Queue */}
             {(loading || nextUpItems.length > 0) && (
               <section aria-label={t("home.nextUp")} className="space-y-3.5">
@@ -439,6 +547,7 @@ export function OverviewPage() {
                                 alt={item.title}
                                 mediaType="tv_show"
                                 size="compact"
+                                priority
                               />
                             </Link>
 
@@ -684,7 +793,7 @@ export function OverviewPage() {
           {/* Right Personal Pulse Rail: Recently Watched Diary */}
           <aside
             aria-label={t("home.recentlyWatched")}
-            className="xl:sticky xl:top-20 xl:col-span-4"
+            className="min-w-0 xl:sticky xl:top-20 xl:col-span-4"
           >
             <div className="space-y-4 rounded-2xl border border-ink/[0.08] bg-canvas-subtle p-4 sm:p-5">
               <ProgrammeSectionHeader
@@ -778,7 +887,7 @@ export function OverviewPage() {
 
       {/* Your Activity — 52-Week Heatmap & Streak */}
       {!isLibraryCompletelyEmpty && (
-        <section aria-label={t("home.yourActivity")}>
+        <section aria-label={t("home.yourActivity")} className="min-w-0">
           <ActivityHeatmapCard
             activities={allActivities}
             dailyActivity={yearStats?.dailyActivity ?? null}

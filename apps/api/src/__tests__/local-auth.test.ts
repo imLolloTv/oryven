@@ -1,10 +1,17 @@
 import { createLogger } from "@oryven/config";
-import { createDatabase, runMigrations, users, withSystemBypassRls } from "@oryven/database";
+import {
+  createDatabase,
+  instanceEmailSettings,
+  runMigrations,
+  users,
+  withSystemBypassRls,
+} from "@oryven/database";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { ensureInstanceBootstrapState } from "../modules/auth/bootstrap.ts";
 import type { OidcProviderClient } from "../modules/auth/oidc.ts";
+import { createAuthActionToken } from "../modules/email/service.ts";
 
 const OWNER_DATABASE_URL =
   process.env.DATABASE_MIGRATE_URL ??
@@ -275,5 +282,214 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
       body: JSON.stringify({ identifier: "waiting_user", password: "UserPassword123!" }),
     });
     expect(approvedLogin.status).toBe(200);
+
+    // 7. Passwordless magic-link flow under strict PostgreSQL RLS (oryven_app)
+    const userCookie = extractSessionCookie(approvedLogin);
+    // Changing email without currentPassword is rejected even when instance email is disabled
+    const updateEmailMissingPw = await app.request("/api/v1/users/me", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: userCookie,
+      },
+      body: JSON.stringify({ email: "waiting_user@example.test" }),
+    });
+    expect(updateEmailMissingPw.status).toBe(400);
+
+    const updateEmailRes = await app.request("/api/v1/users/me", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: userCookie,
+      },
+      body: JSON.stringify({
+        email: "waiting_user@example.test",
+        currentPassword: "UserPassword123!",
+      }),
+    });
+    expect(updateEmailRes.status).toBe(200);
+
+    const magicReq = await app.request("/api/v1/auth/magic-link/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ email: "waiting_user@example.test" }),
+    });
+    expect(magicReq.status).toBe(200);
+
+    // Issuing a newer magic token invalidates any previous unconsumed magic token
+    const { rawToken: olderMagicToken } = await createAuthActionToken(
+      appConn.db,
+      pendingBody.user.id,
+      "magic_login",
+      15,
+    );
+    const { rawToken: magicToken } = await createAuthActionToken(
+      appConn.db,
+      pendingBody.user.id,
+      "magic_login",
+      15,
+    );
+    const olderVerify = await app.request("/api/v1/auth/magic-link/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: olderMagicToken }),
+    });
+    expect(olderVerify.status).toBe(401);
+
+    const magicVerify = await app.request("/api/v1/auth/magic-link/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: magicToken }),
+    });
+    expect(magicVerify.status).toBe(200);
+    const magicCookie = extractSessionCookie(magicVerify);
+
+    const meViaMagic = await app.request("/api/v1/auth/me", {
+      headers: { Cookie: magicCookie },
+    });
+    expect(meViaMagic.status).toBe(200);
+
+    // Single-use token cannot be replayed
+    const replayVerify = await app.request("/api/v1/auth/magic-link/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: magicToken }),
+    });
+    expect(replayVerify.status).toBe(401);
+
+    // 8. Change password + revoke other sessions + invalidate pending magic tokens under strict RLS
+    const { rawToken: preChangeMagicToken } = await createAuthActionToken(
+      appConn.db,
+      pendingBody.user.id,
+      "magic_login",
+      15,
+    );
+    const changePw = await app.request("/api/v1/users/me/password", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: magicCookie,
+      },
+      body: JSON.stringify({
+        currentPassword: "UserPassword123!",
+        newPassword: "UpdatedPassword456!",
+        revokeOtherSessions: true,
+      }),
+    });
+    expect(changePw.status).toBe(200);
+
+    // Pending magic token issued before password change is now invalidated
+    const postChangeMagicVerify = await app.request("/api/v1/auth/magic-link/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: preChangeMagicToken }),
+    });
+    expect(postChangeMagicVerify.status).toBe(401);
+
+    // Old session revoked, current magic session stays valid
+    const oldSessionCheck = await app.request("/api/v1/auth/me", {
+      headers: { Cookie: userCookie },
+    });
+    expect(oldSessionCheck.status).toBe(401);
+
+    const currentSessionCheck = await app.request("/api/v1/auth/me", {
+      headers: { Cookie: magicCookie },
+    });
+    expect(currentSessionCheck.status).toBe(200);
+
+    // 9. Email change requires magic-link confirmation when instance email is enabled
+    await ownerConn.db
+      .insert(instanceEmailSettings)
+      .values({ id: 1, enabled: true, provider: "smtp", fromAddress: "noreply@example.test" })
+      .onConflictDoUpdate({
+        target: instanceEmailSettings.id,
+        set: { enabled: true, provider: "smtp", fromAddress: "noreply@example.test" },
+      });
+
+    // Missing current password rejected when user has a local password
+    const missingPwEmailReq = await app.request("/api/v1/users/me", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: magicCookie,
+      },
+      body: JSON.stringify({ email: "confirmed_new@example.test" }),
+    });
+    expect(missingPwEmailReq.status).toBe(400);
+
+    // Wrong current password rejected
+    const wrongPwEmailReq = await app.request("/api/v1/users/me", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: magicCookie,
+      },
+      body: JSON.stringify({
+        email: "confirmed_new@example.test",
+        currentPassword: "WrongPassword999!",
+      }),
+    });
+    expect(wrongPwEmailReq.status).toBe(401);
+
+    const changeEmailReq = await app.request("/api/v1/users/me", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:8080",
+        Cookie: magicCookie,
+      },
+      body: JSON.stringify({
+        email: "confirmed_new@example.test",
+        currentPassword: "UpdatedPassword456!",
+      }),
+    });
+    expect(changeEmailReq.status).toBe(200);
+    const changeEmailBody = (await changeEmailReq.json()) as {
+      email: string | null;
+      pendingEmail?: string | null;
+    };
+    expect(changeEmailBody.email).toBe("waiting_user@example.test");
+    expect(changeEmailBody.pendingEmail).toBe("confirmed_new@example.test");
+
+    const { rawToken: confirmToken } = await createAuthActionToken(
+      appConn.db,
+      pendingBody.user.id,
+      "email_verify",
+      30,
+      "confirmed_new@example.test",
+    );
+
+    // Tampered email with valid token must fail
+    const tamperedConfirm = await app.request("/api/v1/auth/email-change/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: confirmToken, email: "attacker@example.test" }),
+    });
+    expect(tamperedConfirm.status).toBe(401);
+
+    // Matching email + token updates user email
+    const validConfirm = await app.request("/api/v1/auth/email-change/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:8080" },
+      body: JSON.stringify({ token: confirmToken, email: "confirmed_new@example.test" }),
+    });
+    expect(validConfirm.status).toBe(200);
+
+    const meAfterConfirm = await app.request("/api/v1/auth/me", {
+      headers: { Cookie: magicCookie },
+    });
+    const meAfterBody = (await meAfterConfirm.json()) as { user: { email: string | null } };
+    expect(meAfterBody.user.email).toBe("confirmed_new@example.test");
+
+    // Clean up email settings
+    await ownerConn.db
+      .update(instanceEmailSettings)
+      .set({ enabled: false, provider: "disabled" })
+      .where(eq(instanceEmailSettings.id, 1));
   });
 });

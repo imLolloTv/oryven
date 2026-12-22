@@ -1,4 +1,4 @@
-import { LOCALE_DICTIONARIES } from "../apps/web/src/i18n/I18nContext.tsx";
+import { LOCALE_DICTIONARIES } from "../apps/web/src/i18n/dictionaries.ts";
 
 function flattenDict(obj: Record<string, unknown>, prefix = ""): Record<string, string> {
   const result: Record<string, string> = {};

@@ -7,6 +7,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   EmptyState,
   Input,
   Select,
@@ -543,12 +544,10 @@ export function DeclarativePluginRenderer({
                 </div>
               )}
             </div>
-            <input
+            <Checkbox
               id={toggleId}
-              type="checkbox"
               checked={checked}
               onChange={(e) => writeBinding(node.bind, e.target.checked)}
-              className="h-4 w-4 accent-accent"
             />
           </label>
         );

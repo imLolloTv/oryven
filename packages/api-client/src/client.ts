@@ -1,144 +1,104 @@
-import {
-  type ActivityEntry,
-  type ActivityListQuery,
-  type AddCollectionItemInput,
-  type AddLibraryEntryInput,
-  type AdminRegistrationSettings,
-  type AdminUpdateUserInput,
-  type AdminUserListResponse,
-  type ApiErrorResponse,
-  type AuthMeResponse,
-  type AuthProvidersResponse,
-  activityEntrySchema,
-  adminRegistrationSettingsSchema,
-  adminUserListResponseSchema,
-  apiErrorSchema,
-  authMeResponseSchema,
-  authProvidersResponseSchema,
-  type BootstrapLocalRequest,
-  type BootstrapStartResponse,
-  type BootstrapStatusResponse,
-  bootstrapStartResponseSchema,
-  bootstrapStatusResponseSchema,
-  type CalendarResponse,
-  type CatalogItem,
-  type CatalogListQuery,
-  type CollectionDetailResponse,
-  type CollectionItem,
-  type CollectionListResponse,
-  type CollectionSummary,
-  type CommunityFeedResponse,
-  type CommunityMemberSummary,
-  type CommunityProfileResponse,
-  type CommunitySafetyResponse,
-  type CreateCatalogItemInput,
-  type CreateCollectionInput,
-  type CreateCommentInput,
-  type CreatedRegistrationInviteResponse,
-  type CreateGoalInput,
-  type CreateModerationReportInput,
-  type CreatePollInput,
-  type CreateRegistrationInviteInput,
-  calendarResponseSchema,
-  catalogItemSchema,
-  collectionDetailResponseSchema,
-  collectionItemSchema,
-  collectionListResponseSchema,
-  collectionSummarySchema,
-  communityFeedResponseSchema,
-  communityMemberListResponseSchema,
-  communityProfileResponseSchema,
-  communitySafetyResponseSchema,
-  createdRegistrationInviteResponseSchema,
-  type DiscoverSearchQuery,
-  type DiscoverSearchResponse,
-  type DiscoverTrendingQuery,
-  discoverSearchResponseSchema,
-  type ErrorCode,
-  type GoalListResponse,
-  type GoalProgress,
-  goalListResponseSchema,
-  goalProgressSchema,
-  type HealthResponse,
-  healthResponseSchema,
-  idResponseSchema,
-  type LibraryEntry,
-  type LibraryListQuery,
-  type LocalAuthResponse,
-  type LocalLoginRequest,
-  type LocalRegisterRequest,
-  type LogActivityInput,
-  libraryEntrySchema,
-  localAuthResponseSchema,
-  type MarkSeasonWatchedInput,
-  type MediaExtrasResponse,
-  type MovieDetailResponse,
-  mediaExtrasResponseSchema,
-  moderationReportCreatedResponseSchema,
-  movieDetailResponseSchema,
-  type NextUpResponse,
-  nextUpResponseSchema,
-  type PaginatedActivityResponse,
-  type PaginatedCatalogResponse,
-  type PaginatedLibraryResponse,
-  type PlaybackProgressEntry,
-  type PlaybackProgressListResponse,
-  type PlaybackProgressQuery,
-  type PollDetail,
-  type PortableExportResponse,
-  type PrivacySettings,
-  paginatedActivityResponseSchema,
-  paginatedCatalogResponseSchema,
-  paginatedLibraryResponseSchema,
-  playbackProgressEntrySchema,
-  playbackProgressListResponseSchema,
-  pollDetailSchema,
-  pollListResponseSchema,
-  portableExportResponseSchema,
-  privacySettingsSchema,
-  type ReadinessResponse,
-  type RegistrationInviteListResponse,
-  type ReorderCollectionItemsInput,
-  type ReviewItem,
-  readinessResponseSchema,
-  registrationInviteListResponseSchema,
-  reviewListResponseSchema,
-  type SessionListResponse,
-  type SocialComment,
-  type StatisticsOverviewResponse,
-  type SystemInfoResponse,
-  sessionListResponseSchema,
-  socialCommentListResponseSchema,
-  socialCommentSchema,
-  statisticsOverviewResponseSchema,
-  systemInfoResponseSchema,
-  type TmdbMoviePreview,
-  type TmdbSearchQuery,
-  type TmdbSearchResponse,
-  type TmdbTvShowPreview,
-  type ToggleReactionInput,
-  type TvSeasonDetailResponse,
-  type TvShowDetailResponse,
-  tmdbMoviePreviewSchema,
-  tmdbSearchResponseSchema,
-  tmdbTvShowPreviewSchema,
-  toggleReactionResponseSchema,
-  tvSeasonDetailResponseSchema,
-  tvShowDetailResponseSchema,
-  type UpdateActivityInput,
-  type UpdateCollectionInput,
-  type UpdateGoalInput,
-  type UpdateLibraryEntryInput,
-  type UpdatePrivacySettingsInput,
-  type UpdateProfileInput,
-  type UpsertPlaybackProgressInput,
-  type UpsertReviewInput,
-  type UsernameAvailabilityResponse,
-  type UserProfile,
-  usernameAvailabilityResponseSchema,
-  userProfileSchema,
-  type VotePollInput,
+import type {
+  ActivityEntry,
+  ActivityListQuery,
+  AddCollectionItemInput,
+  AddLibraryEntryInput,
+  AdminRegistrationSettings,
+  AdminUpdateUserInput,
+  AdminUserListResponse,
+  ApiErrorResponse,
+  AuthMeResponse,
+  AuthProvidersResponse,
+  BootstrapLocalRequest,
+  BootstrapStartResponse,
+  BootstrapStatusResponse,
+  CalendarResponse,
+  CatalogItem,
+  CatalogListQuery,
+  ChangePasswordInput,
+  CollectionDetailResponse,
+  CollectionItem,
+  CollectionListResponse,
+  CollectionSummary,
+  CommunityFeedResponse,
+  CommunityMemberSummary,
+  CommunityProfileResponse,
+  CommunitySafetyResponse,
+  CreateCatalogItemInput,
+  CreateCollectionInput,
+  CreateCommentInput,
+  CreatedRegistrationInviteResponse,
+  CreateGoalInput,
+  CreateModerationReportInput,
+  CreatePollInput,
+  CreateRegistrationInviteInput,
+  DiscoverSearchQuery,
+  DiscoverSearchResponse,
+  DiscoverTrendingQuery,
+  ErrorCode,
+  GoalListResponse,
+  GoalProgress,
+  HealthResponse,
+  LibraryEntry,
+  LibraryListQuery,
+  LocalAuthResponse,
+  LocalLoginRequest,
+  LocalRegisterRequest,
+  LogActivityInput,
+  MarkSeasonWatchedInput,
+  MediaExtrasResponse,
+  MovieDetailResponse,
+  NextUpResponse,
+  PaginatedActivityResponse,
+  PaginatedCatalogResponse,
+  PaginatedLibraryResponse,
+  PlaybackProgressEntry,
+  PlaybackProgressListResponse,
+  PlaybackProgressQuery,
+  PollDetail,
+  PortableExportResponse,
+  PrivacySettings,
+  ReadinessResponse,
+  RegistrationInviteListResponse,
+  ReorderCollectionItemsInput,
+  ReviewItem,
+  SessionListResponse,
+  SocialComment,
+  StatisticsOverviewResponse,
+  SystemInfoResponse,
+  TmdbMoviePreview,
+  TmdbSearchQuery,
+  TmdbSearchResponse,
+  TmdbTvShowPreview,
+  ToggleReactionInput,
+  TvSeasonDetailResponse,
+  TvShowDetailResponse,
+  UpdateActivityInput,
+  UpdateCollectionInput,
+  UpdateGoalInput,
+  UpdateLibraryEntryInput,
+  UpdatePrivacySettingsInput,
+  UpdateProfileInput,
+  UpsertPlaybackProgressInput,
+  UpsertReviewInput,
+  UsernameAvailabilityResponse,
+  UserProfile,
+  VotePollInput,
 } from "@oryven/shared";
+
+function parseApiErrorPayload(body: unknown): ApiErrorResponse["error"] | null {
+  if (!body || typeof body !== "object" || !("error" in body)) return null;
+  const err = (body as { error?: unknown }).error;
+  if (!err || typeof err !== "object") return null;
+  const rec = err as Record<string, unknown>;
+  if (typeof rec.code !== "string" || typeof rec.message !== "string") return null;
+  return {
+    code: rec.code as ErrorCode,
+    message: rec.message,
+    requestId: typeof rec.requestId === "string" ? rec.requestId : undefined,
+    details: rec.details,
+  };
+}
 
 export class OryvenApiError extends Error {
   readonly status: number;
@@ -205,11 +165,7 @@ export class OryvenApiClient {
     return {};
   }
 
-  private async request<T>(
-    path: string,
-    schema: { parse: (data: unknown) => T } | null,
-    init?: RequestInit,
-  ): Promise<T> {
+  private async request<T>(path: string, init?: RequestInit, expectBody = true): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     let response: Response;
     try {
@@ -245,9 +201,8 @@ export class OryvenApiClient {
     }
 
     if (!response.ok) {
-      const errorParsed = apiErrorSchema.safeParse(parsedBody);
-      if (errorParsed.success) {
-        const errPayload: ApiErrorResponse["error"] = errorParsed.data.error;
+      const errPayload = parseApiErrorPayload(parsedBody);
+      if (errPayload) {
         throw new OryvenApiError({
           status: response.status,
           code: errPayload.code,
@@ -264,96 +219,133 @@ export class OryvenApiClient {
       });
     }
 
-    if (!schema) {
+    if (!expectBody) {
       return undefined as T;
     }
 
-    return schema.parse(parsedBody);
+    return parsedBody as T;
   }
 
   async getHealth(): Promise<HealthResponse> {
-    return this.request("/api/v1/health", healthResponseSchema);
+    return this.request("/api/v1/health");
   }
 
   async getReadiness(): Promise<ReadinessResponse> {
-    return this.request("/ready", readinessResponseSchema);
+    return this.request("/ready");
   }
 
   async getSystemInfo(): Promise<SystemInfoResponse> {
-    return this.request("/api/v1/system", systemInfoResponseSchema);
+    return this.request("/api/v1/system");
   }
 
   async getBootstrapStatus(): Promise<BootstrapStatusResponse> {
-    return this.request("/api/v1/bootstrap/status", bootstrapStatusResponseSchema);
+    return this.request("/api/v1/bootstrap/status");
   }
 
   async startBootstrap(setupToken: string, redirectTo = "/"): Promise<BootstrapStartResponse> {
-    return this.request("/api/v1/bootstrap/start", bootstrapStartResponseSchema, {
+    return this.request("/api/v1/bootstrap/start", {
       method: "POST",
       body: JSON.stringify({ setupToken, redirectTo }),
     });
   }
 
   async bootstrapLocal(input: BootstrapLocalRequest): Promise<LocalAuthResponse> {
-    return this.request("/api/v1/bootstrap/local", localAuthResponseSchema, {
+    return this.request("/api/v1/bootstrap/local", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async loginLocal(input: LocalLoginRequest): Promise<LocalAuthResponse> {
-    return this.request("/api/v1/auth/login/local", localAuthResponseSchema, {
+    return this.request("/api/v1/auth/login/local", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async registerLocal(input: LocalRegisterRequest): Promise<LocalAuthResponse> {
-    return this.request("/api/v1/auth/register", localAuthResponseSchema, {
+    return this.request("/api/v1/auth/register", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async getAuthProviders(): Promise<AuthProvidersResponse> {
-    return this.request("/api/v1/auth/providers", authProvidersResponseSchema);
+    return this.request("/api/v1/auth/providers");
   }
 
   async getMe(): Promise<AuthMeResponse> {
-    return this.request("/api/v1/auth/me", authMeResponseSchema);
+    return this.request("/api/v1/auth/me");
   }
 
   async checkUsernameAvailability(username: string): Promise<UsernameAvailabilityResponse> {
     const params = new URLSearchParams({ username });
-    return this.request(
-      `/api/v1/users/username-availability?${params.toString()}`,
-      usernameAvailabilityResponseSchema,
-    );
+    return this.request(`/api/v1/users/username-availability?${params.toString()}`);
   }
 
   async updateMyProfile(input: UpdateProfileInput): Promise<UserProfile> {
-    return this.request("/api/v1/users/me", userProfileSchema, {
+    return this.request("/api/v1/users/me", {
       method: "PATCH",
       body: JSON.stringify(input),
     });
   }
 
+  async changeMyPassword(
+    input: ChangePasswordInput,
+  ): Promise<{ ok: boolean; hasPassword: boolean }> {
+    return this.request("/api/v1/users/me/password", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async requestMagicLink(input: {
+    email: string;
+    locale?: string;
+  }): Promise<{ ok: boolean; message: string }> {
+    return this.request("/api/v1/auth/magic-link/request", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async verifyMagicLink(token: string): Promise<LocalAuthResponse> {
+    return this.request("/api/v1/auth/magic-link/verify", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  }
+
+  async confirmEmailChange(input: {
+    token: string;
+    email: string;
+  }): Promise<{ ok: boolean; email: string }> {
+    return this.request("/api/v1/auth/email-change/confirm", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
   async logout(): Promise<void> {
-    await this.request<void>("/api/v1/auth/logout", null, { method: "POST" });
+    await this.request<void>("/api/v1/auth/logout", { method: "POST" }, false);
   }
 
   async logoutAll(): Promise<void> {
-    await this.request<void>("/api/v1/auth/logout-all", null, { method: "POST" });
+    await this.request<void>("/api/v1/auth/logout-all", { method: "POST" }, false);
   }
 
   async listSessions(): Promise<SessionListResponse> {
-    return this.request("/api/v1/auth/sessions", sessionListResponseSchema);
+    return this.request("/api/v1/auth/sessions");
   }
 
   async revokeSession(sessionId: string): Promise<void> {
-    await this.request<void>(`/api/v1/auth/sessions/${encodeURIComponent(sessionId)}`, null, {
-      method: "DELETE",
-    });
+    await this.request<void>(
+      `/api/v1/auth/sessions/${encodeURIComponent(sessionId)}`,
+      {
+        method: "DELETE",
+      },
+      false,
+    );
   }
 
   async listCatalog(query?: Partial<CatalogListQuery>): Promise<PaginatedCatalogResponse> {
@@ -363,11 +355,11 @@ export class OryvenApiClient {
     if (query?.mediaType) params.set("mediaType", query.mediaType);
     if (query?.q) params.set("q", query.q);
     const qs = params.toString();
-    return this.request(`/api/v1/catalog${qs ? `?${qs}` : ""}`, paginatedCatalogResponseSchema);
+    return this.request(`/api/v1/catalog${qs ? `?${qs}` : ""}`);
   }
 
   async createCatalogItem(input: CreateCatalogItemInput): Promise<CatalogItem> {
-    return this.request("/api/v1/catalog", catalogItemSchema, {
+    return this.request("/api/v1/catalog", {
       method: "POST",
       body: JSON.stringify(input),
     });
@@ -380,11 +372,10 @@ export class OryvenApiClient {
     params.set("q", query.q);
     if (query.type) params.set("type", query.type);
     if (query.page) params.set("page", String(query.page));
+    if (query.pageSize) params.set("pageSize", String(query.pageSize));
+    if (query.cursor) params.set("cursor", query.cursor);
     if (query.year) params.set("year", String(query.year));
-    return this.request(
-      `/api/v1/discover/search?${params.toString()}`,
-      discoverSearchResponseSchema,
-    );
+    return this.request(`/api/v1/discover/search?${params.toString()}`);
   }
 
   async getTrendingDiscover(
@@ -393,40 +384,29 @@ export class OryvenApiClient {
     const params = new URLSearchParams();
     if (query?.type) params.set("type", query.type);
     if (query?.page) params.set("page", String(query.page));
+    if (query?.pageSize) params.set("pageSize", String(query.pageSize));
+    if (query?.cursor) params.set("cursor", query.cursor);
     const qs = params.toString();
-    return this.request(
-      `/api/v1/discover/trending${qs ? `?${qs}` : ""}`,
-      discoverSearchResponseSchema,
-    );
+    return this.request(`/api/v1/discover/trending${qs ? `?${qs}` : ""}`);
   }
 
   async getTmdbTvShowPreview(tmdbId: string): Promise<TmdbTvShowPreview> {
-    return this.request(`/api/v1/tv/tmdb/${encodeURIComponent(tmdbId)}`, tmdbTvShowPreviewSchema);
+    return this.request(`/api/v1/tv/tmdb/${encodeURIComponent(tmdbId)}`);
   }
 
   async importTmdbTvShow(tmdbId: string): Promise<TvShowDetailResponse> {
-    return this.request(
-      `/api/v1/tv/tmdb/${encodeURIComponent(tmdbId)}/import`,
-      tvShowDetailResponseSchema,
-      { method: "POST" },
-    );
+    return this.request(`/api/v1/tv/tmdb/${encodeURIComponent(tmdbId)}/import`, { method: "POST" });
   }
 
   async getTvShowDetails(mediaItemId: string): Promise<TvShowDetailResponse> {
-    return this.request(
-      `/api/v1/tv/${encodeURIComponent(mediaItemId)}`,
-      tvShowDetailResponseSchema,
-    );
+    return this.request(`/api/v1/tv/${encodeURIComponent(mediaItemId)}`);
   }
 
   async getTvSeasonDetails(
     mediaItemId: string,
     seasonNumber: number,
   ): Promise<TvSeasonDetailResponse> {
-    return this.request(
-      `/api/v1/tv/${encodeURIComponent(mediaItemId)}/seasons/${seasonNumber}`,
-      tvSeasonDetailResponseSchema,
-    );
+    return this.request(`/api/v1/tv/${encodeURIComponent(mediaItemId)}/seasons/${seasonNumber}`);
   }
 
   async markTvSeasonWatched(
@@ -436,7 +416,6 @@ export class OryvenApiClient {
   ): Promise<TvSeasonDetailResponse> {
     return this.request(
       `/api/v1/tv/${encodeURIComponent(mediaItemId)}/seasons/${seasonNumber}/watch`,
-      tvSeasonDetailResponseSchema,
       {
         method: "POST",
         body: JSON.stringify(input ?? {}),
@@ -448,14 +427,10 @@ export class OryvenApiClient {
     mediaItemId: string,
     input?: Partial<MarkSeasonWatchedInput>,
   ): Promise<TvShowDetailResponse> {
-    return this.request(
-      `/api/v1/tv/${encodeURIComponent(mediaItemId)}/watch`,
-      tvShowDetailResponseSchema,
-      {
-        method: "POST",
-        body: JSON.stringify(input ?? {}),
-      },
-    );
+    return this.request(`/api/v1/tv/${encodeURIComponent(mediaItemId)}/watch`, {
+      method: "POST",
+      body: JSON.stringify(input ?? {}),
+    });
   }
 
   async searchMovies(query: Partial<TmdbSearchQuery> & { q: string }): Promise<TmdbSearchResponse> {
@@ -463,29 +438,21 @@ export class OryvenApiClient {
     params.set("q", query.q);
     if (query.page) params.set("page", String(query.page));
     if (query.year) params.set("year", String(query.year));
-    return this.request(`/api/v1/movies/search?${params.toString()}`, tmdbSearchResponseSchema);
+    return this.request(`/api/v1/movies/search?${params.toString()}`);
   }
 
   async getTmdbMoviePreview(tmdbId: string): Promise<TmdbMoviePreview> {
-    return this.request(
-      `/api/v1/movies/tmdb/${encodeURIComponent(tmdbId)}`,
-      tmdbMoviePreviewSchema,
-    );
+    return this.request(`/api/v1/movies/tmdb/${encodeURIComponent(tmdbId)}`);
   }
 
   async importTmdbMovie(tmdbId: string): Promise<MovieDetailResponse> {
-    return this.request(
-      `/api/v1/movies/tmdb/${encodeURIComponent(tmdbId)}/import`,
-      movieDetailResponseSchema,
-      { method: "POST" },
-    );
+    return this.request(`/api/v1/movies/tmdb/${encodeURIComponent(tmdbId)}/import`, {
+      method: "POST",
+    });
   }
 
   async getMovieDetails(mediaItemId: string): Promise<MovieDetailResponse> {
-    return this.request(
-      `/api/v1/movies/${encodeURIComponent(mediaItemId)}`,
-      movieDetailResponseSchema,
-    );
+    return this.request(`/api/v1/movies/${encodeURIComponent(mediaItemId)}`);
   }
 
   async listLibrary(query?: Partial<LibraryListQuery>): Promise<PaginatedLibraryResponse> {
@@ -501,27 +468,31 @@ export class OryvenApiClient {
     if (query?.releaseYear !== undefined) params.set("releaseYear", String(query.releaseYear));
     if (query?.sort) params.set("sort", query.sort);
     const qs = params.toString();
-    return this.request(`/api/v1/library${qs ? `?${qs}` : ""}`, paginatedLibraryResponseSchema);
+    return this.request(`/api/v1/library${qs ? `?${qs}` : ""}`);
   }
 
   async addLibraryEntry(input: AddLibraryEntryInput): Promise<LibraryEntry> {
-    return this.request("/api/v1/library", libraryEntrySchema, {
+    return this.request("/api/v1/library", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async updateLibraryEntry(entryId: string, input: UpdateLibraryEntryInput): Promise<LibraryEntry> {
-    return this.request(`/api/v1/library/${encodeURIComponent(entryId)}`, libraryEntrySchema, {
+    return this.request(`/api/v1/library/${encodeURIComponent(entryId)}`, {
       method: "PATCH",
       body: JSON.stringify(input),
     });
   }
 
   async deleteLibraryEntry(entryId: string): Promise<void> {
-    await this.request<void>(`/api/v1/library/${encodeURIComponent(entryId)}`, null, {
-      method: "DELETE",
-    });
+    await this.request<void>(
+      `/api/v1/library/${encodeURIComponent(entryId)}`,
+      {
+        method: "DELETE",
+      },
+      false,
+    );
   }
 
   async listActivities(query?: Partial<ActivityListQuery>): Promise<PaginatedActivityResponse> {
@@ -530,31 +501,35 @@ export class OryvenApiClient {
     if (query?.pageSize) params.set("pageSize", String(query.pageSize));
     if (query?.mediaItemId) params.set("mediaItemId", query.mediaItemId);
     const qs = params.toString();
-    return this.request(`/api/v1/watches${qs ? `?${qs}` : ""}`, paginatedActivityResponseSchema);
+    return this.request(`/api/v1/watches${qs ? `?${qs}` : ""}`);
   }
 
   async logActivity(input: LogActivityInput): Promise<ActivityEntry> {
-    return this.request("/api/v1/watches", activityEntrySchema, {
+    return this.request("/api/v1/watches", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async updateActivity(activityId: string, input: UpdateActivityInput): Promise<ActivityEntry> {
-    return this.request(`/api/v1/watches/${encodeURIComponent(activityId)}`, activityEntrySchema, {
+    return this.request(`/api/v1/watches/${encodeURIComponent(activityId)}`, {
       method: "PATCH",
       body: JSON.stringify(input),
     });
   }
 
   async deleteActivity(activityId: string): Promise<void> {
-    await this.request<void>(`/api/v1/watches/${encodeURIComponent(activityId)}`, null, {
-      method: "DELETE",
-    });
+    await this.request<void>(
+      `/api/v1/watches/${encodeURIComponent(activityId)}`,
+      {
+        method: "DELETE",
+      },
+      false,
+    );
   }
 
   async getNextUp(): Promise<NextUpResponse> {
-    return this.request("/api/v1/watches/next-up", nextUpResponseSchema);
+    return this.request("/api/v1/watches/next-up");
   }
 
   async listPlaybackProgress(
@@ -564,14 +539,11 @@ export class OryvenApiClient {
     if (query?.mediaItemId) params.set("mediaItemId", query.mediaItemId);
     if (query?.tvEpisodeId) params.set("tvEpisodeId", query.tvEpisodeId);
     const qs = params.toString();
-    return this.request(
-      `/api/v1/watches/progress${qs ? `?${qs}` : ""}`,
-      playbackProgressListResponseSchema,
-    );
+    return this.request(`/api/v1/watches/progress${qs ? `?${qs}` : ""}`);
   }
 
   async upsertPlaybackProgress(input: UpsertPlaybackProgressInput): Promise<PlaybackProgressEntry> {
-    return this.request("/api/v1/watches/progress", playbackProgressEntrySchema, {
+    return this.request("/api/v1/watches/progress", {
       method: "PUT",
       body: JSON.stringify(input),
     });
@@ -583,85 +555,78 @@ export class OryvenApiClient {
   }): Promise<void> {
     const qs = new URLSearchParams({ mediaItemId: params.mediaItemId });
     if (params.tvEpisodeId) qs.set("tvEpisodeId", params.tvEpisodeId);
-    await this.request<void>(`/api/v1/watches/progress?${qs.toString()}`, null, {
-      method: "DELETE",
-    });
+    await this.request<void>(
+      `/api/v1/watches/progress?${qs.toString()}`,
+      {
+        method: "DELETE",
+      },
+      false,
+    );
   }
 
   async listCollections(query?: { mediaItemId?: string }): Promise<CollectionListResponse> {
     const params = new URLSearchParams();
     if (query?.mediaItemId) params.set("mediaItemId", query.mediaItemId);
     const qs = params.toString();
-    return this.request(`/api/v1/collections${qs ? `?${qs}` : ""}`, collectionListResponseSchema);
+    return this.request(`/api/v1/collections${qs ? `?${qs}` : ""}`);
   }
 
   async createCollection(input: CreateCollectionInput): Promise<CollectionSummary> {
-    return this.request("/api/v1/collections", collectionSummarySchema, {
+    return this.request("/api/v1/collections", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async getCollection(collectionId: string): Promise<CollectionDetailResponse> {
-    return this.request(
-      `/api/v1/collections/${encodeURIComponent(collectionId)}`,
-      collectionDetailResponseSchema,
-    );
+    return this.request(`/api/v1/collections/${encodeURIComponent(collectionId)}`);
   }
 
   async updateCollection(
     collectionId: string,
     input: UpdateCollectionInput,
   ): Promise<CollectionSummary> {
-    return this.request(
-      `/api/v1/collections/${encodeURIComponent(collectionId)}`,
-      collectionSummarySchema,
-      {
-        method: "PATCH",
-        body: JSON.stringify(input),
-      },
-    );
+    return this.request(`/api/v1/collections/${encodeURIComponent(collectionId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
   }
 
   async deleteCollection(collectionId: string): Promise<void> {
-    await this.request<void>(`/api/v1/collections/${encodeURIComponent(collectionId)}`, null, {
-      method: "DELETE",
-    });
+    await this.request<void>(
+      `/api/v1/collections/${encodeURIComponent(collectionId)}`,
+      {
+        method: "DELETE",
+      },
+      false,
+    );
   }
 
   async addCollectionItem(
     collectionId: string,
     input: AddCollectionItemInput,
   ): Promise<CollectionItem> {
-    return this.request(
-      `/api/v1/collections/${encodeURIComponent(collectionId)}/items`,
-      collectionItemSchema,
-      {
-        method: "POST",
-        body: JSON.stringify(input),
-      },
-    );
+    return this.request(`/api/v1/collections/${encodeURIComponent(collectionId)}/items`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
   }
 
   async reorderCollectionItems(
     collectionId: string,
     input: ReorderCollectionItemsInput,
   ): Promise<CollectionDetailResponse> {
-    return this.request(
-      `/api/v1/collections/${encodeURIComponent(collectionId)}/items/reorder`,
-      collectionDetailResponseSchema,
-      {
-        method: "PATCH",
-        body: JSON.stringify(input),
-      },
-    );
+    return this.request(`/api/v1/collections/${encodeURIComponent(collectionId)}/items/reorder`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
   }
 
   async removeCollectionItem(collectionId: string, itemId: string): Promise<void> {
     await this.request<void>(
       `/api/v1/collections/${encodeURIComponent(collectionId)}/items/${encodeURIComponent(itemId)}`,
-      null,
       { method: "DELETE" },
+      false,
     );
   }
 
@@ -670,7 +635,7 @@ export class OryvenApiClient {
     if (query?.from) params.set("from", query.from);
     if (query?.to) params.set("to", query.to);
     const qs = params.toString();
-    return this.request(`/api/v1/calendar${qs ? `?${qs}` : ""}`, calendarResponseSchema);
+    return this.request(`/api/v1/calendar${qs ? `?${qs}` : ""}`);
   }
 
   async getMediaExtras(
@@ -679,7 +644,6 @@ export class OryvenApiClient {
   ): Promise<MediaExtrasResponse> {
     return this.request(
       `/api/v1/discover/extras/${encodeURIComponent(mediaType)}/${encodeURIComponent(tmdbId)}`,
-      mediaExtrasResponseSchema,
     );
   }
 
@@ -697,80 +661,85 @@ export class OryvenApiClient {
     if (query?.to) params.set("to", query.to);
     if (query?.compare) params.set("compare", "true");
     const qs = params.toString();
-    return this.request(
-      `/api/v1/statistics${qs ? `?${qs}` : ""}`,
-      statisticsOverviewResponseSchema,
-    );
+    return this.request(`/api/v1/statistics${qs ? `?${qs}` : ""}`);
   }
 
   async listGoals(): Promise<GoalListResponse> {
-    return this.request("/api/v1/statistics/goals", goalListResponseSchema);
+    return this.request("/api/v1/statistics/goals");
   }
 
   async createGoal(input: CreateGoalInput): Promise<GoalProgress> {
-    return this.request("/api/v1/statistics/goals", goalProgressSchema, {
+    return this.request("/api/v1/statistics/goals", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async updateGoal(goalId: string, input: UpdateGoalInput): Promise<GoalProgress> {
-    return this.request(
-      `/api/v1/statistics/goals/${encodeURIComponent(goalId)}`,
-      goalProgressSchema,
-      {
-        method: "PATCH",
-        body: JSON.stringify(input),
-      },
-    );
-  }
-
-  async deleteGoal(goalId: string): Promise<void> {
-    await this.request<void>(`/api/v1/statistics/goals/${encodeURIComponent(goalId)}`, null, {
-      method: "DELETE",
+    return this.request(`/api/v1/statistics/goals/${encodeURIComponent(goalId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
     });
   }
 
+  async deleteGoal(goalId: string): Promise<void> {
+    await this.request<void>(
+      `/api/v1/statistics/goals/${encodeURIComponent(goalId)}`,
+      {
+        method: "DELETE",
+      },
+      false,
+    );
+  }
+
   async exportPersonalData(): Promise<PortableExportResponse> {
-    return this.request("/api/v1/export", portableExportResponseSchema);
+    return this.request("/api/v1/export");
   }
 
   async getAdminRegistrationSettings(): Promise<AdminRegistrationSettings> {
-    return this.request("/api/v1/admin/registration", adminRegistrationSettingsSchema);
+    return this.request("/api/v1/admin/registration");
   }
 
   async updateAdminRegistrationSettings(
     input: AdminRegistrationSettings,
   ): Promise<AdminRegistrationSettings> {
-    return this.request("/api/v1/admin/registration", adminRegistrationSettingsSchema, {
+    return this.request("/api/v1/admin/registration", {
       method: "PATCH",
       body: JSON.stringify(input),
     });
   }
 
   async listRegistrationInvites(): Promise<RegistrationInviteListResponse> {
-    return this.request("/api/v1/admin/invites", registrationInviteListResponseSchema);
+    return this.request("/api/v1/admin/invites");
   }
 
   async createRegistrationInvite(
     input: CreateRegistrationInviteInput,
   ): Promise<CreatedRegistrationInviteResponse> {
-    return this.request("/api/v1/admin/invites", createdRegistrationInviteResponseSchema, {
+    return this.request("/api/v1/admin/invites", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async revokeRegistrationInvite(inviteId: string): Promise<void> {
-    await this.request<void>(`/api/v1/admin/invites/${encodeURIComponent(inviteId)}/revoke`, null, {
-      method: "POST",
-    });
+    await this.request<void>(
+      `/api/v1/admin/invites/${encodeURIComponent(inviteId)}/revoke`,
+      {
+        method: "POST",
+      },
+      false,
+    );
   }
 
   async deleteRegistrationInvite(inviteId: string): Promise<void> {
-    await this.request<void>(`/api/v1/admin/invites/${encodeURIComponent(inviteId)}`, null, {
-      method: "DELETE",
-    });
+    await this.request<void>(
+      `/api/v1/admin/invites/${encodeURIComponent(inviteId)}`,
+      {
+        method: "DELETE",
+      },
+      false,
+    );
   }
 
   async listAdminUsers(
@@ -786,28 +755,32 @@ export class OryvenApiClient {
     if (filters?.role) params.set("role", filters.role);
     if (filters?.status && filters.status !== "all") params.set("status", filters.status);
     if (filters?.sort) params.set("sort", filters.sort);
-    return this.request(`/api/v1/admin/users?${params.toString()}`, adminUserListResponseSchema);
+    return this.request(`/api/v1/admin/users?${params.toString()}`);
   }
 
   async updateAdminUser(userId: string, input: AdminUpdateUserInput): Promise<UserProfile> {
-    return this.request(`/api/v1/admin/users/${encodeURIComponent(userId)}`, userProfileSchema, {
+    return this.request(`/api/v1/admin/users/${encodeURIComponent(userId)}`, {
       method: "PATCH",
       body: JSON.stringify(input),
     });
   }
 
   async deleteAdminUser(userId: string): Promise<void> {
-    await this.request<void>(`/api/v1/admin/users/${encodeURIComponent(userId)}`, null, {
-      method: "DELETE",
-    });
+    await this.request<void>(
+      `/api/v1/admin/users/${encodeURIComponent(userId)}`,
+      {
+        method: "DELETE",
+      },
+      false,
+    );
   }
 
   async getPrivacySettings(): Promise<PrivacySettings> {
-    return this.request("/api/v1/community/privacy", privacySettingsSchema);
+    return this.request("/api/v1/community/privacy");
   }
 
   async updatePrivacySettings(input: UpdatePrivacySettingsInput): Promise<PrivacySettings> {
-    return this.request("/api/v1/community/privacy", privacySettingsSchema, {
+    return this.request("/api/v1/community/privacy", {
       method: "PATCH",
       body: JSON.stringify(input),
     });
@@ -815,60 +788,99 @@ export class OryvenApiClient {
 
   async listCommunityMembers(q?: string): Promise<{ items: CommunityMemberSummary[] }> {
     const qs = q ? `?q=${encodeURIComponent(q)}` : "";
-    return this.request(`/api/v1/community/members${qs}`, communityMemberListResponseSchema);
+    return this.request(`/api/v1/community/members${qs}`);
   }
 
   async getCommunityProfile(username: string): Promise<CommunityProfileResponse> {
-    return this.request(
+    const raw = await this.request<CommunityProfileResponse>(
       `/api/v1/community/profiles/${encodeURIComponent(username)}`,
-      communityProfileResponseSchema,
     );
+    return {
+      ...raw,
+      stats: {
+        ...raw.stats,
+        libraryCount: raw.stats?.libraryCount ?? 0,
+        watchesCount: raw.stats?.watchesCount ?? 0,
+      },
+      featuredLibrary: raw.featuredLibrary ?? [],
+      recentActivity: raw.recentActivity ?? [],
+      reviews: raw.reviews ?? [],
+      collections: raw.collections ?? [],
+    };
   }
 
   async followUser(userId: string): Promise<void> {
-    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/follow`, null, {
-      method: "POST",
-    });
+    await this.request<void>(
+      `/api/v1/community/users/${encodeURIComponent(userId)}/follow`,
+      {
+        method: "POST",
+      },
+      false,
+    );
   }
 
   async unfollowUser(userId: string): Promise<void> {
-    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/follow`, null, {
-      method: "DELETE",
-    });
+    await this.request<void>(
+      `/api/v1/community/users/${encodeURIComponent(userId)}/follow`,
+      {
+        method: "DELETE",
+      },
+      false,
+    );
   }
 
   async requestFriend(userId: string): Promise<void> {
-    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/friend`, null, {
-      method: "POST",
-    });
+    await this.request<void>(
+      `/api/v1/community/users/${encodeURIComponent(userId)}/friend`,
+      {
+        method: "POST",
+      },
+      false,
+    );
   }
 
   async blockUser(userId: string): Promise<void> {
-    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/block`, null, {
-      method: "POST",
-    });
+    await this.request<void>(
+      `/api/v1/community/users/${encodeURIComponent(userId)}/block`,
+      {
+        method: "POST",
+      },
+      false,
+    );
   }
 
   async unblockUser(userId: string): Promise<void> {
-    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/block`, null, {
-      method: "DELETE",
-    });
+    await this.request<void>(
+      `/api/v1/community/users/${encodeURIComponent(userId)}/block`,
+      {
+        method: "DELETE",
+      },
+      false,
+    );
   }
 
   async muteUser(userId: string): Promise<void> {
-    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/mute`, null, {
-      method: "POST",
-    });
+    await this.request<void>(
+      `/api/v1/community/users/${encodeURIComponent(userId)}/mute`,
+      {
+        method: "POST",
+      },
+      false,
+    );
   }
 
   async unmuteUser(userId: string): Promise<void> {
-    await this.request<void>(`/api/v1/community/users/${encodeURIComponent(userId)}/mute`, null, {
-      method: "DELETE",
-    });
+    await this.request<void>(
+      `/api/v1/community/users/${encodeURIComponent(userId)}/mute`,
+      {
+        method: "DELETE",
+      },
+      false,
+    );
   }
 
   async getCommunitySafety(): Promise<CommunitySafetyResponse> {
-    return this.request("/api/v1/community/safety", communitySafetyResponseSchema);
+    return this.request("/api/v1/community/safety");
   }
 
   async getCommunityFeed(query?: {
@@ -879,16 +891,16 @@ export class OryvenApiClient {
     if (query?.mode) params.set("mode", query.mode);
     if (query?.scope) params.set("scope", query.scope);
     const qs = params.toString();
-    return this.request(`/api/v1/community/feed${qs ? `?${qs}` : ""}`, communityFeedResponseSchema);
+    return this.request(`/api/v1/community/feed${qs ? `?${qs}` : ""}`);
   }
 
   async listReviews(mediaItemId?: string): Promise<{ items: ReviewItem[] }> {
     const qs = mediaItemId ? `?mediaItemId=${encodeURIComponent(mediaItemId)}` : "";
-    return this.request(`/api/v1/community/reviews${qs}`, reviewListResponseSchema);
+    return this.request(`/api/v1/community/reviews${qs}`);
   }
 
   async upsertReview(input: UpsertReviewInput): Promise<{ id: string }> {
-    return this.request("/api/v1/community/reviews", idResponseSchema, {
+    return this.request("/api/v1/community/reviews", {
       method: "POST",
       body: JSON.stringify(input),
     });
@@ -900,50 +912,45 @@ export class OryvenApiClient {
   ): Promise<{ items: SocialComment[] }> {
     return this.request(
       `/api/v1/community/comments?targetType=${targetType}&targetId=${encodeURIComponent(targetId)}`,
-      socialCommentListResponseSchema,
     );
   }
 
   async createComment(input: CreateCommentInput): Promise<SocialComment> {
-    return this.request("/api/v1/community/comments", socialCommentSchema, {
+    return this.request("/api/v1/community/comments", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async toggleReaction(input: ToggleReactionInput): Promise<{ active: boolean }> {
-    return this.request("/api/v1/community/reactions/toggle", toggleReactionResponseSchema, {
+    return this.request("/api/v1/community/reactions/toggle", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async listPolls(): Promise<{ items: PollDetail[] }> {
-    return this.request("/api/v1/community/polls", pollListResponseSchema);
+    return this.request("/api/v1/community/polls");
   }
 
   async createPoll(input: CreatePollInput): Promise<PollDetail> {
-    return this.request("/api/v1/community/polls", pollDetailSchema, {
+    return this.request("/api/v1/community/polls", {
       method: "POST",
       body: JSON.stringify(input),
     });
   }
 
   async votePoll(pollId: string, input: VotePollInput): Promise<PollDetail> {
-    return this.request(
-      `/api/v1/community/polls/${encodeURIComponent(pollId)}/vote`,
-      pollDetailSchema,
-      {
-        method: "POST",
-        body: JSON.stringify(input),
-      },
-    );
+    return this.request(`/api/v1/community/polls/${encodeURIComponent(pollId)}/vote`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
   }
 
   async createModerationReport(
     input: CreateModerationReportInput,
   ): Promise<{ id: string; status: string }> {
-    return this.request("/api/v1/moderation/reports", moderationReportCreatedResponseSchema, {
+    return this.request("/api/v1/moderation/reports", {
       method: "POST",
       body: JSON.stringify(input),
     });
