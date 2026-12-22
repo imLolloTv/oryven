@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "@oryven/config";
@@ -271,6 +271,28 @@ describe("Milestone 6 — Out-of-Process Plugin Host & Scoped Tokens", () => {
     });
     expect(badInstall.status).toBe(400);
 
+    const missingHandlerInstall = await app.request("/api/v1/admin/plugins/install", {
+      method: "POST",
+      headers: hdrs(adminCookie),
+      body: JSON.stringify({
+        manifest: {
+          ...SAMPLE_PLUGIN_MANIFEST,
+          id: "oryven-plugin-missing-handler",
+          permissions: ["api.routes"],
+          routes: [
+            {
+              id: "missing",
+              method: "GET",
+              path: "/missing",
+              auth: "public",
+              handler: "server/missing.js",
+            },
+          ],
+        },
+      }),
+    });
+    expect(missingHandlerInstall.status).toBe(400);
+
     // 2. Install plugin -> requires explicit permission approval before activation
     const installRes = await app.request("/api/v1/admin/plugins/install", {
       method: "POST",
@@ -278,6 +300,62 @@ describe("Milestone 6 — Out-of-Process Plugin Host & Scoped Tokens", () => {
       body: JSON.stringify({ manifest: SAMPLE_PLUGIN_MANIFEST }),
     });
     expect(installRes.status).toBe(201);
+
+    const downgradeRes = await app.request("/api/v1/admin/plugins/install", {
+      method: "POST",
+      headers: hdrs(adminCookie),
+      body: JSON.stringify({ manifest: { ...SAMPLE_PLUGIN_MANIFEST, version: "0.9.9" } }),
+    });
+    expect(downgradeRes.status).toBe(409);
+    const installedList = await app.request("/api/v1/admin/plugins", {
+      headers: { cookie: `oryven_session=${adminCookie}` },
+    });
+    const installedPluginsJson = (await installedList.json()) as {
+      items: Array<{ id: string; version: string }>;
+    };
+    expect(
+      installedPluginsJson.items.find((item) => item.id === SAMPLE_PLUGIN_MANIFEST.id)?.version,
+    ).toBe("1.0.0");
+
+    const routePluginId = "oryven-plugin-route-error";
+    const routePluginDir = join(tempDataDir, "plugins", routePluginId);
+    const routeHandlerPath = join(routePluginDir, "server", "handler.js");
+    await mkdir(join(routePluginDir, "server"), { recursive: true });
+    await writeFile(routeHandlerPath, "export default () => new Response('ok');");
+    const routeManifest: PluginManifest = {
+      ...SAMPLE_PLUGIN_MANIFEST,
+      id: routePluginId,
+      name: "Route Error Test",
+      permissions: ["api.routes"],
+      routes: [
+        {
+          id: "probe",
+          method: "GET",
+          path: "/probe",
+          auth: "public",
+          handler: "server/handler.js",
+        },
+      ],
+      uiExtensions: [],
+    };
+    const routeInstall = await app.request("/api/v1/admin/plugins/install", {
+      method: "POST",
+      headers: hdrs(adminCookie),
+      body: JSON.stringify({ manifest: routeManifest }),
+    });
+    expect(routeInstall.status).toBe(201);
+    const routeActivate = await app.request(`/api/v1/admin/plugins/${routePluginId}/activate`, {
+      method: "POST",
+      headers: hdrs(adminCookie),
+      body: JSON.stringify({ approvedPermissions: ["api.routes"] }),
+    });
+    expect(routeActivate.status).toBe(200);
+    await rm(routeHandlerPath);
+    const failedRoute = await app.request(`/api/v1/p/${routePluginId}/probe`);
+    expect(failedRoute.status).toBe(500);
+    const failedRouteBody = await failedRoute.text();
+    expect(failedRouteBody).not.toContain(tempDataDir);
+    expect(failedRouteBody).not.toContain("ENOENT");
 
     const partialApprove = await app.request(
       `/api/v1/admin/plugins/${SAMPLE_PLUGIN_MANIFEST.id}/activate`,

@@ -19,6 +19,41 @@ export interface ParsedGitHubRepo {
 
 const GITHUB_SLUG_RE = /^[A-Za-z0-9._-]+$/;
 
+/** Compares validated SemVer strings, including prerelease identifiers. */
+export function compareSemverVersions(left: string, right: string): number {
+  const parse = (version: string) => {
+    const [core, prerelease] = version.split("-", 2);
+    return {
+      core: (core ?? "0.0.0").split(".").map(Number),
+      prerelease: prerelease?.split(".") ?? null,
+    };
+  };
+  const a = parse(left);
+  const b = parse(right);
+  for (let index = 0; index < 3; index += 1) {
+    const delta = (a.core[index] ?? 0) - (b.core[index] ?? 0);
+    if (delta !== 0) return Math.sign(delta);
+  }
+  if (!a.prerelease && !b.prerelease) return 0;
+  if (!a.prerelease) return 1;
+  if (!b.prerelease) return -1;
+  const count = Math.max(a.prerelease.length, b.prerelease.length);
+  for (let index = 0; index < count; index += 1) {
+    const aId = a.prerelease[index];
+    const bId = b.prerelease[index];
+    if (aId === undefined) return -1;
+    if (bId === undefined) return 1;
+    if (aId === bId) continue;
+    const aNumber = /^\d+$/.test(aId) ? Number(aId) : null;
+    const bNumber = /^\d+$/.test(bId) ? Number(bId) : null;
+    if (aNumber !== null && bNumber !== null) return Math.sign(aNumber - bNumber);
+    if (aNumber !== null) return -1;
+    if (bNumber !== null) return 1;
+    return aId < bId ? -1 : 1;
+  }
+  return 0;
+}
+
 /**
  * Strictly parses and validates a public GitHub repository URL (`https://github.com/owner/repo`)
  * to prevent SSRF when fetching remote plugin manifests.

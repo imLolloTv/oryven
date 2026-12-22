@@ -1320,7 +1320,10 @@ export async function dispatchPluginCustomRoute(params: {
 
     return new Response(bodyStr, { status, headers: responseHeaders });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Plugin route execution failed";
+    const internalMessage = err instanceof Error ? err.message : "Plugin route execution failed";
+    const message = internalMessage.includes("not approved")
+      ? internalMessage
+      : "Plugin route execution failed";
     const status = message.includes("not approved") ? 403 : 500;
     return c.json(
       {

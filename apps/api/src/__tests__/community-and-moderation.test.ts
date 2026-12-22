@@ -309,7 +309,8 @@ describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & M
       method: "POST",
       headers: hdrs(alice.cookie, false),
     });
-    expect(((await followRes.json()) as { status: string }).status).toBe("pending");
+    const initialFollow = (await followRes.json()) as { id: string; status: string };
+    expect(initialFollow.status).toBe("pending");
 
     const imp = await app.request("/api/v1/movies/tmdb/27205/import", {
       method: "POST",
@@ -405,6 +406,17 @@ describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & M
     };
     expect(feedNonFollowerJson.items.some((i) => i.targetId === reviewId)).toBe(false);
 
+    const acceptFollow = await app.request(`/api/v1/community/follows/${initialFollow.id}/accept`, {
+      method: "POST",
+      headers: hdrs(bob.cookie),
+    });
+    expect(acceptFollow.status).toBe(200);
+    const repeatedFollow = await app.request(`/api/v1/community/users/${bob.userId}/follow`, {
+      method: "POST",
+      headers: hdrs(alice.cookie, false),
+    });
+    expect(((await repeatedFollow.json()) as { status: string }).status).toBe("accepted");
+
     // - friends-visibility collection is not exposed on profile to non-friends
     const friendsColRes = await app.request("/api/v1/collections", {
       method: "POST",
@@ -425,6 +437,22 @@ describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & M
       collections: Array<{ id: string }>;
     };
     expect(bobProfileBeforeBlock.collections.some((col) => col.id === friendsColId)).toBe(false);
+
+    const friendRequest = await app.request(`/api/v1/community/users/${bob.userId}/friend`, {
+      method: "POST",
+      headers: hdrs(alice.cookie),
+    });
+    expect(friendRequest.status).toBe(200);
+    const friendAccept = await app.request(`/api/v1/community/users/${alice.userId}/friend`, {
+      method: "POST",
+      headers: hdrs(bob.cookie),
+    });
+    expect(((await friendAccept.json()) as { status: string }).status).toBe("accepted");
+    const repeatedFriend = await app.request(`/api/v1/community/users/${bob.userId}/friend`, {
+      method: "POST",
+      headers: hdrs(alice.cookie),
+    });
+    expect(((await repeatedFriend.json()) as { status: string }).status).toBe("accepted");
 
     // - shared private collection collaboration is severed when owner blocks collaborator
     const sharedColRes = await app.request("/api/v1/collections", {

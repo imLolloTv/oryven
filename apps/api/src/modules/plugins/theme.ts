@@ -73,7 +73,7 @@ export const ORYVEN_PLUGIN_THEME_CSS = `${ORYVEN_PLUGIN_FONTS_CSS}
   --oy-success-soft: rgba(95, 179, 132, 0.14);
   --oy-warning: #e5a00d;
   --oy-warning-soft: rgba(229, 160, 13, 0.14);
-  --oy-danger: #dc4a38;
+  --oy-danger: #ef6a58;
   --oy-danger-soft: rgba(220, 74, 56, 0.14);
   --oy-radius: 12px;
   --oy-radius-sm: 8px;
