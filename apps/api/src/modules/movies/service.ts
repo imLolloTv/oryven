@@ -79,6 +79,80 @@ export class MoviesService {
     q: string;
     type: DiscoverMediaTypeFilter;
     page: number;
+    pageSize?: number;
+    cursor?: string;
+    year?: number;
+    language?: string;
+  }): Promise<DiscoverSearchResponse> {
+    const pageSize = query.pageSize ?? 20;
+    const [rawCursorPage, rawCursorOffset] = (query.cursor ?? "1:0").split(":");
+    const cursorPage = Number(rawCursorPage ?? 1);
+    const cursorOffset = Number(rawCursorOffset ?? 0);
+    let sourcePage = Number.isInteger(cursorPage) && cursorPage > 0 ? cursorPage : 1;
+    let sourceOffset = Number.isInteger(cursorOffset) && cursorOffset >= 0 ? cursorOffset : 0;
+    let totalItems = 0;
+    let sourceTotalPages = 0;
+    let lastSourceLength = 0;
+    let sourceExhausted = false;
+    const items: DiscoverSearchResponse["items"] = [];
+
+    if (!query.cursor && query.page > 1) {
+      let remaining = (query.page - 1) * pageSize;
+      while (remaining > 0 && sourcePage <= 500) {
+        const source = await this.searchDiscoverSourcePage({ ...query, page: sourcePage });
+        totalItems = source.pagination.totalItems;
+        sourceTotalPages = source.pagination.totalPages;
+        if (source.items.length === 0) {
+          sourceExhausted = true;
+          break;
+        }
+        if (remaining < source.items.length) {
+          sourceOffset = remaining;
+          remaining = 0;
+          break;
+        }
+        remaining -= source.items.length;
+        sourcePage += 1;
+      }
+    }
+
+    while (items.length < pageSize && sourcePage <= 500) {
+      const source = await this.searchDiscoverSourcePage({ ...query, page: sourcePage });
+      totalItems = source.pagination.totalItems;
+      sourceTotalPages = source.pagination.totalPages;
+      lastSourceLength = source.items.length;
+      sourceExhausted = source.items.length === 0;
+      const take = source.items.slice(sourceOffset, sourceOffset + pageSize - items.length);
+      items.push(...take);
+      sourceOffset += take.length;
+
+      if (items.length >= pageSize) break;
+      if (source.items.length === 0 || sourcePage >= sourceTotalPages) break;
+      sourcePage += 1;
+      sourceOffset = 0;
+    }
+
+    const hasMore =
+      !sourceExhausted &&
+      sourcePage <= sourceTotalPages &&
+      (sourceOffset < lastSourceLength || sourcePage < sourceTotalPages);
+    return {
+      items,
+      pagination: {
+        page: query.page,
+        pageSize,
+        totalItems,
+        totalPages: Math.min(1000, Math.ceil(totalItems / pageSize)),
+      },
+      attribution: this.tmdb.attribution,
+      nextCursor: hasMore ? `${sourcePage}:${sourceOffset}` : null,
+    };
+  }
+
+  private async searchDiscoverSourcePage(query: {
+    q: string;
+    type: DiscoverMediaTypeFilter;
+    page: number;
     year?: number;
     language?: string;
   }): Promise<DiscoverSearchResponse> {
@@ -204,7 +278,7 @@ export class MoviesService {
     }
 
     // Unified search ("all")
-    if (query.year && this.tmdb.searchTvShows) {
+    if (this.tmdb.searchTvShows) {
       const [moviePage, tvPage] = await Promise.all([
         this.tmdb.searchMovies({
           query: query.q,
@@ -302,49 +376,119 @@ export class MoviesService {
   async getTrendingDiscover(query: {
     type: DiscoverMediaTypeFilter;
     page: number;
+    pageSize?: number;
+    cursor?: string;
     language?: string;
   }): Promise<DiscoverSearchResponse> {
-    if (!this.tmdb.getTrending) {
+    const pageSize = query.pageSize ?? 20;
+    const [rawCursorPage, rawCursorOffset] = (query.cursor ?? "1:0").split(":");
+    const cursorPage = Number(rawCursorPage ?? 1);
+    const cursorOffset = Number(rawCursorOffset ?? 0);
+    let sourcePage = Number.isInteger(cursorPage) && cursorPage > 0 ? cursorPage : 1;
+    let sourceOffset = Number.isInteger(cursorOffset) && cursorOffset >= 0 ? cursorOffset : 0;
+    let totalItems = 0;
+    let sourceTotalPages = 0;
+    let lastSourceLength = 0;
+    let sourceExhausted = false;
+    const items: DiscoverSearchResponse["items"] = [];
+
+    const getTrending = this.tmdb.getTrending;
+    if (!getTrending) {
       return {
         items: [],
-        pagination: { page: query.page, pageSize: 20, totalItems: 0, totalPages: 0 },
+        pagination: { page: query.page, pageSize, totalItems: 0, totalPages: 0 },
         attribution: this.tmdb.attribution,
+        nextCursor: null,
       };
     }
 
-    const trendingPage = await this.tmdb.getTrending({
-      type: query.type,
-      page: query.page,
-      language: query.language,
-    });
-    const [localMovieMap, localTvMap] = await Promise.all([
-      findLocalExternalMap(
-        this.db,
-        trendingPage.items.filter((i) => i.mediaType === "movie").map((i) => i.tmdbId),
-        "movie",
-      ),
-      findLocalExternalMap(
-        this.db,
-        trendingPage.items.filter((i) => i.mediaType === "tv_show").map((i) => i.tmdbId),
-        "tv",
-      ),
-    ]);
+    const fetchTrendingSource = async (page: number) => {
+      if (query.type !== "all") {
+        return getTrending({ type: query.type, page, language: query.language });
+      }
+      const [movies, shows] = await Promise.all([
+        getTrending({ type: "movie", page, language: query.language }),
+        getTrending({ type: "tv_show", page, language: query.language }),
+      ]);
+      return {
+        items: [...movies.items, ...shows.items].sort(
+          (a, b) => (b.voteAverage ?? -1) - (a.voteAverage ?? -1),
+        ),
+        totalResults: movies.totalResults + shows.totalResults,
+        totalPages: Math.max(movies.totalPages, shows.totalPages),
+      };
+    };
 
-    return {
-      items: trendingPage.items.map((item) => ({
+    if (!query.cursor && query.page > 1) {
+      let remaining = (query.page - 1) * pageSize;
+      while (remaining > 0 && sourcePage <= 500) {
+        const source = await fetchTrendingSource(sourcePage);
+        totalItems = source.totalResults;
+        sourceTotalPages = source.totalPages;
+        if (source.items.length === 0) {
+          sourceExhausted = true;
+          break;
+        }
+        if (remaining < source.items.length) {
+          sourceOffset = remaining;
+          remaining = 0;
+          break;
+        }
+        remaining -= source.items.length;
+        sourcePage += 1;
+      }
+    }
+
+    while (items.length < pageSize && sourcePage <= 500) {
+      const source = await fetchTrendingSource(sourcePage);
+      totalItems = source.totalResults;
+      sourceTotalPages = source.totalPages;
+      lastSourceLength = source.items.length;
+      sourceExhausted = source.items.length === 0;
+      const [localMovieMap, localTvMap] = await Promise.all([
+        findLocalExternalMap(
+          this.db,
+          source.items.filter((i) => i.mediaType === "movie").map((i) => i.tmdbId),
+          "movie",
+        ),
+        findLocalExternalMap(
+          this.db,
+          source.items.filter((i) => i.mediaType === "tv_show").map((i) => i.tmdbId),
+          "tv",
+        ),
+      ]);
+      const localizedItems = source.items.map((item) => ({
         ...item,
         localMediaItemId:
           item.mediaType === "movie"
             ? (localMovieMap.get(item.tmdbId) ?? null)
             : (localTvMap.get(item.tmdbId) ?? null),
-      })),
+      }));
+      const take = localizedItems.slice(sourceOffset, sourceOffset + pageSize - items.length);
+      items.push(...take);
+      sourceOffset += take.length;
+
+      if (items.length >= pageSize) break;
+      if (source.items.length === 0 || sourcePage >= sourceTotalPages) break;
+      sourcePage += 1;
+      sourceOffset = 0;
+    }
+
+    const hasMore =
+      !sourceExhausted &&
+      sourcePage <= sourceTotalPages &&
+      (sourceOffset < lastSourceLength || sourcePage < sourceTotalPages);
+
+    return {
+      items,
       pagination: {
-        page: trendingPage.page,
-        pageSize: 20,
-        totalItems: trendingPage.totalResults,
-        totalPages: trendingPage.totalPages,
+        page: query.page,
+        pageSize,
+        totalItems,
+        totalPages: Math.min(1000, Math.ceil(totalItems / pageSize)),
       },
       attribution: this.tmdb.attribution,
+      nextCursor: hasMore ? `${sourcePage}:${sourceOffset}` : null,
     };
   }
 

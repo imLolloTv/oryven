@@ -372,6 +372,8 @@ export class OryvenApiClient {
     params.set("q", query.q);
     if (query.type) params.set("type", query.type);
     if (query.page) params.set("page", String(query.page));
+    if (query.pageSize) params.set("pageSize", String(query.pageSize));
+    if (query.cursor) params.set("cursor", query.cursor);
     if (query.year) params.set("year", String(query.year));
     return this.request(`/api/v1/discover/search?${params.toString()}`);
   }
@@ -382,6 +384,8 @@ export class OryvenApiClient {
     const params = new URLSearchParams();
     if (query?.type) params.set("type", query.type);
     if (query?.page) params.set("page", String(query.page));
+    if (query?.pageSize) params.set("pageSize", String(query.pageSize));
+    if (query?.cursor) params.set("cursor", query.cursor);
     const qs = params.toString();
     return this.request(`/api/v1/discover/trending${qs ? `?${qs}` : ""}`);
   }
