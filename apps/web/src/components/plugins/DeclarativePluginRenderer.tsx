@@ -459,6 +459,14 @@ export function DeclarativePluginRenderer({
       case "button": {
         const label = interpolateTemplate(node.label, scope);
         const isBusy = busyAction === keyPath;
+        const icon = node.iconPath ? (
+          <img
+            src={`/api/v1/plugins/${encodeURIComponent(pluginId)}/assets/${node.iconPath}`}
+            alt=""
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 object-contain"
+          />
+        ) : null;
         if (
           node.action.type === "link" &&
           !node.action.external &&
@@ -467,6 +475,7 @@ export function DeclarativePluginRenderer({
           return (
             <Link key={keyPath} to={interpolateTemplate(node.action.href, scope)}>
               <Button type="button" size="sm" variant={node.variant ?? "primary"}>
+                {icon}
                 {label}
               </Button>
             </Link>
@@ -482,6 +491,7 @@ export function DeclarativePluginRenderer({
             onClick={() => void executeAction(node.action, keyPath)}
           >
             {isBusy && <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />}
+            {icon}
             {node.action.type === "link" && (
               <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
             )}

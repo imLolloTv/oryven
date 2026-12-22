@@ -80,6 +80,8 @@ Media detail extensions can choose between two reusable placements:
 
 Both placements receive the same contextual bindings: `context.mediaType` (`movie` or `tv`), `context.tmdbId`, `context.mediaId`, `context.title`, `context.locale`, and `context.extensionId`. Declarative extensions can reference these in labels, values, and action URLs. The action placement supports both declarative UI and sandboxed entry-point views; entry-point views start at a compact height and can request resizing through the existing `oryven:resize` message protocol.
 
+Declarative buttons may set `iconPath` to a safe relative path for a decorative icon bundled in the plugin archive (for example, `ui/logo.svg`). Oryven serves that asset through the plugin asset endpoint and renders it at a consistent size beside the button label. The button label remains the accessible name; the image is treated as decorative.
+
 Example manifest fragment:
 
 ```json
