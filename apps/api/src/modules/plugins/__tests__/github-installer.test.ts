@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkGitHubPluginUpdate,
+  compareSemverVersions,
   createPluginZipArchive,
   exchangeGitHubOAuthCode,
   fetchGitHubPluginBundle,
@@ -29,6 +30,11 @@ const sampleManifest = {
 };
 
 describe("GitHub private repo plugin installer & update checker", () => {
+  it("compares stable and prerelease SemVer versions", () => {
+    expect(compareSemverVersions("1.0.0", "1.0.0-rc.2")).toBeGreaterThan(0);
+    expect(compareSemverVersions("1.0.0-rc.10", "1.0.0-rc.2")).toBeGreaterThan(0);
+    expect(compareSemverVersions("1.0.0-alpha", "1.0.0-beta")).toBeLessThan(0);
+  });
   it("downloads zipball and extracts manifest + UI assets with Bearer token for private repos", async () => {
     const zipBytes = createPluginZipArchive({
       "owner-oryven-ryot-importer-abc1234/oryven-plugin.json": JSON.stringify(sampleManifest),

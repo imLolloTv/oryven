@@ -685,10 +685,12 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       .values({ followerId: auth.user.id, followingId: targetId, status })
       .onConflictDoUpdate({
         target: [userFollows.followerId, userFollows.followingId],
-        set: { status },
+        set: {
+          status: sql`CASE WHEN ${userFollows.status} = 'accepted' THEN 'accepted' ELSE ${status} END`,
+        },
       })
       .returning();
-    return c.json({ id: row?.id, status }, 200);
+    return c.json({ id: row?.id, status: row?.status ?? status }, 200);
   });
 
   app.delete("/api/v1/community/users/:userId/follow", async (c) => {
@@ -753,7 +755,10 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       .values({ requesterId: auth.user.id, addresseeId: targetId, status: "pending" })
       .onConflictDoUpdate({
         target: [userFriendships.requesterId, userFriendships.addresseeId],
-        set: { status: "pending", updatedAt: new Date() },
+        set: {
+          status: sql`CASE WHEN ${userFriendships.status} = 'accepted' THEN 'accepted' ELSE 'pending' END`,
+          updatedAt: new Date(),
+        },
       })
       .returning();
     return c.json({ id: row?.id, status: row?.status ?? "pending" }, 200);

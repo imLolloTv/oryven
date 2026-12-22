@@ -61,7 +61,7 @@
   --color-ink: #f2ede4;
   --color-ink-subtle: #d6cfc3;
   --color-ink-secondary: #a8a093;
-  --color-ink-muted: #938b7f;
+  --color-ink-muted: #9a9286;
 
   /* 35mm edge-code amber primary accent */
   --color-accent: #e5a00d;
@@ -76,7 +76,7 @@
   --color-state-emerald-pale: #d7f2e3;
   --color-state-amber: #e5a00d;
   --color-state-amber-soft: #f5c75d;
-  --color-state-crimson: #dc4a38;
+  --color-state-crimson: #ef6a58;
   --color-state-crimson-soft: #f08375;
   --color-state-crimson-pale: #fde2de;
   --color-state-sky: #7ba7d9;
@@ -101,7 +101,7 @@
 
     --oryven-text: #f2ede4;
     --oryven-text-secondary: #a8a093;
-    --oryven-text-muted: #938b7f;
+    --oryven-text-muted: #9a9286;
 
     --oryven-accent: #e5a00d;
     --oryven-accent-solid: #e5a00d;
@@ -113,7 +113,7 @@
 
     --oryven-success: #5fb384;
     --oryven-warning: #e5a00d;
-    --oryven-danger: #dc4a38;
+    --oryven-danger: #ef6a58;
     --oryven-info: #7ba7d9;
 
     --oryven-ease-out: cubic-bezier(0.19, 1, 0.22, 1);
