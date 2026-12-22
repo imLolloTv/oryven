@@ -31,7 +31,7 @@ export const eventEnvelopeSchema = z.object({
   timestamp: z.string().datetime(),
   source: z.string().min(1),
   idempotencyKey: z.string().min(1),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
 });
 
 export type EventEnvelope = z.infer<typeof eventEnvelopeSchema>;

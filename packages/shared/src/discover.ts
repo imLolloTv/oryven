@@ -15,7 +15,7 @@ export type DiscoverSearchQuery = z.infer<typeof discoverSearchQuerySchema>;
 
 export const discoverTrendingQuerySchema = z.object({
   type: discoverMediaTypeFilterSchema.default("all"),
-  page: z.coerce.number().int().min(1).max(20).default(1),
+  page: z.coerce.number().int().min(1).max(500).default(1),
 });
 export type DiscoverTrendingQuery = z.infer<typeof discoverTrendingQuerySchema>;
 

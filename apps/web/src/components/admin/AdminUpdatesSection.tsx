@@ -352,7 +352,7 @@ export function AdminUpdatesSection() {
     return <Skeleton className="h-44 w-full rounded-xl" />;
   }
 
-  const rawCurrentVersion = status?.currentVersion?.trim() || "1.0.0";
+  const rawCurrentVersion = status?.currentVersion?.trim() || "1.1.0";
   const isSemverBuild = /^v?\d+\.\d+\.\d+/.test(rawCurrentVersion);
   const displayCurrentVersion = isSemverBuild
     ? rawCurrentVersion.startsWith("v")

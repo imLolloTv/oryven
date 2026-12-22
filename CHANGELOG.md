@@ -2,6 +2,37 @@
 
 All notable changes to Oryven will be documented in this file.
 
+## [1.1.0] — 2026-12-21
+
+Major visual identity refresh, targeted realtime updates, performance & accessibility hardening, and plugin platform enhancements.
+
+### Brand Redesign & UX
+
+- **Obsidian & 35mm Amber Identity:** Migrated SVG logo, PWA icons, manifest, email logo, `@oryven/ui` design tokens & primitives, transactional emails, and shared plugin theme CSS to Projection-Room Warm Obsidian (`#0b0a09`) and 35mm Edge-Code Amber (`#e5a00d`).
+- **Mobile Navigation Redesign:** Replaced the mobile top bar and 4-tab dock with a **Floating Split Dock** (3 core tabs + detached menu orb), **Asymmetric Bento Bottom Sheet**, and **Scroll-Triggered Floating Context Pill**; extracted `MobileNavigation.tsx` from `AppShell.tsx`.
+- **Calibrated Motion & Custom Controls:** Redesigned toast notifications, added calibrated enter/exit motion to dialogs, dropdowns, and tabs, and replaced native checkboxes with a custom `@oryven/ui` `Checkbox`.
+- **Gallery, History, Library & Discover Polish:** Enlarged movie/TV gallery image preview dialog with full-resolution `/original/` TMDB images, added watch entry detail modals and localized month headers in History, expanded Library & Discover grids up to 7 columns with quick context actions, persisted Calendar view mode, rendered safe Markdown release notes in Admin Updates, and added a dedicated User Management modal in Admin Users.
+- **URL Deep-Linking:** Synced `StatisticsPage` period filters (`range`, `year`, `from`, `to`, `compare`) and `AdminPage` section fallback via URL search params.
+
+### Realtime, Performance & Accessibility
+
+- **Targeted Realtime Updates (`#198`, `#200`):** Enriched WebSocket mutation events with entity payloads (`mediaItemId`, `libraryEntryId`, `seasonNumber`, `status`, `inWatchlist`, `rating`), separated `playback` from `activity`, added coalesced `RealtimeBatch` delivery, targeted slice refreshes in `OverviewPage`, media-ID/season filtering and input-focus protection in `MovieDetailPage`/`TvShowDetailPage`, and in-place payload patching in `LibraryPage` with zero flicker.
+- **Bundle & Runtime Optimizations:** Removed runtime Zod schemas from `@oryven/api-client` browser bundles and extracted zero-Zod helpers in `@oryven/shared` (`AuthContext` chunk reduced `-84%`, zero bytes of `zod` in `@oryven/web`), lazy-loaded non-default i18n dictionaries, eliminated auth boot waterfall, downscaled TMDB card posters, added `content-visibility` on cards, and configured `Content-Security-Policy` & `Permissions-Policy` headers in nginx.
+- **WCAG 2.2 AA Accessibility (Lighthouse 100/100):** Raised `ink-muted` contrast, added `<main>` landmarks to auth/setup/onboarding/loading views, added `DatePicker` focus rings, and wrapped root routes in `SectionErrorBoundary`.
+
+### Account Settings & Passwordless Auth
+
+- **Expanded Account Settings (`#203`, `#206`):** Added editable email address (`PATCH /api/v1/users/me` with uniqueness validation), 1-click magic-link confirmation in the new inbox plus security notification in the previous inbox when instance email is enabled (`POST /api/v1/auth/email-change/confirm`), Role / Member Since badges, and a dedicated **Password & Sign-In** card (`POST /api/v1/users/me/password`) to change or set a local password with optional revocation of other active sessions.
+- **Passwordless Magic Link Login (`#203`, `#205`):** Added non-enumerable `POST /api/v1/auth/magic-link/request` and single-use `POST /api/v1/auth/magic-link/verify` endpoints backed by `auth_action_tokens` and `user_sessions` (strict RLS compliant), `magicLinkEnabled` on `/api/v1/auth/providers`, localized EN/IT magic-link emails, and automatic `?magicToken=` sign-in on `/login`.
+- **Clean Email Rendering (`#205`):** Switched email header logos from inline CID attachments to direct HTTPS `/icons/icon-192.png` (with HTML/CSS amber monogram fallback) so Gmail and other clients no longer display `oryven-logo.png` as an attachment pill.
+
+### Plugin Platform & Fixes
+
+- **Generic `auth.session` Capability:** Added permission-gated `auth.session` (`ctx.auth`) capability and auth sync events for external auth plugins.
+- **Shared Self-Hosted Plugin Fonts & Downloads (`#204`):** Injected self-hosted `DM Sans` `@font-face` declarations into `/api/v1/plugins/theme.css` and bundled plugin HTML iframes, enabled downloads in bundled plugin iframes, and added auto-resizing with mobile bottom scroll clearance.
+- **Fixes & Pre-Release Security Hardening (`#209`):** Reciprocal block now severs shared collection collaborations in both directions and denies collection access; `reviewsVisibility` (`followers`/`friends`) is enforced across review lists and feeds; `friends`-visibility collections are hidden from non-friends on profiles; deactivated accounts are excluded from community feeds, reviews, and follow/friend targets; invite `maxUses` consumption is atomic; magic-link, password-reset, and email-change-confirm endpoints have dedicated auth rate limits, per-email throttling, previous-token invalidation, and full action-token revocation on password change/reset; email changes always require current password verification for accounts with a local password; removed the non-functional `notifyCommunity` UI toggle until in-app community notifications ship; fixed Home mobile horizontal overflow (`min-w-0` / `overflow-x-clip`).
+- **Other Fixes:** Prevented mobile horizontal overflow in Admin Plugins GitHub repo picker & ZIP form (`#202`), auto-synced unsynced latest TV seasons in Calendar, marked all unwatched regular episodes watched when setting a series to completed (`markTvSeriesWatched`), validated required plugin bundle files on GitHub/ZIP install (`#197`), fixed `.env.example` `CORS_ORIGIN`, hid revoked API keys after 24h with archive toggle, and removed redundant Section Visibility card from `PublicProfilePage`.
+
 ## [1.0.0] — 2026-12-20
 
 First stable release of **Oryven**.
