@@ -81,7 +81,7 @@ function ProgrammeSectionHeader({
 }) {
   return (
     <div className="flex items-end justify-between gap-4 border-b border-ink/[0.08] pb-3">
-      <div>
+      <div className="min-w-0">
         <h2 className="text-base font-semibold tracking-tight text-ink sm:text-lg">{title}</h2>
         {subtitle && <p className="mt-0.5 text-xs text-ink-secondary">{subtitle}</p>}
       </div>
@@ -409,7 +409,7 @@ export function OverviewPage() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 space-y-8">
       {/* Top Personal Command Band + Inline Archive Telemetry */}
       <header className="space-y-5 border-b border-ink/[0.09] pb-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
@@ -508,7 +508,7 @@ export function OverviewPage() {
       {!isLibraryCompletelyEmpty && (
         <div className="grid gap-8 xl:grid-cols-12 xl:items-start">
           {/* Left Primary Stage: Active Queue & Shelves */}
-          <div className="space-y-8 xl:col-span-8">
+          <div className="min-w-0 space-y-8 xl:col-span-8">
             {/* Next Up Episodes — Compact Horizontal Cinema Queue */}
             {(loading || nextUpItems.length > 0) && (
               <section aria-label={t("home.nextUp")} className="space-y-3.5">
@@ -793,7 +793,7 @@ export function OverviewPage() {
           {/* Right Personal Pulse Rail: Recently Watched Diary */}
           <aside
             aria-label={t("home.recentlyWatched")}
-            className="xl:sticky xl:top-20 xl:col-span-4"
+            className="min-w-0 xl:sticky xl:top-20 xl:col-span-4"
           >
             <div className="space-y-4 rounded-2xl border border-ink/[0.08] bg-canvas-subtle p-4 sm:p-5">
               <ProgrammeSectionHeader
@@ -887,7 +887,7 @@ export function OverviewPage() {
 
       {/* Your Activity — 52-Week Heatmap & Streak */}
       {!isLibraryCompletelyEmpty && (
-        <section aria-label={t("home.yourActivity")}>
+        <section aria-label={t("home.yourActivity")} className="min-w-0">
           <ActivityHeatmapCard
             activities={allActivities}
             dailyActivity={yearStats?.dailyActivity ?? null}

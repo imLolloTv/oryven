@@ -7,6 +7,7 @@ import {
   collections,
   mediaItems,
   type OryvenDatabase,
+  userBlocks,
   withSystemBypassRls,
   withUserContext,
 } from "@oryven/database";
@@ -24,7 +25,7 @@ import {
   reorderCollectionItemsSchema,
   updateCollectionSchema,
 } from "@oryven/shared";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
@@ -86,6 +87,19 @@ async function resolveCollectionAccess(
   }
   if (collectionRow.userId === userId) {
     return { collection: collectionRow, role: "owner" };
+  }
+  const [blockRow] = await tx
+    .select({ id: userBlocks.id })
+    .from(userBlocks)
+    .where(
+      or(
+        and(eq(userBlocks.blockerId, collectionRow.userId), eq(userBlocks.blockedId, userId)),
+        and(eq(userBlocks.blockerId, userId), eq(userBlocks.blockedId, collectionRow.userId)),
+      ),
+    )
+    .limit(1);
+  if (blockRow) {
+    return null;
   }
   const [collab] = await tx
     .select({ role: collectionCollaborators.role })

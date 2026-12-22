@@ -19,7 +19,6 @@ import {
   ShieldAlert,
   Smartphone,
   Trash2,
-  Users,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext.tsx";
@@ -275,12 +274,6 @@ export function NotificationChannelsPanel() {
       title: t("notifications.eventRemindersTitle"),
       desc: t("notifications.eventRemindersDesc"),
       Icon: CalendarClock,
-    },
-    {
-      field: "notifyCommunity" as const,
-      title: t("notifications.eventCommunityTitle"),
-      desc: t("notifications.eventCommunityDesc"),
-      Icon: Users,
     },
     {
       field: "notifySystem" as const,

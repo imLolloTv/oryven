@@ -36,6 +36,7 @@ import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import {
   createAuthActionToken,
   getInstanceDefaultLocale,
+  invalidateUserAuthActionTokens,
   isInstanceEmailEnabled,
   parseSupportedLocale,
   renderLocalizedEmail,
@@ -262,7 +263,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     const shouldConfirmEmailChange =
       isEmailChangingToNewAddress && (await isInstanceEmailEnabled(deps.db));
 
-    if (shouldConfirmEmailChange) {
+    if (isEmailChangingToNewAddress) {
       const [currentUser] = await deps.db
         .select({ passwordHash: users.passwordHash })
         .from(users)
@@ -275,7 +276,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
             {
               error: {
                 code: "VALIDATION_ERROR" as const,
-                message: "Current password is required to request an email change.",
+                message: "Current password is required to change your email address.",
                 requestId: c.get("requestId"),
               },
             },
@@ -506,6 +507,9 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       .update(users)
       .set({ passwordHash: nextHash, updatedAt: new Date() })
       .where(eq(users.id, auth.user.id));
+
+    // Invalidate any pending magic-link / reset / email-verify tokens on password change
+    await invalidateUserAuthActionTokens(deps.db, auth.user.id);
 
     if (input.revokeOtherSessions) {
       await withUserContext(deps.db, auth.user.id, async (tx) => {
