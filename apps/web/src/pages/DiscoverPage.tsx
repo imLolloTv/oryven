@@ -35,7 +35,7 @@ import {
   Tv,
   X,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MediaCard } from "../components/media/MediaCard.tsx";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
@@ -45,6 +45,17 @@ import { apiClient } from "../lib/api.ts";
 import { formatReleaseYear } from "../lib/media.ts";
 
 type DiscoverTabFilter = DiscoverMediaTypeFilter | "anime";
+
+const STANDARD_DISCOVER_PAGE_SIZE = 20;
+
+function getDiscoverGridColumns(width: number): number {
+  if (width >= 1536) return 7;
+  if (width >= 1280) return 6;
+  if (width >= 1024) return 5;
+  if (width >= 768) return 4;
+  if (width >= 640) return 3;
+  return 2;
+}
 
 interface AnimeDiscoverItem {
   anilistId: string;
@@ -80,6 +91,15 @@ export function DiscoverPage() {
   const activeType = parseMediaType(searchParams.get("type"));
   const activeYearRaw = searchParams.get("year")?.trim() ?? "";
   const activePage = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
+  const activeCursor = searchParams.get("cursor") ?? undefined;
+
+  const [gridColumns, setGridColumns] = useState(() => getDiscoverGridColumns(window.innerWidth));
+  const pageSize = useMemo(
+    () => Math.ceil(STANDARD_DISCOVER_PAGE_SIZE / gridColumns) * gridColumns,
+    [gridColumns],
+  );
+  const [pageCursors, setPageCursors] = useState<Record<number, string>>({});
+  const previousPageSizeRef = useRef(pageSize);
 
   const [queryInput, setQueryInput] = useState(activeQuery);
   const [yearInput, setYearInput] = useState(activeYearRaw);
@@ -91,7 +111,7 @@ export function DiscoverPage() {
   const [error, setError] = useState<string | null>(null);
 
   const loadResults = useCallback(
-    async (q: string, type: DiscoverTabFilter, page: number, yearStr: string) => {
+    async (q: string, type: DiscoverTabFilter, page: number, yearStr: string, cursor?: string) => {
       setLoading(true);
       setError(null);
       try {
@@ -120,17 +140,32 @@ export function DiscoverPage() {
         } else {
           setAnimeResults(null);
           if (!q) {
-            const trending = await apiClient.getTrendingDiscover({ type, page });
+            const trending = await apiClient.getTrendingDiscover({
+              type,
+              page,
+              pageSize,
+              cursor,
+            });
             setResults(trending);
+            const nextCursor = trending.nextCursor;
+            if (nextCursor) {
+              setPageCursors((previous) => ({ ...previous, [page + 1]: nextCursor }));
+            }
           } else {
             const yearNum = yearStr ? Number.parseInt(yearStr, 10) : undefined;
             const data = await apiClient.searchDiscover({
               q,
               type,
               page,
+              pageSize,
+              cursor,
               year: yearNum && Number.isFinite(yearNum) ? yearNum : undefined,
             });
             setResults(data);
+            const nextCursor = data.nextCursor;
+            if (nextCursor) {
+              setPageCursors((previous) => ({ ...previous, [page + 1]: nextCursor }));
+            }
           }
         }
       } catch (err) {
@@ -145,7 +180,7 @@ export function DiscoverPage() {
         setLoading(false);
       }
     },
-    [markSessionExpired],
+    [markSessionExpired, pageSize],
   );
 
   const handleQuickAddDiscoverItem = async (
@@ -232,14 +267,31 @@ export function DiscoverPage() {
   useEffect(() => {
     setQueryInput(activeQuery);
     setYearInput(activeYearRaw);
-    void loadResults(activeQuery, activeType, activePage, activeYearRaw);
-  }, [activeQuery, activeType, activePage, activeYearRaw, loadResults]);
+    void loadResults(activeQuery, activeType, activePage, activeYearRaw, activeCursor);
+  }, [activeQuery, activeType, activePage, activeCursor, activeYearRaw, loadResults]);
+
+  useEffect(() => {
+    const updateColumns = () => setGridColumns(getDiscoverGridColumns(window.innerWidth));
+    window.addEventListener("resize", updateColumns);
+    return () => window.removeEventListener("resize", updateColumns);
+  }, []);
+
+  useEffect(() => {
+    if (previousPageSizeRef.current === pageSize) return;
+    previousPageSizeRef.current = pageSize;
+    setPageCursors({});
+    const params = new URLSearchParams(searchParams);
+    params.delete("page");
+    params.delete("cursor");
+    setSearchParams(params, { replace: true });
+  }, [pageSize, searchParams, setSearchParams]);
 
   const updateParams = (next: {
     q?: string;
     type?: DiscoverTabFilter;
     year?: string;
     page?: number;
+    cursor?: string;
   }) => {
     const q = next.q !== undefined ? next.q : activeQuery;
     const type = next.type !== undefined ? next.type : activeType;
@@ -251,6 +303,8 @@ export function DiscoverPage() {
     if (type !== "all") params.type = type;
     if (year.trim()) params.year = year.trim();
     if (page > 1) params.page = String(page);
+    if (page > 1 && next.cursor) params.cursor = next.cursor;
+    if (page === 1) setPageCursors({});
     setSearchParams(params);
   };
 
@@ -404,7 +458,9 @@ export function DiscoverPage() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => void loadResults(activeQuery, activeType, activePage, activeYearRaw)}
+            onClick={() =>
+              void loadResults(activeQuery, activeType, activePage, activeYearRaw, activeCursor)
+            }
           >
             {t("common.retry")}
           </Button>
@@ -631,7 +687,13 @@ export function DiscoverPage() {
             totalPages={results.pagination.totalPages}
             totalItems={results.pagination.totalItems}
             itemLabel="results"
-            onPageChange={(nextPage) => updateParams({ page: nextPage })}
+            onPageChange={(nextPage) =>
+              updateParams({
+                page: nextPage,
+                cursor:
+                  nextPage > activePage ? (results.nextCursor ?? undefined) : pageCursors[nextPage],
+              })
+            }
           />
         </div>
       )}

@@ -8,14 +8,26 @@ export type DiscoverMediaTypeFilter = z.infer<typeof discoverMediaTypeFilterSche
 export const discoverSearchQuerySchema = z.object({
   q: z.string().trim().min(1, "Search query is required").max(200),
   type: discoverMediaTypeFilterSchema.default("all"),
-  page: z.coerce.number().int().min(1).max(500).default(1),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z
+    .string()
+    .regex(/^\d+:\d+$/)
+    .max(20)
+    .optional(),
   year: z.coerce.number().int().min(1874).max(2100).optional(),
 });
 export type DiscoverSearchQuery = z.infer<typeof discoverSearchQuerySchema>;
 
 export const discoverTrendingQuerySchema = z.object({
   type: discoverMediaTypeFilterSchema.default("all"),
-  page: z.coerce.number().int().min(1).max(500).default(1),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z
+    .string()
+    .regex(/^\d+:\d+$/)
+    .max(20)
+    .optional(),
 });
 export type DiscoverTrendingQuery = z.infer<typeof discoverTrendingQuerySchema>;
 
@@ -37,6 +49,7 @@ export const discoverSearchResponseSchema = z.object({
   items: z.array(discoverItemSchema),
   pagination: paginationMetaSchema,
   attribution: z.string(),
+  nextCursor: z.string().nullable().optional(),
 });
 export type DiscoverSearchResponse = z.infer<typeof discoverSearchResponseSchema>;
 
