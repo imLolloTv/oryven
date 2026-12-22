@@ -334,6 +334,7 @@ describe("Milestone 6 — Out-of-Process Plugin Host & Scoped Tokens", () => {
           path: "/probe",
           auth: "public",
           handler: "server/handler.js",
+          rateLimitPerMinute: 60,
         },
       ],
       uiExtensions: [],
