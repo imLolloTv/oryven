@@ -24,7 +24,7 @@ describe("MoviesService discovery pagination", () => {
           voteAverage: null,
         };
       });
-      return { items, page, totalPages: 2, totalResults: 26 };
+      return { items, page, totalPages: 5, totalResults: 65 };
     });
     const db = {
       select: () => ({ from: () => ({ where: async () => [] }) }),
@@ -32,40 +32,42 @@ describe("MoviesService discovery pagination", () => {
     const tmdb = { attribution: "TMDB", getTrending } as unknown as TmdbAdapterClient;
     const service = new MoviesService(db, tmdb);
 
-    const firstPage = await service.getTrendingDiscover({ type: "movie", page: 1, pageSize: 21 });
-    expect(firstPage.items).toHaveLength(21);
-    expect(firstPage.items[0]?.title).toBe("TMDB Title 1");
-    expect(firstPage.pagination).toMatchObject({
-      page: 1,
-      pageSize: 21,
-      totalItems: 26,
-      totalPages: 2,
-    });
-    expect(firstPage.nextCursor).toBe("2:8");
-
-    const secondPage = await service.getTrendingDiscover({
-      type: "movie",
-      page: 2,
-      pageSize: 21,
-      cursor: firstPage.nextCursor ?? undefined,
-    });
-    expect(secondPage.items.map((item) => item.tmdbId)).toEqual(["22", "23", "24", "25", "26"]);
-    expect(secondPage.nextCursor).toBeNull();
-    expect(new Set([...firstPage.items, ...secondPage.items].map((item) => item.tmdbId)).size).toBe(
-      26,
-    );
+    const collected: string[] = [];
+    let cursor: string | undefined;
+    const pageLengths: number[] = [];
+    for (let page = 1; page <= 4; page += 1) {
+      const response = await service.getTrendingDiscover({
+        type: "movie",
+        page,
+        pageSize: 21,
+        cursor,
+      });
+      if (page === 1) {
+        expect(response.items[0]?.title).toBe("TMDB Title 1");
+        expect(response.nextCursor).toBe("2:8");
+        expect(response.pagination).toMatchObject({
+          page: 1,
+          pageSize: 21,
+          totalItems: 65,
+          totalPages: 4,
+        });
+      }
+      pageLengths.push(response.items.length);
+      collected.push(...response.items.map((item) => item.tmdbId));
+      cursor = response.nextCursor ?? undefined;
+    }
+    expect(pageLengths).toEqual([21, 21, 21, 2]);
+    expect(collected).toEqual(Array.from({ length: 65 }, (_, index) => String(index + 1)));
+    expect(new Set(collected).size).toBe(65);
+    expect(cursor).toBeUndefined();
 
     const directSecondPage = await service.getTrendingDiscover({
       type: "movie",
       page: 2,
       pageSize: 21,
     });
-    expect(directSecondPage.items.map((item) => item.tmdbId)).toEqual([
-      "22",
-      "23",
-      "24",
-      "25",
-      "26",
-    ]);
+    expect(directSecondPage.items.map((item) => item.tmdbId)).toEqual(
+      Array.from({ length: 21 }, (_, index) => String(index + 22)),
+    );
   });
 });
