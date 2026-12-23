@@ -16,6 +16,7 @@ Track **movies, TV shows, and anime** with personal libraries, detailed watch hi
 ## What you can do with Oryven
 
 ### Track your media
+
 - Discover movies and TV shows, and organize anime in the same catalog.
 - Keep a personal library with statuses, watchlists, ratings, and private notes.
 - Track seasons and individual episodes, including rewatches and playback progress.
@@ -23,12 +24,14 @@ Track **movies, TV shows, and anime** with personal libraries, detailed watch hi
 - Explore recommendations, trending titles, posters, backdrops, cast, and localized metadata.
 
 ### Understand your habits
+
 - View personal watch-time estimates, activity timelines, rating distributions, genre breakdowns, and streaks.
 - Set personal goals and follow your progress.
 - Use the release calendar with agenda and month views, plus personal reminders.
 - Export and restore your account data with portable JSON backups.
 
 ### Share with your instance community
+
 - Create a profile and connect with people on the same Oryven instance.
 - Follow users, manage friendships, and control follower approval.
 - Choose privacy settings for profile, library, activity, reviews, collections, and statistics.
@@ -38,6 +41,7 @@ Track **movies, TV shows, and anime** with personal libraries, detailed watch hi
 Community access is instance-scoped. Oryven does not provide a global social network across installations, and private personal data is not made public by default.
 
 ### Extend Oryven with plugins
+
 - Install and manage plugins from the administration interface.
 - Grant explicit, scoped permissions and manage plugin lifecycle and updates.
 - Use plugin-provided pages, navigation items, dashboard widgets, and media actions.
