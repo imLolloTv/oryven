@@ -1,5 +1,5 @@
 import { OryvenApiError } from "@oryven/api-client";
-import { normalizeUsername } from "@oryven/shared";
+import { CURRENT_TERMS_VERSION, normalizeUsername } from "@oryven/shared";
 import {
   Avatar,
   Button,
@@ -28,6 +28,7 @@ export function OnboardingPage() {
   const [username, setUsername] = useState(user?.username ?? "");
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
   const [usernameValid, setUsernameValid] = useState(true);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +40,7 @@ export function OnboardingPage() {
     return <Navigate to="/login" replace />;
   }
 
-  if (!loading && user?.usernameConfirmed) {
+  if (!loading && user?.usernameConfirmed && user.termsAcceptedVersion === CURRENT_TERMS_VERSION) {
     return <Navigate to="/" replace />;
   }
 
@@ -52,6 +53,7 @@ export function OnboardingPage() {
       const updated = await apiClient.updateMyProfile({
         username: normalizeUsername(username),
         confirmUsername: true,
+        termsAcceptedVersion: CURRENT_TERMS_VERSION,
         displayName: displayName.trim() ? displayName.trim() : null,
       });
       setUserProfile(updated);
@@ -132,6 +134,32 @@ export function OnboardingPage() {
                 />
               </div>
 
+              <label
+                htmlFor="accept-terms"
+                className="flex items-start gap-2.5 text-sm text-ink-secondary"
+              >
+                <input
+                  id="accept-terms"
+                  type="checkbox"
+                  required
+                  checked={termsAccepted}
+                  onChange={(e) => setTermsAccepted(e.target.checked)}
+                  className="mt-1 accent-accent"
+                />
+                <span>
+                  {t("legal.acceptTermsPrefix")}{" "}
+                  <a
+                    href="/legal"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-accent underline underline-offset-4"
+                  >
+                    {t("legal.termsTitle")}
+                  </a>
+                  .
+                </span>
+              </label>
+
               {error && (
                 <div
                   role="alert"
@@ -146,7 +174,7 @@ export function OnboardingPage() {
                 type="submit"
                 size="lg"
                 className="w-full"
-                disabled={submitting || !usernameValid}
+                disabled={submitting || !usernameValid || !termsAccepted}
               >
                 {submitting ? t("onboarding.saving") : t("onboarding.continueBtn")}
                 <ArrowRight className="h-4 w-4" />

@@ -779,6 +779,14 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
         >
           {children}
         </div>
+        <footer className="mx-auto w-full max-w-[1600px] px-4 pb-5 text-xs text-ink-muted sm:px-6 lg:px-10">
+          <Link
+            to="/legal"
+            className="underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {t("legal.title")}
+          </Link>
+        </footer>
       </main>
 
       <MobileNavigation

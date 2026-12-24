@@ -410,7 +410,7 @@ export function OverviewPage() {
 
   return (
     <div className="min-w-0 space-y-8">
-      {/* Top Personal Command Band + Inline Archive Telemetry */}
+      {/* Top Personal Command Band + Inline Archive Summary */}
       <header className="space-y-5 border-b border-ink/[0.09] pb-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="space-y-1">
@@ -446,7 +446,7 @@ export function OverviewPage() {
           </div>
         </div>
 
-        {/* Inline Archive Telemetry Strip */}
+        {/* Inline Archive Summary Strip */}
         <section
           aria-label={t("home.yourArchive")}
           className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"

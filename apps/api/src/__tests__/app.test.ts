@@ -14,7 +14,6 @@ function makeTestApp(dbOk = true) {
     appUrl: "http://localhost:8080",
     corsOrigin: "http://localhost:5173",
     publicRegistrationEnabled: false,
-    telemetryEnabled: true,
     rateLimitMax: 100,
     rateLimitWindowMs: 60_000,
     logger,
@@ -62,12 +61,10 @@ describe("Oryven API Milestone 0", () => {
     expect(sysRes.status).toBe(200);
     const sysBody = (await sysRes.json()) as {
       name: string;
-      telemetryEnabled: boolean;
       activeMediaTypes: string[];
       modules: Array<{ name: string; status: string }>;
     };
     expect(sysBody.name).toBe("Oryven");
-    expect(sysBody.telemetryEnabled).toBe(true);
     expect(sysBody.activeMediaTypes).toEqual(["movie", "tv_show"]);
     expect(sysBody.modules.some((m) => m.name === "health" && m.status === "implemented")).toBe(
       true,

@@ -117,6 +117,9 @@ export function SettingsPage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSaved, setPasswordSaved] = useState(false);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
 
   // Sessions state
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
@@ -387,6 +390,30 @@ export function SettingsPage() {
     } catch (err) {
       setSessionsError(err instanceof Error ? err.message : "Failed to revoke all sessions.");
       setLoggingOutAll(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeletingAccount(true);
+    setDeleteAccountError(null);
+    try {
+      const response = await fetch("/api/v1/users/me", {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setDeleteAccountError(body?.error?.message ?? t("settings.deleteAccountFailed"));
+        return;
+      }
+      window.location.assign("/login");
+    } catch {
+      setDeleteAccountError(t("settings.deleteAccountFailed"));
+    } finally {
+      setDeletingAccount(false);
+      setDeleteAccountOpen(false);
     }
   };
 
@@ -850,6 +877,28 @@ export function SettingsPage() {
           )}
 
           {activeTab === "account" && (
+            <Card className="border-state-crimson/30">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-state-crimson-pale">
+                  <Trash2 className="h-4 w-4" />
+                  {t("settings.deleteAccountTitle")}
+                </CardTitle>
+                <CardDescription>{t("settings.deleteAccountDesc")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {deleteAccountError && (
+                  <p role="alert" className="text-sm text-state-crimson-pale">
+                    {deleteAccountError}
+                  </p>
+                )}
+                <Button type="button" variant="danger" onClick={() => setDeleteAccountOpen(true)}>
+                  {t("settings.deleteAccountBtn")}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "account" && (
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -1280,6 +1329,15 @@ export function SettingsPage() {
         }
         description={t("settings.revokeKeyConfirmDesc")}
         confirmLabel={t("settings.revokeKeyConfirmBtn")}
+      />
+      <ConfirmDialog
+        open={deleteAccountOpen}
+        onClose={() => setDeleteAccountOpen(false)}
+        onConfirm={handleDeleteAccount}
+        title={t("settings.deleteAccountConfirmTitle")}
+        description={t("settings.deleteAccountConfirmDesc")}
+        confirmLabel={t("settings.deleteAccountBtn")}
+        busy={deletingAccount}
       />
     </div>
   );

@@ -239,6 +239,34 @@
       "when": 1797932800000,
       "tag": "0033_github_oauth_refresh_and_activity_time",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798019200000,
+      "tag": "0034_telemetry_consent_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798105600000,
+      "tag": "0035_terms_acceptance",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798192000000,
+      "tag": "0036_remove_telemetry",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798278400000,
+      "tag": "0037_terms_acceptance_history",
+      "breakpoints": true
     }
   ]
 }

@@ -108,7 +108,6 @@ describe("Milestone 1 — Protected Bootstrap, OIDC Auth, CSRF, RBAC & Multi-Use
       appUrl: "http://localhost:8080",
       corsOrigin: "http://localhost:5173",
       publicRegistrationEnabled: options?.publicRegistrationEnabled ?? false,
-      telemetryEnabled: true,
       rateLimitMax: 500,
       authRateLimitMax: options?.authRateLimitMax ?? 50,
       rateLimitWindowMs: 60_000,

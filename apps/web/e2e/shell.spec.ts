@@ -4,6 +4,7 @@ const BASE_USER = {
   id: "11111111-1111-4111-8111-111111111111",
   username: "cinephile",
   usernameConfirmed: true,
+  termsAcceptedVersion: "2026-12-24",
   displayName: "Ada Cinephile",
   email: "ada@example.test",
   avatarUrl: null,
@@ -155,6 +156,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           username: body.username ?? currentUser.username,
           displayName: body.displayName ?? currentUser.displayName,
           usernameConfirmed: true,
+          termsAcceptedVersion: "2026-12-24",
         };
         return route.fulfill({ json: currentUser });
       }
@@ -188,6 +190,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await page.getByLabel(/Choose your username/i).fill("cinema_ada");
     await expect(page.getByText(/@cinema_ada is available/i)).toBeVisible();
 
+    await page.getByLabel(/I agree to the/i).check();
     await page.getByRole("button", { name: /Continue to Oryven/i }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByText("@cinema_ada").first()).toBeVisible();
@@ -295,7 +298,6 @@ test.describe("Oryven Complete UI/UX Flows", () => {
             pluginSdkVersion: "0.1.0",
             environment: "test",
             publicRegistrationEnabled: true,
-            telemetryEnabled: true,
             activeMediaTypes: ["movie"],
             plannedMediaTypes: ["tv_show"],
             modules: [{ name: "movies", milestone: "Milestone 2", status: "implemented" }],
@@ -1594,7 +1596,6 @@ test.describe("Oryven Complete UI/UX Flows", () => {
             pluginSdkVersion: "0.1.0",
             environment: "test",
             publicRegistrationEnabled: false,
-            telemetryEnabled: true,
             activeMediaTypes: ["movie", "tv_show"],
             plannedMediaTypes: ["anime"],
             modules: [],

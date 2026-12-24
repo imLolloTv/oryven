@@ -14,7 +14,8 @@ import { BACKEND_MODULES } from "../registry.ts";
 export interface HealthRouteDeps {
   version: string;
   publicRegistrationEnabled: boolean;
-  telemetryEnabled: boolean;
+  legalControllerName: string | null;
+  legalContactEmail: string | null;
   checkDatabase: () => Promise<{ ok: boolean; latencyMs: number; error?: string }>;
 }
 
@@ -103,7 +104,8 @@ export function registerHealthRoutes(app: OpenAPIHono<AppEnv>, deps: HealthRoute
         apiVersion: API_VERSION,
         milestone: "v1.0.0-rc.1 — Release Candidate",
         publicRegistrationEnabled: deps.publicRegistrationEnabled,
-        telemetryEnabled: deps.telemetryEnabled,
+        legalControllerName: deps.legalControllerName,
+        legalContactEmail: deps.legalContactEmail,
         pluginSdkVersion: PLUGIN_SDK_VERSION,
         activeMediaTypes: [...ACTIVE_MEDIA_TYPES],
         plannedMediaTypes,

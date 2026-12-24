@@ -596,6 +596,36 @@ export const it: TranslationDictionary = {
     displayNamePlaceholder: "Come appare il tuo nome nell'interfaccia",
     welcomeToast: "Benvenuto su Oryven!",
   },
+  legal: {
+    acceptTermsPrefix: "Accetto le",
+    back: "Torna all'accesso",
+    title: "Privacy e condizioni d'uso",
+    privacyTitle: "Informativa privacy",
+    privacyIntro:
+      "Oryven è software self-hosted: il gestore dell'istanza controlla il database e determina le proprie regole di conservazione.",
+    privacyData:
+      "Account, sessioni, librerie, attività e contenuti della community restano nel database dell'istanza. Il gestore può accedere ai dati presenti sul server. L'esportazione è disponibile nelle Impostazioni; per accesso o cancellazione contatta il gestore.",
+    privacyThirdParty:
+      "Le integrazioni opzionali possono inviare richieste ai rispettivi fornitori. Plugin di terze parti possono trattare dati secondo permessi approvati dal gestore. Consulta il gestore per l'elenco dei fornitori e i relativi accordi.",
+    privacyTelemetry: "Questa installazione non invia telemetria ai maintainer di Oryven.",
+    privacyProviders:
+      "I fornitori opzionali includono TMDB, AniList, GitHub, servizi email e push, destinazioni notifiche e plugin installati separatamente. Il gestore decide quali abilitare ed è il contatto per l'elenco effettivo di fornitori e sub-responsabili dell'istanza.",
+    privacyAi:
+      "Il core Oryven non include funzioni di training AI e non invia dati degli utenti a fornitori AI per addestrare modelli. Plugin e servizi esterni possono aggiungere trattamenti propri e vanno verificati separatamente.",
+    privacyRights:
+      "Esporta libreria, attività, collezioni e obiettivi dalle Impostazioni. Elimina l'account da Impostazioni → Account. Per altre richieste privacy contatta il gestore; log e backup possono restare secondo i tempi di conservazione configurati.",
+    termsTitle: "Condizioni d'uso",
+    termsIntro:
+      "Oryven è un'applicazione open source distribuita per installazioni gestite autonomamente.",
+    termsUse:
+      "Usa l'istanza nel rispetto della legge e delle regole pubblicate dal suo gestore. Il gestore è responsabile di account, moderazione, sicurezza, backup e disponibilità.",
+    termsOpenSource:
+      "Il core è distribuito con licenza AGPL-3.0-only; il plugin SDK con Apache-2.0. Plugin e servizi esterni possono avere condizioni proprie. Il software è fornito senza garanzia di disponibilità ininterrotta.",
+    operatorContact:
+      "Questa installazione non vende abbonamenti e non invia marketing. Per identità del titolare, contatto, conservazione, richieste dati e regole specifiche, rivolgiti al gestore dell'istanza.",
+    controllerLabel: "Titolare del trattamento e contatto privacy dell'istanza",
+    controllerMissing: "Il gestore dell'istanza non ha ancora configurato questi dati.",
+  },
   statusError: {
     title: "Qualcosa è andato storto",
     notFoundTitle: "Pagina non trovata",
@@ -953,25 +983,11 @@ export const it: TranslationDictionary = {
     systemNoConnection: "Nessuna connessione",
     systemPluginSdk: "Plugin SDK",
     systemPluginHostActive: "Plugin Host attivo",
-    systemPolicyTitle: "Policy istanza e telemetria",
-    systemPolicyDesc:
-      "Policy di registrazione e impostazioni di telemetria anonima per questa istanza.",
+    systemPolicyTitle: "Policy istanza",
+    systemPolicyDesc: "Impostazioni della registrazione per questa istanza.",
     systemPublicReg: "Registrazione pubblica",
     systemEnabled: "Abilitata",
     systemDisabled: "Disabilitata",
-    systemTelemetryTitle: "Telemetria anonima",
-    systemTelemetryDesc:
-      "Aiuta i maintainer a capire l'adozione delle versioni e gli ambienti supportati. Disattivabile in qualsiasi momento tramite TELEMETRY_ENABLED=false o dal pulsante.",
-    systemTelemetryEnabledOptOut: "Attiva (opt-out)",
-    systemTelemetryMayInclude: "Può includere:",
-    systemTelemetryMayIncludeBody:
-      "UUID casuale dell'istanza, versione Oryven, categorie media attive, metadati aggregati di deployment.",
-    systemTelemetryNever: "Mai raccolti:",
-    systemTelemetryNeverBody:
-      "Film/serie/episodi visti, voti, cronologia, account personali, IP, hostname o credenziali.",
-    systemTelemetryEnabledToast: "Telemetria anonima abilitata.",
-    systemTelemetryDisabledToast: "Telemetria anonima disabilitata.",
-    systemTelemetryFailedToast: "Impossibile aggiornare la preferenza di telemetria.",
     pluginsTitle: "Plugin Installati",
     pluginsDesc:
       "I plugin operano out-of-process tramite /api/v1 con token revocabili a permessi limitati e senza accesso diretto al database.",
@@ -1049,6 +1065,15 @@ export const it: TranslationDictionary = {
     githubSelectRepo: "Seleziona",
   },
   settings: {
+    deleteAccountTitle: "Elimina account",
+    deleteAccountDesc:
+      "Rimuove definitivamente l'account e i dati personali da questa istanza. I log di sicurezza e i backup esistenti possono restare secondo i tempi di conservazione del gestore. Il proprietario dell'istanza e l'ultimo amministratore attivo devono prima trasferire il ruolo.",
+    deleteAccountBtn: "Elimina il mio account",
+    deleteAccountConfirmTitle: "Eliminare definitivamente l'account?",
+    deleteAccountConfirmDesc:
+      "Rimuove account, sessioni, chiavi API, libreria, attività e altri dati associati. L'operazione non può essere annullata.",
+    deleteAccountFailed:
+      "Non è stato possibile eliminare l'account. Contatta il gestore dell'istanza.",
     languageTitle: "Lingua e Regione",
     languageDesc:
       "Scegli la lingua dell'interfaccia e il formato locale per date, numeri e durate.",

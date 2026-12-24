@@ -659,6 +659,8 @@ export class AuthService {
             role: match.user.role,
             isActive: match.user.isActive,
             approvalStatus: match.user.approvalStatus as "approved" | "pending" | "rejected",
+            termsAcceptedVersion: match.user.termsAcceptedVersion,
+            termsAcceptedAt: match.user.termsAcceptedAt,
             createdAt: match.user.createdAt,
             updatedAt: match.user.updatedAt,
           },

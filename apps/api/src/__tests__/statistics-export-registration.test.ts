@@ -140,7 +140,6 @@ describe("Milestone 4 — Statistics, Goals, Portable Export & Registration Mode
       appUrl: "http://localhost:8080",
       corsOrigin: "http://localhost:5173",
       publicRegistrationEnabled,
-      telemetryEnabled: true,
       rateLimitMax: 500,
       authRateLimitMax: 100,
       rateLimitWindowMs: 60_000,

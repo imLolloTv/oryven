@@ -584,6 +584,35 @@ export const en = {
     displayNamePlaceholder: "How your name appears in your workspace",
     welcomeToast: "Welcome to Oryven!",
   },
+  legal: {
+    acceptTermsPrefix: "I agree to the",
+    back: "Back to sign in",
+    title: "Privacy and terms",
+    privacyTitle: "Privacy notice",
+    privacyIntro:
+      "Oryven is self-hosted software: the instance operator controls its database and sets its retention practices.",
+    privacyData:
+      "Accounts, sessions, libraries, activity, and community content stay in the instance database. The operator can access data on the server. Export is available in Settings; contact the operator for access or deletion requests.",
+    privacyThirdParty:
+      "Optional integrations may send requests to their providers. Third-party plugins may process data under permissions approved by the operator. Ask the operator for the provider list and applicable agreements.",
+    privacyTelemetry: "This installation does not send telemetry to Oryven maintainers.",
+    privacyProviders:
+      "Optional providers include TMDB, AniList, GitHub, email and push providers, notification destinations, and independently installed plugins. The instance operator controls which are enabled and is the contact for the instance's actual provider and sub-processor list.",
+    privacyAi:
+      "Oryven core has no AI training feature and does not send user data to AI providers for training. Plugins and external services may add their own processing and must be reviewed separately.",
+    privacyRights:
+      "Export your library, activity, collections, and goals in Settings. Delete your account from Settings → Account. Contact the instance operator for other privacy requests; audit logs and backups may remain under the operator's retention settings.",
+    termsTitle: "Terms of use",
+    termsIntro: "Oryven is open-source software for independently operated installations.",
+    termsUse:
+      "Use the instance lawfully and follow rules published by its operator. The operator is responsible for accounts, moderation, security, backups, and availability.",
+    termsOpenSource:
+      "The core is licensed AGPL-3.0-only; the plugin SDK is Apache-2.0. Plugins and external services may have their own terms. The software is provided without a guarantee of uninterrupted availability.",
+    operatorContact:
+      "This installation does not sell subscriptions or send marketing. Contact the instance operator for controller identity, privacy contact, retention, data requests, and instance-specific rules.",
+    controllerLabel: "Instance data controller and privacy contact",
+    controllerMissing: "The instance operator has not configured this information yet.",
+  },
   statusError: {
     title: "Something went wrong",
     notFoundTitle: "Page not found",
@@ -941,24 +970,11 @@ export const en = {
     systemNoConnection: "No connection",
     systemPluginSdk: "Plugin SDK",
     systemPluginHostActive: "Plugin Host Active",
-    systemPolicyTitle: "Instance Policy & Telemetry",
-    systemPolicyDesc: "Registration policy and anonymous telemetry settings for this instance.",
+    systemPolicyTitle: "Instance Policy",
+    systemPolicyDesc: "Registration policy settings for this instance.",
     systemPublicReg: "Public registration",
     systemEnabled: "Enabled",
     systemDisabled: "Disabled",
-    systemTelemetryTitle: "Anonymous telemetry",
-    systemTelemetryDesc:
-      "Helps maintainers understand version adoption and supported environments. Opt out anytime via TELEMETRY_ENABLED=false or the toggle.",
-    systemTelemetryEnabledOptOut: "Enabled (opt-out)",
-    systemTelemetryMayInclude: "May include:",
-    systemTelemetryMayIncludeBody:
-      "Random instance UUID, Oryven version, enabled media categories, coarse deployment metadata.",
-    systemTelemetryNever: "Never collected:",
-    systemTelemetryNeverBody:
-      "Watched films/shows/episodes, ratings, watch history, personal accounts, IPs, hostnames, or credentials.",
-    systemTelemetryEnabledToast: "Anonymous telemetry preference enabled.",
-    systemTelemetryDisabledToast: "Anonymous telemetry disabled.",
-    systemTelemetryFailedToast: "Failed to update telemetry preference.",
     pluginsTitle: "Installed Plugins",
     pluginsDesc:
       "Plugins run out-of-process against /api/v1 with revocable scoped tokens and zero direct database access.",
@@ -1036,6 +1052,15 @@ export const en = {
     githubSelectRepo: "Select",
   },
   settings: {
+    deleteAccountTitle: "Delete account",
+    deleteAccountDesc:
+      "Permanently remove your account and personal records from this instance. Security audit entries and existing backups may remain under the operator's retention policy. The instance owner and last active administrator must transfer their role first.",
+    deleteAccountBtn: "Delete my account",
+    deleteAccountConfirmTitle: "Permanently delete your account?",
+    deleteAccountConfirmDesc:
+      "This removes your account, sessions, API keys, library, activity, and other account-owned records. This cannot be undone.",
+    deleteAccountFailed:
+      "The account could not be deleted. Contact the instance operator for help.",
     languageTitle: "Language & Region",
     languageDesc:
       "Choose the interface language and locale used for dates, numbers, and durations.",

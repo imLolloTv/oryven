@@ -71,8 +71,6 @@ export function AdminPage() {
   const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
   const [systemLoading, setSystemLoading] = useState(false);
   const [systemError, setSystemError] = useState<string | null>(null);
-  const [telemetryEnabled, setTelemetryEnabled] = useState(true);
-  const [savingTelemetry, setSavingTelemetry] = useState(false);
   const [defaultLocale, setDefaultLocale] = useState<SupportedLocale>("en");
   const [savingDefaultLocale, setSavingDefaultLocale] = useState(false);
 
@@ -84,19 +82,15 @@ export function AdminPage() {
     setSystemLoading(true);
     setSystemError(null);
     try {
-      const [sys, ready, telRes, localeRes] = await Promise.all([
+      const [sys, ready, localeRes] = await Promise.all([
         apiClient.getSystemInfo(),
         apiClient.getReadiness().catch(() => null),
-        fetch("/api/v1/admin/telemetry", { credentials: "include" })
-          .then((r) => (r.ok ? (r.json() as Promise<{ telemetryEnabled: boolean }>) : null))
-          .catch(() => null),
         fetch("/api/v1/admin/locale", { credentials: "include" })
           .then((r) => (r.ok ? (r.json() as Promise<{ defaultLocale: SupportedLocale }>) : null))
           .catch(() => null),
       ]);
       setSystemInfo(sys);
       setReadiness(ready);
-      if (telRes) setTelemetryEnabled(telRes.telemetryEnabled);
       if (localeRes?.defaultLocale === "en" || localeRes?.defaultLocale === "it") {
         setDefaultLocale(localeRes.defaultLocale);
       }
@@ -116,30 +110,6 @@ export function AdminPage() {
       void loadSystemDiagnostics();
     }
   }, [activeSection, loadSystemDiagnostics]);
-
-  const handleToggleTelemetry = async () => {
-    const next = !telemetryEnabled;
-    setSavingTelemetry(true);
-    try {
-      const res = await fetch("/api/v1/admin/telemetry", {
-        method: "PATCH",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ telemetryEnabled: next }),
-      });
-      if (!res.ok) {
-        notify(t("admin.systemTelemetryFailedToast"), "error");
-        return;
-      }
-      setTelemetryEnabled(next);
-      notify(
-        next ? t("admin.systemTelemetryEnabledToast") : t("admin.systemTelemetryDisabledToast"),
-        "info",
-      );
-    } finally {
-      setSavingTelemetry(false);
-    }
-  };
 
   const handleChangeDefaultLocale = async (next: SupportedLocale) => {
     setSavingDefaultLocale(true);
@@ -352,46 +322,6 @@ export function AdminPage() {
                         </option>
                       ))}
                     </Select>
-                  </div>
-                  <div className="space-y-2 rounded-lg bg-canvas-subtle px-3 py-2.5 sm:col-span-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="font-medium text-ink">
-                          {t("admin.systemTelemetryTitle")}
-                        </span>
-                        <p className="mt-0.5 text-[11px] text-ink-muted">
-                          {t("admin.systemTelemetryDesc")}
-                        </p>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant={telemetryEnabled ? "secondary" : "ghost"}
-                        disabled={savingTelemetry}
-                        onClick={() => void handleToggleTelemetry()}
-                      >
-                        {telemetryEnabled
-                          ? t("admin.systemTelemetryEnabledOptOut")
-                          : t("admin.systemDisabled")}
-                      </Button>
-                    </div>
-                    <div className="grid gap-2 border-t border-ink/[0.08] pt-2 text-[11px] sm:grid-cols-2">
-                      <div>
-                        <span className="font-medium text-ink-subtle">
-                          {t("admin.systemTelemetryMayInclude")}
-                        </span>{" "}
-                        <span className="text-ink-muted">
-                          {t("admin.systemTelemetryMayIncludeBody")}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="font-medium text-ink-subtle">
-                          {t("admin.systemTelemetryNever")}
-                        </span>{" "}
-                        <span className="text-ink-muted">
-                          {t("admin.systemTelemetryNeverBody")}
-                        </span>
-                      </div>
-                    </div>
                   </div>
                 </div>
               </CardContent>
