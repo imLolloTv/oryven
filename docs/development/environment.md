@@ -9,7 +9,10 @@ All runtime environment variables are validated at startup via `@oryven/config` 
 | `NODE_ENV`    | No       | `development`           | `development`, `test`, or `production`          |
 | `LOG_LEVEL`   | No       | `info`                  | `debug`, `info`, `warn`, or `error`             |
 | `APP_VERSION` | No       | `0.1.0-m2`              | Version reported by health and system endpoints |
+| `AUDIT_LOG_RETENTION_DAYS` | No | `90` | Automatic audit and system log retention (7–3650 days) |
 | `APP_URL`     | No       | `http://localhost:8080` | External public URL of Oryven                   |
+| `LEGAL_CONTROLLER_NAME` | No | — | Public name of this instance's data controller (shown on the legal page) |
+| `LEGAL_CONTACT_EMAIL` | No | — | Public email for privacy and legal requests (shown on the legal page) |
 | `CORS_ORIGIN` | No       | `http://localhost:5173` | Comma-separated allowed CORS origins            |
 
 ## PostgreSQL
@@ -33,8 +36,6 @@ All runtime environment variables are validated at startup via `@oryven/config` 
 | `ORYVEN_SETUP_TOKEN`          | No        | —                                 | Optional pre-seeded setup token (min 24 chars); auto-generated into `ORYVEN_DATA_DIR/setup-token.txt` if unset                                |
 | `ORYVEN_DATA_DIR`             | No        | `./storage`                       | Directory for local instance files such as `setup-token.txt` (`/var/lib/oryven` in Docker)                                                    |
 | `AUTH_RATE_LIMIT_MAX`         | No        | `20`                              | Stricter per-window rate limit for `/api/v1/auth/login`, `/callback`, and `/bootstrap/*`                                                      |
-| `TELEMETRY_ENABLED`           | No        | `true`                            | Enables opt-out anonymous instance telemetry (`false` disables)                                                                               |
-| `TELEMETRY_ENDPOINT`          | No        | —                                 | Optional collector URL override (collector unimplemented in M0–M2; future hardcoded collector default will remain non-blocking & fail-silent) |
 | `TMDB_API_KEY`                | For TMDB  | —                                 | TMDB v3 API key or v4 Read Access Token for movie search and metadata import (`503` if unset)                                                 |
 | `TMDB_API_BASE_URL`           | No        | `https://api.themoviedb.org/3`    | TMDB REST API base URL                                                                                                                        |
 | `TMDB_IMAGE_BASE_URL`         | No        | `https://image.tmdb.org/t/p`      | TMDB image CDN base URL for posters, backdrops, and cast photos                                                                               |

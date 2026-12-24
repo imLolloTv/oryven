@@ -43,9 +43,10 @@ import type { AppEnv } from "./types.ts";
 export interface CreateAppOptions {
   version: string;
   appUrl: string;
+  legalControllerName?: string;
+  legalContactEmail?: string;
   corsOrigin: string;
   publicRegistrationEnabled: boolean;
-  telemetryEnabled: boolean;
   rateLimitMax: number;
   authRateLimitMax?: number;
   rateLimitWindowMs: number;
@@ -130,7 +131,8 @@ export function createApp(options: CreateAppOptions): OpenAPIHono<AppEnv> {
   registerHealthRoutes(app, {
     version: options.version,
     publicRegistrationEnabled: options.publicRegistrationEnabled,
-    telemetryEnabled: options.telemetryEnabled,
+    legalControllerName: options.legalControllerName ?? null,
+    legalContactEmail: options.legalContactEmail ?? null,
     checkDatabase: options.checkDatabase,
   });
 

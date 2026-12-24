@@ -23,9 +23,27 @@ export const users = pgTable("users", {
   role: userRoleEnum("role").default("USER").notNull(),
   isActive: boolean("is_active").default(true).notNull(),
   approvalStatus: varchar("approval_status", { length: 32 }).default("approved").notNull(),
+  termsAcceptedVersion: varchar("terms_accepted_version", { length: 32 }),
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const userTermsAcceptances = pgTable(
+  "user_terms_acceptances",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    termsVersion: varchar("terms_version", { length: 32 }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("user_terms_acceptances_user_version_uidx").on(table.userId, table.termsVersion),
+    index("user_terms_acceptances_user_id_idx").on(table.userId),
+  ],
+);
 
 /**
  * OIDC external identity mapping.
@@ -74,6 +92,7 @@ export const userApiKeys = pgTable(
 
 export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
+export type UserTermsAcceptanceRow = typeof userTermsAcceptances.$inferSelect;
 export type UserIdentityRow = typeof userIdentities.$inferSelect;
 export type NewUserIdentityRow = typeof userIdentities.$inferInsert;
 export type UserApiKeyRow = typeof userApiKeys.$inferSelect;

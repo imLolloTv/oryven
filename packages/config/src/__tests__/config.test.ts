@@ -12,8 +12,6 @@ describe("parseApiEnv", () => {
     expect(env.API_HOST).toBe("0.0.0.0");
     expect(env.API_PORT).toBe(3001);
     expect(env.PUBLIC_REGISTRATION_ENABLED).toBe(false);
-    expect(env.TELEMETRY_ENABLED).toBe(true);
-    expect(env.TELEMETRY_ENDPOINT).toBeUndefined();
     expect(env.OIDC_ISSUER_URL).toBeUndefined();
     expect(env.OIDC_CLIENT_ID).toBeUndefined();
     expect(env.OIDC_SCOPES).toBe("openid profile email");
@@ -23,12 +21,10 @@ describe("parseApiEnv", () => {
     expect(env.RATE_LIMIT_MAX).toBe(300);
   });
 
-  it("parses boolean string flags, OIDC settings, and optional telemetry endpoint properly", () => {
+  it("parses boolean string flags and OIDC settings properly", () => {
     const env = parseApiEnv({
       DATABASE_URL: "postgresql://oryven:secret@localhost:5432/oryven",
       PUBLIC_REGISTRATION_ENABLED: "true",
-      TELEMETRY_ENABLED: "false",
-      TELEMETRY_ENDPOINT: "https://telemetry.example.org/v1/events",
       OIDC_ISSUER_URL: "https://auth.example.org",
       OIDC_CLIENT_ID: "oryven-client",
       OIDC_CLIENT_SECRET: "client-secret",
@@ -39,8 +35,6 @@ describe("parseApiEnv", () => {
     });
 
     expect(env.PUBLIC_REGISTRATION_ENABLED).toBe(true);
-    expect(env.TELEMETRY_ENABLED).toBe(false);
-    expect(env.TELEMETRY_ENDPOINT).toBe("https://telemetry.example.org/v1/events");
     expect(env.OIDC_ISSUER_URL).toBe("https://auth.example.org");
     expect(env.OIDC_CLIENT_ID).toBe("oryven-client");
     expect(env.SESSION_TTL_SECONDS).toBe(86400);

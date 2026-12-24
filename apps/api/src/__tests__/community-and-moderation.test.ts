@@ -148,7 +148,6 @@ describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & M
       appUrl: "http://localhost:8080",
       corsOrigin: "http://localhost:5173",
       publicRegistrationEnabled: true,
-      telemetryEnabled: true,
       rateLimitMax: 500,
       authRateLimitMax: 100,
       rateLimitWindowMs: 60_000,

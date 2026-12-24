@@ -85,7 +85,6 @@ describe("Local Password Authentication & Bootstrap (no OIDC required)", () => {
       appUrl: "http://localhost:8080",
       corsOrigin: "http://localhost:8080",
       publicRegistrationEnabled: false,
-      telemetryEnabled: false,
       rateLimitMax: 500,
       authRateLimitMax: 100,
       rateLimitWindowMs: 60_000,

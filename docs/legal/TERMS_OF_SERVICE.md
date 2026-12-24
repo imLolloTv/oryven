@@ -1,6 +1,8 @@
 # Terms of Service (Self-Hosted Software)
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-24_
+
+Oryven is self-hosted software. The instance operator should add their identity and contact details before presenting these terms to users. The software does not sell subscriptions or send marketing messages; payment, refund, renewal, and marketing provisions do not apply.
 
 ---
 
@@ -22,7 +24,7 @@ Each Oryven installation is deployed and governed independently by its operator/
 - Choosing and managing authentication methods (local password authentication and/or OIDC identity providers) and registration policies (`open`, `invite_only`, `approval_required`, `disabled`);
 - Configuring optional external integrations (TMDB API keys and attribution, AniList, SMTP/HTTP email relays, Web Push, notification channels, GitHub integration, and third-party plugins) in compliance with those providers' terms and rate limits;
 - Publishing an instance-specific Privacy Policy and Terms of Service, complying with applicable data-protection laws, and moderating local community content where community features are used;
-- Informing users about, and configuring, telemetry, which is enabled by default (`TELEMETRY_ENABLED=false` to opt out);
+- Informing users about external integrations configured for the instance;
 - Defining retention periods for audit logs and backups, and handling user requests for data access, export, and account deletion.
 
 ---

@@ -86,6 +86,8 @@ export function toUserProfileDto(user: AuthenticatedUser) {
     role: user.role,
     isActive: user.isActive,
     approvalStatus,
+    termsAcceptedVersion: user.termsAcceptedVersion ?? null,
+    termsAcceptedAt: user.termsAcceptedAt?.toISOString() ?? null,
     hasPassword: Boolean((user as { passwordHash?: string | null }).passwordHash),
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),

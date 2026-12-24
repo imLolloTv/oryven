@@ -168,7 +168,6 @@ describe("Milestone 6 — Out-of-Process Plugin Host & Scoped Tokens", () => {
       appUrl: "http://localhost:8080",
       corsOrigin: "http://localhost:5173",
       publicRegistrationEnabled: true,
-      telemetryEnabled: true,
       rateLimitMax: 500,
       authRateLimitMax: 100,
       rateLimitWindowMs: 60_000,

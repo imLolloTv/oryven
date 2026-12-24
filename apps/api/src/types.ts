@@ -11,6 +11,8 @@ export interface AuthenticatedUser {
   role: UserRole;
   isActive: boolean;
   approvalStatus: string;
+  termsAcceptedVersion?: string | null;
+  termsAcceptedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -1,4 +1,4 @@
-import { isAdminRole } from "@oryven/shared";
+import { CURRENT_TERMS_VERSION, isAdminRole } from "@oryven/shared";
 import { buttonVariants, EmptyState, Skeleton, ToastProvider } from "@oryven/ui";
 import { Compass } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
@@ -45,6 +45,9 @@ const LibraryPage = lazy(() =>
 );
 const LoginPage = lazy(() =>
   import("./pages/LoginPage.tsx").then((m) => ({ default: m.LoginPage })),
+);
+const LegalPage = lazy(() =>
+  import("./pages/LegalPage.tsx").then((m) => ({ default: m.LegalPage })),
 );
 const MovieDetailPage = lazy(() =>
   import("./pages/MovieDetailPage.tsx").then((m) => ({ default: m.MovieDetailPage })),
@@ -120,6 +123,9 @@ function ProtectedShell({ children }: { children: ReactNode }) {
   if (!user.usernameConfirmed) {
     return <Navigate to="/onboarding" replace />;
   }
+  if (user.termsAcceptedVersion !== CURRENT_TERMS_VERSION) {
+    return <Navigate to="/onboarding" replace />;
+  }
 
   const handleLogout = () => {
     navigate("/login", { replace: true });
@@ -181,6 +187,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/setup" element={<SetupPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/legal" element={<LegalPage />} />
         <Route path="/error" element={<StatusErrorPage />} />
         <Route path="/onboarding" element={<OnboardingPage />} />
 

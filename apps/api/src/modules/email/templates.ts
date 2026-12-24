@@ -25,10 +25,8 @@ export interface RenderedEmail {
   html: string;
 }
 
-const FONT_DISPLAY =
-  "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, Arial, Helvetica, sans-serif";
-const FONT_BODY =
-  "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, Helvetica, sans-serif";
+const FONT_DISPLAY = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, Helvetica, sans-serif";
+const FONT_BODY = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, Helvetica, sans-serif";
 
 export function escapeHtml(input: string): string {
   return input
@@ -148,16 +146,10 @@ function renderEmailShell(params: {
   <meta name="color-scheme" content="dark" />
   <meta name="supported-color-schemes" content="dark" />
   <title>${safeTitle}</title>
-  <!--[if !mso]><!-->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
     body, table, td, p, a { font-family: ${FONT_BODY}; }
     h1, .ory-display { font-family: ${FONT_DISPLAY}; }
   </style>
-  <!--<![endif]-->
   <!--[if mso]>
   <style>
     body, table, td, p, a, h1, span, div { font-family: Arial, Helvetica, sans-serif !important; }

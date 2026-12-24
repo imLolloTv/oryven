@@ -7,6 +7,7 @@ import {
   userApiKeys,
   userSessions,
   users,
+  userTermsAcceptances,
   withSystemBypassRls,
   withUserContext,
 } from "@oryven/database";
@@ -14,6 +15,7 @@ import {
   adminRegistrationSettingsSchema,
   adminUpdateUserSchema,
   apiErrorSchema,
+  CURRENT_TERMS_VERSION,
   changePasswordSchema,
   createdRegistrationInviteResponseSchema,
   createRegistrationInviteSchema,
@@ -59,10 +61,62 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   app.use("/api/v1/admin/users", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/users/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/registration", deps.requireAuth, requireRole("ADMIN"));
-  app.use("/api/v1/admin/telemetry", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/oidc/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites/*", deps.requireAuth, requireRole("ADMIN"));
+
+  app.delete("/api/v1/users/me", async (c) => {
+    const auth = getAuthContext(c);
+    const result = await withSystemBypassRls(deps.db, async (tx) => {
+      const [target] = await tx
+        .select({ id: users.id, username: users.username, role: users.role })
+        .from(users)
+        .where(eq(users.id, auth.user.id))
+        .limit(1);
+      if (!target) return { kind: "missing" as const };
+      if (target.role === "OWNER") return { kind: "owner" as const };
+      if (target.role === "ADMIN") {
+        const activeAdmins = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.role, "ADMIN"), eq(users.isActive, true)))
+          .for("update");
+        if (activeAdmins.length <= 1) return { kind: "last_admin" as const };
+      }
+      await tx.delete(users).where(eq(users.id, auth.user.id));
+      return { kind: "deleted" as const, username: target.username };
+    });
+
+    if (result.kind === "owner" || result.kind === "last_admin") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message:
+              result.kind === "owner"
+                ? "The instance owner account cannot be deleted here. Ask another owner to transfer ownership first."
+                : "The last active administrator cannot delete their account.",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+    if (result.kind === "missing") return c.body(null, 404);
+
+    void recordAuditLog(deps.db, {
+      category: "users",
+      action: "user.self_deleted",
+      actorUserId: null,
+      actorUsername: result.username,
+      targetType: "user",
+      targetId: auth.user.id,
+      message: `User ${result.username} deleted their account`,
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+    return c.body(null, 204);
+  });
 
   app.post("/api/v1/admin/oidc/test", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
@@ -207,6 +261,23 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     const auth = getAuthContext(c);
     const input = c.req.valid("json");
 
+    if (
+      (input.confirmUsername && input.termsAcceptedVersion !== CURRENT_TERMS_VERSION) ||
+      (input.termsAcceptedVersion !== undefined &&
+        input.termsAcceptedVersion !== CURRENT_TERMS_VERSION)
+    ) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Accept the current terms to continue.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
     if (input.username !== undefined) {
       const conflict = await deps.db
         .select({ id: users.id })
@@ -308,6 +379,9 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         .set({
           ...(input.username !== undefined ? { username: input.username } : {}),
           ...(shouldConfirmUsername ? { usernameConfirmed: true } : {}),
+          ...(input.confirmUsername && input.termsAcceptedVersion
+            ? { termsAcceptedVersion: input.termsAcceptedVersion, termsAcceptedAt: new Date() }
+            : {}),
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           ...(normalizedEmail !== undefined && !shouldConfirmEmailChange
             ? { email: normalizedEmail }
@@ -350,6 +424,15 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         },
         404,
       );
+    }
+
+    if (input.confirmUsername && input.termsAcceptedVersion) {
+      await withUserContext(deps.db, auth.user.id, async (tx) => {
+        await tx
+          .insert(userTermsAcceptances)
+          .values({ userId: auth.user.id, termsVersion: CURRENT_TERMS_VERSION })
+          .onConflictDoNothing();
+      });
     }
 
     if (shouldConfirmEmailChange && normalizedEmail) {
@@ -1400,44 +1483,6 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       requestId: c.get("requestId"),
     });
     return c.body(null, 204);
-  });
-
-  // ── Writable Admin Telemetry Toggle (#24) ──────────────────────────────────
-  app.get("/api/v1/admin/telemetry", async (c) => {
-    const rows = await deps.db
-      .select({ telemetryEnabled: instanceState.telemetryEnabled })
-      .from(instanceState)
-      .where(eq(instanceState.id, 1))
-      .limit(1);
-    return c.json({ telemetryEnabled: rows[0]?.telemetryEnabled ?? true }, 200);
-  });
-
-  app.patch("/api/v1/admin/telemetry", async (c) => {
-    const auth = getAuthContext(c);
-    const body = (await c.req.json()) as { telemetryEnabled?: boolean };
-    if (typeof body.telemetryEnabled !== "boolean") {
-      return c.json(
-        { error: { code: "VALIDATION_ERROR", message: "telemetryEnabled boolean is required" } },
-        400,
-      );
-    }
-    await deps.db
-      .update(instanceState)
-      .set({ telemetryEnabled: body.telemetryEnabled, updatedAt: new Date() })
-      .where(eq(instanceState.id, 1));
-    void recordAuditLog(deps.db, {
-      category: "instance",
-      action: "instance.telemetry_updated",
-      actorUserId: auth.user.id,
-      actorUsername: auth.user.username,
-      targetType: "instance",
-      targetId: "1",
-      message: `${body.telemetryEnabled ? "Enabled" : "Disabled"} anonymous telemetry`,
-      metadata: { telemetryEnabled: body.telemetryEnabled },
-      ipAddress: extractRequestIp(c),
-      requestId: c.get("requestId"),
-    });
-    return c.json({ telemetryEnabled: body.telemetryEnabled }, 200);
   });
 
   // ── Instance Default Language (fallback for new users & emails) ────────────

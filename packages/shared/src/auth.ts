@@ -36,16 +36,20 @@ export const userProfileSchema = z.object({
   role: userRoleSchema,
   isActive: z.boolean(),
   approvalStatus: approvalStatusSchema.default("approved"),
+  termsAcceptedVersion: z.string().nullable().optional(),
+  termsAcceptedAt: z.string().nullable().optional(),
   hasPassword: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type UserProfile = z.infer<typeof userProfileSchema>;
+export const CURRENT_TERMS_VERSION = "2026-12-24" as const;
 
 export const updateProfileSchema = z
   .object({
     username: usernameSchema.optional(),
     confirmUsername: z.boolean().optional(),
+    termsAcceptedVersion: z.string().max(32).optional(),
     displayName: z.string().trim().min(1).max(128).nullable().optional(),
     email: z
       .string()

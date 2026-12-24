@@ -1,8 +1,8 @@
-# Privacy Policy (Self-Hosted Software & Optional Telemetry)
+# Privacy Policy (Self-Hosted Software)
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-24_
 
-Oryven is self-hosted open-source software. Each instance operator is the independent **data controller** for the users of their installation. Oryven maintainers do not host, operate, or have access to self-hosted instances. The only data the software sends to the maintainers by default is the telemetry described in section 5.
+Oryven is self-hosted open-source software. Each instance operator is the independent **data controller** for the users of their installation. Oryven maintainers do not host, operate, or have access to self-hosted instances. Oryven core does not send usage telemetry to maintainers.
 
 ---
 
@@ -37,11 +37,11 @@ Oryven supports two authentication models, configurable by the instance operator
 
 ### 2.4 Audit & System Logs
 
-Oryven keeps security and system logs in the instance database. Entries for events such as sign-in, registration, sign-out, session revocation, and administration can include the username, IP address, request identifier, action, and timestamp. Administrators can view them. Oryven does **not** delete these entries automatically; the operator is responsible for defining and applying a retention period.
+Oryven keeps security and system logs in the instance database. Entries for events such as sign-in, registration, sign-out, session revocation, and administration can include the username, IP address, request identifier, action, and timestamp. Administrators can view them. Logs are pruned automatically using `AUDIT_LOG_RETENTION_DAYS` (default 90 days; supported range 7–3650 days). The operator must choose a period appropriate to the deployment. Backup retention is configured and managed separately by the operator.
 
 ### 2.5 Browser Storage
 
-Oryven uses a session cookie for authentication, browser local/session storage for interface preferences (such as language and layout) and app updates, and a service worker cache for static app assets.
+Oryven uses a session cookie for authentication, browser storage for interface preferences and app updates, and a service worker cache for static app assets. The web app does not load advertising or analytics trackers, so it has no non-essential web tracking cookies requiring a consent banner. Email templates use system fonts and do not request remote font resources.
 
 ---
 
@@ -50,7 +50,7 @@ Oryven uses a session cookie for authentication, browser local/session storage f
 Depending on how the instance operator configures Oryven:
 
 - **Metadata Providers (TMDB / AniList):** Search queries and metadata synchronization requests (titles, seasons, episodes, artwork) are sent from the Oryven server directly to the configured provider APIs (e.g., TMDB, AniList) under those providers' respective privacy policies. Personal user watch histories and ratings are **never** sent to metadata providers.
-- **Requests made by your browser:** The web app loads fonts from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`), and artwork can be loaded directly from the metadata providers' image servers. HTML emails also reference Google Fonts. These providers receive your IP address and user-agent when the resources are requested.
+- **Requests made by your browser:** The web app serves DM Sans fonts from the instance, while artwork can be loaded directly from metadata providers' image servers.
 - **Email & Push Notifications (Optional):** If the operator configures SMTP, an HTTP email relay, or Web Push (VAPID), notification payloads and recipient email addresses or push endpoints are transmitted solely to deliver opted-in alerts and account emails. Web Push messages pass through the push service of your browser vendor.
 - **Notification Channels (Optional):** Depending on what is configured, notification content is sent to Discord, Telegram, Gotify, ntfy (by default `ntfy.sh`), Apprise, a custom webhook, or an email relay. Channel settings, including webhook URLs and tokens, are stored in the instance database.
 - **GitHub (Plugin Installation & Updates):** The server contacts GitHub to install plugins and check for updates. If an administrator connects a GitHub account (OAuth or Personal Access Token), the access token, account name, and avatar URL are stored in the instance database.
@@ -66,19 +66,11 @@ Depending on how the instance operator configures Oryven:
 
 ---
 
-## 5. Usage Telemetry (Opt-Out)
+## 5. Maintainer Telemetry
 
-Oryven sends a pseudonymous usage heartbeat to help maintainers understand version adoption. For this data, the Oryven project maintainer ([`imLolloTv`](https://github.com/imLolloTv/oryven)) is the recipient and data controller.
+Oryven core does not send usage telemetry or heartbeats to its maintainers. The application still makes requests required by features the instance operator configures, such as metadata providers, email, notifications, GitHub plugin updates, and third-party plugins; see section 3.
 
-- **Enabled by default:** A heartbeat is sent when the API starts and every 24 hours while it runs. To prevent the first transmission, set `TELEMETRY_ENABLED=false` in `.env` / Docker Compose before the first start. It can also be turned off later from **Admin → System → Anonymous telemetry**.
-- **Destination:** `https://oryven.dpdns.org/v1/heartbeat`, with fallback to `https://collector-oryven.nloreee.it/v1/heartbeat`. `TELEMETRY_ENDPOINT` replaces both.
-- **Payload:** A random instance UUID generated and stored locally, the application version, a list of media categories (currently always `movie`, `tv_show`, `anime`), a schema version, and a timestamp.
-- **Never included in the payload:** Watch activity, libraries, ratings, reviews, notes, collections, usernames, emails, account lists, credentials, API keys, plugin secrets, hostnames, domains, or URLs.
-- **IP address:** As with any HTTPS request, the receiving server and its network infrastructure see the sending server's IP address. The collector application does not read, log, or store it.
-- **Stored by the collector:** The instance UUID, latest version and media categories, first and last seen times, a heartbeat count, and daily totals. There is currently no automatic deletion.
-- **Deletion requests:** Open an issue on the Oryven repository quoting your instance UUID (stored in the `telemetry-instance-id` file in the data directory).
-
-For technical details, see the [Telemetry Specification](../architecture/telemetry.md).
+Oryven core has no AI training feature and does not send user data to AI providers for model training. Third-party plugins or external services may add their own AI processing; operators must review those separately and obtain any required specific consent before enabling them.
 
 ---
 
@@ -86,4 +78,14 @@ For technical details, see the [Telemetry Specification](../architecture/telemet
 
 - **Portability:** Users can export their personal library (including ratings and notes), watch history, collections, and goals as a JSON backup (`v1.0` schema) from **Settings**, and restore compatible backups. The export does not include reviews, comments, or other community content, nor account, session, or log data; request these from your instance operator.
 - **Session & Key Revocation:** Users can revoke individual sessions, all sessions, or Personal API Keys immediately from **Settings**.
-- **Account & Data Deletion:** There is no self-service account deletion. Users should ask their instance operator, who can suspend or permanently delete accounts. The instance `OWNER` account cannot be deleted from the admin panel. Audit log entries, including username and IP address, remain after an account is deleted, and existing database backups follow the operator's backup retention. Contact your instance operator for data-subject requests (access, rectification, erasure).
+- **Account & Data Deletion:** Users can permanently delete their own account from **Settings → Account**. Deletion removes account-owned records, sessions, and API keys. The instance `OWNER` and last active `ADMIN` must transfer their role first. Audit log entries, including username and IP address, remain until the configured audit retention period; existing database backups follow the operator's backup retention. Contact the operator for access, correction, or deletion requests about data not included in the self-service export.
+
+## 7. Legal Contact & Instance-Specific Information
+
+This document describes the Oryven software defaults. The instance operator must publish their identity and privacy contact, applicable terms, data-processing agreements, sub-processor list, and retention schedule for their deployment. Oryven does not sell subscriptions and does not send marketing messages. There are no refunds, renewals, or marketing unsubscribe flows in the self-hosted application.
+
+## 8. Terms Acceptance Record
+
+During first-time onboarding, users must affirmatively accept the displayed terms before finishing setup. The instance stores the accepted terms version and timestamp on the user account and keeps a per-version acceptance record. Updating the terms version requires updating the shared version constant and informing users as appropriate.
+
+The software does not collect a user's date of birth or implement a universal parental-consent check. Instance operators must define an age policy appropriate to their users and jurisdiction and obtain verifiable parental or guardian consent where required before admitting minors.

@@ -22,6 +22,8 @@ These screenshots show the English interface planned for `v1.1.0`. `v1.0.0` is t
   <img src="docs/assets/showcase/v1.1.0-preview/home-mobile.png" alt="Oryven home dashboard on a mobile screen" width="27%">
 </p>
 
+## TMDB attribution
+
 Movie and series artwork and metadata are provided by TMDB. Oryven uses the TMDB API but is not endorsed or certified by TMDB.
 
 ## Run locally
@@ -55,9 +57,12 @@ Open the local address printed by the web app. See [Getting Started](docs/develo
 - [API overview](docs/api/overview.md)
 - [Privacy policy](docs/legal/PRIVACY_POLICY.md)
 - [Terms of service](docs/legal/TERMS_OF_SERVICE.md)
+- [External providers and sub-processor register](docs/legal/SUBPROCESSORS.md)
 - [Security policy](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## License
 
 Oryven core is licensed under [AGPL-3.0-only](LICENSE). The plugin SDK is licensed under [Apache-2.0](packages/plugin-sdk/LICENSE).
+
+See [Third-Party Notices](THIRD_PARTY_NOTICES.md) for bundled fonts, icons, and provider artwork notes.

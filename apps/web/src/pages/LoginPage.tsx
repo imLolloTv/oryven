@@ -22,7 +22,7 @@ import {
   User,
 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { OidcProviderButton } from "../components/auth/OidcProviderButton.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -867,6 +867,11 @@ export function LoginPage() {
                     : t("auth.regModeInviteNote")}
               </p>
             )}
+            <p className="pt-2 text-center text-xs text-ink-muted">
+              <Link to="/legal" className="underline underline-offset-4">
+                {t("legal.title")}
+              </Link>
+            </p>
           </CardContent>
         </Card>
       </div>
