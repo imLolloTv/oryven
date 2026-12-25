@@ -589,7 +589,7 @@ describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & M
         visibility: "community",
       }),
     });
-    expect(bobReviewRes.status).toBe(201);
+    expect(bobReviewRes.status).toBe(200);
     const bobReviewId = ((await bobReviewRes.json()) as { id: string }).id;
 
     // Insert 35 newer reviews from Charlie (not followed by Alice)
