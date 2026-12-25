@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Logger } from "@oryven/config";
 import {
+  installedPlugins,
   instanceState,
   type OryvenDatabase,
   registrationInvites,
@@ -66,6 +67,33 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   app.use("/api/v1/admin/oidc/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites/*", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/locale", deps.requireAuth, requireRole("ADMIN"));
+
+  const LOCALE_CODE_RE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/;
+
+  async function isLocaleAvailable(rawLocale: string): Promise<string | null> {
+    const normalized = rawLocale.trim().toLowerCase();
+    if (!LOCALE_CODE_RE.test(normalized)) return null;
+    if (normalized === "en" || normalized === "it") return normalized;
+    const activePlugins = await deps.db
+      .select({ manifestJson: installedPlugins.manifestJson })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.status, "active"));
+    for (const plugin of activePlugins) {
+      const manifest = plugin.manifestJson as {
+        languagePacks?: Array<{ code?: string }>;
+      } | null;
+      if (
+        Array.isArray(manifest?.languagePacks) &&
+        manifest.languagePacks.some(
+          (pack) => typeof pack?.code === "string" && pack.code.trim().toLowerCase() === normalized,
+        )
+      ) {
+        return normalized;
+      }
+    }
+    return null;
+  }
 
   const avatarsDir = resolve(process.env.DATA_DIR ?? "/var/lib/oryven", "avatars");
   const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MiB
@@ -504,6 +532,24 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       }
     }
 
+    let validatedLocale: string | undefined;
+    if (input.locale !== undefined) {
+      const resolved = await isLocaleAvailable(input.locale);
+      if (!resolved) {
+        return c.json(
+          {
+            error: {
+              code: "VALIDATION_ERROR" as const,
+              message: `Unsupported or uninstalled locale "${input.locale}".`,
+              requestId: c.get("requestId"),
+            },
+          },
+          400,
+        );
+      }
+      validatedLocale = resolved;
+    }
+
     const shouldConfirmUsername = input.username !== undefined || input.confirmUsername === true;
 
     let updated: (typeof users.$inferSelect)[];
@@ -521,7 +567,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
             ? { email: normalizedEmail }
             : {}),
           ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
-          ...(input.locale !== undefined ? { locale: input.locale.toLowerCase() } : {}),
+          ...(validatedLocale !== undefined ? { locale: validatedLocale } : {}),
           updatedAt: new Date(),
         })
         .where(eq(users.id, auth.user.id))
@@ -1628,13 +1674,17 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   app.patch("/api/v1/admin/locale", async (c) => {
     const auth = getAuthContext(c);
     const body = (await c.req.json().catch(() => ({}))) as { defaultLocale?: string };
-    const parsed = parseSupportedLocale(body.defaultLocale);
+    const parsed =
+      typeof body.defaultLocale === "string"
+        ? (parseSupportedLocale(body.defaultLocale) ??
+          (await isLocaleAvailable(body.defaultLocale)))
+        : null;
     if (!parsed) {
       return c.json(
         {
           error: {
             code: "VALIDATION_ERROR",
-            message: "defaultLocale must be a supported locale (en or it)",
+            message: "defaultLocale must be an installed or built-in locale (e.g. en, it)",
           },
         },
         400,
