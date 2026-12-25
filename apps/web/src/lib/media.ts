@@ -9,6 +9,18 @@ export const LIBRARY_STATUS_I18N_KEY: Record<LibraryStatus, TranslationKey> = {
   dropped: "common.dropped",
 };
 
+export const TMDB_STATUS_I18N_KEY: Record<string, TranslationKey> = {
+  "returning series": "detail.tmdbStatusReturningSeries",
+  ended: "detail.tmdbStatusEnded",
+  canceled: "detail.tmdbStatusCanceled",
+  "in production": "detail.tmdbStatusInProduction",
+  planned: "detail.tmdbStatusPlanned",
+  pilot: "detail.tmdbStatusPilot",
+  released: "detail.tmdbStatusReleased",
+  "post production": "detail.tmdbStatusPostProduction",
+  rumored: "detail.tmdbStatusRumored",
+};
+
 export function formatEpisodeCode(seasonNumber: number, episodeNumber: number): string {
   return `S${String(seasonNumber).padStart(2, "0")}E${String(episodeNumber).padStart(2, "0")}`;
 }

@@ -150,6 +150,83 @@ export function AdminModerationSection() {
     }
   };
 
+  const formatTargetType = (value: string) => {
+    switch (value) {
+      case "user":
+        return t("admin.modTargetUser");
+      case "review":
+        return t("admin.modTargetReview");
+      case "comment":
+        return t("admin.modTargetComment");
+      case "collection":
+        return t("admin.modTargetCollection");
+      default:
+        return value;
+    }
+  };
+
+  const formatCategory = (value: string) => {
+    switch (value) {
+      case "spam":
+        return t("admin.modCategorySpam");
+      case "harassment":
+        return t("admin.modCategoryHarassment");
+      case "spoilers":
+        return t("admin.modCategorySpoilers");
+      case "inappropriate":
+        return t("admin.modCategoryInappropriate");
+      case "other":
+        return t("admin.modCategoryOther");
+      default:
+        return value.replace("_", " ");
+    }
+  };
+
+  const formatReportStatus = (value: string) => {
+    switch (value) {
+      case "open":
+        return t("admin.modStatusOpen");
+      case "resolved":
+        return t("admin.modStatusResolved");
+      case "dismissed":
+        return t("admin.modStatusDismissed");
+      default:
+        return value;
+    }
+  };
+
+  const formatAppealStatus = (value: string) => {
+    switch (value) {
+      case "open":
+        return t("admin.modAppealStatusOpen");
+      case "upheld":
+        return t("admin.modAppealStatusUpheld");
+      case "overturned":
+        return t("admin.modAppealStatusOverturned");
+      default:
+        return value;
+    }
+  };
+
+  const formatModAction = (value: string) => {
+    switch (value) {
+      case "dismiss":
+        return t("admin.modActionDismiss");
+      case "hide_content":
+        return t("admin.modActionHide");
+      case "restore_content":
+        return t("admin.modActionRestore");
+      case "warn_user":
+        return t("admin.modActionWarn");
+      case "suspend_user":
+        return t("admin.modActionSuspend");
+      case "unsuspend_user":
+        return t("admin.modActionUnsuspend");
+      default:
+        return value.replace("_", " ");
+    }
+  };
+
   const handleResolveAppeal = async (appealId: string, status: "upheld" | "overturned") => {
     setResolvingAppealId(appealId);
     try {
@@ -166,7 +243,7 @@ export function AdminModerationSection() {
         },
       );
       if (!res.ok) throw new Error(t("admin.modAppealResolveFailed"));
-      notify(t("admin.modAppealResolvedToast", { status }), "success");
+      notify(t("admin.modAppealResolvedToast", { status: formatAppealStatus(status) }), "success");
       await loadModeration();
     } catch (err) {
       notify(err instanceof Error ? err.message : t("admin.modAppealResolveFailed"), "error");
@@ -261,7 +338,7 @@ export function AdminModerationSection() {
                   {filteredReports.map((rep) => (
                     <tr key={rep.id} className="transition-colors hover:bg-ink/[0.03]">
                       <td className="px-4 py-3">
-                        <Badge variant="neutral">{rep.targetType}</Badge>
+                        <Badge variant="neutral">{formatTargetType(rep.targetType)}</Badge>
                         <div className="mt-1 font-mono text-[11px] text-ink-muted">
                           {rep.targetId.slice(0, 8)}…
                         </div>
@@ -270,9 +347,7 @@ export function AdminModerationSection() {
                         {rep.reporterUsername ? `@${rep.reporterUsername}` : t("common.unknown")}
                       </td>
                       <td className="max-w-xs px-4 py-3">
-                        <div className="font-medium capitalize text-ink">
-                          {rep.category.replace("_", " ")}
-                        </div>
+                        <div className="font-medium text-ink">{formatCategory(rep.category)}</div>
                         <div className="line-clamp-2 text-[11px] text-ink-secondary">
                           {rep.reason}
                         </div>
@@ -287,7 +362,7 @@ export function AdminModerationSection() {
                                 : "neutral"
                           }
                         >
-                          {rep.status}
+                          {formatReportStatus(rep.status)}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-ink-secondary tabular-nums">
@@ -352,7 +427,7 @@ export function AdminModerationSection() {
                             : "neutral"
                       }
                     >
-                      {appeal.status}
+                      {formatAppealStatus(appeal.status)}
                     </Badge>
                   </div>
                   <p className="text-ink-subtle">{appeal.reason}</p>
@@ -424,10 +499,10 @@ export function AdminModerationSection() {
                   {actions.slice(0, 25).map((act) => (
                     <tr key={act.id}>
                       <td className="px-4 py-2.5">
-                        <Badge variant="neutral">{act.action.replace("_", " ")}</Badge>
+                        <Badge variant="neutral">{formatModAction(act.action)}</Badge>
                       </td>
                       <td className="px-4 py-2.5 font-mono text-[11px] text-ink-secondary">
-                        {act.targetType}:{act.targetId.slice(0, 8)}
+                        {formatTargetType(act.targetType)}:{act.targetId.slice(0, 8)}
                       </td>
                       <td className="px-4 py-2.5 text-ink-subtle">{act.reason ?? "—"}</td>
                       <td className="px-4 py-2.5 text-ink-muted tabular-nums">
@@ -447,7 +522,7 @@ export function AdminModerationSection() {
         open={Boolean(selectedReport)}
         onClose={() => setSelectedReport(null)}
         title={t("admin.modReportDetailsTitle", {
-          targetType: selectedReport?.targetType ?? "",
+          targetType: selectedReport ? formatTargetType(selectedReport.targetType) : "",
         })}
         description={
           selectedReport
@@ -464,11 +539,11 @@ export function AdminModerationSection() {
           <div className="space-y-4 text-xs">
             <div className="space-y-1.5 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5">
               <div className="flex items-center justify-between">
-                <span className="font-semibold capitalize text-ink">
-                  {selectedReport.category.replace("_", " ")}
+                <span className="font-semibold text-ink">
+                  {formatCategory(selectedReport.category)}
                 </span>
                 <Badge variant={selectedReport.status === "open" ? "warning" : "success"}>
-                  {selectedReport.status}
+                  {formatReportStatus(selectedReport.status)}
                 </Badge>
               </div>
               <p className="text-ink-subtle">{selectedReport.reason}</p>

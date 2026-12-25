@@ -45,7 +45,7 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
-import { formatDisplayDate, mediaDetailPath } from "../lib/media.ts";
+import { formatDisplayDate, LIBRARY_STATUS_I18N_KEY, mediaDetailPath } from "../lib/media.ts";
 
 type PublicProfileTab = "library" | "activity" | "reviews" | "collections";
 
@@ -164,15 +164,17 @@ export function PublicProfilePage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div>
-        <Link
-          to="/community"
-          className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          {t("profile.backToCommunity")}
-        </Link>
-      </div>
+      {!isSelf && (
+        <div>
+          <Link
+            to="/community"
+            className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {t("profile.backToCommunity")}
+          </Link>
+        </div>
+      )}
 
       {/* Member Hero */}
       <Card elevated>
@@ -241,18 +243,10 @@ export function PublicProfilePage() {
 
           <div className="flex flex-wrap items-center gap-2">
             {isSelf ? (
-              <>
-                <Link
-                  to="/profile"
-                  className={buttonVariants({ variant: "secondary", size: "sm" })}
-                >
-                  {t("profile.myFullProfileBtn")}
-                </Link>
-                <Link to="/settings" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-                  <Settings className="h-3.5 w-3.5" />
-                  {t("profile.settingsBtn")}
-                </Link>
-              </>
+              <Link to="/settings" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                <Settings className="h-3.5 w-3.5" />
+                {t("profile.editProfile")}
+              </Link>
             ) : (
               <>
                 <Button
@@ -454,7 +448,15 @@ export function PublicProfilePage() {
                   <div className="space-y-1 p-3">
                     <div className="truncate text-sm font-medium text-ink">{entry.title}</div>
                     <div className="flex items-center justify-between text-xs text-ink-secondary tabular-nums">
-                      <span className="capitalize">{entry.status.replace("_", " ")}</span>
+                      <span>
+                        {entry.status in LIBRARY_STATUS_I18N_KEY
+                          ? t(
+                              LIBRARY_STATUS_I18N_KEY[
+                                entry.status as keyof typeof LIBRARY_STATUS_I18N_KEY
+                              ],
+                            )
+                          : entry.status.replace("_", " ")}
+                      </span>
                       {entry.rating !== null && (
                         <span className="inline-flex items-center gap-1 text-ink">
                           <Star className="h-3 w-3 fill-current" />

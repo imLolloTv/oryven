@@ -64,9 +64,6 @@ const PluginExtensionPage = lazy(() =>
 const PluginsImportPage = lazy(() =>
   import("./pages/PluginsImportPage.tsx").then((m) => ({ default: m.PluginsImportPage })),
 );
-const ProfilePage = lazy(() =>
-  import("./pages/ProfilePage.tsx").then((m) => ({ default: m.ProfilePage })),
-);
 const PublicProfilePage = lazy(() =>
   import("./pages/PublicProfilePage.tsx").then((m) => ({ default: m.PublicProfilePage })),
 );
@@ -157,6 +154,14 @@ function AdminShell({ children }: { children: ReactNode }) {
     );
   }
   return <>{children}</>;
+}
+
+function SelfProfileRedirect() {
+  const { user } = useAuth();
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return <Navigate to={`/u/${encodeURIComponent(user.username)}`} replace />;
 }
 
 function NotFoundView() {
@@ -308,7 +313,7 @@ function AppRoutes() {
           path="/profile"
           element={
             <ProtectedShell>
-              <ProfilePage />
+              <SelfProfileRedirect />
             </ProtectedShell>
           }
         />

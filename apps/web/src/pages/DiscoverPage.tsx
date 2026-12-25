@@ -687,6 +687,9 @@ export function DiscoverPage() {
             totalPages={results.pagination.totalPages}
             totalItems={results.pagination.totalItems}
             itemLabel={t("discover.resultsItemLabel")}
+            previousLabel={t("common.previous")}
+            nextLabel={t("common.next")}
+            ariaLabel={t("common.paginationAria")}
             onPageChange={(nextPage) =>
               updateParams({
                 page: nextPage,
@@ -794,6 +797,9 @@ export function DiscoverPage() {
             totalPages={animeResults.pagination.totalPages}
             totalItems={animeResults.pagination.totalItems}
             itemLabel="anime"
+            previousLabel={t("common.previous")}
+            nextLabel={t("common.next")}
+            ariaLabel={t("common.paginationAria")}
             onPageChange={(nextPage) => updateParams({ page: nextPage })}
           />
         </div>

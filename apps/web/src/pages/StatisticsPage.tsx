@@ -49,12 +49,12 @@ import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
-function formatWatchDuration(totalMinutes: number): string {
+function formatWatchDuration(totalMinutes: number, dayUnit = "d"): string {
   if (totalMinutes <= 0) return "0m";
   const days = Math.floor(totalMinutes / (60 * 24));
   const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
   const mins = totalMinutes % 60;
-  if (days > 0) return `${days}d ${hours}h`;
+  if (days > 0) return `${days}${dayUnit} ${hours}h`;
   if (hours > 0) return `${hours}h ${mins}m`;
   return `${mins}m`;
 }
@@ -354,6 +354,24 @@ export function StatisticsPage() {
     }
   };
 
+  const dayUnit = t("common.dayShort");
+  const fmtDuration = (totalMinutes: number) => formatWatchDuration(totalMinutes, dayUnit);
+
+  const formatTimeOfDayLabel = (bucket: string, fallback: string) => {
+    switch (bucket.toLowerCase()) {
+      case "night":
+        return t("statistics.timeOfDayNight");
+      case "morning":
+        return t("statistics.timeOfDayMorning");
+      case "afternoon":
+        return t("statistics.timeOfDayAfternoon");
+      case "evening":
+        return t("statistics.timeOfDayEvening");
+      default:
+        return fallback;
+    }
+  };
+
   const maxMonthlyWatches = Math.max(
     1,
     ...(data?.monthlyTimeline.map((m) => m.moviesWatched + m.episodesWatched) ?? [1]),
@@ -534,7 +552,7 @@ export function StatisticsPage() {
                   : "N/A"}
               </strong>{" "}
               {t("statistics.comparisonPrev", {
-                value: formatWatchDuration(data.comparison.totalMinutes),
+                value: fmtDuration(data.comparison.totalMinutes),
               })}
             </span>
           </div>
@@ -589,11 +607,11 @@ export function StatisticsPage() {
                   <Clock className="h-4 w-4 text-ink" />
                 </div>
                 <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
-                  {formatWatchDuration(data.watchTime.totalMinutes)}
+                  {fmtDuration(data.watchTime.totalMinutes)}
                 </div>
                 <p className="mt-1 text-xs text-ink-secondary tabular-nums">
-                  {t("common.movies")} {formatWatchDuration(data.watchTime.movieMinutes)} · TV{" "}
-                  {formatWatchDuration(data.watchTime.tvMinutes)}
+                  {t("common.movies")} {fmtDuration(data.watchTime.movieMinutes)} · TV{" "}
+                  {fmtDuration(data.watchTime.tvMinutes)}
                 </p>
               </CardContent>
             </Card>
@@ -779,15 +797,12 @@ export function StatisticsPage() {
                                   ? t("detail.watchCountOne", { count: activeTotal })
                                   : t("detail.watchCountMany", { count: activeTotal })}{" "}
                                 ·{" "}
-                                <span className="text-state-emerald">
-                                  {activeBucket.moviesWatched}m
-                                </span>{" "}
-                                /{" "}
-                                <span className="text-accent-hover">
-                                  {activeBucket.episodesWatched}e
-                                </span>
+                                {t("statistics.monthlyMoviesEpsBreakdown", {
+                                  movies: activeBucket.moviesWatched,
+                                  episodes: activeBucket.episodesWatched,
+                                })}
                                 {" · "}
-                                {formatWatchDuration(activeBucket.minutesWatched)}
+                                {fmtDuration(activeBucket.minutesWatched)}
                               </span>
                             </>
                           ) : null}
@@ -913,7 +928,7 @@ export function StatisticsPage() {
                           <div className="flex items-center justify-between text-xs tabular-nums">
                             <span className="font-medium text-ink">{genre.name}</span>
                             <span className="text-ink-secondary">
-                              {genre.watchCount} · {formatWatchDuration(genre.minutesWatched)}
+                              {genre.watchCount} · {fmtDuration(genre.minutesWatched)}
                             </span>
                           </div>
                           <div className="h-2 w-full overflow-hidden rounded-full bg-ink/[0.08]">
@@ -957,11 +972,11 @@ export function StatisticsPage() {
                       <div key={bucket.bucket} className="space-y-1">
                         <div className="flex items-center justify-between text-xs tabular-nums">
                           <span className="font-medium text-ink">
-                            {bucket.label}{" "}
+                            {formatTimeOfDayLabel(bucket.bucket, bucket.label)}{" "}
                             <span className="text-ink-muted">({bucket.hourRange})</span>
                           </span>
                           <span className="text-ink-secondary">
-                            {bucket.watches} · {formatWatchDuration(bucket.minutes)}
+                            {bucket.watches} · {fmtDuration(bucket.minutes)}
                           </span>
                         </div>
                         <div className="h-2 w-full overflow-hidden rounded-full bg-ink/[0.08]">
@@ -1005,7 +1020,7 @@ export function StatisticsPage() {
                             {item.title}
                           </Link>
                           <span className="shrink-0 text-ink-secondary tabular-nums">
-                            {item.watches}× · {formatWatchDuration(item.minutes)}
+                            {item.watches}× · {fmtDuration(item.minutes)}
                           </span>
                         </li>
                       ))}
@@ -1163,7 +1178,7 @@ export function StatisticsPage() {
                           {rec.missingRuntime ? (
                             <Badge variant="warning">{t("statistics.noRuntimeBadge")}</Badge>
                           ) : (
-                            formatWatchDuration(rec.minutes)
+                            fmtDuration(rec.minutes)
                           )}
                         </span>
                       </li>
@@ -1301,6 +1316,7 @@ export function StatisticsPage() {
         }
         description={t("statistics.deleteGoalConfirmDesc")}
         confirmLabel={t("statistics.deleteGoalConfirmBtn")}
+        cancelLabel={t("common.cancel")}
         busy={Boolean(deletingGoalId)}
       />
     </div>

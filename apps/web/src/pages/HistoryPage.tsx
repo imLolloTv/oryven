@@ -444,6 +444,9 @@ export function HistoryPage() {
             totalPages={data.pagination.totalPages}
             totalItems={data.pagination.totalItems}
             itemLabel={t("history.watchesCountLabel")}
+            previousLabel={t("common.previous")}
+            nextLabel={t("common.next")}
+            ariaLabel={t("common.paginationAria")}
             onPageChange={setPage}
           />
         </div>
@@ -717,6 +720,7 @@ export function HistoryPage() {
         title={t("history.deleteConfirmTitle")}
         description={t("history.deleteConfirmDesc")}
         confirmLabel={t("common.delete")}
+        cancelLabel={t("common.cancel")}
         busy={Boolean(deletingId)}
       />
     </div>

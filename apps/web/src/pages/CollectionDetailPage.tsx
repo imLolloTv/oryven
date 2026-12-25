@@ -584,7 +584,15 @@ export function CollectionDetailPage() {
                       </div>
                       <div className="truncate text-ink-secondary">@{collab.username}</div>
                     </div>
-                    <Badge variant="neutral">{collab.role}</Badge>
+                    <Badge variant="neutral">
+                      {collab.role === "editor"
+                        ? t("collections.roleEditor")
+                        : collab.role === "viewer"
+                          ? t("collections.roleViewer")
+                          : collab.role === "owner"
+                            ? t("collections.roleOwner")
+                            : collab.role}
+                    </Badge>
                   </div>
                   <Button
                     size="sm"

@@ -562,7 +562,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 icon={<User className="h-3.5 w-3.5" />}
                 onClick={() => {
                   close();
-                  navigate("/profile");
+                  navigate(`/u/${encodeURIComponent(user.username)}`);
                 }}
               >
                 {t("nav.profile")}
