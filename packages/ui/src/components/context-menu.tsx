@@ -147,7 +147,11 @@ export function ContextMenu({
     if (!touch) return;
     touchStart.current = { x: touch.clientX, y: touch.clientY };
     longPressTimer.current = window.setTimeout(() => {
+      window.getSelection()?.removeAllRanges();
       setMenu({ mode: "sheet", x: 0, y: 0 });
+      window.requestAnimationFrame(() => {
+        window.getSelection()?.removeAllRanges();
+      });
       longPressTimer.current = null;
     }, LONG_PRESS_MS);
   };
@@ -166,7 +170,11 @@ export function ContextMenu({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Context menu wrapper captures right-click and long-press gestures
     <div
-      className={cn("select-none [-webkit-touch-callout:none]", className)}
+      className={cn(
+        "select-none [-webkit-touch-callout:none] [-webkit-user-select:none]",
+        className,
+      )}
+      style={{ WebkitUserSelect: "none", userSelect: "none", WebkitTouchCallout: "none" }}
       onContextMenu={handleContextMenu}
       onTouchStart={handleTouchStart}
       onTouchEnd={clearLongPress}
@@ -256,14 +264,31 @@ export function ContextMenu({
                 close();
               }
             }}
-            className="fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-black/75 p-3 text-inherit backdrop-blur-[2px]"
+            onContextMenu={(e) => e.preventDefault()}
+            style={{
+              paddingTop: "max(1rem, env(safe-area-inset-top, 1rem))",
+              WebkitUserSelect: "none",
+              userSelect: "none",
+              WebkitTouchCallout: "none",
+            }}
+            className="fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none select-none items-end justify-center border-0 bg-black/75 p-0 text-inherit backdrop-blur-[3px] [-webkit-touch-callout:none] [-webkit-user-select:none]"
           >
             <div
               ref={menuRef}
               role="menu"
               aria-label={title ?? "Actions"}
-              className="animate-sheet-up oryven-glass-panel pb-safe max-h-[85dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl p-2"
+              style={{
+                paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom, 0px))",
+                WebkitUserSelect: "none",
+                userSelect: "none",
+                WebkitTouchCallout: "none",
+              }}
+              className="animate-sheet-up oryven-glass-panel max-h-[85dvh] w-full max-w-lg select-none overflow-y-auto overscroll-contain rounded-t-[28px] border-b-0 px-3 pt-3 [-webkit-touch-callout:none] [-webkit-user-select:none]"
             >
+              <div
+                className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-ink/[0.18]"
+                aria-hidden="true"
+              />
               {title && (
                 <div className="truncate border-b border-ink/[0.08] px-3 py-2.5 text-xs font-semibold text-ink-secondary">
                   {title}
