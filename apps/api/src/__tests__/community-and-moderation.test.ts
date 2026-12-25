@@ -592,13 +592,18 @@ describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & M
     expect(bobReviewRes.status).toBe(200);
     const bobReviewId = ((await bobReviewRes.json()) as { id: string }).id;
 
-    // Insert 35 newer reviews from Charlie (not followed by Alice)
+    // Insert 35 newer reviews from Charlie (not followed by Alice) on distinct media items
     await withSystemBypassRls(ownerConn.db, async (tx) => {
       const now = Date.now();
       for (let i = 0; i < 35; i += 1) {
+        const [charlieMedia] = await tx
+          .insert(mediaItems)
+          .values({ mediaType: "movie", title: `Charlie Movie ${i}` })
+          .returning({ id: mediaItems.id });
+        if (!charlieMedia) continue;
         await tx.insert(reviews).values({
           userId: charlie.userId,
-          mediaItemId: mediaId,
+          mediaItemId: charlieMedia.id,
           body: `Charlie global review ${i}`,
           visibility: "community",
           createdAt: new Date(now + (i + 1) * 1000),
