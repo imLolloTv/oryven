@@ -146,6 +146,11 @@ export function getRequiredManifestBundleFiles(manifest: PluginManifest): string
       required.add(asset.replace(/^\/+/, ""));
     }
   }
+  for (const pack of manifest.languagePacks ?? []) {
+    if (pack.filePath) {
+      required.add(pack.filePath.replace(/^\/+/, ""));
+    }
+  }
   return Array.from(required);
 }
 
