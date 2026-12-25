@@ -71,6 +71,7 @@ import type {
   TmdbSearchResponse,
   TmdbTvShowPreview,
   ToggleReactionInput,
+  TvEpisodeIgnoreResponse,
   TvSeasonDetailResponse,
   TvShowDetailResponse,
   UpdateActivityInput,
@@ -431,6 +432,34 @@ export class OryvenApiClient {
       method: "POST",
       body: JSON.stringify(input ?? {}),
     });
+  }
+
+  async setTvSeasonIgnored(
+    mediaItemId: string,
+    seasonNumber: number,
+    ignored: boolean,
+  ): Promise<TvSeasonDetailResponse> {
+    return this.request(
+      `/api/v1/tv/${encodeURIComponent(mediaItemId)}/seasons/${seasonNumber}/ignore`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ ignored }),
+      },
+    );
+  }
+
+  async setTvEpisodeIgnored(
+    mediaItemId: string,
+    episodeId: string,
+    ignored: boolean,
+  ): Promise<TvEpisodeIgnoreResponse> {
+    return this.request(
+      `/api/v1/tv/${encodeURIComponent(mediaItemId)}/episodes/${encodeURIComponent(episodeId)}/ignore`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ ignored }),
+      },
+    );
   }
 
   async searchMovies(query: Partial<TmdbSearchQuery> & { q: string }): Promise<TmdbSearchResponse> {

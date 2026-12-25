@@ -33,6 +33,8 @@ import {
   Check,
   CheckCheck,
   ChevronDown,
+  Eye,
+  EyeOff,
   FolderPlus,
   Layers,
   Play,
@@ -120,6 +122,8 @@ export function TvShowDetailPage() {
   const [loadingSeason, setLoadingSeason] = useState(false);
   const [seasonError, setSeasonError] = useState<string | null>(null);
   const [loggingEpisodeId, setLoggingEpisodeId] = useState<string | null>(null);
+  const [ignoringEpisodeId, setIgnoringEpisodeId] = useState<string | null>(null);
+  const [ignoringSeason, setIgnoringSeason] = useState(false);
   const [markingSeason, setMarkingSeason] = useState(false);
   const [markingSeries, setMarkingSeries] = useState(false);
   const [bulkWatchTarget, setBulkWatchTarget] = useState<
@@ -751,6 +755,67 @@ export function TvShowDetailPage() {
     }
   };
 
+  const handleToggleSeasonIgnored = async (seasonNumber: number, nextIgnored: boolean) => {
+    if (!detail) return;
+    setIgnoringSeason(true);
+    setSeasonError(null);
+    try {
+      const updatedSeason = await apiClient.setTvSeasonIgnored(
+        detail.item.id,
+        seasonNumber,
+        nextIgnored,
+      );
+      const refreshedShow = await apiClient.getTvShowDetails(detail.item.id);
+      setDetail(refreshedShow);
+      syncFormFromDetail(refreshedShow);
+      setSeasonCache((prev) => ({ ...prev, [seasonNumber]: updatedSeason }));
+      notify(
+        nextIgnored ? t("detail.seasonIgnoredToast") : t("detail.seasonUnignoredToast"),
+        "info",
+      );
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      const message = formatApiError(err, "Failed to update season ignore state.");
+      setSeasonError(message);
+      notify(message, "error");
+    } finally {
+      setIgnoringSeason(false);
+    }
+  };
+
+  const handleToggleEpisodeIgnored = async (episode: TvEpisode, nextIgnored: boolean) => {
+    if (!detail) return;
+    setIgnoringEpisodeId(episode.id);
+    setSeasonError(null);
+    try {
+      await apiClient.setTvEpisodeIgnored(detail.item.id, episode.id, nextIgnored);
+      const [refreshedShow, refreshedSeason] = await Promise.all([
+        apiClient.getTvShowDetails(detail.item.id),
+        apiClient.getTvSeasonDetails(detail.item.id, episode.seasonNumber),
+      ]);
+      setDetail(refreshedShow);
+      syncFormFromDetail(refreshedShow);
+      setSeasonCache((prev) => ({ ...prev, [episode.seasonNumber]: refreshedSeason }));
+      notify(
+        nextIgnored ? t("detail.episodeIgnoredToast") : t("detail.episodeUnignoredToast"),
+        "info",
+      );
+    } catch (err) {
+      if (err instanceof OryvenApiError && err.status === 401) {
+        markSessionExpired();
+        return;
+      }
+      const message = formatApiError(err, "Failed to update episode ignore state.");
+      setSeasonError(message);
+      notify(message, "error");
+    } finally {
+      setIgnoringEpisodeId(null);
+    }
+  };
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -1204,6 +1269,7 @@ export function TvShowDetailPage() {
                     {detail.seasons.map((season) => {
                       const isActive = selectedSeasonNumber === season.seasonNumber;
                       const isSpecials = season.seasonNumber === 0;
+                      const isIgnored = Boolean(season.ignored);
                       return (
                         <button
                           key={season.id}
@@ -1216,9 +1282,13 @@ export function TvShowDetailPage() {
                             isActive
                               ? "border-ink/45 bg-ink/15 text-ink"
                               : "border-ink/[0.09] bg-surface text-ink-secondary hover:border-ink/[0.18] hover:text-ink",
+                            isIgnored && "opacity-60",
                           )}
                         >
-                          <span>{isSpecials ? "Specials" : `Season ${season.seasonNumber}`}</span>
+                          {isIgnored && <EyeOff className="h-3 w-3 shrink-0" />}
+                          <span className={isIgnored ? "line-through" : undefined}>
+                            {isSpecials ? "Specials" : `Season ${season.seasonNumber}`}
+                          </span>
                           {isSpecials && <Badge variant="neutral">Season 0</Badge>}
                           <span className="text-[11px] text-ink-secondary tabular-nums">
                             {season.watchedEpisodes}/{season.episodeCount}
@@ -1259,10 +1329,16 @@ export function TvShowDetailPage() {
                       <CardHeader>
                         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                           <div className="space-y-1">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <CardTitle>{activeSeason.season.name}</CardTitle>
                               {activeSeason.season.seasonNumber === 0 && (
                                 <Badge variant="neutral">Specials</Badge>
+                              )}
+                              {activeSeason.season.ignored && (
+                                <Badge variant="neutral">
+                                  <EyeOff className="h-3 w-3" />
+                                  {t("detail.seasonIgnoredBadge")}
+                                </Badge>
                               )}
                             </div>
                             <CardDescription>
@@ -1286,38 +1362,66 @@ export function TvShowDetailPage() {
                             )}
                           </div>
 
-                          {activeSeason.episodes.length > 0 &&
-                            (() => {
-                              const allSeasonWatched =
-                                activeSeason.season.watchedEpisodes >= activeSeason.episodes.length;
-                              return (
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  disabled={markingSeason}
-                                  onClick={() =>
-                                    openBulkWatchModal({
-                                      scope: "season",
-                                      seasonNumber: activeSeason.season.seasonNumber,
-                                      forceRewatch: allSeasonWatched,
-                                    })
-                                  }
-                                >
-                                  <CheckCheck className="h-4 w-4" />
-                                  {markingSeason
-                                    ? "Logging…"
-                                    : allSeasonWatched
-                                      ? "Rewatch season"
-                                      : "Mark season watched"}
-                                </Button>
-                              );
-                            })()}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={ignoringSeason}
+                              onClick={() =>
+                                void handleToggleSeasonIgnored(
+                                  activeSeason.season.seasonNumber,
+                                  !activeSeason.season.ignored,
+                                )
+                              }
+                            >
+                              {activeSeason.season.ignored ? (
+                                <>
+                                  <Eye className="h-4 w-4" />
+                                  {t("detail.unignoreSeason")}
+                                </>
+                              ) : (
+                                <>
+                                  <EyeOff className="h-4 w-4" />
+                                  {t("detail.ignoreSeason")}
+                                </>
+                              )}
+                            </Button>
+
+                            {activeSeason.episodes.length > 0 &&
+                              (() => {
+                                const allSeasonWatched =
+                                  activeSeason.season.watchedEpisodes >=
+                                  activeSeason.episodes.length;
+                                return (
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={markingSeason}
+                                    onClick={() =>
+                                      openBulkWatchModal({
+                                        scope: "season",
+                                        seasonNumber: activeSeason.season.seasonNumber,
+                                        forceRewatch: allSeasonWatched,
+                                      })
+                                    }
+                                  >
+                                    <CheckCheck className="h-4 w-4" />
+                                    {markingSeason
+                                      ? "Logging…"
+                                      : allSeasonWatched
+                                        ? "Rewatch season"
+                                        : "Mark season watched"}
+                                  </Button>
+                                );
+                              })()}
+                          </div>
                         </div>
                       </CardHeader>
 
                       <CardContent className="space-y-4">
                         {/* NEXT UP Spotlight Card for partially watched season */}
                         {(() => {
+                          if (activeSeason.season.ignored) return null;
                           let lastWatchedIdx = -1;
                           for (let i = activeSeason.episodes.length - 1; i >= 0; i -= 1) {
                             if ((activeSeason.episodes[i]?.watchCount ?? 0) > 0) {
@@ -1327,7 +1431,7 @@ export function TvShowDetailPage() {
                           }
                           const nextUnwatched = activeSeason.episodes
                             .slice(lastWatchedIdx + 1)
-                            .find((ep) => ep.watchCount === 0);
+                            .find((ep) => ep.watchCount === 0 && !ep.ignored);
                           if (!nextUnwatched || activeSeason.season.watchedEpisodes === 0)
                             return null;
                           const nextCode = formatEpisodeCode(
@@ -1429,8 +1533,11 @@ export function TvShowDetailPage() {
                           <ol className="space-y-2.5">
                             {activeSeason.episodes.map((episode) => {
                               const watched = episode.watchCount > 0;
+                              const ignored = Boolean(episode.ignored);
+                              const seasonIgnored = Boolean(activeSeason.season.ignored);
                               const partial =
                                 !watched &&
+                                !ignored &&
                                 episode.playbackProgress &&
                                 (episode.playbackProgress.progressPercent > 0 ||
                                   episode.playbackProgress.positionSeconds > 0)
@@ -1443,7 +1550,10 @@ export function TvShowDetailPage() {
                               return (
                                 <li
                                   key={episode.id}
-                                  className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 transition-colors hover:border-ink/[0.14] sm:flex-row sm:items-center"
+                                  className={cn(
+                                    "flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 transition-colors hover:border-ink/[0.14] sm:flex-row sm:items-center",
+                                    ignored && !watched && "opacity-60",
+                                  )}
                                 >
                                   <div className="flex items-start gap-3.5">
                                     {episode.stillUrl && (
@@ -1494,6 +1604,12 @@ export function TvShowDetailPage() {
                                             {episode.watchCount}×
                                           </Badge>
                                         )}
+                                        {ignored && (
+                                          <Badge variant="neutral">
+                                            <EyeOff className="h-2.5 w-2.5" />
+                                            {t("detail.episodeIgnoredBadge")}
+                                          </Badge>
+                                        )}
                                       </div>
                                       <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary tabular-nums">
                                         {episode.airDate && (
@@ -1525,6 +1641,32 @@ export function TvShowDetailPage() {
                                   </div>
 
                                   <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      disabled={ignoringEpisodeId === episode.id || seasonIgnored}
+                                      aria-label={
+                                        ignored
+                                          ? `${t("detail.unignoreEpisodeAria")} ${code}`
+                                          : `${t("detail.ignoreEpisodeAria")} ${code}`
+                                      }
+                                      title={
+                                        seasonIgnored
+                                          ? t("detail.episodeIgnoredBySeasonHint")
+                                          : ignored
+                                            ? t("detail.unignoreEpisodeAria")
+                                            : t("detail.ignoreEpisodeAria")
+                                      }
+                                      onClick={() =>
+                                        void handleToggleEpisodeIgnored(episode, !ignored)
+                                      }
+                                    >
+                                      {ignored ? (
+                                        <Eye className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <EyeOff className="h-3.5 w-3.5" />
+                                      )}
+                                    </Button>
                                     <Button
                                       variant="ghost"
                                       size="sm"

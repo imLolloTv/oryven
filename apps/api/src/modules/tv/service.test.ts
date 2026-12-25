@@ -79,6 +79,44 @@ describe("selectNextAndUpcomingEpisodes (#255)", () => {
     expect(result.nextEpisode).toBeNull();
     expect(result.upcomingEpisode).toBeNull();
   });
+
+  it("skips individually ignored episodes when selecting nextEpisode", () => {
+    const episodes = [makeEp(1, 1), makeEp(1, 2), makeEp(1, 3)];
+    const result = selectNextAndUpcomingEpisodes(
+      episodes,
+      new Set(["s1e1"]),
+      today,
+      new Set(["s1e2"]),
+    );
+    expect(result.nextEpisode?.id).toBe("s1e3");
+    expect(result.upcomingEpisode).toBeNull();
+  });
+
+  it("skips entire ignored seasons and lands on the first episode of the next non-ignored season", () => {
+    const episodes = [makeEp(1, 1), makeEp(2, 1), makeEp(2, 2), makeEp(3, 1)];
+    const result = selectNextAndUpcomingEpisodes(
+      episodes,
+      new Set(["s1e1"]),
+      today,
+      new Set(),
+      new Set([2]),
+    );
+    expect(result.nextEpisode?.id).toBe("s3e1");
+    expect(result.upcomingEpisode).toBeNull();
+  });
+
+  it("returns null when all remaining episodes are ignored", () => {
+    const episodes = [makeEp(1, 1), makeEp(1, 2), makeEp(2, 1)];
+    const result = selectNextAndUpcomingEpisodes(
+      episodes,
+      new Set(["s1e1"]),
+      today,
+      new Set(["s1e2"]),
+      new Set([2]),
+    );
+    expect(result.nextEpisode).toBeNull();
+    expect(result.upcomingEpisode).toBeNull();
+  });
 });
 
 describe("markSeasonWatchedInputSchema (#252)", () => {

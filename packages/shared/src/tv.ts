@@ -27,6 +27,8 @@ export const tvSeasonSummarySchema = z.object({
   episodeCount: z.number().int().nonnegative(),
   synced: z.boolean(),
   watchedEpisodes: z.number().int().nonnegative(),
+  ignored: z.boolean().optional(),
+  ignoredEpisodes: z.number().int().nonnegative().optional(),
 });
 export type TvSeasonSummary = z.infer<typeof tvSeasonSummarySchema>;
 
@@ -43,6 +45,7 @@ export const tvEpisodeSchema = z.object({
   watchCount: z.number().int().nonnegative(),
   lastWatchedAt: z.string().nullable(),
   playbackProgress: playbackProgressSummarySchema.nullable().optional(),
+  ignored: z.boolean().optional(),
 });
 export type TvEpisode = z.infer<typeof tvEpisodeSchema>;
 
@@ -106,3 +109,16 @@ export const markSeasonWatchedInputSchema = z
     };
   });
 export type MarkSeasonWatchedInput = z.infer<typeof markSeasonWatchedInputSchema>;
+
+export const setTvIgnoreInputSchema = z.object({
+  ignored: z.boolean(),
+});
+export type SetTvIgnoreInput = z.infer<typeof setTvIgnoreInputSchema>;
+
+export const tvEpisodeIgnoreResponseSchema = z.object({
+  mediaItemId: z.string().uuid(),
+  episodeId: z.string().uuid(),
+  seasonNumber: z.number().int().nonnegative(),
+  ignored: z.boolean(),
+});
+export type TvEpisodeIgnoreResponse = z.infer<typeof tvEpisodeIgnoreResponseSchema>;

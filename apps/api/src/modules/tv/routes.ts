@@ -3,6 +3,8 @@ import type { OryvenDatabase } from "@oryven/database";
 import {
   apiErrorSchema,
   markSeasonWatchedInputSchema,
+  setTvIgnoreInputSchema,
+  tvEpisodeIgnoreResponseSchema,
   tvSeasonDetailResponseSchema,
   tvShowDetailResponseSchema,
 } from "@oryven/shared";
@@ -247,5 +249,105 @@ export function registerTvRoutes(app: OpenAPIHono<AppEnv>, deps: TvRoutesDeps): 
       );
     }
     return c.json(detail, 200);
+  });
+
+  const setSeasonIgnoredRoute = createRoute({
+    method: "put",
+    path: "/api/v1/tv/{mediaItemId}/seasons/{seasonNumber}/ignore",
+    tags: ["TV Shows"],
+    summary: "Mark or unmark a TV season as ignored for the authenticated user",
+    request: {
+      params: z.object({
+        mediaItemId: z.string().uuid(),
+        seasonNumber: z.coerce.number().int().min(0).max(500),
+      }),
+      body: {
+        required: true,
+        content: { "application/json": { schema: setTvIgnoreInputSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: "Updated season details",
+        content: { "application/json": { schema: tvSeasonDetailResponseSchema } },
+      },
+      404: {
+        description: "TV show or season not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(setSeasonIgnoredRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const { mediaItemId, seasonNumber } = c.req.valid("param");
+    const { ignored } = c.req.valid("json");
+    const seasonDetail = await service.setSeasonIgnored(
+      mediaItemId,
+      seasonNumber,
+      auth.user.id,
+      ignored,
+      resolveRequestLocale(c),
+    );
+    if (!seasonDetail) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "TV show season not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+    return c.json(seasonDetail, 200);
+  });
+
+  const setEpisodeIgnoredRoute = createRoute({
+    method: "put",
+    path: "/api/v1/tv/{mediaItemId}/episodes/{episodeId}/ignore",
+    tags: ["TV Shows"],
+    summary: "Mark or unmark a TV episode as ignored for the authenticated user",
+    request: {
+      params: z.object({
+        mediaItemId: z.string().uuid(),
+        episodeId: z.string().uuid(),
+      }),
+      body: {
+        required: true,
+        content: { "application/json": { schema: setTvIgnoreInputSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: "Updated episode ignore state",
+        content: { "application/json": { schema: tvEpisodeIgnoreResponseSchema } },
+      },
+      404: {
+        description: "TV episode not found",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
+    },
+  });
+
+  app.openapi(setEpisodeIgnoredRoute, async (c) => {
+    const auth = getAuthContext(c);
+    const { mediaItemId, episodeId } = c.req.valid("param");
+    const { ignored } = c.req.valid("json");
+    const result = await service.setEpisodeIgnored(mediaItemId, episodeId, auth.user.id, ignored);
+    if (!result) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND" as const,
+            message: "TV episode not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+    return c.json(result, 200);
   });
 }
