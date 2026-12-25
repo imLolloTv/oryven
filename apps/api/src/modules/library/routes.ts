@@ -8,11 +8,13 @@ import {
   tvEpisodes,
   type UserMediaRow,
   userMedia,
+  userTvIgnores,
   withUserContext,
 } from "@oryven/database";
 import {
   addLibraryEntrySchema,
   apiErrorSchema,
+  isDateInFuture,
   type LibraryMediaSummary,
   libraryEntrySchema,
   libraryListQuerySchema,
@@ -56,7 +58,11 @@ async function markUnwatchedRegularEpisodesCompleted(
   mediaItemId: string,
 ): Promise<void> {
   const regularEpisodes = await tx
-    .select({ id: tvEpisodes.id })
+    .select({
+      id: tvEpisodes.id,
+      seasonNumber: tvEpisodes.seasonNumber,
+      airDate: tvEpisodes.airDate,
+    })
     .from(tvEpisodes)
     .where(and(eq(tvEpisodes.mediaItemId, mediaItemId), gte(tvEpisodes.seasonNumber, 1)));
 
@@ -64,33 +70,59 @@ async function markUnwatchedRegularEpisodesCompleted(
     return;
   }
 
-  const watchedRows = await tx
-    .select({ tvEpisodeId: mediaActivity.tvEpisodeId })
-    .from(mediaActivity)
-    .where(
-      and(
-        eq(mediaActivity.userId, userId),
-        eq(mediaActivity.mediaItemId, mediaItemId),
-        isNotNull(mediaActivity.tvEpisodeId),
+  const [watchedRows, ignoreRows] = await Promise.all([
+    tx
+      .select({ tvEpisodeId: mediaActivity.tvEpisodeId })
+      .from(mediaActivity)
+      .where(
+        and(
+          eq(mediaActivity.userId, userId),
+          eq(mediaActivity.mediaItemId, mediaItemId),
+          isNotNull(mediaActivity.tvEpisodeId),
+        ),
       ),
-    );
+    tx
+      .select({
+        seasonNumber: userTvIgnores.seasonNumber,
+        tvEpisodeId: userTvIgnores.tvEpisodeId,
+      })
+      .from(userTvIgnores)
+      .where(and(eq(userTvIgnores.userId, userId), eq(userTvIgnores.mediaItemId, mediaItemId))),
+  ]);
 
   const watchedIds = new Set(
     watchedRows.map((row) => row.tvEpisodeId).filter((id): id is string => Boolean(id)),
   );
-  const unwatched = regularEpisodes.filter((ep) => !watchedIds.has(ep.id));
+  const ignoredSeasons = new Set<number>();
+  const ignoredEpisodeIds = new Set<string>();
+  for (const row of ignoreRows) {
+    if (row.tvEpisodeId === null) {
+      ignoredSeasons.add(row.seasonNumber);
+    } else {
+      ignoredEpisodeIds.add(row.tvEpisodeId);
+    }
+  }
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const unwatched = regularEpisodes.filter(
+    (ep) =>
+      !watchedIds.has(ep.id) &&
+      !ignoredSeasons.has(ep.seasonNumber) &&
+      !ignoredEpisodeIds.has(ep.id) &&
+      !isDateInFuture(ep.airDate, todayIso),
+  );
 
   if (unwatched.length === 0) {
     return;
   }
 
-  const now = new Date();
   await tx.insert(mediaActivity).values(
     unwatched.map((ep) => ({
       userId,
       mediaItemId,
       tvEpisodeId: ep.id,
-      watchedAt: now,
+      watchedAt: null,
+      watchedTimeKnown: false,
       isRewatch: false,
       notes: null,
     })),
@@ -318,18 +350,6 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         return { kind: "catalog_missing" as const };
       }
 
-      const existingEntry = await tx
-        .select({ id: userMedia.id })
-        .from(userMedia)
-        .where(
-          and(eq(userMedia.userId, auth.user.id), eq(userMedia.mediaItemId, input.mediaItemId)),
-        )
-        .limit(1);
-
-      if (existingEntry.length > 0) {
-        return { kind: "duplicate" as const };
-      }
-
       const inserted = await tx
         .insert(userMedia)
         .values({
@@ -341,11 +361,14 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
             input.rating !== undefined && input.rating !== null ? input.rating.toFixed(1) : null,
           notes: input.notes ?? null,
         })
+        .onConflictDoNothing({
+          target: [userMedia.userId, userMedia.mediaItemId],
+        })
         .returning();
 
       const row = inserted[0];
       if (!row) {
-        throw new Error("Failed to insert library entry");
+        return { kind: "duplicate" as const };
       }
 
       if (input.status === "completed") {

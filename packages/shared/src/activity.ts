@@ -2,6 +2,13 @@ import { z } from "zod";
 import { paginationMetaSchema } from "./api.ts";
 import { mediaTypeSchema } from "./media.ts";
 
+const MAX_FUTURE_WATCHED_AT_SKEW_MS = 5 * 60 * 1000;
+
+function isNotFutureWatchedAt(value: string | null | undefined): boolean {
+  if (!value) return true;
+  return new Date(value).getTime() <= Date.now() + MAX_FUTURE_WATCHED_AT_SKEW_MS;
+}
+
 /**
  * Strictly excludes `userId` — ownership is derived exclusively from the authenticated session.
  */
@@ -14,6 +21,7 @@ export const logActivitySchema = z
       .datetime({ offset: true })
       .nullable()
       .optional()
+      .refine(isNotFutureWatchedAt, { message: "watchedAt cannot be in the future" })
       .transform((value) => (value === undefined ? new Date().toISOString() : value)),
     dateUnknown: z.boolean().optional(),
     watchedTimeKnown: z.boolean().optional(),
@@ -35,7 +43,12 @@ export type BatchLogActivityInput = z.input<typeof batchLogActivitySchema>;
 
 export const updateActivitySchema = z
   .object({
-    watchedAt: z.string().datetime({ offset: true }).nullable().optional(),
+    watchedAt: z
+      .string()
+      .datetime({ offset: true })
+      .nullable()
+      .optional()
+      .refine(isNotFutureWatchedAt, { message: "watchedAt cannot be in the future" }),
     watchedTimeKnown: z.boolean().optional(),
     isRewatch: z.boolean().optional(),
     source: z.string().trim().min(1).max(120).nullable().optional(),
