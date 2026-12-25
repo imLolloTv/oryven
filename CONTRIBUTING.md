@@ -38,4 +38,4 @@ bun run build
 - Target the **`develop`** branch (CI requires passing `Lint, Typecheck, Migrations, RLS & Tests, Build` — including empty-database migration verification — and `Playwright E2E (Web)`).
 - Keep PRs focused on a single concern.
 - Add or update Vitest / Playwright tests for behavioral changes.
-- Update relevant documentation in `docs/` (and [`imLolloTv/oryven-docs`](https://github.com/imLolloTv/oryven-docs) for user-facing changes) when modifying contracts, schema, or environment variables.
+- Update relevant documentation in `docs/` (and [`nloreee/oryven-docs`](https://github.com/nloreee/oryven-docs) for user-facing changes) when modifying contracts, schema, or environment variables.

@@ -29,7 +29,7 @@ services:
         max-file: "5"
 
   oryven_migrate:
-    image: ghcr.io/imlollotv/oryven-api:${ORYVEN_VERSION:-1.0.0}
+    image: ghcr.io/nloreee/oryven-api:${ORYVEN_VERSION:-1.0.0}
     container_name: oryven_migrate
     restart: "no"
     depends_on:
@@ -50,7 +50,7 @@ services:
         max-file: "5"
 
   oryven_api:
-    image: ghcr.io/imlollotv/oryven-api:${ORYVEN_VERSION:-1.0.0}
+    image: ghcr.io/nloreee/oryven-api:${ORYVEN_VERSION:-1.0.0}
     container_name: oryven_api
     restart: unless-stopped
     depends_on:
@@ -112,7 +112,7 @@ services:
         max-file: "5"
 
   oryven_worker:
-    image: ghcr.io/imlollotv/oryven-worker:${ORYVEN_VERSION:-1.0.0}
+    image: ghcr.io/nloreee/oryven-worker:${ORYVEN_VERSION:-1.0.0}
     container_name: oryven_worker
     restart: unless-stopped
     depends_on:
@@ -153,7 +153,7 @@ services:
         max-file: "5"
 
   oryven_web:
-    image: ghcr.io/imlollotv/oryven-web:${ORYVEN_VERSION:-1.0.0}
+    image: ghcr.io/nloreee/oryven-web:${ORYVEN_VERSION:-1.0.0}
     container_name: oryven_web
     restart: unless-stopped
     depends_on:
