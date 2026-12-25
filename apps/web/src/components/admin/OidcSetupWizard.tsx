@@ -11,14 +11,16 @@ import {
 } from "@oryven/ui";
 import { AlertCircle, Check, CheckCircle2, Copy, KeyRound, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { type TranslationKey, useI18n } from "../../i18n/I18nContext.tsx";
 
 interface ProviderPreset {
   id: string;
   name: string;
+  nameKey?: TranslationKey;
   issuerExample: string;
   scopes: string;
   supportsPublicClient: boolean;
-  steps: string[];
+  stepKeys: readonly TranslationKey[];
 }
 
 const DEFAULT_PRESET: ProviderPreset = {
@@ -27,10 +29,10 @@ const DEFAULT_PRESET: ProviderPreset = {
   issuerExample: "https://auth.example.com/application/o/oryven/",
   scopes: "openid profile email",
   supportsPublicClient: true,
-  steps: [
-    "Create an OAuth2/OpenID Provider + Application in Authentik.",
-    "Set Client Type to Confidential (recommended) or Public with PKCE S256.",
-    "Add the Redirect URI shown below to Strict Redirect URIs.",
+  stepKeys: [
+    "admin.oidcPresetAuthentikStep1",
+    "admin.oidcPresetAuthentikStep2",
+    "admin.oidcPresetAuthentikStep3",
   ],
 };
 
@@ -42,10 +44,10 @@ const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     issuerExample: "https://auth.example.com",
     scopes: "openid profile email",
     supportsPublicClient: false,
-    steps: [
-      "Add an OIDC client entry under identity_providers.oidc.clients in configuration.yml.",
-      "Enable PKCE (require_pkce: true, pkce_challenge_method: S256).",
-      "Register the Redirect URI below under redirect_uris.",
+    stepKeys: [
+      "admin.oidcPresetAutheliaStep1",
+      "admin.oidcPresetAutheliaStep2",
+      "admin.oidcPresetAutheliaStep3",
     ],
   },
   {
@@ -54,10 +56,10 @@ const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     issuerExample: "https://id.example.com",
     scopes: "openid profile email",
     supportsPublicClient: true,
-    steps: [
-      "Create a new OIDC Client in Pocket ID.",
-      "Add the Redirect URI below as a Callback URL.",
-      "Enable PKCE (public client) or copy the generated Client Secret.",
+    stepKeys: [
+      "admin.oidcPresetPocketIdStep1",
+      "admin.oidcPresetPocketIdStep2",
+      "admin.oidcPresetPocketIdStep3",
     ],
   },
   {
@@ -66,10 +68,10 @@ const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     issuerExample: "https://sso.example.com/realms/main",
     scopes: "openid profile email",
     supportsPublicClient: true,
-    steps: [
-      "Create a new OpenID Connect client inside your Keycloak realm.",
-      "Enable Standard Flow and set PKCE Code Challenge Method to S256.",
-      "Add the Redirect URI below under Valid redirect URIs.",
+    stepKeys: [
+      "admin.oidcPresetKeycloakStep1",
+      "admin.oidcPresetKeycloakStep2",
+      "admin.oidcPresetKeycloakStep3",
     ],
   },
   {
@@ -78,22 +80,23 @@ const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     issuerExample: "https://accounts.google.com",
     scopes: "openid profile email",
     supportsPublicClient: false,
-    steps: [
-      "Create an OAuth 2.0 Web Application credential in Google Cloud Console.",
-      "Add the Redirect URI below under Authorized redirect URIs.",
-      "Copy both Client ID and Client Secret.",
+    stepKeys: [
+      "admin.oidcPresetGoogleStep1",
+      "admin.oidcPresetGoogleStep2",
+      "admin.oidcPresetGoogleStep3",
     ],
   },
   {
     id: "custom",
     name: "Custom OIDC",
+    nameKey: "admin.oidcPresetCustomName",
     issuerExample: "https://idp.example.com",
     scopes: "openid profile email",
     supportsPublicClient: true,
-    steps: [
-      "Ensure your IdP exposes /.well-known/openid-configuration over HTTPS.",
-      "Enable Authorization Code flow with PKCE S256.",
-      "Register the Redirect URI below.",
+    stepKeys: [
+      "admin.oidcPresetCustomStep1",
+      "admin.oidcPresetCustomStep2",
+      "admin.oidcPresetCustomStep3",
     ],
   },
 ];
@@ -111,6 +114,7 @@ interface DiscoveryResult {
 }
 
 export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled?: boolean }) {
+  const { t } = useI18n();
   const { notify } = useToast();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [presetId, setPresetId] = useState<string>("authentik");
@@ -137,16 +141,16 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
     try {
       await navigator.clipboard.writeText(value);
       setCopiedField(label);
-      notify(`Copied ${label}.`, "success");
+      notify(t("admin.oidcCopiedFieldToast", { label }), "success");
       window.setTimeout(() => setCopiedField(null), 2000);
     } catch {
-      notify("Clipboard unavailable in this browser context.", "error");
+      notify(t("admin.oidcClipboardUnavailable"), "error");
     }
   };
 
   const handleTestDiscovery = async () => {
     if (!issuerUrl.trim()) {
-      notify("Enter your OIDC Issuer URL first.", "error");
+      notify(t("admin.oidcEnterIssuerFirst"), "error");
       return;
     }
     setTesting(true);
@@ -168,7 +172,7 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
         const msg =
           json.error && typeof json.error === "object" && json.error.message
             ? json.error.message
-            : "Discovery test failed.";
+            : t("admin.oidcDiscoveryFailed");
         notify(msg, "error");
         return;
       }
@@ -178,9 +182,9 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
       };
       setProbe(normalizedProbe);
       if (normalizedProbe.ok) {
-        notify("OIDC discovery verified successfully!", "success");
+        notify(t("admin.oidcDiscoveryVerifiedToast"), "success");
       } else {
-        notify(normalizedProbe.error ?? "OIDC discovery check reported an issue.", "error");
+        notify(normalizedProbe.error ?? t("admin.oidcDiscoveryIssue"), "error");
       }
     } finally {
       setTesting(false);
@@ -194,15 +198,14 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
           <div>
             <CardTitle className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-accent" />
-              Guided OIDC Configuration Wizard
+              {t("admin.oidcWizardTitle")}
             </CardTitle>
-            <CardDescription>
-              Step-by-step setup, live discovery verification, and environment generator for Single
-              Sign-On.
-            </CardDescription>
+            <CardDescription>{t("admin.oidcWizardDesc")}</CardDescription>
           </div>
           <Badge variant={oidcCurrentlyEnabled ? "success" : "neutral"}>
-            {oidcCurrentlyEnabled ? "OIDC Active" : "OIDC Not Configured"}
+            {oidcCurrentlyEnabled
+              ? t("admin.oidcStatusActive")
+              : t("admin.oidcStatusNotConfigured")}
           </Badge>
         </div>
       </CardHeader>
@@ -211,9 +214,9 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
         {/* Stepper */}
         <div className="grid grid-cols-3 gap-2">
           {[
-            { num: 1 as const, label: "1. Provider" },
-            { num: 2 as const, label: "2. Test Discovery" },
-            { num: 3 as const, label: "3. Apply Config" },
+            { num: 1 as const, label: t("admin.oidcStep1") },
+            { num: 2 as const, label: t("admin.oidcStep2") },
+            { num: 3 as const, label: t("admin.oidcStep3") },
           ].map((item) => (
             <button
               key={item.num}
@@ -244,21 +247,25 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
                     setScopes(p.scopes);
                   }}
                 >
-                  {p.name}
+                  {p.nameKey ? t(p.nameKey) : p.name}
                 </Button>
               ))}
             </div>
 
             <div className="space-y-2 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-4 text-xs">
-              <p className="font-semibold text-ink">{preset.name} setup checklist</p>
+              <p className="font-semibold text-ink">
+                {t("admin.oidcSetupChecklist", {
+                  provider: preset.nameKey ? t(preset.nameKey) : preset.name,
+                })}
+              </p>
               <ol className="list-inside list-decimal space-y-1 text-ink-subtle">
-                {preset.steps.map((s) => (
-                  <li key={s}>{s}</li>
+                {preset.stepKeys.map((sk) => (
+                  <li key={sk}>{t(sk)}</li>
                 ))}
               </ol>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/[0.08] bg-surface px-3 py-2">
                 <div className="min-w-0">
-                  <span className="text-ink-muted">Redirect URI: </span>
+                  <span className="text-ink-muted">{t("admin.oidcRedirectUriLabel")} </span>
                   <code className="font-mono text-ink">{redirectUri}</code>
                 </div>
                 <Button
@@ -272,14 +279,14 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
                   ) : (
                     <Copy className="h-3.5 w-3.5" />
                   )}
-                  Copy
+                  {t("common.copy")}
                 </Button>
               </div>
             </div>
 
             <div className="flex justify-end">
               <Button type="button" size="sm" onClick={() => setStep(2)}>
-                Next: Enter credentials &amp; test
+                {t("admin.oidcNextCredentials")}
               </Button>
             </div>
           </div>
@@ -293,7 +300,7 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
                   htmlFor="oidc-wizard-issuer"
                   className="block text-xs font-medium text-ink-subtle"
                 >
-                  OIDC Issuer URL
+                  {t("admin.oidcIssuerUrlLabel")}
                 </label>
                 <Input
                   id="oidc-wizard-issuer"
@@ -308,7 +315,7 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
                   htmlFor="oidc-wizard-client-id"
                   className="block text-xs font-medium text-ink-subtle"
                 >
-                  Client ID
+                  {t("admin.oidcClientIdLabel")}
                 </label>
                 <Input
                   id="oidc-wizard-client-id"
@@ -323,15 +330,17 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
                   htmlFor="oidc-wizard-secret"
                   className="block text-xs font-medium text-ink-subtle"
                 >
-                  Client Secret{" "}
-                  {preset.supportsPublicClient ? "(optional for PKCE public)" : "(required)"}
+                  {t("admin.oidcClientSecretLabel")}{" "}
+                  {preset.supportsPublicClient
+                    ? t("admin.oidcSecretOptionalPkce")
+                    : t("auth.requiredSuffix")}
                 </label>
                 <Input
                   id="oidc-wizard-secret"
                   type="password"
                   value={clientSecret}
                   onChange={(e) => setClientSecret(e.target.value)}
-                  placeholder="Optional if public PKCE client"
+                  placeholder={t("admin.oidcSecretPlaceholder")}
                 />
               </div>
             </div>
@@ -345,10 +354,10 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
                 onClick={() => void handleTestDiscovery()}
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                {testing ? "Testing discovery…" : "Test OIDC Discovery"}
+                {testing ? t("admin.oidcTestingDiscovery") : t("admin.oidcTestDiscoveryBtn")}
               </Button>
               <Button type="button" size="sm" onClick={() => setStep(3)}>
-                Next: Generate .env snippet
+                {t("admin.oidcNextSnippet")}
               </Button>
             </div>
 
@@ -368,18 +377,22 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
                     <AlertCircle className="h-4 w-4 text-state-crimson-soft" />
                   )}
                   {probe.ok
-                    ? `Discovery verified · Auth method: ${probe.recommendedClientAuthMethod}`
-                    : (probe.error ?? "Discovery check failed")}
+                    ? t("admin.oidcDiscoveryVerifiedMeta", {
+                        method: probe.recommendedClientAuthMethod ?? "",
+                      })
+                    : (probe.error ?? t("admin.oidcDiscoveryFailed"))}
                 </div>
                 {probe.ok && (
                   <p className="text-ink-subtle">
-                    Issuer: <code>{probe.issuer}</code> · PKCE S256:{" "}
-                    {probe.pkceS256Supported ? "Supported" : "Not advertised"}
+                    {t("admin.oidcIssuerPrefix")} <code>{probe.issuer}</code> · PKCE S256:{" "}
+                    {probe.pkceS256Supported
+                      ? t("admin.oidcPkceSupported")
+                      : t("admin.oidcPkceNotAdvertised")}
                   </p>
                 )}
                 {probe.warnings.map((w) => (
                   <p key={w} className="text-state-amber">
-                    Warning: {w}
+                    {t("admin.oidcWarningPrefix")} {w}
                   </p>
                 ))}
               </div>
@@ -390,8 +403,9 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
         {step === 3 && (
           <div className="space-y-4">
             <p className="text-xs text-ink-secondary">
-              Add these environment variables to your Oryven API container (<code>.env</code> or{" "}
-              <code>docker-compose.yml</code>) and restart the API service:
+              {t("admin.oidcEnvInstructionsPrefix")}
+              <code>.env</code> {t("admin.oidcEnvInstructionsOr")} <code>docker-compose.yml</code>
+              {t("admin.oidcEnvInstructionsSuffix")}
             </p>
 
             <pre className="overflow-x-auto rounded-xl border border-ink/[0.1] bg-canvas-subtle p-4 font-mono text-xs text-ink">
@@ -400,19 +414,19 @@ export function OidcSetupWizard({ oidcCurrentlyEnabled }: { oidcCurrentlyEnabled
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Button type="button" size="sm" variant="ghost" onClick={() => setStep(2)}>
-                Back to test
+                {t("admin.oidcBackToTest")}
               </Button>
               <Button
                 type="button"
                 size="sm"
-                onClick={() => void copyText(envSnippet, "OIDC .env snippet")}
+                onClick={() => void copyText(envSnippet, t("admin.oidcSnippetLabel"))}
               >
-                {copiedField === "OIDC .env snippet" ? (
+                {copiedField === t("admin.oidcSnippetLabel") ? (
                   <Check className="h-3.5 w-3.5 text-state-emerald" />
                 ) : (
                   <Copy className="h-3.5 w-3.5" />
                 )}
-                Copy .env snippet
+                {t("admin.oidcCopySnippetBtn")}
               </Button>
             </div>
           </div>

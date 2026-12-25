@@ -97,13 +97,13 @@ export function AdminEmailAndNotificationsCard() {
           ...(relayApiKeyInput ? { relayApiKey: relayApiKeyInput } : {}),
         }),
       });
-      if (!res.ok) throw new Error("Failed to save email settings");
+      if (!res.ok) throw new Error(t("admin.emailSaveFailed"));
       setSmtpPasswordInput("");
       setRelayApiKeyInput("");
       notify(t("admin.emailSavedToast"), "success");
       await loadAll();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to save email settings.", "error");
+      notify(err instanceof Error ? err.message : t("admin.emailSaveFailed"), "error");
     } finally {
       setSavingEmail(false);
     }
@@ -255,7 +255,7 @@ export function AdminEmailAndNotificationsCard() {
                   value={emailCfg.relayUrl ?? ""}
                   onChange={(e) => setEmailCfg({ ...emailCfg, relayUrl: e.target.value })}
                   placeholder="https://relay.example.com/send"
-                  aria-label="Relay URL"
+                  aria-label={t("admin.emailRelayUrlAria")}
                 />
                 <Input
                   type="password"
@@ -295,7 +295,7 @@ export function AdminEmailAndNotificationsCard() {
               </Button>
               {emailCfg.lastTestStatus && (
                 <Badge variant={emailCfg.lastTestStatus === "ok" ? "success" : "danger"}>
-                  Last test: {emailCfg.lastTestStatus}
+                  {t("admin.emailLastTest", { status: emailCfg.lastTestStatus })}
                 </Badge>
               )}
             </div>

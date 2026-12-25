@@ -176,11 +176,12 @@ function NotFoundView() {
 }
 
 function AppRoutes() {
+  const { t } = useI18n();
   return (
     <Suspense
       fallback={
         <div className="flex min-h-dvh items-center justify-center bg-canvas text-sm text-ink-secondary">
-          Loading Oryven…
+          {t("app.loading")}
         </div>
       }
     >
@@ -394,6 +395,18 @@ function ScrollToTop() {
   return null;
 }
 
+function AppErrorBoundary({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <SectionErrorBoundary
+      title={t("errorBoundary.pageTitle")}
+      description={t("errorBoundary.pageDescription")}
+    >
+      {children}
+    </SectionErrorBoundary>
+  );
+}
+
 export function App() {
   return (
     <I18nProvider>
@@ -404,12 +417,9 @@ export function App() {
         <ToastProvider>
           <AuthProvider>
             <RealtimeProvider>
-              <SectionErrorBoundary
-                title="Unable to render page"
-                description="An unexpected error occurred. Try reloading or returning to Home."
-              >
+              <AppErrorBoundary>
                 <AppRoutes />
-              </SectionErrorBoundary>
+              </AppErrorBoundary>
             </RealtimeProvider>
           </AuthProvider>
         </ToastProvider>

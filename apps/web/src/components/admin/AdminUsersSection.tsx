@@ -96,12 +96,12 @@ export function AdminUsersSection() {
           markSessionExpired();
           return;
         }
-        notify(err instanceof Error ? err.message : "Failed to load users.", "error");
+        notify(err instanceof Error ? err.message : t("admin.usersLoadFailed"), "error");
       } finally {
         setLoadingUsers(false);
       }
     },
-    [page, searchQuery, roleFilter, statusFilter, sortBy, markSessionExpired, notify],
+    [page, searchQuery, roleFilter, statusFilter, sortBy, markSessionExpired, notify, t],
   );
 
   const loadRegistration = useCallback(async () => {
@@ -140,7 +140,7 @@ export function AdminUsersSection() {
       notify(successMsg, "success");
       await loadUsers(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to update user.", "error");
+      notify(err instanceof Error ? err.message : t("admin.usersUpdateFailed"), "error");
     } finally {
       setUpdatingUserId(null);
     }
@@ -151,14 +151,14 @@ export function AdminUsersSection() {
     setDeleting(true);
     try {
       await apiClient.deleteAdminUser(deleteTarget.id);
-      notify(`Deleted account @${deleteTarget.username}.`, "info");
+      notify(t("admin.usersDeletedToast", { username: deleteTarget.username }), "info");
       if (managedUserId === deleteTarget.id) {
         setManagedUserId(null);
       }
       setDeleteTarget(null);
       await loadUsers(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to delete user.", "error");
+      notify(err instanceof Error ? err.message : t("admin.usersDeleteFailed"), "error");
     } finally {
       setDeleting(false);
     }
@@ -169,9 +169,9 @@ export function AdminUsersSection() {
     try {
       const updated = await apiClient.updateAdminRegistrationSettings({ registrationMode: mode });
       setRegMode(updated.registrationMode);
-      notify(`Registration policy updated to ${updated.registrationMode}.`, "success");
+      notify(t("admin.usersPolicyUpdatedToast", { mode: updated.registrationMode }), "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to update policy.", "error");
+      notify(err instanceof Error ? err.message : t("admin.usersPolicyUpdateFailed"), "error");
     } finally {
       setSavingRegMode(false);
     }
@@ -251,7 +251,7 @@ export function AdminUsersSection() {
       setInviteEmail("");
       await loadRegistration();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to create invite.", "error");
+      notify(err instanceof Error ? err.message : t("admin.usersInviteCreateFailed"), "error");
     } finally {
       setCreatingInvite(false);
     }
@@ -263,7 +263,7 @@ export function AdminUsersSection() {
       notify(t("admin.inviteRevokedToast"), "info");
       await loadRegistration();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to revoke invite.", "error");
+      notify(err instanceof Error ? err.message : t("admin.usersInviteRevokeFailed"), "error");
     }
   };
 
@@ -276,7 +276,7 @@ export function AdminUsersSection() {
       setDeleteInviteTarget(null);
       await loadRegistration();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to delete invite.", "error");
+      notify(err instanceof Error ? err.message : t("admin.usersInviteDeleteFailed"), "error");
     } finally {
       setDeletingInvite(false);
     }
@@ -360,7 +360,7 @@ export function AdminUsersSection() {
             >
               <option value="newest">{t("admin.usersSortNewest")}</option>
               <option value="oldest">{t("admin.usersSortOldest")}</option>
-              <option value="username_asc">Username (A–Z)</option>
+              <option value="username_asc">{t("admin.usersSortUsernameAsc")}</option>
             </Select>
           </div>
 
@@ -442,7 +442,7 @@ export function AdminUsersSection() {
                           )}
                         </td>
                         <td className="px-4 py-3 text-ink-secondary tabular-nums">
-                          {new Date(member.createdAt).toLocaleDateString()}
+                          {new Date(member.createdAt).toLocaleDateString(locale)}
                         </td>
                         <td className="px-4 py-3 text-right">
                           {isOwner ? (
@@ -506,11 +506,9 @@ export function AdminUsersSection() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Link2 className="h-4 w-4 text-accent" />
-            Registration Policy &amp; Invites
+            {t("admin.usersRegPolicyCardTitle")}
           </CardTitle>
-          <CardDescription>
-            Control how new members join this instance and manage invitation links.
-          </CardDescription>
+          <CardDescription>{t("admin.usersRegPolicyCardDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -575,11 +573,11 @@ export function AdminUsersSection() {
                 variant="secondary"
                 onClick={() => {
                   void navigator.clipboard.writeText(latestInviteUrl);
-                  notify("Invite link copied.", "success");
+                  notify(t("admin.usersInviteLinkCopied"), "success");
                 }}
               >
                 <Copy className="h-3.5 w-3.5" />
-                Copy link
+                {t("common.copyLink")}
               </Button>
             </div>
           )}
@@ -615,10 +613,15 @@ export function AdminUsersSection() {
                     className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs"
                   >
                     <div className="space-y-0.5">
-                      <div className="font-medium text-ink">{inv.label || "Untitled invite"}</div>
+                      <div className="font-medium text-ink">
+                        {inv.label || t("admin.usersUntitledInvite")}
+                      </div>
                       <div className="text-[11px] text-ink-secondary tabular-nums">
-                        Uses: {inv.useCount} / {inv.maxUses} · Created{" "}
-                        {new Date(inv.createdAt).toLocaleDateString()}
+                        {t("admin.usersInviteUsesCreated", {
+                          used: inv.useCount,
+                          max: inv.maxUses,
+                          date: new Date(inv.createdAt).toLocaleDateString(locale),
+                        })}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -696,7 +699,8 @@ export function AdminUsersSection() {
                     {managed.email ? ` · ${managed.email}` : ""}
                   </div>
                   <div className="text-[11px] text-ink-muted tabular-nums">
-                    {t("admin.usersColJoined")}: {new Date(managed.createdAt).toLocaleDateString()}
+                    {t("admin.usersColJoined")}:{" "}
+                    {new Date(managed.createdAt).toLocaleDateString(locale)}
                   </div>
                 </div>
               </div>
@@ -915,7 +919,7 @@ export function AdminUsersSection() {
             disabled={deletingInvite}
             onClick={() => void handleConfirmDeleteInvite()}
           >
-            {deletingInvite ? "Deleting…" : t("admin.inviteDeleteBtn")}
+            {deletingInvite ? t("common.deleting") : t("admin.inviteDeleteBtn")}
           </Button>
         </div>
       </Dialog>

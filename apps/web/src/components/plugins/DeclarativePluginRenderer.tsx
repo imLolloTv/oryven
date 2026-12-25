@@ -211,11 +211,11 @@ export function DeclarativePluginRenderer({
         });
         const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
         if (!res.ok) {
-          throw new Error(body.error?.message ?? "Failed to save plugin configuration");
+          throw new Error(body.error?.message ?? t("plugins.configSaveFailed"));
         }
-        notify(action.successMessage ?? "Configuration saved", "success");
+        notify(action.successMessage ?? t("plugins.configSavedToast"), "success");
       } catch (err) {
-        notify(err instanceof Error ? err.message : "Failed to save configuration", "error");
+        notify(err instanceof Error ? err.message : t("plugins.configSaveFailed"), "error");
       } finally {
         setBusyAction(null);
       }
@@ -248,12 +248,12 @@ export function DeclarativePluginRenderer({
         if (!res.ok) {
           throw new Error(body.error?.message ?? `Plugin action failed (HTTP ${res.status})`);
         }
-        notify(action.successMessage ?? body.message ?? "Done", "success");
+        notify(action.successMessage ?? body.message ?? t("plugins.actionDone"), "success");
         if (action.refreshData) {
           await loadData();
         }
       } catch (err) {
-        notify(err instanceof Error ? err.message : "Plugin action failed", "error");
+        notify(err instanceof Error ? err.message : t("plugins.actionFailed"), "error");
       } finally {
         setBusyAction(null);
       }
@@ -457,7 +457,7 @@ export function DeclarativePluginRenderer({
                   ) : (
                     <Copy aria-hidden="true" className="h-3.5 w-3.5" />
                   )}
-                  {isCopied ? "Copied" : "Copy"}
+                  {isCopied ? t("common.copied") : t("common.copy")}
                 </Button>
               )}
             </div>
@@ -639,7 +639,7 @@ export function DeclarativePluginRenderer({
         if (items.length === 0) {
           return (
             <p key={keyPath} className="text-xs text-ink-muted">
-              {node.emptyText ?? "No items."}
+              {node.emptyText ?? t("plugins.emptyItemsFallback")}
             </p>
           );
         }
@@ -681,7 +681,7 @@ export function DeclarativePluginRenderer({
         if (items.length === 0) {
           return (
             <p key={keyPath} className="text-xs text-ink-muted">
-              {node.emptyText ?? "No rows."}
+              {node.emptyText ?? t("plugins.emptyRowsFallback")}
             </p>
           );
         }

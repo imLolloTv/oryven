@@ -58,7 +58,7 @@ export function MobileNavigation({
   onOpenQuickAdd,
 }: MobileNavigationProps) {
   const location = useLocation();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [mobileHeaderCompact, setMobileHeaderCompact] = useState(false);
   const moreSheetRef = useRef<HTMLDivElement>(null);
@@ -161,7 +161,7 @@ export function MobileNavigation({
           {mobileHeaderCompact && (
             <m.button
               type="button"
-              aria-label={locale === "it" ? "Torna in cima" : "Back to top"}
+              aria-label={t("nav.backToTopAria")}
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
               initial={{ opacity: 0, y: -18, scale: 0.92 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -184,7 +184,7 @@ export function MobileNavigation({
 
       {/* Mobile & PWA Modern Floating Split Dock (3 core tabs + detached menu orb) */}
       <nav
-        aria-label="Primary mobile navigation"
+        aria-label={t("nav.mobileNavAria")}
         className="bottom-dock-offset pointer-events-none fixed inset-x-0 z-40 flex items-center justify-center gap-2.5 px-4 lg:hidden"
       >
         <div className="oryven-dock pointer-events-auto relative grid max-w-[310px] flex-1 grid-cols-3 items-center rounded-full p-1.5">
@@ -380,7 +380,7 @@ export function MobileNavigation({
                     <div className="mt-2.5">
                       <div className="text-sm font-semibold text-ink">{t("nav.statistics")}</div>
                       <div className="mt-0.5 text-[11px] text-ink-secondary">
-                        {locale === "it" ? "Ore, streak e obiettivi" : "Hours, streaks & goals"}
+                        {t("nav.statisticsHint")}
                       </div>
                     </div>
                   </Link>
@@ -405,7 +405,7 @@ export function MobileNavigation({
                     <div className="mt-2.5">
                       <div className="text-sm font-semibold text-ink">{t("nav.calendar")}</div>
                       <div className="mt-0.5 text-[11px] text-ink-secondary">
-                        {locale === "it" ? "Prossime uscite" : "Upcoming"}
+                        {t("nav.calendarHint")}
                       </div>
                     </div>
                   </Link>

@@ -181,12 +181,12 @@ export function OverviewPage() {
           markSessionExpired();
           return;
         }
-        setHomeError(err instanceof Error ? err.message : "Failed to load your dashboard.");
+        setHomeError(err instanceof Error ? err.message : t("home.dashboardLoadFailed"));
       } finally {
         setLoading(false);
       }
     },
-    [markSessionExpired],
+    [markSessionExpired, t],
   );
 
   const loadTrending = useCallback(async () => {
@@ -351,7 +351,7 @@ export function OverviewPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to log episode watch.", "error");
+      notify(err instanceof Error ? err.message : t("detail.logEpisodeFailed"), "error");
     } finally {
       setLoggingNextUpId(null);
     }
@@ -384,7 +384,7 @@ export function OverviewPage() {
             void apiClient
               .updateLibraryEntry(entry.id, { inWatchlist: !entry.inWatchlist })
               .then(() => loadHome(true))
-              .then(() => notify(`${title} updated.`, "success"))
+              .then(() => notify(t("home.titleUpdatedToast", { title }), "success"))
               .catch(() => {});
           },
         },
@@ -396,7 +396,7 @@ export function OverviewPage() {
             void apiClient
               .updateLibraryEntry(entry.id, { status: "completed", inWatchlist: false })
               .then(() => loadHome(true))
-              .then(() => notify(`${title} marked completed.`, "success"))
+              .then(() => notify(t("home.titleMarkedCompletedToast", { title }), "success"))
               .catch(() => {});
           },
         },

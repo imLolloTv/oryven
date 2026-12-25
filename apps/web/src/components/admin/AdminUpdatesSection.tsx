@@ -269,20 +269,20 @@ export function AdminUpdatesSection() {
         method: "POST",
         credentials: "include",
       });
-      if (!res.ok) throw new Error("Failed to check for updates");
+      if (!res.ok) throw new Error(t("admin.updatesCheckFailed"));
       const data = (await res.json()) as {
         updateAvailable: boolean;
         latestVersion: string | null;
       };
       notify(
         data.updateAvailable && data.latestVersion
-          ? `New version v${data.latestVersion} available`
-          : "Oryven is up to date",
+          ? t("admin.updatesNewVersionAvailable", { version: data.latestVersion })
+          : t("admin.updatesUpToDateToast"),
         data.updateAvailable ? "info" : "success",
       );
       await loadStatus();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Update check failed", "error");
+      notify(err instanceof Error ? err.message : t("admin.updatesCheckFailed"), "error");
     } finally {
       setChecking(false);
     }
@@ -304,11 +304,11 @@ export function AdminUpdatesSection() {
           autoUpdateWindowEnd: Number(windowEnd),
         }),
       });
-      if (!res.ok) throw new Error("Failed to save update settings");
+      if (!res.ok) throw new Error(t("admin.updatesSaveFailed"));
       notify(t("admin.updatesSavedToast"), "success");
       await loadStatus();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to save settings", "error");
+      notify(err instanceof Error ? err.message : t("admin.updatesSaveFailed"), "error");
     } finally {
       setSaving(false);
     }
@@ -318,9 +318,7 @@ export function AdminUpdatesSection() {
     if (!status?.latestVersion) return;
     if (
       status.latestIsBreaking &&
-      !window.confirm(
-        `v${status.latestVersion} includes breaking changes or a major version bump. Have you backed up your database and reviewed the changelog?`,
-      )
+      !window.confirm(t("admin.updatesBreakingConfirm", { version: status.latestVersion }))
     ) {
       return;
     }
@@ -337,12 +335,12 @@ export function AdminUpdatesSection() {
         error?: { message?: string };
       };
       if (!res.ok) {
-        throw new Error(body.error?.message ?? "Failed to trigger update");
+        throw new Error(body.error?.message ?? t("admin.updatesTriggerFailed"));
       }
-      notify(body.message ?? "Update triggered", "success");
+      notify(body.message ?? t("admin.updatesTriggeredToast"), "success");
       await loadStatus();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Update trigger failed", "error");
+      notify(err instanceof Error ? err.message : t("admin.updatesTriggerFailed"), "error");
     } finally {
       setTriggering(false);
     }

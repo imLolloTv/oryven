@@ -1,4 +1,13 @@
 import type { LibraryStatus, MediaType } from "@oryven/shared";
+import type { TranslationKey } from "../i18n/I18nContext.tsx";
+
+export const LIBRARY_STATUS_I18N_KEY: Record<LibraryStatus, TranslationKey> = {
+  planned: "common.planned",
+  in_progress: "common.inProgress",
+  completed: "common.completed",
+  paused: "common.onHold",
+  dropped: "common.dropped",
+};
 
 export function formatEpisodeCode(seasonNumber: number, episodeNumber: number): string {
   return `S${String(seasonNumber).padStart(2, "0")}E${String(episodeNumber).padStart(2, "0")}`;

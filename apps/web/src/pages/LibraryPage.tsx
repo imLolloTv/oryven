@@ -62,6 +62,7 @@ import { apiClient } from "../lib/api.ts";
 import {
   formatReleaseYear,
   formatRuntime,
+  LIBRARY_STATUS_I18N_KEY,
   LIBRARY_STATUS_OPTIONS,
   mediaDetailPath,
   normalizeDisplayMediaType,
@@ -404,7 +405,12 @@ export function LibraryPage() {
   const handleQuickRemove = async (entry: LibraryEntry) => {
     try {
       await apiClient.deleteLibraryEntry(entry.id);
-      notify(`Removed "${entry.mediaItem?.title ?? "title"}" from library.`, "info");
+      notify(
+        t("library.removedTitleToast", {
+          title: entry.mediaItem?.title ?? t("library.thisTitle"),
+        }),
+        "info",
+      );
       await fetchLibrary(true);
     } catch (err) {
       notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
@@ -418,7 +424,13 @@ export function LibraryPage() {
       await Promise.all(
         Array.from(selectedIds).map((id) => apiClient.updateLibraryEntry(id, { status })),
       );
-      notify(`Updated ${selectedIds.size} item(s) to "${status.replace("_", " ")}".`, "success");
+      notify(
+        t("library.batchUpdatedStatusToast", {
+          count: selectedIds.size,
+          status: t(LIBRARY_STATUS_I18N_KEY[status]),
+        }),
+        "success",
+      );
       clearSelection();
       await fetchLibrary(true);
     } catch (err) {
@@ -438,7 +450,7 @@ export function LibraryPage() {
           apiClient.addCollectionItem(collectionId, { mediaItemId: item.mediaItemId }),
         ),
       );
-      notify(`Added ${targets.length} item(s) to collection.`, "success");
+      notify(t("library.batchAddedCollectionToast", { count: targets.length }), "success");
       setBatchCollectionId("");
       clearSelection();
     } catch (err) {
@@ -453,7 +465,7 @@ export function LibraryPage() {
     setBatchBusy(true);
     try {
       await Promise.all(Array.from(selectedIds).map((id) => apiClient.deleteLibraryEntry(id)));
-      notify(`Removed ${selectedIds.size} item(s) from library.`, "info");
+      notify(t("library.batchRemovedLibraryToast", { count: selectedIds.size }), "info");
       clearSelection();
       await fetchLibrary(true);
     } catch (err) {
@@ -519,7 +531,7 @@ export function LibraryPage() {
         separatorBefore: true,
         onSelect: () => {
           void navigator.clipboard.writeText(`${window.location.origin}${href}`);
-          notify("Link copied to clipboard.", "success");
+          notify(t("common.linkCopied"), "success");
         },
       },
       {
@@ -683,7 +695,7 @@ export function LibraryPage() {
               <option value="">{t("library.setStatusPlaceholder")}</option>
               {LIBRARY_STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
-                  {opt.label}
+                  {t(LIBRARY_STATUS_I18N_KEY[opt.value])}
                 </option>
               ))}
             </Select>
@@ -727,14 +739,14 @@ export function LibraryPage() {
       <div className="space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <Tabs
-            ariaLabel="Filter library by status"
+            ariaLabel={t("library.filterStatusAria")}
             items={statusTabs}
             value={statusFilter}
             onChange={(nextStatus) => updateQuery({ status: nextStatus })}
           />
 
           <Tabs
-            ariaLabel="Filter library by media type"
+            ariaLabel={t("library.filterMediaTypeAria")}
             items={mediaTypeTabs}
             value={mediaTypeFilter}
             onChange={(nextType) => updateQuery({ mediaType: nextType })}
@@ -746,7 +758,7 @@ export function LibraryPage() {
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
             <Input
               type="search"
-              aria-label="Filter library by title"
+              aria-label={t("library.filterTitleAria")}
               value={searchText}
               onChange={(e) => {
                 setSearchText(e.target.value);
@@ -934,7 +946,7 @@ export function LibraryPage() {
             )}
           >
             <Bookmark className={cn("h-4 w-4", watchlistOnly && "fill-current text-ink")} />
-            {watchlistOnly ? "Showing Watchlist only" : "Watchlist only"}
+            {watchlistOnly ? t("library.showingWatchlistOnly") : t("library.watchlistOnly")}
           </button>
 
           <div className="flex items-center justify-between gap-2 pt-2">
@@ -947,10 +959,10 @@ export function LibraryPage() {
                 if (watchlistOnly) updateQuery({ watchlist: false });
               }}
             >
-              Reset all
+              {t("library.resetAllBtn")}
             </Button>
             <Button size="md" onClick={() => setMobileFiltersOpen(false)}>
-              Apply
+              {t("library.applyBtn")}
             </Button>
           </div>
         </div>
@@ -999,7 +1011,7 @@ export function LibraryPage() {
             watchlistOnly ||
             ratingFilter !== "any" ||
             yearFilter
-              ? "Try adjusting your search or clearing active filters."
+              ? t("library.emptyFilteredDesc")
               : t("library.emptyDesc")
           }
           action={
@@ -1022,11 +1034,11 @@ export function LibraryPage() {
                   setSearchParams({}, { replace: true });
                 }}
               >
-                Clear filters
+                {t("common.clearFilters")}
               </Button>
             ) : (
               <Link to="/discover" className={buttonVariants({ size: "sm" })}>
-                Discover titles
+                {t("library.discoverTitlesBtn")}
               </Link>
             )
           }
@@ -1146,13 +1158,17 @@ export function LibraryPage() {
                         </Link>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary tabular-nums">
                           <Badge variant="neutral">
-                            {media?.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                            {media?.mediaType === "tv_show"
+                              ? t("common.tvShow")
+                              : t("common.movie")}
                           </Badge>
-                          <Badge variant="accent">{entry.status.replace("_", " ")}</Badge>
+                          <Badge variant="accent">{t(LIBRARY_STATUS_I18N_KEY[entry.status])}</Badge>
                           {formatReleaseYear(media?.releaseDate) && (
                             <span>{formatReleaseYear(media?.releaseDate)}</span>
                           )}
-                          {entry.inWatchlist && <Badge variant="info">Watchlist</Badge>}
+                          {entry.inWatchlist && (
+                            <Badge variant="info">{t("common.watchlist")}</Badge>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1179,18 +1195,18 @@ export function LibraryPage() {
             <thead>
               <tr className="border-b border-ink/[0.09] text-[11px] font-medium tracking-wider text-ink-muted uppercase">
                 {selectMode && <th className="w-10 px-3 py-3" />}
-                <th className="px-4 py-3">Title</th>
-                <th className="px-3 py-3">Type</th>
-                <th className="px-3 py-3">Year</th>
-                <th className="px-3 py-3">Status</th>
-                <th className="px-3 py-3">Rating</th>
-                <th className="px-3 py-3">Watchlist</th>
+                <th className="px-4 py-3">{t("library.colTitle")}</th>
+                <th className="px-3 py-3">{t("library.colType")}</th>
+                <th className="px-3 py-3">{t("library.colYear")}</th>
+                <th className="px-3 py-3">{t("library.colStatus")}</th>
+                <th className="px-3 py-3">{t("library.colRating")}</th>
+                <th className="px-3 py-3">{t("library.colWatchlist")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-ink/[0.06] tabular-nums">
               {filteredItems.map((entry) => {
                 const media = entry.mediaItem;
-                const title = media?.title ?? "Untitled";
+                const title = media?.title ?? t("common.untitled");
                 const selected = selectedIds.has(entry.id);
                 const href = mediaDetailPath(entry.mediaItemId, media?.mediaType);
 
@@ -1201,7 +1217,7 @@ export function LibraryPage() {
                         <Checkbox
                           size="sm"
                           checked={selected}
-                          aria-label={`Select ${title}`}
+                          aria-label={t("library.selectTitleAria", { title })}
                           onChange={() => toggleSelect(entry.id)}
                         />
                       </td>
@@ -1224,13 +1240,13 @@ export function LibraryPage() {
                       {formatReleaseYear(media?.releaseDate) ?? "—"}
                     </td>
                     <td className="px-3 py-3">
-                      <Badge variant="neutral">{entry.status.replace("_", " ")}</Badge>
+                      <Badge variant="neutral">{t(LIBRARY_STATUS_I18N_KEY[entry.status])}</Badge>
                     </td>
                     <td className="px-3 py-3 font-medium text-ink">
                       {entry.rating !== null ? `★ ${entry.rating}/10` : "—"}
                     </td>
                     <td className="px-3 py-3 text-ink-secondary">
-                      {entry.inWatchlist ? "Yes" : "—"}
+                      {entry.inWatchlist ? t("common.yes") : "—"}
                     </td>
                   </tr>
                 );

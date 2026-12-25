@@ -557,7 +557,7 @@ export function AdminPluginsSection() {
                             ghStatus.tokenStatus !== "none" && (
                               <Badge variant="danger">
                                 <AlertTriangle aria-hidden="true" className="h-2.5 w-2.5" />
-                                Session expired — reconnect
+                                {t("admin.pluginsSessionExpiredReconnect")}
                               </Badge>
                             )}
                         </div>
@@ -771,7 +771,7 @@ export function AdminPluginsSection() {
                       value={patInput}
                       onChange={(e) => setPatInput(e.target.value)}
                       placeholder={t("admin.githubPatPlaceholder")}
-                      aria-label="GitHub Personal Access Token"
+                      aria-label={t("admin.pluginsGithubPatAria")}
                       required
                     />
                     <Button type="submit" size="sm" disabled={connectingPat || !patInput.trim()}>
@@ -1028,7 +1028,7 @@ export function AdminPluginsSection() {
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <Button size="sm" variant="ghost" onClick={() => setChangelogPlugin(plugin)}>
                       <History aria-hidden="true" className="h-3.5 w-3.5" />
-                      Changelog
+                      {t("admin.pluginsChangelogBtn")}
                     </Button>
                     {isGitHub && hasUpdate && (
                       <Button
@@ -1075,13 +1075,21 @@ export function AdminPluginsSection() {
       <Dialog
         open={Boolean(changelogPlugin)}
         onClose={() => setChangelogPlugin(null)}
-        title={changelogPlugin ? `${changelogPlugin.name} — Changelog` : "Changelog"}
-        description={changelogPlugin ? `Installed version: v${changelogPlugin.version}` : undefined}
+        title={
+          changelogPlugin
+            ? t("admin.pluginsChangelogDialogTitle", { name: changelogPlugin.name })
+            : t("admin.pluginsChangelogBtn")
+        }
+        description={
+          changelogPlugin
+            ? t("admin.pluginsChangelogInstalledVersion", { version: changelogPlugin.version })
+            : undefined
+        }
       >
         {changelogPlugin && (
           <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
             {(changelogPlugin.changelog?.length ?? 0) === 0 ? (
-              <p className="text-xs text-ink-muted">No changelog was provided by this plugin.</p>
+              <p className="text-xs text-ink-muted">{t("admin.pluginsChangelogEmpty")}</p>
             ) : (
               changelogPlugin.changelog?.map((entry) => (
                 <div
@@ -1091,12 +1099,12 @@ export function AdminPluginsSection() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold text-ink">v{entry.version}</span>
                     {entry.version === changelogPlugin.version && (
-                      <Badge variant="success">Current</Badge>
+                      <Badge variant="success">{t("admin.pluginsChangelogCurrentBadge")}</Badge>
                     )}
                     {entry.date && <span className="text-[11px] text-ink-muted">{entry.date}</span>}
                   </div>
                   <p className="whitespace-pre-wrap text-xs text-ink-secondary">
-                    {entry.notes || "No release notes."}
+                    {entry.notes || t("admin.pluginsChangelogNoNotes")}
                   </p>
                 </div>
               ))
@@ -1109,7 +1117,9 @@ export function AdminPluginsSection() {
         open={Boolean(pendingUpdatePlugin)}
         onClose={() => setPendingUpdatePlugin(null)}
         title={
-          pendingUpdatePlugin ? `Update ${pendingUpdatePlugin.name}` : t("admin.pluginsUpdateNow")
+          pendingUpdatePlugin
+            ? t("admin.pluginsUpdateDialogTitle", { name: pendingUpdatePlugin.name })
+            : t("admin.pluginsUpdateNow")
         }
         description={
           pendingUpdatePlugin
@@ -1133,14 +1143,12 @@ export function AdminPluginsSection() {
                       )}
                     </div>
                     <p className="whitespace-pre-wrap text-xs text-ink-secondary">
-                      {entry.notes || "No release notes."}
+                      {entry.notes || t("admin.pluginsChangelogNoNotes")}
                     </p>
                   </div>
                 ))
               ) : (
-                <p className="text-xs text-ink-muted">
-                  No changelog entries were found for this update.
-                </p>
+                <p className="text-xs text-ink-muted">{t("admin.pluginsUpdateNoChangelog")}</p>
               )}
             </div>
             <div className="flex justify-end gap-2">

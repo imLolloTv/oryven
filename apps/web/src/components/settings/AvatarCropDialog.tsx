@@ -156,7 +156,7 @@ export function AvatarCropDialog({
             <img
               ref={imgRef}
               src={imageUrl}
-              alt="Avatar preview"
+              alt={t("settings.avatarPreviewAlt")}
               draggable={false}
               onLoad={(e) => {
                 const target = e.currentTarget;

@@ -186,7 +186,7 @@ export function PluginExtensionPage() {
         <div className="flex items-center gap-2">
           <Badge variant={matched.declarativeUi ? "accent" : "success"}>
             <ShieldCheck className="h-3 w-3" />
-            {matched.declarativeUi ? "Native UI" : "Sandboxed"}
+            {matched.declarativeUi ? t("plugins.nativeUiBadge") : t("plugins.sandboxedBadge")}
           </Badge>
           {hasSandboxedEntry && matched.entryUrl && !matched.declarativeUi && (
             <a

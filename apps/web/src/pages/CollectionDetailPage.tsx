@@ -108,7 +108,7 @@ export function CollectionDetailPage() {
   const loadCollection = useCallback(
     async (silent = false) => {
       if (!collectionId) {
-        setError("Missing collection ID.");
+        setError(t("collections.missingIdError"));
         setLoading(false);
         return;
       }
@@ -128,12 +128,12 @@ export function CollectionDetailPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load collection.");
+        setError(err instanceof Error ? err.message : t("collections.loadCollectionFailed"));
       } finally {
         setLoading(false);
       }
     },
-    [collectionId, markSessionExpired],
+    [collectionId, markSessionExpired, t],
   );
 
   useEffect(() => {
@@ -160,11 +160,11 @@ export function CollectionDetailPage() {
       );
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-        notify(json.error?.message ?? "Could not add collaborator.", "error");
+        notify(json.error?.message ?? t("collections.collaboratorAddFailed"), "error");
         return;
       }
       setCollabUsername("");
-      notify("Collaborator added.", "success");
+      notify(t("collections.collaboratorAddedToast"), "success");
       await loadCollaborators();
     } finally {
       setAddingCollab(false);
@@ -178,7 +178,7 @@ export function CollectionDetailPage() {
       { method: "DELETE", credentials: "include" },
     );
     if (res.ok) {
-      notify("Collaborator removed.", "info");
+      notify(t("collections.collaboratorRemovedToast"), "info");
       await loadCollaborators();
     }
   };
@@ -194,14 +194,14 @@ export function CollectionDetailPage() {
         visibility: editVisibility,
       });
       setEditOpen(false);
-      notify("Collection updated.", "success");
+      notify(t("collections.updatedToast"), "success");
       await loadCollection();
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to update collection.", "error");
+      notify(err instanceof Error ? err.message : t("collections.updateFailed"), "error");
     } finally {
       setSavingEdit(false);
     }
@@ -212,14 +212,14 @@ export function CollectionDetailPage() {
     setDeletingCollection(true);
     try {
       await apiClient.deleteCollection(collectionId);
-      notify("Collection deleted.", "info");
+      notify(t("collections.deletedToast"), "info");
       navigate("/collections", { replace: true });
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to delete collection.", "error");
+      notify(err instanceof Error ? err.message : t("collections.deleteFailed"), "error");
     } finally {
       setDeletingCollection(false);
     }
@@ -246,7 +246,7 @@ export function CollectionDetailPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to reorder items.", "error");
+      notify(err instanceof Error ? err.message : t("collections.reorderFailed"), "error");
     } finally {
       setReordering(false);
     }
@@ -257,14 +257,14 @@ export function CollectionDetailPage() {
     setRemovingItemId(itemId);
     try {
       await apiClient.removeCollectionItem(collectionId, itemId);
-      notify("Item removed from collection.", "info");
+      notify(t("collections.itemRemovedToast"), "info");
       await loadCollection();
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to remove item.", "error");
+      notify(err instanceof Error ? err.message : t("collections.itemRemoveFailed"), "error");
     } finally {
       setRemovingItemId(null);
     }
@@ -285,7 +285,7 @@ export function CollectionDetailPage() {
         <CardContent className="space-y-3 pt-5">
           <div className="flex items-center gap-2 text-sm text-state-crimson-pale">
             <AlertCircle className="h-4 w-4 text-state-crimson-soft" />
-            <span>{error ?? "Collection not found."}</span>
+            <span>{error ?? t("collections.notFound")}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" onClick={() => void loadCollection()}>
@@ -305,9 +305,9 @@ export function CollectionDetailPage() {
   const canEdit = isOwner || collection.collaboratorRole === "editor";
   const visibilityLabel =
     collection.visibility === "community"
-      ? "Community"
+      ? t("community.title")
       : collection.visibility === "friends"
-        ? "Friends"
+        ? t("profile.friends")
         : t("common.private");
 
   const handleLeaveCollection = async () => {
@@ -317,7 +317,7 @@ export function CollectionDetailPage() {
       { method: "DELETE", credentials: "include" },
     );
     if (res.ok) {
-      notify("Left collection.", "info");
+      notify(t("collections.leftCollectionToast"), "info");
       navigate("/collections", { replace: true });
     }
   };
@@ -354,7 +354,9 @@ export function CollectionDetailPage() {
               <p className="max-w-2xl text-sm text-ink-secondary">{collection.description}</p>
             )}
             <p className="text-xs text-ink-muted tabular-nums">
-              {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
+              {collection.itemCount === 1
+                ? t("detail.titleCountOne", { count: collection.itemCount })
+                : t("detail.titleCountMany", { count: collection.itemCount })}
             </p>
           </div>
 
@@ -362,7 +364,7 @@ export function CollectionDetailPage() {
             {canEdit && (
               <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
                 <Pencil className="h-3.5 w-3.5" />
-                Edit details
+                {t("collections.editDetailsBtn")}
               </Button>
             )}
             {isOwner && (
@@ -373,12 +375,12 @@ export function CollectionDetailPage() {
                 onClick={() => setConfirmDeleteOpen(true)}
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                {deletingCollection ? "Deleting…" : "Delete"}
+                {deletingCollection ? t("common.deleting") : t("common.delete")}
               </Button>
             )}
             {!isOwner && collaborators.length > 0 && (
               <Button variant="secondary" size="sm" onClick={() => void handleLeaveCollection()}>
-                Leave collection
+                {t("collections.leaveCollectionBtn")}
               </Button>
             )}
           </div>
@@ -467,12 +469,12 @@ export function CollectionDetailPage() {
                             {item.mediaItem.mediaType === "tv_show" ? (
                               <>
                                 <Tv className="h-3 w-3" />
-                                TV Series
+                                {t("detail.tvSeriesBadge")}
                               </>
                             ) : (
                               <>
                                 <Film className="h-3 w-3" />
-                                Movie
+                                {t("common.movie")}
                               </>
                             )}
                           </Badge>
@@ -489,7 +491,9 @@ export function CollectionDetailPage() {
                         variant="ghost"
                         size="sm"
                         disabled={reordering || index === 0}
-                        aria-label={`Move ${item.mediaItem.title} up`}
+                        aria-label={t("collections.moveItemUpAria", {
+                          title: item.mediaItem.title,
+                        })}
                         onClick={() => void handleMoveItem(index, -1)}
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
@@ -498,7 +502,9 @@ export function CollectionDetailPage() {
                         variant="ghost"
                         size="sm"
                         disabled={reordering || index === items.length - 1}
-                        aria-label={`Move ${item.mediaItem.title} down`}
+                        aria-label={t("collections.moveItemDownAria", {
+                          title: item.mediaItem.title,
+                        })}
                         onClick={() => void handleMoveItem(index, 1)}
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
@@ -507,11 +513,13 @@ export function CollectionDetailPage() {
                         variant="danger"
                         size="sm"
                         disabled={removingItemId === item.id}
-                        aria-label={`Remove ${item.mediaItem.title} from collection`}
+                        aria-label={t("collections.removeItemAria", {
+                          title: item.mediaItem.title,
+                        })}
                         onClick={() => void handleRemoveItem(item.id)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                        Remove
+                        {t("common.remove")}
                       </Button>
                     </div>
                   </div>
@@ -526,11 +534,9 @@ export function CollectionDetailPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Users className="h-4 w-4 text-ink" />
-            Collaborators
+            {t("collections.collaborators")}
           </CardTitle>
-          <CardDescription>
-            Invite instance members as editors or viewers on this collection.
-          </CardDescription>
+          <CardDescription>{t("collections.collaboratorsDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <form
@@ -540,22 +546,22 @@ export function CollectionDetailPage() {
             <Input
               value={collabUsername}
               onChange={(e) => setCollabUsername(e.target.value)}
-              placeholder="@username"
-              aria-label="Collaborator username"
+              placeholder={`@${t("auth.usernamePlaceholder")}`}
+              aria-label={t("collections.collaboratorUsernameAria")}
               maxLength={64}
             />
             <Select
-              aria-label="Collaborator role"
+              aria-label={t("collections.collaboratorRoleAria")}
               value={collabRole}
               onChange={(e) => setCollabRole(e.target.value as "editor" | "viewer")}
               className="sm:w-36"
             >
-              <option value="editor">Editor</option>
-              <option value="viewer">Viewer</option>
+              <option value="editor">{t("collections.roleEditor")}</option>
+              <option value="viewer">{t("collections.roleViewer")}</option>
             </Select>
             <Button type="submit" disabled={addingCollab || !collabUsername.trim()}>
               <UserPlus className="h-4 w-4" />
-              {addingCollab ? "Adding…" : "Add"}
+              {addingCollab ? t("common.adding") : t("common.add")}
             </Button>
           </form>
 
@@ -586,7 +592,7 @@ export function CollectionDetailPage() {
                     onClick={() => void handleRemoveCollaborator(collab.userId)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Remove
+                    {t("common.remove")}
                   </Button>
                 </li>
               ))}
@@ -630,7 +636,7 @@ export function CollectionDetailPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="edit-coll-vis" className="block text-xs font-medium text-ink-subtle">
-              Visibility
+              {t("reviewsSection.visibilityLabel")}
             </label>
             <Select
               id="edit-coll-vis"
@@ -640,8 +646,8 @@ export function CollectionDetailPage() {
               }
             >
               <option value="private">{t("common.private")}</option>
-              <option value="friends">Friends</option>
-              <option value="community">Community</option>
+              <option value="friends">{t("profile.friends")}</option>
+              <option value="community">{t("community.title")}</option>
             </Select>
           </div>
 

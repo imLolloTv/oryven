@@ -133,12 +133,12 @@ export function CalendarPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load release calendar.");
+        setError(err instanceof Error ? err.message : t("calendar.loadFailed"));
       } finally {
         setLoading(false);
       }
     },
-    [range, markSessionExpired],
+    [range, markSessionExpired, t],
   );
 
   useEffect(() => {
@@ -162,13 +162,10 @@ export function CalendarPage() {
     updateCalendarParams({ year: today.getFullYear(), month: today.getMonth() });
   };
 
-  const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString(
-    locale === "it" ? "it-IT" : "en-US",
-    {
-      month: "long",
-      year: "numeric",
-    },
-  );
+  const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString(locale, {
+    month: "long",
+    year: "numeric",
+  });
 
   const groupedByDate = useMemo(() => {
     const map = new Map<string, CalendarReleaseItem[]>();
@@ -352,7 +349,7 @@ export function CalendarPage() {
                             {entry.mediaType === "tv_show" ? (
                               <>
                                 <Tv className="h-3 w-3" />
-                                Episode
+                                {t("calendar.episodeBadge")}
                               </>
                             ) : (
                               <>
@@ -375,11 +372,18 @@ export function CalendarPage() {
         <div className="overflow-x-auto">
           <div className="min-w-[640px] space-y-1.5">
             <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
-              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
-                <div key={day} className="py-1">
-                  {day}
-                </div>
-              ))}
+              {[0, 1, 2, 3, 4, 5, 6].map((offset) => {
+                // 2024-01-01 is a Monday
+                const label = new Date(Date.UTC(2024, 0, 1 + offset)).toLocaleDateString(locale, {
+                  weekday: "short",
+                  timeZone: "UTC",
+                });
+                return (
+                  <div key={offset} className="py-1">
+                    {label}
+                  </div>
+                );
+              })}
             </div>
             <div className="grid grid-cols-7 gap-1.5">
               {monthGridCells.map((cell, idx) => (
@@ -418,7 +422,7 @@ export function CalendarPage() {
                         ))}
                         {cell.releases.length > 3 && (
                           <div className="px-1 text-[10px] text-ink-secondary tabular-nums">
-                            +{cell.releases.length - 3} more
+                            {t("calendar.moreCount", { count: cell.releases.length - 3 })}
                           </div>
                         )}
                       </div>

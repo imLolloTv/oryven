@@ -43,7 +43,7 @@ export function MediaActivityTab({
   seasons = [],
   onDeleteActivity,
 }: MediaActivityTabProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const summary = useMemo(() => {
     let totalMinutes = 0;
@@ -71,8 +71,8 @@ export function MediaActivityTab({
       const dt = act.watchedAt ? new Date(act.watchedAt) : null;
       const key =
         !dt || Number.isNaN(dt.getTime())
-          ? "Unknown"
-          : dt.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+          ? t("common.unknown")
+          : dt.toLocaleDateString(locale, { month: "long", year: "numeric" });
       const list = byMonth.get(key) ?? [];
       list.push(act);
       byMonth.set(key, list);
@@ -83,7 +83,7 @@ export function MediaActivityTab({
       spanDays,
       months: Array.from(byMonth.entries()),
     };
-  }, [activities, runtimeMinutes]);
+  }, [activities, runtimeMinutes, locale, t]);
 
   return (
     <div className="space-y-6">
@@ -137,7 +137,10 @@ export function MediaActivityTab({
                         {s.watchedEpisodes}/{s.episodeCount} ({pct}%)
                       </span>
                     </div>
-                    <ProgressBar value={pct} label={`${s.name} completion`} />
+                    <ProgressBar
+                      value={pct}
+                      label={t("detail.seasonCompletionAria", { name: s.name })}
+                    />
                   </div>
                 );
               })}
@@ -208,7 +211,7 @@ export function MediaActivityTab({
                             <Button
                               size="sm"
                               variant="ghost"
-                              aria-label="Delete watch entry"
+                              aria-label={t("detail.deleteWatchEntryAria")}
                               onClick={() => void onDeleteActivity(act.id)}
                             >
                               <Trash2 className="h-3.5 w-3.5 text-state-crimson-soft" />

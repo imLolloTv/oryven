@@ -194,13 +194,13 @@ export function SettingsPage() {
         }),
       });
       if (!res.ok) {
-        notify("Failed to create API key.", "error");
+        notify(t("settings.apiKeyCreateFailed"), "error");
         return;
       }
       const data = (await res.json()) as { token: string };
       setLatestCreatedToken(data.token);
       setNewKeyName("");
-      notify("Personal API key created. Copy it now — it won't be shown again.", "success");
+      notify(t("settings.apiKeyCreatedToast"), "success");
       await loadApiKeys();
     } finally {
       setCreatingKey(false);
@@ -264,11 +264,11 @@ export function SettingsPage() {
         markSessionExpired();
         return;
       }
-      setSessionsError(err instanceof Error ? err.message : "Failed to load active sessions.");
+      setSessionsError(err instanceof Error ? err.message : t("settings.sessionsLoadFailed"));
     } finally {
       setLoadingSessions(false);
     }
-  }, [markSessionExpired]);
+  }, [markSessionExpired, t]);
 
   useEffect(() => {
     void loadSessions();
@@ -307,14 +307,14 @@ export function SettingsPage() {
         notify(t("settings.emailPendingToast", { email: updated.pendingEmail }), "info");
       } else {
         setPendingEmail(null);
-        notify("Profile saved.", "success");
+        notify(t("settings.profileSavedToast"), "success");
       }
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401 && !isEmailChanged) {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Unable to update profile.";
+      const message = err instanceof Error ? err.message : t("settings.profileUpdateFailed");
       setProfileError(message);
       notify(message, "error");
     } finally {
@@ -375,13 +375,13 @@ export function SettingsPage() {
         return;
       }
       setSessions((prev) => prev.filter((item) => item.id !== sessionId));
-      notify("Session revoked.", "info");
+      notify(t("settings.sessionRevokedToast"), "info");
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      setSessionsError(err instanceof Error ? err.message : "Failed to revoke session.");
+      setSessionsError(err instanceof Error ? err.message : t("settings.sessionRevokeFailed"));
     } finally {
       setRevokingId(null);
     }
@@ -392,7 +392,7 @@ export function SettingsPage() {
     try {
       await logoutAll();
     } catch (err) {
-      setSessionsError(err instanceof Error ? err.message : "Failed to revoke all sessions.");
+      setSessionsError(err instanceof Error ? err.message : t("settings.sessionsRevokeAllFailed"));
       setLoggingOutAll(false);
     }
   };
@@ -432,13 +432,13 @@ export function SettingsPage() {
       anchor.download = `oryven-export-${user?.username ?? "personal"}.json`;
       anchor.click();
       URL.revokeObjectURL(url);
-      notify("Personal data export downloaded.", "success");
+      notify(t("settings.exportDownloadedToast"), "success");
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to export personal data.", "error");
+      notify(err instanceof Error ? err.message : t("settings.exportFailed"), "error");
     } finally {
       setExportingData(false);
     }
@@ -456,7 +456,7 @@ export function SettingsPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ dryRun: true, backup: parsed }),
       });
-      if (!res.ok) throw new Error("Invalid Oryven portable backup JSON file.");
+      if (!res.ok) throw new Error(t("settings.backupInvalidFile"));
       const summary = (await res.json()) as {
         libraryRestored: number;
         libraryUnmatched: number;
@@ -470,7 +470,7 @@ export function SettingsPage() {
       });
     } catch (err) {
       setRestorePreview(null);
-      notify(err instanceof Error ? err.message : "Failed to inspect backup file.", "error");
+      notify(err instanceof Error ? err.message : t("settings.backupInspectFailed"), "error");
     } finally {
       setRestoringData(false);
     }
@@ -486,19 +486,23 @@ export function SettingsPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ dryRun: false, backup: restorePreview.rawBackup }),
       });
-      if (!res.ok) throw new Error("Failed to restore backup.");
+      if (!res.ok) throw new Error(t("settings.backupRestoreFailed"));
       const summary = (await res.json()) as {
         libraryRestored: number;
         collectionsRestored: number;
         goalsRestored: number;
       };
       notify(
-        `Backup restored: ${summary.libraryRestored} library items, ${summary.collectionsRestored} collections, ${summary.goalsRestored} goals.`,
+        t("settings.backupRestoredToast", {
+          library: summary.libraryRestored,
+          collections: summary.collectionsRestored,
+          goals: summary.goalsRestored,
+        }),
         "success",
       );
       setRestorePreview(null);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to restore backup.", "error");
+      notify(err instanceof Error ? err.message : t("settings.backupRestoreFailed"), "error");
     } finally {
       setRestoringData(false);
     }
@@ -772,7 +776,7 @@ export function SettingsPage() {
                                 if (user) {
                                   setUserProfile({ ...user, avatarUrl: null });
                                 }
-                                notify("Profile image removed.", "info");
+                                notify(t("settings.avatarRemovedToast"), "info");
                               } finally {
                                 setUploadingAvatar(false);
                               }
@@ -804,7 +808,7 @@ export function SettingsPage() {
                               error?: { message?: string };
                             } | null;
                             throw new Error(
-                              errBody?.error?.message ?? "Failed to upload avatar image.",
+                              errBody?.error?.message ?? t("settings.avatarUploadFailed"),
                             );
                           }
                           const data = (await res.json()) as { avatarUrl: string };
@@ -813,10 +817,10 @@ export function SettingsPage() {
                             setUserProfile({ ...user, avatarUrl: data.avatarUrl });
                           }
                           setPendingAvatarFile(null);
-                          notify("Profile image updated.", "success");
+                          notify(t("settings.avatarUpdatedToast"), "success");
                         } catch (err) {
                           notify(
-                            err instanceof Error ? err.message : "Failed to upload avatar.",
+                            err instanceof Error ? err.message : t("settings.avatarUploadFailed"),
                             "error",
                           );
                         } finally {
@@ -1183,8 +1187,10 @@ export function SettingsPage() {
                             </div>
                             <div className="text-xs text-ink-secondary tabular-nums">
                               {item.ipAddress ? `IP ${item.ipAddress} · ` : ""}
-                              Last active {new Date(item.lastSeenAt).toLocaleString()} · Expires{" "}
-                              {new Date(item.expiresAt).toLocaleDateString()}
+                              {t("settings.sessionLastActiveExpires", {
+                                lastSeen: new Date(item.lastSeenAt).toLocaleString(locale),
+                                expires: new Date(item.expiresAt).toLocaleDateString(locale),
+                              })}
                             </div>
                             {item.userAgent && device.label !== item.userAgent && (
                               <div className="truncate text-[11px] text-ink-muted">
@@ -1324,17 +1330,19 @@ export function SettingsPage() {
                                     </div>
                                     <div className="text-[11px] text-ink-muted tabular-nums">
                                       {t("settings.apiKeyCreatedOn", {
-                                        date: new Date(item.createdAt).toLocaleDateString(),
+                                        date: new Date(item.createdAt).toLocaleDateString(locale),
                                       })}
                                       {" · "}
                                       {item.lastUsedAt
                                         ? t("settings.apiKeyLastUsed", {
-                                            date: new Date(item.lastUsedAt).toLocaleString(),
+                                            date: new Date(item.lastUsedAt).toLocaleString(locale),
                                           })
                                         : t("settings.apiKeyNeverUsed")}
                                       {item.revokedAt
                                         ? ` · ${t("settings.apiKeyRevokedOn", {
-                                            date: new Date(item.revokedAt).toLocaleDateString(),
+                                            date: new Date(item.revokedAt).toLocaleDateString(
+                                              locale,
+                                            ),
                                           })}`
                                         : ""}
                                     </div>

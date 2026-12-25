@@ -175,10 +175,10 @@ export function AdminLogsSection() {
               aria-label={t("admin.logsSeverityFilter")}
             >
               <option value="">{t("admin.logsSeverityAll")}</option>
-              <option value="info">Info</option>
-              <option value="warn">Warning</option>
-              <option value="error">Error</option>
-              <option value="critical">Critical</option>
+              <option value="info">{t("admin.logsSeverityInfo")}</option>
+              <option value="warn">{t("admin.logsSeverityWarn")}</option>
+              <option value="error">{t("admin.logsSeverityError")}</option>
+              <option value="critical">{t("admin.logsSeverityCritical")}</option>
             </Select>
 
             <Select
@@ -190,20 +190,20 @@ export function AdminLogsSection() {
               aria-label={t("admin.logsCategoryFilter")}
             >
               <option value="">{t("admin.logsCategoryAll")}</option>
-              <option value="auth">Auth</option>
-              <option value="users">Users</option>
-              <option value="invites">Invites</option>
-              <option value="instance">Instance</option>
-              <option value="email">Email</option>
-              <option value="plugins">Plugins</option>
-              <option value="moderation">Moderation</option>
-              <option value="community">Community</option>
-              <option value="library">Library</option>
-              <option value="activity">Activity</option>
-              <option value="collections">Collections</option>
-              <option value="calendar">Calendar</option>
-              <option value="import">Import / Export</option>
-              <option value="system">System</option>
+              <option value="auth">{t("admin.logsCategoryAuth")}</option>
+              <option value="users">{t("admin.logsCategoryUsers")}</option>
+              <option value="invites">{t("admin.logsCategoryInvites")}</option>
+              <option value="instance">{t("admin.logsCategoryInstance")}</option>
+              <option value="email">{t("admin.logsCategoryEmail")}</option>
+              <option value="plugins">{t("admin.logsCategoryPlugins")}</option>
+              <option value="moderation">{t("admin.logsCategoryModeration")}</option>
+              <option value="community">{t("admin.logsCategoryCommunity")}</option>
+              <option value="library">{t("admin.logsCategoryLibrary")}</option>
+              <option value="activity">{t("admin.logsCategoryActivity")}</option>
+              <option value="collections">{t("admin.logsCategoryCollections")}</option>
+              <option value="calendar">{t("admin.logsCategoryCalendar")}</option>
+              <option value="import">{t("admin.logsCategoryImport")}</option>
+              <option value="system">{t("admin.logsCategorySystem")}</option>
             </Select>
 
             <Input
@@ -281,16 +281,24 @@ export function AdminLogsSection() {
                           </code>
                           {entry.actorUsername && (
                             <span className="text-[11px] text-ink-secondary">
-                              by{" "}
+                              {t("admin.logsByActor")}{" "}
                               <span className="font-medium text-ink">@{entry.actorUsername}</span>
                             </span>
                           )}
                         </div>
                         <p className="text-[12.5px] text-ink">{entry.message}</p>
                         <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-muted tabular-nums">
-                          <span>{new Date(entry.createdAt).toLocaleString()}</span>
-                          {entry.ipAddress && <span>IP: {entry.ipAddress}</span>}
-                          {entry.requestId && <span>Req: {entry.requestId.slice(0, 8)}</span>}
+                          <span>{new Date(entry.createdAt).toLocaleString(locale)}</span>
+                          {entry.ipAddress && (
+                            <span>
+                              {t("admin.logsIpLabel")} {entry.ipAddress}
+                            </span>
+                          )}
+                          {entry.requestId && (
+                            <span>
+                              {t("admin.logsReqLabel")} {entry.requestId.slice(0, 8)}
+                            </span>
+                          )}
                         </div>
                       </div>
 

@@ -59,13 +59,19 @@ function formatWatchDuration(totalMinutes: number): string {
   return `${mins}m`;
 }
 
-const METRIC_LABELS: Record<GoalMetric, string> = {
-  movies_watched: "Movies watched",
-  episodes_watched: "Episodes watched",
-  hours_watched: "Hours watched",
-};
-
-function exportStatsPng(data: StatisticsOverviewResponse, rangeLabel: string) {
+function exportStatsPng(
+  data: StatisticsOverviewResponse,
+  rangeLabel: string,
+  labels: {
+    title: string;
+    period: string;
+    watchTime: string;
+    totalWatches: string;
+    moviesEpisodes: string;
+    longestStreak: string;
+    topGenres: string;
+  },
+) {
   const canvas = document.createElement("canvas");
   canvas.width = 1200;
   canvas.height = 630;
@@ -86,20 +92,20 @@ function exportStatsPng(data: StatisticsOverviewResponse, rangeLabel: string) {
 
   ctx.fillStyle = "#f2ede4";
   ctx.font = '700 40px "DM Sans", system-ui, -apple-system, sans-serif';
-  ctx.fillText("Oryven · Personal Statistics", 64, 102);
+  ctx.fillText(labels.title, 64, 102);
 
   ctx.fillStyle = "#a8a093";
   ctx.font = '500 22px "DM Sans", system-ui, -apple-system, sans-serif';
-  ctx.fillText(`Period: ${rangeLabel}`, 64, 142);
+  ctx.fillText(labels.period, 64, 142);
 
   const kpis = [
-    { label: "Watch Time", value: formatWatchDuration(data.watchTime.totalMinutes) },
-    { label: "Total Watches", value: String(data.counts.totalWatches) },
+    { label: labels.watchTime, value: formatWatchDuration(data.watchTime.totalMinutes) },
+    { label: labels.totalWatches, value: String(data.counts.totalWatches) },
     {
-      label: "Movies / Episodes",
+      label: labels.moviesEpisodes,
       value: `${data.counts.movieWatches} / ${data.counts.episodeWatches}`,
     },
-    { label: "Longest Streak", value: `${data.streaks.longestStreakDays}d` },
+    { label: labels.longestStreak, value: `${data.streaks.longestStreakDays}d` },
   ];
   kpis.forEach((kpi, idx) => {
     const x = 64 + idx * 272;
@@ -118,7 +124,7 @@ function exportStatsPng(data: StatisticsOverviewResponse, rangeLabel: string) {
 
   ctx.fillStyle = "#a1a1b0";
   ctx.font = '600 18px "DM Sans", system-ui, -apple-system, sans-serif';
-  ctx.fillText("TOP GENRES", 64, 385);
+  ctx.fillText(labels.topGenres, 64, 385);
   const genreLine =
     data.topGenres
       .slice(0, 5)
@@ -280,12 +286,12 @@ export function StatisticsPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load statistics.");
+        setError(err instanceof Error ? err.message : t("statistics.loadFailed"));
       } finally {
         setLoading(false);
       }
     },
-    [selectedRange, selectedYear, customFrom, customTo, compareEnabled, markSessionExpired],
+    [selectedRange, selectedYear, customFrom, customTo, compareEnabled, markSessionExpired, t],
   );
 
   useEffect(() => {
@@ -318,14 +324,14 @@ export function StatisticsPage() {
       });
       setGoalTitle("");
       setGoalOpen(false);
-      notify("Watching goal created.", "success");
+      notify(t("statistics.goalCreatedToast"), "success");
       await loadStats();
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to create goal.", "error");
+      notify(err instanceof Error ? err.message : t("statistics.goalCreateFailed"), "error");
     } finally {
       setSavingGoal(false);
     }
@@ -335,14 +341,14 @@ export function StatisticsPage() {
     setDeletingGoalId(goalId);
     try {
       await apiClient.deleteGoal(goalId);
-      notify("Goal removed.", "info");
+      notify(t("statistics.goalDeletedToast"), "info");
       await loadStats();
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to delete goal.", "error");
+      notify(err instanceof Error ? err.message : t("statistics.goalDeleteFailed"), "error");
     } finally {
       setDeletingGoalId(null);
     }
@@ -396,7 +402,17 @@ export function StatisticsPage() {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => exportStatsPng(data, activeRangeLabel)}
+                  onClick={() =>
+                    exportStatsPng(data, activeRangeLabel, {
+                      title: t("statistics.shareTitle"),
+                      period: t("statistics.sharePeriod", { range: activeRangeLabel }),
+                      watchTime: t("statistics.shareWatchTime"),
+                      totalWatches: t("statistics.totalWatches"),
+                      moviesEpisodes: t("statistics.shareMoviesEpisodes"),
+                      longestStreak: t("statistics.shareLongestStreak"),
+                      topGenres: t("statistics.shareTopGenres"),
+                    })
+                  }
                 >
                   <Download className="h-3.5 w-3.5" />
                   {t("statistics.exportPng")}
@@ -439,7 +455,7 @@ export function StatisticsPage() {
 
           {selectedRange === "all" && (
             <Select
-              aria-label="Filter statistics by year"
+              aria-label={t("statistics.filterYearAria")}
               value={selectedYear}
               onChange={(e) => updateFilterParams({ year: e.target.value })}
               className="w-32"
@@ -456,16 +472,16 @@ export function StatisticsPage() {
           {selectedRange === "custom" && (
             <div className="flex flex-wrap items-center gap-2">
               <DatePicker
-                aria-label="Start date"
+                aria-label={t("statistics.startDateAria")}
                 value={customFrom}
                 onChange={(value) => updateFilterParams({ from: value })}
                 locale={locale}
                 max={customTo || undefined}
                 className="w-44"
               />
-              <span className="text-xs text-ink-muted">to</span>
+              <span className="text-xs text-ink-muted">{t("statistics.dateRangeTo")}</span>
               <DatePicker
-                aria-label="End date"
+                aria-label={t("statistics.endDateAria")}
                 value={customTo}
                 onChange={(value) => updateFilterParams({ to: value })}
                 locale={locale}
@@ -474,7 +490,7 @@ export function StatisticsPage() {
               />
               {customFrom && customTo && customFrom > customTo && (
                 <span role="alert" className="text-xs text-state-crimson-soft">
-                  Start date must be before end date.
+                  {t("statistics.startBeforeEndError")}
                 </span>
               )}
             </div>
@@ -496,25 +512,30 @@ export function StatisticsPage() {
         {data?.comparison && (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-accent/25 bg-accent/10 px-3.5 py-2 text-xs text-ink">
             <span className="font-semibold">
-              vs {data.comparison.previousFrom} – {data.comparison.previousTo}:
+              {t("statistics.comparisonVs", {
+                from: data.comparison.previousFrom,
+                to: data.comparison.previousTo,
+              })}
             </span>
             <span className="tabular-nums">
-              Watches:{" "}
+              {t("statistics.comparisonWatches")}{" "}
               <strong>
                 {data.comparison.deltaWatchesPct !== null
                   ? `${data.comparison.deltaWatchesPct >= 0 ? "+" : ""}${data.comparison.deltaWatchesPct}%`
                   : "N/A"}
               </strong>{" "}
-              (prev {data.comparison.totalWatches})
+              {t("statistics.comparisonPrev", { value: data.comparison.totalWatches })}
             </span>
             <span className="tabular-nums">
-              Watch time:{" "}
+              {t("statistics.comparisonWatchTime")}{" "}
               <strong>
                 {data.comparison.deltaMinutesPct !== null
                   ? `${data.comparison.deltaMinutesPct >= 0 ? "+" : ""}${data.comparison.deltaMinutesPct}%`
                   : "N/A"}
               </strong>{" "}
-              (prev {formatWatchDuration(data.comparison.totalMinutes)})
+              {t("statistics.comparisonPrev", {
+                value: formatWatchDuration(data.comparison.totalMinutes),
+              })}
             </span>
           </div>
         )}
@@ -530,7 +551,7 @@ export function StatisticsPage() {
             <span>{error}</span>
           </div>
           <Button variant="secondary" size="sm" onClick={() => void loadStats()}>
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       )}
@@ -633,9 +654,20 @@ export function StatisticsPage() {
                     : "—"}
                 </div>
                 <p className="mt-1 text-xs text-ink-secondary tabular-nums">
-                  {data.counts.libraryMovies} {data.counts.libraryMovies === 1 ? "film" : "films"} ·{" "}
-                  {data.counts.libraryTvShows} series · {data.counts.completedSeasons}{" "}
-                  {data.counts.completedSeasons === 1 ? "season" : "seasons"} finished
+                  {data.counts.libraryMovies === 1
+                    ? t("statistics.libraryBreakdownFilmOne", { count: data.counts.libraryMovies })
+                    : t("statistics.libraryBreakdownFilmMany", {
+                        count: data.counts.libraryMovies,
+                      })}{" "}
+                  · {t("statistics.libraryBreakdownSeries", { count: data.counts.libraryTvShows })}{" "}
+                  ·{" "}
+                  {data.counts.completedSeasons === 1
+                    ? t("statistics.libraryBreakdownSeasonOne", {
+                        count: data.counts.completedSeasons,
+                      })
+                    : t("statistics.libraryBreakdownSeasonMany", {
+                        count: data.counts.completedSeasons,
+                      })}
                 </p>
               </CardContent>
             </Card>
@@ -646,11 +678,9 @@ export function StatisticsPage() {
               <div>
                 <CardTitle className="flex items-center gap-2">
                   <Target className="h-4 w-4 text-ink" />
-                  Personal Goals
+                  {t("statistics.personalGoalsTitle")}
                 </CardTitle>
-                <CardDescription>
-                  Track monthly or yearly targets across films, episodes, and watch hours.
-                </CardDescription>
+                <CardDescription>{t("statistics.personalGoalsDesc")}</CardDescription>
               </div>
             </CardHeader>
             <CardContent>
@@ -658,8 +688,8 @@ export function StatisticsPage() {
                 <EmptyState
                   compact
                   icon={<Target className="h-5 w-5" />}
-                  title="No personal goals yet"
-                  description="Set a yearly film target or monthly episode milestone to track your pace."
+                  title={t("statistics.noGoalsTitle")}
+                  description={t("statistics.noGoalsDesc")}
                 />
               ) : (
                 <div className="grid gap-4 md:grid-cols-2">
@@ -679,14 +709,18 @@ export function StatisticsPage() {
                             </Badge>
                           </div>
                           <p className="mt-0.5 text-xs text-ink-secondary">
-                            {METRIC_LABELS[goal.metric]}
+                            {goal.metric === "movies_watched"
+                              ? t("statistics.metricMovies")
+                              : goal.metric === "episodes_watched"
+                                ? t("statistics.metricEpisodes")
+                                : t("statistics.metricHours")}
                           </p>
                         </div>
                         <Button
                           variant="ghost"
                           size="sm"
                           disabled={deletingGoalId === goal.id}
-                          aria-label={`Delete goal ${goal.title}`}
+                          aria-label={t("statistics.deleteGoalAria", { title: goal.title })}
                           onClick={() => setPendingDeleteGoal({ id: goal.id, title: goal.title })}
                           className="text-state-crimson-soft hover:bg-state-crimson/15 hover:text-ink"
                         >
@@ -705,7 +739,7 @@ export function StatisticsPage() {
                         </div>
                         <ProgressBar
                           value={goal.completionPercentage}
-                          label={`${goal.title} progress`}
+                          label={t("statistics.goalProgressAria", { title: goal.title })}
                         />
                       </div>
                     </div>
@@ -741,7 +775,10 @@ export function StatisticsPage() {
                             <>
                               <span className="font-semibold text-ink">{activeBucket.month}</span>
                               <span className="text-ink-secondary">
-                                {activeTotal} {activeTotal === 1 ? "watch" : "watches"} ·{" "}
+                                {activeTotal === 1
+                                  ? t("detail.watchCountOne", { count: activeTotal })
+                                  : t("detail.watchCountMany", { count: activeTotal })}{" "}
+                                ·{" "}
                                 <span className="text-state-emerald">
                                   {activeBucket.moviesWatched}m
                                 </span>{" "}
@@ -782,7 +819,12 @@ export function StatisticsPage() {
                                 type="button"
                                 onMouseEnter={() => setHoveredMonth(bucket.month)}
                                 onFocus={() => setHoveredMonth(bucket.month)}
-                                aria-label={`${bucket.month}: ${total} watches (${bucket.moviesWatched} movies, ${bucket.episodesWatched} episodes)`}
+                                aria-label={t("statistics.monthlyBucketAria", {
+                                  month: bucket.month,
+                                  total,
+                                  movies: bucket.moviesWatched,
+                                  episodes: bucket.episodesWatched,
+                                })}
                                 className="group flex h-full cursor-pointer flex-col items-center justify-end gap-1.5 focus-visible:outline-none"
                               >
                                 <div className="flex h-full w-full items-end justify-center">
@@ -1107,11 +1149,13 @@ export function StatisticsPage() {
                                 {String(rec.episodeNumber).padStart(2, "0")}
                               </Badge>
                             )}
-                            {rec.isRewatch && <Badge variant="accent">Rewatch</Badge>}
+                            {rec.isRewatch && (
+                              <Badge variant="accent">{t("history.rewatch")}</Badge>
+                            )}
                           </div>
                           <div className="text-ink-muted tabular-nums">
                             {rec.watchedAt
-                              ? new Date(rec.watchedAt).toLocaleString()
+                              ? new Date(rec.watchedAt).toLocaleString(locale)
                               : t("history.dateUnknown")}
                           </div>
                         </div>
@@ -1178,8 +1222,8 @@ export function StatisticsPage() {
                 value={goalPeriod}
                 onChange={(e) => setGoalPeriod(e.target.value as GoalPeriod)}
               >
-                <option value="yearly">Yearly</option>
-                <option value="monthly">Monthly</option>
+                <option value="yearly">{t("statistics.periodYearly")}</option>
+                <option value="monthly">{t("statistics.periodMonthly")}</option>
               </Select>
             </div>
           </div>
@@ -1187,7 +1231,7 @@ export function StatisticsPage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <label htmlFor="goal-target" className="block text-xs font-medium text-ink-subtle">
-                Target
+                {t("statistics.goalTargetLabel")}
               </label>
               <Input
                 id="goal-target"
@@ -1201,7 +1245,7 @@ export function StatisticsPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="goal-year" className="block text-xs font-medium text-ink-subtle">
-                Year
+                {t("statistics.goalYearLabel")}
               </label>
               <Input
                 id="goal-year"
@@ -1216,7 +1260,7 @@ export function StatisticsPage() {
             {goalPeriod === "monthly" && (
               <div className="space-y-1.5">
                 <label htmlFor="goal-month" className="block text-xs font-medium text-ink-subtle">
-                  Month (1–12)
+                  {t("statistics.goalMonthLabel")}
                 </label>
                 <Input
                   id="goal-month"
@@ -1232,10 +1276,10 @@ export function StatisticsPage() {
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <Button variant="ghost" onClick={() => setGoalOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={savingGoal || !goalTitle.trim()}>
-              {savingGoal ? "Saving…" : "Create goal"}
+              {savingGoal ? t("common.saving") : t("statistics.createGoalBtn")}
             </Button>
           </div>
         </form>
@@ -1250,9 +1294,13 @@ export function StatisticsPage() {
           setPendingDeleteGoal(null);
           await handleDeleteGoal(id);
         }}
-        title={pendingDeleteGoal ? `Delete goal "${pendingDeleteGoal.title}"?` : "Delete goal?"}
-        description="This removes the goal target. Your logged watch history will not be affected."
-        confirmLabel="Delete goal"
+        title={
+          pendingDeleteGoal
+            ? t("statistics.deleteGoalConfirmTitle", { title: pendingDeleteGoal.title })
+            : t("statistics.deleteGoalConfirmFallback")
+        }
+        description={t("statistics.deleteGoalConfirmDesc")}
+        confirmLabel={t("statistics.deleteGoalConfirmBtn")}
         busy={Boolean(deletingGoalId)}
       />
     </div>

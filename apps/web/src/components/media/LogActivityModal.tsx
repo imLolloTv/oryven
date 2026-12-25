@@ -133,7 +133,7 @@ export function LogActivityModal({
       }
 
       if (mode === "tv" && !episodeId) {
-        notify("Select an episode to log.", "error");
+        notify(t("logModal.selectEpisodeError"), "error");
         return;
       }
 
@@ -320,7 +320,7 @@ export function LogActivityModal({
                     value={timeValue}
                     onChange={setTimeValue}
                     locale={locale}
-                    aria-label={locale === "it" ? "Ora (opzionale)" : "Time (optional)"}
+                    aria-label={t("common.timeOptionalAria")}
                     placeholder="HH:MM"
                     className="sm:w-32"
                   />

@@ -177,7 +177,7 @@ export function MediaRemindersPanel() {
                   {rem.remindAt && (
                     <p className="text-ink-muted tabular-nums">
                       {t("reminders.scheduledAt", {
-                        date: new Date(rem.remindAt).toLocaleString(),
+                        date: new Date(rem.remindAt).toLocaleString(locale),
                       })}
                     </p>
                   )}

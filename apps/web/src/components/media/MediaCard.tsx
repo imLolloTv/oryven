@@ -113,11 +113,11 @@ export function MediaCard({
           )}
           {isLocal && !inWatchlist && !status && (
             <span
-              title="Synced in instance catalog"
+              title={t("detail.syncedInCatalogTitle")}
               className="inline-flex items-center gap-1 rounded-md border border-ink/[0.16] bg-canvas/88 px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle"
             >
               <Database aria-hidden="true" className="h-2.5 w-2.5 text-ink-secondary" />
-              Catalog
+              {t("detail.catalogBadge")}
             </span>
           )}
         </div>
@@ -126,7 +126,9 @@ export function MediaCard({
           <div className={cn("absolute right-2", hasProgress ? "bottom-6" : "bottom-2")}>
             <span
               title={
-                effectiveRatingSource === "personal" ? "Your personal rating" : "Catalog rating"
+                effectiveRatingSource === "personal"
+                  ? t("detail.yourPersonalRatingTitle")
+                  : t("detail.catalogRatingTitle")
               }
               className={cn(
                 "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
@@ -151,7 +153,7 @@ export function MediaCard({
 
         {hasProgress && (
           <div className="absolute inset-x-2 bottom-2">
-            <ProgressBar value={progressPercent} label={`${title} progress`} />
+            <ProgressBar value={progressPercent} label={t("detail.mediaProgressAria", { title })} />
           </div>
         )}
       </div>
