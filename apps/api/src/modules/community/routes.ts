@@ -45,6 +45,7 @@ import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
+import { createUserNotification } from "../notifications/inbox.ts";
 import {
   batchRelationAndPrivacy,
   canViewSection,
@@ -719,7 +720,21 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         },
       })
       .returning();
-    return c.json({ id: row?.id, status: row?.status ?? status }, 200);
+    const finalStatus = row?.status ?? status;
+    void createUserNotification(deps.db, {
+      userId: targetId,
+      actorId: auth.user.id,
+      type: finalStatus === "pending" ? "follow_request" : "follow",
+      targetType: "user",
+      targetId: auth.user.id,
+      title:
+        finalStatus === "pending"
+          ? `@${auth.user.username} requested to follow you`
+          : `@${auth.user.username} started following you`,
+      linkPath:
+        finalStatus === "pending" ? "/community" : `/u/${encodeURIComponent(auth.user.username)}`,
+    });
+    return c.json({ id: row?.id, status: finalStatus }, 200);
   });
 
   app.delete("/api/v1/community/users/:userId/follow", async (c) => {
@@ -738,9 +753,20 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       .update(userFollows)
       .set({ status: "accepted" })
       .where(and(eq(userFollows.id, followId), eq(userFollows.followingId, auth.user.id)))
-      .returning({ id: userFollows.id });
+      .returning({ id: userFollows.id, followerId: userFollows.followerId });
     if (updated.length === 0) {
       return c.json({ error: { code: "NOT_FOUND", message: "Follow request not found" } }, 404);
+    }
+    if (updated[0]?.followerId) {
+      void createUserNotification(deps.db, {
+        userId: updated[0].followerId,
+        actorId: auth.user.id,
+        type: "follow_accepted",
+        targetType: "user",
+        targetId: auth.user.id,
+        title: `@${auth.user.username} accepted your follow request`,
+        linkPath: `/u/${encodeURIComponent(auth.user.username)}`,
+      });
     }
     return c.json({ status: "accepted" }, 200);
   });
@@ -974,6 +1000,21 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         })
         .returning();
       return { id: row?.id, status: row?.status ?? "pending" };
+    });
+    void createUserNotification(deps.db, {
+      userId: targetId,
+      actorId: auth.user.id,
+      type: result.status === "accepted" ? "friend_accepted" : "friend_request",
+      targetType: "user",
+      targetId: auth.user.id,
+      title:
+        result.status === "accepted"
+          ? `You and @${auth.user.username} are now friends`
+          : `@${auth.user.username} sent you a friend request`,
+      linkPath:
+        result.status === "accepted"
+          ? `/u/${encodeURIComponent(auth.user.username)}`
+          : "/community",
     });
     return c.json(result, 200);
   });

@@ -69,6 +69,14 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -103,6 +111,14 @@ test.describe("Oryven Complete UI/UX Flows", () => {
         return route.fulfill({
           status: 401,
           json: { error: { code: "UNAUTHORIZED", message: "Not signed in" } },
+        });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
         });
       }
       return route.fulfill({ status: 404, json: {} });
@@ -175,6 +191,14 @@ test.describe("Oryven Complete UI/UX Flows", () => {
             pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
             attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
           },
+        });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
         });
       }
       return route.fulfill({ status: 404, json: {} });
@@ -626,6 +650,14 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       ) {
         return route.fulfill({ json: { items: [] } });
       }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -773,6 +805,14 @@ test.describe("Oryven Complete UI/UX Flows", () => {
             pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
             attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
           },
+        });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
         });
       }
       return route.fulfill({ status: 404, json: {} });
@@ -1317,6 +1357,14 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       ) {
         return route.fulfill({ json: { items: [] } });
       }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -1538,6 +1586,14 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       ) {
         return route.fulfill({ json: { items: [] } });
       }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -1688,6 +1744,14 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       }
       if (url.pathname === "/api/v1/admin/notifications/channels") {
         return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
       }
       return route.fulfill({ status: 404, json: {} });
     });
@@ -1890,6 +1954,14 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       }
       if (url.pathname === "/api/v1/community/reviews") {
         return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
       }
       return route.fulfill({ status: 404, json: {} });
     });

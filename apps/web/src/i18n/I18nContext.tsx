@@ -17,7 +17,11 @@ export const SUPPORTED_LOCALES: ReadonlyArray<{ code: SupportedLocale; label: st
   { code: "it", label: "Italiano" },
 ];
 
-const SUPPORTED_LOCALE_SET = new Set<string>(["en", "it"]);
+const SUPPORTED_LOCALE_SET = new Set<string>(SUPPORTED_LOCALES.map((l) => l.code));
+const LOCALE_LOADERS: Record<SupportedLocale, () => Promise<TranslationDictionary>> = {
+  en: async () => en,
+  it: async () => (await import("./it.ts")).it,
+};
 const loadedDictionaries: Partial<Record<SupportedLocale, TranslationDictionary>> = {
   en,
 };
@@ -25,12 +29,10 @@ const loadedDictionaries: Partial<Record<SupportedLocale, TranslationDictionary>
 async function loadLocaleDictionary(locale: SupportedLocale): Promise<TranslationDictionary> {
   const cached = loadedDictionaries[locale];
   if (cached) return cached;
-  if (locale === "it") {
-    const mod = await import("./it.ts");
-    loadedDictionaries.it = mod.it;
-    return mod.it;
-  }
-  return en;
+  const loader = LOCALE_LOADERS[locale] ?? LOCALE_LOADERS.en;
+  const dict = await loader();
+  loadedDictionaries[locale] = dict;
+  return dict;
 }
 
 const STORAGE_KEY = "oryven.locale";
@@ -52,6 +54,10 @@ interface I18nContextValue {
   formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string;
   formatDate: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => string;
   formatDuration: (totalMinutes: number) => string;
+  formatPlural: (
+    count: number,
+    forms: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string },
+  ) => string;
   translateApiError: (code?: string | null, fallback?: string) => string;
   formatApiError: (err: unknown, fallback?: string) => string;
 }
@@ -189,6 +195,15 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [locale],
   );
 
+  const formatPlural = useCallback(
+    (count: number, forms: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string }) => {
+      const rule = new Intl.PluralRules(locale).select(count);
+      const template = forms[rule] ?? forms.other;
+      return template.replace(/\{\{count\}\}/g, new Intl.NumberFormat(locale).format(count));
+    },
+    [locale],
+  );
+
   const translateApiError = useCallback(
     (code?: string | null, fallback?: string) => {
       if (code) {
@@ -221,6 +236,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       formatNumber,
       formatDate,
       formatDuration,
+      formatPlural,
       translateApiError,
       formatApiError,
     }),
@@ -231,6 +247,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       formatNumber,
       formatDate,
       formatDuration,
+      formatPlural,
       translateApiError,
       formatApiError,
     ],
@@ -254,6 +271,13 @@ export function useI18n(): I18nContextValue {
           : new Intl.DateTimeFormat("en", options).format(date);
       },
       formatDuration: (totalMinutes) => formatLocalizedDuration(totalMinutes, "en"),
+      formatPlural: (count, forms) => {
+        const rule = new Intl.PluralRules("en").select(count);
+        return (forms[rule] ?? forms.other).replace(
+          /\{\{count\}\}/g,
+          new Intl.NumberFormat("en").format(count),
+        );
+      },
       translateApiError: (code, fallback) =>
         (code ? resolveKey(en, `errors.${code}`) : null) ?? fallback ?? en.errors.INTERNAL_ERROR,
       formatApiError: (err, fallback) => {
