@@ -110,7 +110,12 @@ function interpolate(template: string, params?: TranslationParams): string {
   );
 }
 
-export function detectBrowserLocale(languages?: readonly string[]): SupportedLocale {
+const LOCALE_CODE_RE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i;
+
+export function detectBrowserLocale(
+  languages?: readonly string[],
+  availableCodes: ReadonlySet<string> = SUPPORTED_LOCALE_SET,
+): SupportedLocale {
   const candidates =
     languages ??
     (typeof navigator !== "undefined"
@@ -121,8 +126,12 @@ export function detectBrowserLocale(languages?: readonly string[]): SupportedLoc
 
   for (const candidate of candidates) {
     if (!candidate) continue;
-    const base = candidate.toLowerCase().split("-")[0];
-    if (base && SUPPORTED_LOCALE_SET.has(base)) {
+    const normalized = candidate.toLowerCase();
+    if (availableCodes.has(normalized)) {
+      return normalized as SupportedLocale;
+    }
+    const base = normalized.split("-")[0];
+    if (base && availableCodes.has(base)) {
       return base as SupportedLocale;
     }
   }
@@ -131,8 +140,8 @@ export function detectBrowserLocale(languages?: readonly string[]): SupportedLoc
 
 function readInitialLocale(): SupportedLocale {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored && SUPPORTED_LOCALE_SET.has(stored)) {
+    const stored = window.localStorage.getItem(STORAGE_KEY)?.trim().toLowerCase();
+    if (stored && LOCALE_CODE_RE.test(stored)) {
       return stored as SupportedLocale;
     }
   } catch {
@@ -194,6 +203,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
             });
           }
           setAvailableLocales(merged);
+          const mergedCodes = new Set(merged.map((l) => l.code));
+          setLocaleState((current) =>
+            mergedCodes.has(current.toLowerCase())
+              ? current
+              : detectBrowserLocale(undefined, mergedCodes),
+          );
         },
       )
       .catch(() => {});

@@ -58,6 +58,7 @@ describe("RealtimeHub (#144)", () => {
     const e1 = hub.publish({ type: "activity.created", userId: "user-a" });
     hub.publish({ type: "activity.created", userId: "user-b" });
     hub.publish({ type: "plugin.activated", userId: null });
+    hub.publish({ type: "plugin.updated", userId: null, adminOnly: true });
     hub.publish({ type: "system.update.available", userId: null, adminOnly: true });
 
     const missedUserA = hub.getMissedEvents("user-a", "USER", e1.seq);
@@ -67,6 +68,7 @@ describe("RealtimeHub (#144)", () => {
     const missedAdmin = hub.getMissedEvents("user-admin", "ADMIN", e1.seq);
     expect(missedAdmin.events.map((e) => e.type)).toEqual([
       "plugin.activated",
+      "plugin.updated",
       "system.update.available",
     ]);
   });

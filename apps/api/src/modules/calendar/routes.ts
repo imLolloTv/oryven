@@ -1,19 +1,22 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import {
+  mediaActivity,
   mediaItems,
   type OryvenDatabase,
   tvEpisodes,
   tvSeasons,
   userMedia,
+  userTvIgnores,
   withUserContext,
 } from "@oryven/database";
 import {
+  apiErrorSchema,
   type CalendarReleaseItem,
   calendarResponseSchema,
   type LibraryStatus,
   type MediaType,
 } from "@oryven/shared";
-import { and, desc, eq, gt, gte, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
@@ -38,6 +41,14 @@ function isoDate(d: Date): string {
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
+}
+
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  if (!y || !m || !d) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
 export async function loadCalendarItems(
@@ -149,28 +160,74 @@ export async function loadCalendarItems(
       }
     }
 
-    const epRows = await db
-      .select({
-        episodeId: tvEpisodes.id,
-        mediaItemId: tvSeasons.mediaItemId,
-        seasonNumber: tvSeasons.seasonNumber,
-        episodeNumber: tvEpisodes.episodeNumber,
-        episodeName: tvEpisodes.name,
-        airDate: tvEpisodes.airDate,
-      })
-      .from(tvEpisodes)
-      .innerJoin(tvSeasons, eq(tvSeasons.id, tvEpisodes.seasonId))
-      .where(
-        and(
-          inArray(tvSeasons.mediaItemId, tvMediaIds),
-          gte(tvEpisodes.airDate, from),
-          lte(tvEpisodes.airDate, to),
+    const [epRows, ignoreRows, watchedRows] = await Promise.all([
+      db
+        .select({
+          episodeId: tvEpisodes.id,
+          mediaItemId: tvSeasons.mediaItemId,
+          seasonNumber: tvSeasons.seasonNumber,
+          episodeNumber: tvEpisodes.episodeNumber,
+          episodeName: tvEpisodes.name,
+          airDate: tvEpisodes.airDate,
+        })
+        .from(tvEpisodes)
+        .innerJoin(tvSeasons, eq(tvSeasons.id, tvEpisodes.seasonId))
+        .where(
+          and(
+            inArray(tvSeasons.mediaItemId, tvMediaIds),
+            gte(tvEpisodes.airDate, from),
+            lte(tvEpisodes.airDate, to),
+          ),
         ),
-      );
+      withUserContext(db, userId, (tx) =>
+        tx
+          .select({
+            mediaItemId: userTvIgnores.mediaItemId,
+            seasonNumber: userTvIgnores.seasonNumber,
+            tvEpisodeId: userTvIgnores.tvEpisodeId,
+          })
+          .from(userTvIgnores)
+          .where(
+            and(eq(userTvIgnores.userId, userId), inArray(userTvIgnores.mediaItemId, tvMediaIds)),
+          ),
+      ),
+      withUserContext(db, userId, (tx) =>
+        tx
+          .select({ tvEpisodeId: mediaActivity.tvEpisodeId })
+          .from(mediaActivity)
+          .where(
+            and(
+              eq(mediaActivity.userId, userId),
+              inArray(mediaActivity.mediaItemId, tvMediaIds),
+              isNotNull(mediaActivity.tvEpisodeId),
+            ),
+          ),
+      ),
+    ]);
+
+    const ignoredSeasonKeys = new Set<string>();
+    const ignoredEpisodeIds = new Set<string>();
+    for (const row of ignoreRows) {
+      if (row.tvEpisodeId === null) {
+        ignoredSeasonKeys.add(`${row.mediaItemId}:${row.seasonNumber}`);
+      } else {
+        ignoredEpisodeIds.add(row.tvEpisodeId);
+      }
+    }
+    const watchedEpisodeIds = new Set(
+      watchedRows.map((r) => r.tvEpisodeId).filter((id): id is string => Boolean(id)),
+    );
 
     for (const ep of epRows) {
       const show = tvByMediaId.get(ep.mediaItemId);
       if (!show || !ep.airDate) continue;
+      if (
+        ignoredSeasonKeys.has(`${ep.mediaItemId}:${ep.seasonNumber}`) ||
+        ignoredEpisodeIds.has(ep.episodeId) ||
+        watchedEpisodeIds.has(ep.episodeId)
+      ) {
+        continue;
+      }
       items.push({
         id: `ep:${ep.episodeId}`,
         date: ep.airDate,
@@ -243,6 +300,10 @@ export function registerCalendarRoutes(app: OpenAPIHono<AppEnv>, deps: CalendarR
         description: "Release calendar entries",
         content: { "application/json": { schema: calendarResponseSchema } },
       },
+      400: {
+        description: "Invalid date range",
+        content: { "application/json": { schema: apiErrorSchema } },
+      },
     },
   });
 
@@ -254,6 +315,20 @@ export function registerCalendarRoutes(app: OpenAPIHono<AppEnv>, deps: CalendarR
     const defaultTo = new Date(now.getTime() + 60 * 86_400_000);
     const from = query.from ?? isoDate(defaultFrom);
     const to = query.to ?? isoDate(defaultTo);
+
+    if (!isValidIsoCalendarDate(from) || !isValidIsoCalendarDate(to) || from > to) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message:
+              "Invalid calendar date range: 'from' and 'to' must be valid YYYY-MM-DD dates with from <= to",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
 
     const items = await loadCalendarItems(
       deps.db,

@@ -56,23 +56,22 @@ function monthRange(year: number, monthIndex: number): { from: string; to: strin
   return { from: toIsoDate(first), to: toIsoDate(last) };
 }
 
-function formatDayHeading(iso: string): string {
+function formatDayHeading(iso: string, locale: string, todayLabel: string): string {
   const today = toIsoDate(new Date());
-  const tomorrow = toIsoDate(new Date(Date.now() + 86_400_000));
-  if (iso === today) return `Today · ${iso}`;
-  if (iso === tomorrow) return `Tomorrow · ${iso}`;
   const d = new Date(`${iso}T12:00:00`);
-  return d.toLocaleDateString("en-US", {
+  const formatted = d.toLocaleDateString(locale, {
     weekday: "short",
     month: "short",
     day: "numeric",
     year: "numeric",
   });
+  if (iso === today) return `${todayLabel} · ${formatted}`;
+  return formatted;
 }
 
 export function CalendarPage() {
   const { markSessionExpired } = useAuth();
-  const { t, locale } = useI18n();
+  const { t, locale, formatNumber } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const now = useMemo(() => new Date(), []);
 
@@ -265,7 +264,7 @@ export function CalendarPage() {
 
         <div className="flex items-center gap-2">
           <Badge variant="neutral">
-            {items.length} {items.length === 1 ? "release" : "releases"}
+            {formatNumber(items.length)} {t("calendar.releasesTab").toLowerCase()}
           </Badge>
           <Button size="sm" variant="secondary" onClick={resetToday}>
             {t("calendar.today")}
@@ -308,7 +307,7 @@ export function CalendarPage() {
           {groupedByDate.map(([date, dayItems]) => (
             <section key={date} className="space-y-2.5">
               <h2 className="border-b border-ink/[0.08] pb-1.5 text-xs font-semibold tracking-wider text-ink uppercase tabular-nums">
-                {formatDayHeading(date)}
+                {formatDayHeading(date, locale, t("calendar.today"))}
               </h2>
               <div className="space-y-2">
                 {dayItems.map((entry) => (
@@ -358,7 +357,7 @@ export function CalendarPage() {
                             ) : (
                               <>
                                 <Film className="h-3 w-3" />
-                                Movie
+                                {t("common.movie")}
                               </>
                             )}
                           </Badge>

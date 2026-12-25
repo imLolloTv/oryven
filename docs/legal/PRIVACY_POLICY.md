@@ -1,6 +1,6 @@
 # Privacy Policy (Self-Hosted Software)
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-25_
 
 Oryven is self-hosted open-source software. Each instance operator is the independent **data controller** for the users of their installation. Oryven maintainers do not host, operate, or have access to self-hosted instances. Oryven core does not send usage telemetry to maintainers.
 
@@ -54,7 +54,7 @@ Depending on how the instance operator configures Oryven:
 - **Email & Push Notifications (Optional):** If the operator configures SMTP, an HTTP email relay, or Web Push (VAPID), notification payloads and recipient email addresses or push endpoints are transmitted solely to deliver opted-in alerts and account emails. Web Push messages pass through the push service of your browser vendor.
 - **Notification Channels (Optional):** Depending on what is configured, notification content is sent to Discord, Telegram, Gotify, ntfy (by default `ntfy.sh`), Apprise, a custom webhook, or an email relay. Channel settings, including webhook URLs and tokens, are stored in the instance database.
 - **GitHub (Plugin Installation & Updates):** The server contacts GitHub to install plugins and check for updates. If an administrator connects a GitHub account (OAuth or Personal Access Token), the access token, account name, and avatar URL are stored in the instance database.
-- **Out-of-Process Plugins:** Third-party plugins run out-of-process with explicit administrator permission approval and revocable scoped tokens. Any external network access performed by a third-party plugin is governed by that plugin's own code and privacy policy.
+- **Plugins & Scoped Tokens:** Third-party plugins require explicit administrator permission approval before activation. Custom route and event handlers currently run in-process under the instance administrator's trust boundary, while out-of-process integrations use revocable scoped tokens (`/api/v1/plugins/self/*`). Any external network access performed by a third-party plugin is governed by that plugin's own code and privacy policy.
 
 ---
 
@@ -76,13 +76,13 @@ Oryven core has no AI training feature and does not send user data to AI provide
 
 ## 6. Data Ownership, Portability, Retention & Deletion
 
-- **Portability:** Users can export their personal library (including ratings and notes), watch history, collections, and goals as a JSON backup (`v1.0` schema) from **Settings**, and restore compatible backups. The export does not include reviews, comments, or other community content, nor account, session, or log data; request these from your instance operator.
+- **Portability:** Users can export their personal library (including ratings and notes), watch history (including unknown-date entries), collections, goals, TV ignores, and playback progress as a JSON backup (`v1.0` schema) from **Settings**, and restore compatible backups. The export does not include reviews, comments, or other community content, nor account, session, or log data; request these from your instance operator.
 - **Session & Key Revocation:** Users can revoke individual sessions, all sessions, or Personal API Keys immediately from **Settings**.
 - **Account & Data Deletion:** Users can permanently delete their own account from **Settings → Account**. Deletion removes account-owned records, sessions, and API keys. The instance `OWNER` and last active `ADMIN` must transfer their role first. Audit log entries, including username and IP address, remain until the configured audit retention period; existing database backups follow the operator's backup retention. Contact the operator for access, correction, or deletion requests about data not included in the self-service export.
 
 ## 7. Legal Contact & Instance-Specific Information
 
-This document describes the Oryven software defaults. The instance operator must publish their identity and privacy contact, applicable terms, data-processing agreements, sub-processor list, and retention schedule for their deployment. Oryven does not sell subscriptions and does not send marketing messages. There are no refunds, renewals, or marketing unsubscribe flows in the self-hosted application.
+This document describes the Oryven software defaults. The instance operator must publish their identity and privacy contact (configurable via `LEGAL_CONTROLLER_NAME` and `LEGAL_CONTACT_EMAIL` to populate `/legal`), applicable terms, data-processing agreements, sub-processor list, and retention schedule for their deployment. Oryven does not sell subscriptions and does not send marketing messages. There are no refunds, renewals, or marketing unsubscribe flows in the self-hosted application.
 
 ## 8. Terms Acceptance Record
 

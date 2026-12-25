@@ -20,7 +20,8 @@ import {
   type PluginRouteContext,
   validatePluginManifest,
 } from "@oryven/plugin-sdk";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import { loadMediaLocalizationMap, normalizeLocaleCode } from "../movies/localization.ts";
 import {
   assertSafePluginFetchUrl,
   createPluginStorageApi,
@@ -37,19 +38,26 @@ async function enrichDomainEventPayload(
   userId: string,
   eventType: CoreEventType,
   basePayload: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
+): Promise<{ payload: Record<string, unknown>; locale: string }> {
+  let userLocale = "en";
   try {
     const [userRow] = await db
-      .select({ username: users.username, displayName: users.displayName })
+      .select({ username: users.username, displayName: users.displayName, locale: users.locale })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
 
+    userLocale = normalizeLocaleCode(userRow?.locale ?? "en");
+    const username = userRow?.displayName || userRow?.username || "Oryven User";
+
     if (eventType === "activity.created") {
-      const [latest] = await withUserContext(db, userId, async (tx) =>
+      const activityId =
+        typeof basePayload.activityId === "string" ? basePayload.activityId : undefined;
+      const [row] = await withUserContext(db, userId, async (tx) =>
         tx
           .select({
             id: mediaActivity.id,
+            mediaItemId: mediaActivity.mediaItemId,
             watchedAt: mediaActivity.watchedAt,
             isRewatch: mediaActivity.isRewatch,
             source: mediaActivity.source,
@@ -64,43 +72,55 @@ async function enrichDomainEventPayload(
           .from(mediaActivity)
           .innerJoin(mediaItems, eq(mediaActivity.mediaItemId, mediaItems.id))
           .leftJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
-          .where(eq(mediaActivity.userId, userId))
+          .where(
+            activityId
+              ? and(eq(mediaActivity.userId, userId), eq(mediaActivity.id, activityId))
+              : eq(mediaActivity.userId, userId),
+          )
           .orderBy(desc(mediaActivity.createdAt))
           .limit(1),
       );
-      if (latest) {
+      if (row) {
+        const locMap = await loadMediaLocalizationMap(db, [row.mediaItemId], userLocale);
+        const loc = locMap.get(row.mediaItemId);
         return {
-          ...basePayload,
-          username: userRow?.displayName || userRow?.username || "Oryven User",
-          activity: {
-            id: latest.id,
-            watchedAt: latest.watchedAt ? latest.watchedAt.toISOString() : null,
-            isRewatch: latest.isRewatch,
-            source: latest.source,
-            notes: latest.notes,
+          locale: userLocale,
+          payload: {
+            ...basePayload,
+            username,
+            activity: {
+              id: row.id,
+              watchedAt: row.watchedAt ? row.watchedAt.toISOString() : null,
+              isRewatch: row.isRewatch,
+              source: row.source,
+              notes: row.notes,
+            },
+            media: {
+              title: loc?.title ?? row.title,
+              mediaType: row.mediaType,
+              posterUrl: loc?.posterUrl ?? row.posterUrl,
+            },
+            ...(row.seasonNumber !== null && row.episodeNumber !== null
+              ? {
+                  episode: {
+                    seasonNumber: row.seasonNumber,
+                    episodeNumber: row.episodeNumber,
+                    name: row.episodeName,
+                  },
+                }
+              : {}),
           },
-          media: {
-            title: latest.title,
-            mediaType: latest.mediaType,
-            posterUrl: latest.posterUrl,
-          },
-          ...(latest.seasonNumber !== null && latest.episodeNumber !== null
-            ? {
-                episode: {
-                  seasonNumber: latest.seasonNumber,
-                  episodeNumber: latest.episodeNumber,
-                  name: latest.episodeName,
-                },
-              }
-            : {}),
         };
       }
     }
 
     if (eventType === "library.item.updated" || eventType === "library.item.added") {
+      const libraryEntryId =
+        typeof basePayload.libraryEntryId === "string" ? basePayload.libraryEntryId : undefined;
       const [latest] = await withUserContext(db, userId, async (tx) =>
         tx
           .select({
+            mediaItemId: userMedia.mediaItemId,
             status: userMedia.status,
             rating: userMedia.rating,
             notes: userMedia.notes,
@@ -110,31 +130,50 @@ async function enrichDomainEventPayload(
           })
           .from(userMedia)
           .innerJoin(mediaItems, eq(userMedia.mediaItemId, mediaItems.id))
-          .where(eq(userMedia.userId, userId))
+          .where(
+            libraryEntryId
+              ? and(eq(userMedia.userId, userId), eq(userMedia.id, libraryEntryId))
+              : eq(userMedia.userId, userId),
+          )
           .orderBy(desc(userMedia.updatedAt))
           .limit(1),
       );
       if (latest) {
+        const locMap = await loadMediaLocalizationMap(db, [latest.mediaItemId], userLocale);
+        const loc = locMap.get(latest.mediaItemId);
         return {
-          ...basePayload,
-          username: userRow?.displayName || userRow?.username || "Oryven User",
-          library: {
-            status: latest.status,
-            rating: latest.rating,
-            notes: latest.notes,
-          },
-          media: {
-            title: latest.title,
-            mediaType: latest.mediaType,
-            posterUrl: latest.posterUrl,
+          locale: userLocale,
+          payload: {
+            ...basePayload,
+            username,
+            library: {
+              status: latest.status,
+              rating: latest.rating,
+              notes: latest.notes,
+            },
+            media: {
+              title: loc?.title ?? latest.title,
+              mediaType: latest.mediaType,
+              posterUrl: loc?.posterUrl ?? latest.posterUrl,
+            },
           },
         };
       }
     }
+
+    if (eventType === "playback.progress") {
+      return {
+        locale: userLocale,
+        payload: {
+          ...basePayload,
+          username,
+        },
+      };
+    }
   } catch {
     // Non-fatal: fall back to base payload
   }
-  return basePayload;
+  return { payload: basePayload, locale: userLocale };
 }
 
 /**
@@ -168,7 +207,7 @@ export async function dispatchDomainEventToPlugins(params: {
 
     if (subscribers.length === 0) return;
 
-    const enrichedPayload = await enrichDomainEventPayload(
+    const { payload: enrichedPayload, locale: userLocale } = await enrichDomainEventPayload(
       params.db,
       params.userId,
       params.eventType,
@@ -214,6 +253,7 @@ export async function dispatchDomainEventToPlugins(params: {
         sdkVersion: PLUGIN_SDK_VERSION,
         config: Object.freeze(publicConfig),
         userId: params.userId,
+        locale: userLocale,
         isAdmin: false,
         approvedPermissions: Object.freeze([...plugin.approvedPermissions]),
         logger: {

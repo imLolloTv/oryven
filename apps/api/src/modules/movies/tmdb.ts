@@ -344,7 +344,7 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
   ): Promise<T | null> {
     if (!this.apiKey) {
       throw new HTTPException(503, {
-        message: "TMDB metadata provider is not configured (TMDB_API_KEY is missing)",
+        message: "TMDB metadata provider is not configured on this instance",
       });
     }
 
@@ -401,7 +401,7 @@ export class TmdbProviderAdapter implements TmdbAdapterClient {
 
     if (response.status === 401 || response.status === 403) {
       throw new HTTPException(503, {
-        message: "TMDB authentication failed. Verify TMDB_API_KEY configuration.",
+        message: "TMDB metadata provider authentication failed",
       });
     }
 

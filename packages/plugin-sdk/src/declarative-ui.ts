@@ -45,7 +45,7 @@ export const pluginUiActionSchema = z.discriminatedUnion("type", [
       .min(1)
       .max(2048)
       .refine(
-        (u) => u.startsWith("/") || u.startsWith("https://"),
+        (u) => (u.startsWith("/") && !u.startsWith("//")) || u.startsWith("https://"),
         "Link href must be an internal relative path or https:// URL",
       ),
     external: z.boolean().default(false),
