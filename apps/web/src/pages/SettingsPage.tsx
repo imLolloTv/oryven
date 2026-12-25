@@ -105,6 +105,7 @@ export function SettingsPage() {
   const [confirmingEmail, setConfirmingEmail] = useState(false);
   const emailConfirmRef = useRef(false);
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -716,6 +717,79 @@ export function SettingsPage() {
                       }}
                       placeholder="https://…"
                     />
+                    <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface-elevated px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-hover">
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          className="sr-only"
+                          disabled={uploadingAvatar}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (!file) return;
+                            setUploadingAvatar(true);
+                            try {
+                              const fd = new FormData();
+                              fd.append("file", file);
+                              const res = await fetch("/api/v1/users/me/avatar", {
+                                method: "POST",
+                                credentials: "include",
+                                body: fd,
+                              });
+                              if (!res.ok) {
+                                const errBody = (await res.json().catch(() => null)) as {
+                                  error?: { message?: string };
+                                } | null;
+                                throw new Error(
+                                  errBody?.error?.message ?? "Failed to upload avatar image.",
+                                );
+                              }
+                              const data = (await res.json()) as { avatarUrl: string };
+                              setAvatarUrl(data.avatarUrl);
+                              if (user) {
+                                setUserProfile({ ...user, avatarUrl: data.avatarUrl });
+                              }
+                              notify("Profile image updated.", "success");
+                            } catch (err) {
+                              notify(
+                                err instanceof Error ? err.message : "Failed to upload avatar.",
+                                "error",
+                              );
+                            } finally {
+                              setUploadingAvatar(false);
+                            }
+                          }}
+                        />
+                        {uploadingAvatar ? "Uploading…" : "Upload image (max 2 MB)"}
+                      </label>
+                      {avatarUrl && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={uploadingAvatar}
+                          onClick={async () => {
+                            setUploadingAvatar(true);
+                            try {
+                              await fetch("/api/v1/users/me/avatar", {
+                                method: "DELETE",
+                                credentials: "include",
+                              });
+                              setAvatarUrl("");
+                              if (user) {
+                                setUserProfile({ ...user, avatarUrl: null });
+                              }
+                              notify("Profile image removed.", "info");
+                            } finally {
+                              setUploadingAvatar(false);
+                            }
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      )}
+                    </div>
                   </div>
 
                   {profileError && (

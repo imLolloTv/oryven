@@ -43,6 +43,7 @@ import type { AppEnv } from "../../types.ts";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { loadCalendarItems } from "../calendar/routes.ts";
 import { resolveEffectiveLocale } from "../email/service.ts";
+import { loadMediaLocalizationMap, normalizeLocaleCode } from "../movies/localization.ts";
 import { type RealtimeEventType, realtimeHub } from "../realtime/hub.ts";
 
 const PLUGIN_ROUTE_TIMEOUT_MS = 10_000;
@@ -758,6 +759,7 @@ function createPluginDataApi(
   db: OryvenDatabase,
   userId: string | null,
   approvedPermissions: ReadonlySet<string>,
+  effectiveLocale = "en",
 ) {
   function requireUser(): string {
     if (!userId) {
@@ -772,7 +774,7 @@ function createPluginDataApi(
         throw new Error("Permission 'calendar.read' or 'library.read' not approved");
       }
       const uid = requireUser();
-      const items = await loadCalendarItems(db, uid, fromIso, toIso);
+      const items = await loadCalendarItems(db, uid, fromIso, toIso, undefined, effectiveLocale);
       return items.map((item) => ({
         id: item.id,
         date: item.date,
@@ -812,8 +814,18 @@ function createPluginDataApi(
           .orderBy(desc(userMedia.updatedAt))
           .limit(limit);
       });
+      const normLocale = normalizeLocaleCode(effectiveLocale);
+      const locMap =
+        normLocale !== "en" && rows.length > 0
+          ? await loadMediaLocalizationMap(
+              db,
+              rows.map((r) => r.mediaItemId),
+              normLocale,
+            )
+          : new Map<string, { title: string }>();
       return rows.map((r) => ({
         ...r,
+        title: locMap.get(r.mediaItemId)?.title ?? r.title,
         updatedAt: r.updatedAt.toISOString(),
       }));
     },
@@ -1170,12 +1182,26 @@ export async function dispatchPluginCustomRoute(params: {
   const requestIp =
     c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? null;
 
+  let userPreferredLocale: string | null = null;
+  if (effectiveUserId) {
+    const [uRow] = await withSystemBypassRls(db, (tx) =>
+      tx.select({ locale: users.locale }).from(users).where(eq(users.id, effectiveUserId)).limit(1),
+    );
+    userPreferredLocale = uRow?.locale ?? null;
+  }
+  const effectiveLocale = await resolveEffectiveLocale(
+    db,
+    userPreferredLocale,
+    c.req.header("accept-language") ?? null,
+  );
+
   const ctx: PluginRouteContext = {
     pluginId,
     sdkVersion: PLUGIN_SDK_VERSION,
     config: Object.freeze(publicConfig),
     userId: effectiveUserId,
     isAdmin,
+    locale: effectiveLocale,
     approvedPermissions: Object.freeze([...plugin.approvedPermissions]),
     logger: {
       debug: () => {},
@@ -1189,7 +1215,7 @@ export async function dispatchPluginCustomRoute(params: {
       return typeof val === "string" ? val : null;
     },
     storage: createPluginStorageApi(db, pluginId, effectiveUserId, approvedSet),
-    data: createPluginDataApi(db, effectiveUserId, approvedSet),
+    data: createPluginDataApi(db, effectiveUserId, approvedSet, effectiveLocale),
     tmdb: createPluginTmdbApi(approvedSet),
     auth: createPluginAuthApi({
       db,

@@ -175,6 +175,8 @@ export interface PluginRouteContext<TConfig = Record<string, unknown>>
   extends OryvenPluginContext<TConfig> {
   readonly userId: string | null;
   readonly isAdmin: boolean;
+  /** Resolved effective BCP-47 locale for the current user or request (e.g. `"en"`, `"it"`). */
+  readonly locale?: string;
   readonly approvedPermissions: readonly string[];
   readonly storage: PluginStorageApi;
   readonly data: PluginDataApi;
