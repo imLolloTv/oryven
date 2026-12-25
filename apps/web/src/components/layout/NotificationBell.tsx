@@ -24,7 +24,7 @@ interface InboxNotification {
 
 export function NotificationBell() {
   const { user } = useAuth();
-  const { formatDate } = useI18n();
+  const { t, formatDate } = useI18n();
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [items, setItems] = useState<InboxNotification[]>([]);
@@ -137,7 +137,7 @@ export function NotificationBell() {
     <div ref={containerRef} className="relative">
       <button
         type="button"
-        aria-label="Notifications"
+        aria-label={t("notificationsInbox.ariaLabel")}
         onClick={handleToggle}
         className="relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-ink/[0.08] bg-surface text-ink-secondary transition-colors hover:border-accent/35 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
@@ -152,7 +152,7 @@ export function NotificationBell() {
       {open && (
         <div className="absolute right-0 top-10 z-50 w-80 overflow-hidden rounded-xl border border-ink/[0.12] bg-surface-elevated shadow-2xl">
           <div className="flex items-center justify-between border-b border-ink/[0.08] px-3.5 py-2.5">
-            <span className="text-xs font-semibold text-ink">Notifications</span>
+            <span className="text-xs font-semibold text-ink">{t("notificationsInbox.title")}</span>
             {unreadCount > 0 && (
               <Button
                 type="button"
@@ -162,15 +162,19 @@ export function NotificationBell() {
                 className="h-6 px-2 text-[11px]"
               >
                 <CheckCheck className="h-3 w-3" />
-                Mark all read
+                {t("notificationsInbox.markAllRead")}
               </Button>
             )}
           </div>
           <div className="max-h-96 overflow-y-auto divide-y divide-ink/[0.06]">
             {loading && items.length === 0 ? (
-              <p className="p-4 text-center text-xs text-ink-muted">Loading…</p>
+              <p className="p-4 text-center text-xs text-ink-muted">
+                {t("notificationsInbox.loading")}
+              </p>
             ) : items.length === 0 ? (
-              <p className="p-6 text-center text-xs text-ink-muted">No notifications yet.</p>
+              <p className="p-6 text-center text-xs text-ink-muted">
+                {t("notificationsInbox.empty")}
+              </p>
             ) : (
               items.map((item) => {
                 const body = (

@@ -32,7 +32,7 @@ const VISIBILITY_OPTIONS: Array<{ value: SectionVisibility; label: string }> = [
 
 export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
   const { user } = useAuth();
-  const { formatDate, formatApiError } = useI18n();
+  const { t, formatDate, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
@@ -80,14 +80,14 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
     const trimmed = body.trim();
     const numericRating = rating.trim() ? Number(rating) : null;
     if (!trimmed && numericRating === null) {
-      notify("Enter a review or rating before saving.", "error");
+      notify(t("reviewsSection.validationEmpty"), "error");
       return;
     }
     if (
       numericRating !== null &&
       (Number.isNaN(numericRating) || numericRating < 1 || numericRating > 10)
     ) {
-      notify("Rating must be between 1 and 10.", "error");
+      notify(t("reviewsSection.validationRating"), "error");
       return;
     }
     setSaving(true);
@@ -101,7 +101,10 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
       });
       setEditing(false);
       await loadReviews();
-      notify(myReview ? "Review updated." : "Review published.", "success");
+      notify(
+        myReview ? t("reviewsSection.savedUpdated") : t("reviewsSection.savedPublished"),
+        "success",
+      );
     } catch (err) {
       notify(formatApiError(err, "Failed to save review."), "error");
     } finally {
@@ -120,7 +123,7 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
       if (!res.ok) throw new Error("Failed to delete review");
       setEditing(false);
       await loadReviews();
-      notify("Review deleted.", "success");
+      notify(t("reviewsSection.deleted"), "success");
     } catch (err) {
       notify(formatApiError(err, "Failed to delete review."), "error");
     } finally {
@@ -133,13 +136,13 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
       <CardHeader className="flex flex-row items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-accent" />
-          <CardTitle>Community Reviews</CardTitle>
+          <CardTitle>{t("reviewsSection.title")}</CardTitle>
           <Badge variant="neutral">{reviews.length}</Badge>
         </div>
         {user && !editing && (
           <Button type="button" variant="secondary" size="sm" onClick={openEditor}>
             <Pencil className="h-3.5 w-3.5" />
-            {myReview ? "Edit your review" : "Write a review"}
+            {myReview ? t("reviewsSection.editYourReview") : t("reviewsSection.writeReview")}
           </Button>
         )}
       </CardHeader>
@@ -155,7 +158,7 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
                   htmlFor="media-review-rating"
                   className="mb-1 block text-xs font-medium text-ink-secondary"
                 >
-                  Rating (1–10, optional)
+                  {t("reviewsSection.ratingLabel")}
                 </label>
                 <input
                   id="media-review-rating"
@@ -174,7 +177,7 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
                   htmlFor="media-review-visibility"
                   className="mb-1 block text-xs font-medium text-ink-secondary"
                 >
-                  Visibility
+                  {t("reviewsSection.visibilityLabel")}
                 </label>
                 <Select
                   id="media-review-visibility"
@@ -194,14 +197,14 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
                 htmlFor="media-review-body"
                 className="mb-1 block text-xs font-medium text-ink-secondary"
               >
-                Review
+                {t("reviewsSection.bodyLabel")}
               </label>
               <Textarea
                 id="media-review-body"
                 rows={4}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                placeholder="Share your thoughts on this title…"
+                placeholder={t("reviewsSection.bodyPlaceholder")}
               />
             </div>
             <label className="flex items-center gap-2 text-xs text-ink-secondary">
@@ -211,7 +214,7 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
                 onChange={(e) => setContainsSpoilers(e.target.checked)}
                 className="rounded border-border"
               />
-              Contains spoilers
+              {t("reviewsSection.containsSpoilers")}
             </label>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div>
@@ -224,7 +227,7 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
                     onClick={() => void handleDelete()}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Delete
+                    {t("common.delete")}
                   </Button>
                 )}
               </div>
@@ -236,10 +239,14 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
                   disabled={saving}
                   onClick={() => setEditing(false)}
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </Button>
                 <Button type="submit" size="sm" disabled={saving}>
-                  {saving ? "Saving…" : myReview ? "Update review" : "Publish review"}
+                  {saving
+                    ? t("common.saving")
+                    : myReview
+                      ? t("reviewsSection.updateReview")
+                      : t("reviewsSection.publishReview")}
                 </Button>
               </div>
             </div>
@@ -247,11 +254,9 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
         )}
 
         {loading ? (
-          <p className="text-sm text-ink-muted">Loading reviews…</p>
+          <p className="text-sm text-ink-muted">{t("reviewsSection.loading")}</p>
         ) : reviews.length === 0 ? (
-          <p className="text-sm text-ink-muted">
-            No reviews yet. Be the first to share your thoughts.
-          </p>
+          <p className="text-sm text-ink-muted">{t("reviewsSection.empty")}</p>
         ) : (
           <div className="space-y-3">
             {reviews.map((rev) => {
