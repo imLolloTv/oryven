@@ -46,6 +46,7 @@ import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import {
+  batchRelationAndPrivacy,
   canViewSection,
   getBlockedUserIds,
   getMutedUserIds,
@@ -330,14 +331,23 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     tags: ["Community"],
     summary: "Search non-blocked instance members whose profile is visible to the caller",
     request: {
-      query: z.object({ q: z.string().trim().max(100).optional() }),
+      query: z.object({
+        q: z.string().trim().max(100).optional(),
+        page: z.coerce.number().int().min(1).default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(50),
+      }),
     },
     responses: {
       200: {
         description: "Visible community members",
         content: {
           "application/json": {
-            schema: z.object({ items: z.array(communityMemberSummarySchema) }),
+            schema: z.object({
+              items: z.array(communityMemberSummarySchema),
+              page: z.number().int().min(1).optional(),
+              pageSize: z.number().int().min(1).optional(),
+              hasMore: z.boolean().optional(),
+            }),
           },
         },
       },
@@ -346,8 +356,9 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
 
   app.openapi(listMembersRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { q } = c.req.valid("query");
+    const { q, page, pageSize } = c.req.valid("query");
     const blocked = await getBlockedUserIds(deps.db, auth.user.id);
+    const offset = (page - 1) * pageSize;
 
     const rows = await deps.db
       .select({
@@ -364,12 +375,21 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         ),
       )
       .orderBy(asc(users.username))
-      .limit(50);
+      .limit(pageSize + 1)
+      .offset(offset);
+
+    const hasMore = rows.length > pageSize;
+    const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+    const nonBlockedRows = pageRows.filter((row) => !blocked.has(row.user.id));
+    const batchCtx = await batchRelationAndPrivacy(
+      deps.db,
+      auth.user.id,
+      nonBlockedRows.map((r) => r.user.id),
+    );
 
     const items = [];
-    for (const row of rows) {
-      if (blocked.has(row.user.id)) continue;
-      const relation = await getRelationContext(deps.db, auth.user.id, row.user.id);
+    for (const row of nonBlockedRows) {
+      const relation = batchCtx.getRelation(row.user.id);
       const profileVis = normalizeVisibility(row.privacy?.profileVisibility ?? "community");
       if (profileVis === "private" && !relation.isSelf) continue;
       const canSeeProfile = canViewSection(profileVis, relation);
@@ -387,7 +407,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       });
     }
 
-    return c.json({ items }, 200);
+    return c.json({ items, page, pageSize, hasMore }, 200);
   });
 
   const getProfileRoute = createRoute({
@@ -1058,20 +1078,34 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     tags: ["Community"],
     summary: "List visible community reviews (optionally filtered by mediaItemId)",
     request: {
-      query: z.object({ mediaItemId: z.string().uuid().optional() }),
+      query: z.object({
+        mediaItemId: z.string().uuid().optional(),
+        page: z.coerce.number().int().min(1).default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(50),
+      }),
     },
     responses: {
       200: {
         description: "Visible reviews",
-        content: { "application/json": { schema: z.object({ items: z.array(reviewItemSchema) }) } },
+        content: {
+          "application/json": {
+            schema: z.object({
+              items: z.array(reviewItemSchema),
+              page: z.number().int().min(1).optional(),
+              pageSize: z.number().int().min(1).optional(),
+              hasMore: z.boolean().optional(),
+            }),
+          },
+        },
       },
     },
   });
 
   app.openapi(listReviewsRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { mediaItemId } = c.req.valid("query");
+    const { mediaItemId, page, pageSize } = c.req.valid("query");
     const blocked = await getBlockedUserIds(deps.db, auth.user.id);
+    const offset = (page - 1) * pageSize;
 
     const rows = await deps.db
       .select({
@@ -1100,14 +1134,23 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         ),
       )
       .orderBy(desc(reviews.updatedAt))
-      .limit(50);
+      .limit(pageSize + 1)
+      .offset(offset);
+
+    const hasMore = rows.length > pageSize;
+    const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+    const nonBlockedRows = pageRows.filter((row) => !blocked.has(row.review.userId));
+    const batchCtx = await batchRelationAndPrivacy(
+      deps.db,
+      auth.user.id,
+      nonBlockedRows.map((r) => r.review.userId),
+    );
 
     const visibleRows = [];
-    for (const row of rows) {
-      if (blocked.has(row.review.userId)) continue;
+    for (const row of nonBlockedRows) {
       if (row.review.userId !== auth.user.id) {
-        const relation = await getRelationContext(deps.db, auth.user.id, row.review.userId);
-        const authorPrivacy = await getPrivacySettings(deps.db, row.review.userId);
+        const relation = batchCtx.getRelation(row.review.userId);
+        const authorPrivacy = batchCtx.getPrivacy(row.review.userId);
         if (
           !canViewSection(authorPrivacy.reviewsVisibility, relation) ||
           !canViewSection(normalizeVisibility(row.review.visibility), relation)
@@ -1171,7 +1214,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       };
     });
 
-    return c.json({ items }, 200);
+    return c.json({ items, page, pageSize, hasMore }, 200);
   });
 
   const upsertReviewRoute = createRoute({
@@ -1283,13 +1326,22 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       query: z.object({
         targetType: z.enum(["review", "collection", "poll"]),
         targetId: z.string().uuid(),
+        page: z.coerce.number().int().min(1).default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(50),
       }),
     },
     responses: {
       200: {
         description: "Comments",
         content: {
-          "application/json": { schema: z.object({ items: z.array(socialCommentSchema) }) },
+          "application/json": {
+            schema: z.object({
+              items: z.array(socialCommentSchema),
+              page: z.number().int().min(1).optional(),
+              pageSize: z.number().int().min(1).optional(),
+              hasMore: z.boolean().optional(),
+            }),
+          },
         },
       },
       404: {
@@ -1301,7 +1353,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
 
   app.openapi(listCommentsRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { targetType, targetId } = c.req.valid("query");
+    const { targetType, targetId, page, pageSize } = c.req.valid("query");
     const visible = await isCommunityTargetVisible(deps.db, auth.user.id, targetType, targetId);
     if (!visible) {
       return c.json(
@@ -1316,6 +1368,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       );
     }
     const blocked = await getBlockedUserIds(deps.db, auth.user.id);
+    const offset = (page - 1) * pageSize;
 
     const rows = await deps.db
       .select({
@@ -1336,11 +1389,16 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           eq(socialComments.isHidden, false),
         ),
       )
-      .orderBy(asc(socialComments.createdAt));
+      .orderBy(asc(socialComments.createdAt))
+      .limit(pageSize + 1)
+      .offset(offset);
+
+    const hasMore = rows.length > pageSize;
+    const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
 
     return c.json(
       {
-        items: rows
+        items: pageRows
           .filter((r) => !blocked.has(r.comment.userId))
           .map((r) => ({
             id: r.comment.id,
@@ -1350,6 +1408,9 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
             body: r.comment.body,
             createdAt: r.comment.createdAt.toISOString(),
           })),
+        page,
+        pageSize,
+        hasMore,
       },
       200,
     );
@@ -1606,11 +1667,17 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
             .orderBy(desc(reviews.createdAt))
             .limit(30);
 
+    const reviewAuthorBatch = await batchRelationAndPrivacy(
+      deps.db,
+      auth.user.id,
+      reviewRows.filter((r) => canIncludeAuthor(r.review.userId)).map((r) => r.review.userId),
+    );
+
     for (const row of reviewRows) {
       if (!canIncludeAuthor(row.review.userId)) continue;
       if (row.review.userId !== auth.user.id) {
-        const rel = await getRelationContext(deps.db, auth.user.id, row.review.userId);
-        const priv = await getPrivacySettings(deps.db, row.review.userId);
+        const rel = reviewAuthorBatch.getRelation(row.review.userId);
+        const priv = reviewAuthorBatch.getPrivacy(row.review.userId);
         if (
           !canViewSection(priv.reviewsVisibility, rel) ||
           !canViewSection(normalizeVisibility(row.review.visibility), rel)
@@ -1690,9 +1757,16 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           .limit(20),
       );
 
+      const actBatch = await batchRelationAndPrivacy(
+        deps.db,
+        auth.user.id,
+        actRows.map((r) => r.activity.userId),
+      );
+      const settingByUser = new Map(optedInSettings.map((s) => [s.userId, s]));
+
       for (const row of actRows) {
-        const setting = optedInSettings.find((s) => s.userId === row.activity.userId);
-        const rel = await getRelationContext(deps.db, auth.user.id, row.activity.userId);
+        const setting = settingByUser.get(row.activity.userId);
+        const rel = actBatch.getRelation(row.activity.userId);
         if (!canViewSection(normalizeVisibility(setting?.activityVisibility), rel)) continue;
         const activityTime = row.activity.watchedAt ?? row.activity.createdAt;
         const hoursOld = Math.max(1, (Date.now() - activityTime.getTime()) / 3_600_000);

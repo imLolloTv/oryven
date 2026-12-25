@@ -35,7 +35,7 @@ import {
   resolveRequestLocale,
 } from "../movies/localization.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
-import { computeUserTvProgress, syncTvLibraryStatusAfterWatch } from "../tv/service.ts";
+import { computeUserTvProgressBatch, syncTvLibraryStatusAfterWatch } from "../tv/service.ts";
 
 function toPlaybackProgressDto(row: UserPlaybackProgressRow) {
   return {
@@ -263,12 +263,19 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
         }> = [];
         const nextEpisodeIds: string[] = [];
 
+        const tvProgressMap = await computeUserTvProgressBatch(
+          tx,
+          auth.user.id,
+          showRows.map((s) => s.mediaItemId),
+        );
+
         for (const show of showRows) {
           const loc = locMap.get(show.mediaItemId);
           const localizedTitle = loc?.title ?? show.title;
           const localizedPoster = loc?.posterUrl ?? show.posterUrl;
           const localizedBackdrop = loc?.backdropUrl ?? show.backdropUrl;
-          const { progress } = await computeUserTvProgress(tx, auth.user.id, show.mediaItemId);
+          const progress = tvProgressMap.get(show.mediaItemId)?.progress;
+          if (!progress) continue;
           if (progress.nextEpisode?.id) {
             epLocalizationTargets.push({
               tvEpisodeId: progress.nextEpisode.id,

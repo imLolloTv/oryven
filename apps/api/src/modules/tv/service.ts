@@ -212,6 +212,194 @@ export async function computeUserTvProgress(
 }
 
 /**
+ * Batch version of `computeUserTvProgress` using 4 constant `inArray` queries
+ * instead of 4 queries per TV show (#220).
+ */
+export async function computeUserTvProgressBatch(
+  tx: CatalogTransaction,
+  userId: string,
+  mediaItemIds: readonly string[],
+): Promise<
+  Map<
+    string,
+    {
+      progress: TvProgressSummary;
+      watchedBySeason: Map<number, number>;
+      inProduction: boolean;
+    }
+  >
+> {
+  const uniqueIds = Array.from(new Set(mediaItemIds));
+  const result = new Map<
+    string,
+    {
+      progress: TvProgressSummary;
+      watchedBySeason: Map<number, number>;
+      inProduction: boolean;
+    }
+  >();
+  if (uniqueIds.length === 0) return result;
+
+  const [showRows, seasonRows, regularEpisodes, watchedEpisodeRows] = await Promise.all([
+    tx
+      .select({
+        mediaItemId: tvShowDetails.mediaItemId,
+        inProduction: tvShowDetails.inProduction,
+      })
+      .from(tvShowDetails)
+      .where(inArray(tvShowDetails.mediaItemId, uniqueIds)),
+    tx
+      .select({
+        mediaItemId: tvSeasons.mediaItemId,
+        seasonNumber: tvSeasons.seasonNumber,
+        episodeCount: tvSeasons.episodeCount,
+      })
+      .from(tvSeasons)
+      .where(inArray(tvSeasons.mediaItemId, uniqueIds)),
+    tx
+      .select({
+        id: tvEpisodes.id,
+        mediaItemId: tvEpisodes.mediaItemId,
+        seasonNumber: tvEpisodes.seasonNumber,
+        episodeNumber: tvEpisodes.episodeNumber,
+        name: tvEpisodes.name,
+        airDate: tvEpisodes.airDate,
+        stillUrl: tvEpisodes.stillUrl,
+      })
+      .from(tvEpisodes)
+      .where(and(inArray(tvEpisodes.mediaItemId, uniqueIds), gte(tvEpisodes.seasonNumber, 1)))
+      .orderBy(asc(tvEpisodes.seasonNumber), asc(tvEpisodes.episodeNumber)),
+    tx
+      .select({
+        mediaItemId: mediaActivity.mediaItemId,
+        tvEpisodeId: mediaActivity.tvEpisodeId,
+        seasonNumber: tvEpisodes.seasonNumber,
+        watchCount: sql<number>`count(*)::int`,
+      })
+      .from(mediaActivity)
+      .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
+      .where(
+        and(
+          eq(mediaActivity.userId, userId),
+          inArray(mediaActivity.mediaItemId, uniqueIds),
+          isNotNull(mediaActivity.tvEpisodeId),
+        ),
+      )
+      .groupBy(mediaActivity.mediaItemId, mediaActivity.tvEpisodeId, tvEpisodes.seasonNumber),
+  ]);
+
+  const inProductionByShow = new Map<string, boolean>();
+  for (const row of showRows) {
+    inProductionByShow.set(row.mediaItemId, row.inProduction);
+  }
+
+  const seasonCountByShow = new Map<string, number>();
+  for (const season of seasonRows) {
+    if (season.seasonNumber >= 1) {
+      seasonCountByShow.set(
+        season.mediaItemId,
+        (seasonCountByShow.get(season.mediaItemId) ?? 0) + season.episodeCount,
+      );
+    }
+  }
+
+  const episodesByShow = new Map<string, RegularEpisodeCandidate[]>();
+  for (const ep of regularEpisodes) {
+    const list = episodesByShow.get(ep.mediaItemId);
+    if (list) list.push(ep);
+    else episodesByShow.set(ep.mediaItemId, [ep]);
+  }
+
+  const watchedByShow = new Map<
+    string,
+    {
+      watchedSet: Set<string>;
+      watchedBySeason: Map<number, number>;
+      watchedRegularEpisodes: number;
+      totalWatchCount: number;
+    }
+  >();
+
+  for (const row of watchedEpisodeRows) {
+    if (!row.tvEpisodeId) continue;
+    let acc = watchedByShow.get(row.mediaItemId);
+    if (!acc) {
+      acc = {
+        watchedSet: new Set<string>(),
+        watchedBySeason: new Map<number, number>(),
+        watchedRegularEpisodes: 0,
+        totalWatchCount: 0,
+      };
+      watchedByShow.set(row.mediaItemId, acc);
+    }
+    acc.watchedSet.add(row.tvEpisodeId);
+    acc.totalWatchCount += Number(row.watchCount ?? 1);
+    acc.watchedBySeason.set(row.seasonNumber, (acc.watchedBySeason.get(row.seasonNumber) ?? 0) + 1);
+    if (row.seasonNumber >= 1) {
+      acc.watchedRegularEpisodes += 1;
+    }
+  }
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  for (const mediaItemId of uniqueIds) {
+    const eps = episodesByShow.get(mediaItemId) ?? [];
+    const acc = watchedByShow.get(mediaItemId);
+    const watchedSet = acc?.watchedSet ?? new Set<string>();
+    const watchedBySeason = acc?.watchedBySeason ?? new Map<number, number>();
+    const watchedRegularEpisodes = acc?.watchedRegularEpisodes ?? 0;
+    const totalWatchCount = acc?.totalWatchCount ?? 0;
+
+    const totalRegularFromSeasons = seasonCountByShow.get(mediaItemId) ?? 0;
+    const totalRegularEpisodes = Math.max(
+      totalRegularFromSeasons,
+      eps.length,
+      watchedRegularEpisodes,
+    );
+    const completionPercentage =
+      totalRegularEpisodes > 0
+        ? Math.min(100, Math.round((watchedRegularEpisodes / totalRegularEpisodes) * 100))
+        : 0;
+
+    const { nextEpisode: nextEpRow, upcomingEpisode: upcomingEpRow } =
+      selectNextAndUpcomingEpisodes(eps, watchedSet, todayIso);
+
+    result.set(mediaItemId, {
+      progress: {
+        watchedRegularEpisodes,
+        totalRegularEpisodes,
+        completionPercentage,
+        totalWatchCount,
+        nextEpisode: nextEpRow
+          ? {
+              id: nextEpRow.id,
+              seasonNumber: nextEpRow.seasonNumber,
+              episodeNumber: nextEpRow.episodeNumber,
+              name: nextEpRow.name,
+              airDate: nextEpRow.airDate,
+              stillUrl: nextEpRow.stillUrl,
+            }
+          : null,
+        upcomingEpisode: upcomingEpRow
+          ? {
+              id: upcomingEpRow.id,
+              seasonNumber: upcomingEpRow.seasonNumber,
+              episodeNumber: upcomingEpRow.episodeNumber,
+              name: upcomingEpRow.name,
+              airDate: upcomingEpRow.airDate,
+              stillUrl: upcomingEpRow.stillUrl,
+            }
+          : null,
+      },
+      watchedBySeason,
+      inProduction: inProductionByShow.get(mediaItemId) ?? false,
+    });
+  }
+
+  return result;
+}
+
+/**
  * Updates `user_media` status for a TV show after watching an episode or season,
  * honoring Season 0 exclusion from completion.
  */
