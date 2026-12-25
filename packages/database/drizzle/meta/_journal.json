@@ -281,6 +281,13 @@
       "when": 1798451200000,
       "tag": "0039_user_notifications_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798537600000,
+      "tag": "0040_user_tv_ignores",
+      "breakpoints": true
     }
   ]
 }

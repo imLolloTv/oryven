@@ -89,7 +89,41 @@ export const userPlaybackProgress = pgTable(
   ],
 );
 
+/**
+ * Per-user ignored TV seasons and episodes.
+ * When `tvEpisodeId` is NULL, the entire `seasonNumber` is ignored (including future/unsynced episodes).
+ * When `tvEpisodeId` is non-NULL, that specific episode is ignored.
+ * Ignored items are excluded from Next Up, unwatched counts, and completion denominators.
+ */
+export const userTvIgnores = pgTable(
+  "user_tv_ignores",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    mediaItemId: uuid("media_item_id")
+      .notNull()
+      .references(() => mediaItems.id, { onDelete: "cascade" }),
+    seasonNumber: integer("season_number").notNull(),
+    tvEpisodeId: uuid("tv_episode_id").references(() => tvEpisodes.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("user_tv_ignores_user_media_idx").on(table.userId, table.mediaItemId),
+    uniqueIndex("user_tv_ignores_season_uidx")
+      .on(table.userId, table.mediaItemId, table.seasonNumber)
+      .where(sql`${table.tvEpisodeId} IS NULL`),
+    uniqueIndex("user_tv_ignores_episode_uidx")
+      .on(table.userId, table.tvEpisodeId)
+      .where(sql`${table.tvEpisodeId} IS NOT NULL`),
+    check("user_tv_ignores_season_number_chk", sql`${table.seasonNumber} >= 0`),
+  ],
+);
+
 export type MediaActivityRow = typeof mediaActivity.$inferSelect;
 export type NewMediaActivityRow = typeof mediaActivity.$inferInsert;
 export type UserPlaybackProgressRow = typeof userPlaybackProgress.$inferSelect;
 export type NewUserPlaybackProgressRow = typeof userPlaybackProgress.$inferInsert;
+export type UserTvIgnoreRow = typeof userTvIgnores.$inferSelect;
+export type NewUserTvIgnoreRow = typeof userTvIgnores.$inferInsert;

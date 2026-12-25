@@ -8,6 +8,7 @@ import {
   tvShowDetails,
   userMedia,
   userPlaybackProgress,
+  userTvIgnores,
   withUserContext,
 } from "@oryven/database";
 import {
@@ -16,12 +17,13 @@ import {
   type MovieGenre,
   type MoviePersonCredit,
   TMDB_ATTRIBUTION_TEXT,
+  type TvEpisodeIgnoreResponse,
   type TvProgressSummary,
   type TvSeasonDetailResponse,
   type TvShowCreator,
   type TvShowDetailResponse,
 } from "@oryven/shared";
-import { and, asc, eq, gte, inArray, isNotNull, max, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { toCatalogItemDto } from "../catalog/routes.ts";
 import {
@@ -64,6 +66,8 @@ export function selectNextAndUpcomingEpisodes<T extends RegularEpisodeCandidate>
   regularEpisodes: readonly T[],
   watchedSet: ReadonlySet<string>,
   todayIso: string,
+  ignoredEpisodeIds: ReadonlySet<string> = new Set(),
+  ignoredSeasons: ReadonlySet<number> = new Set(),
 ): { nextEpisode: T | null; upcomingEpisode: T | null } {
   let anchorIndex = -1;
   for (let i = regularEpisodes.length - 1; i >= 0; i -= 1) {
@@ -75,7 +79,14 @@ export function selectNextAndUpcomingEpisodes<T extends RegularEpisodeCandidate>
   }
 
   const candidate =
-    regularEpisodes.slice(anchorIndex + 1).find((ep) => !watchedSet.has(ep.id)) ?? null;
+    regularEpisodes
+      .slice(anchorIndex + 1)
+      .find(
+        (ep) =>
+          !watchedSet.has(ep.id) &&
+          !ignoredEpisodeIds.has(ep.id) &&
+          !ignoredSeasons.has(ep.seasonNumber),
+      ) ?? null;
   if (!candidate) {
     return { nextEpisode: null, upcomingEpisode: null };
   }
@@ -86,7 +97,8 @@ export function selectNextAndUpcomingEpisodes<T extends RegularEpisodeCandidate>
 }
 
 /**
- * Recomputes user TV progress (excluding Season 0 Specials from denominator, percentage, and nextUp).
+ * Recomputes user TV progress (excluding Season 0 Specials and ignored seasons/episodes
+ * from denominator, percentage, and nextUp).
  */
 export async function computeUserTvProgress(
   tx: CatalogTransaction,
@@ -95,50 +107,61 @@ export async function computeUserTvProgress(
 ): Promise<{
   progress: TvProgressSummary;
   watchedBySeason: Map<number, number>;
+  ignoredSeasons: Set<number>;
+  ignoredBySeason: Map<number, number>;
   inProduction: boolean;
 }> {
-  const [showRows, seasonRows, regularEpisodes, watchedEpisodeRows] = await Promise.all([
-    tx
-      .select({ inProduction: tvShowDetails.inProduction })
-      .from(tvShowDetails)
-      .where(eq(tvShowDetails.mediaItemId, mediaItemId))
-      .limit(1),
-    tx
-      .select({
-        seasonNumber: tvSeasons.seasonNumber,
-        episodeCount: tvSeasons.episodeCount,
-      })
-      .from(tvSeasons)
-      .where(eq(tvSeasons.mediaItemId, mediaItemId)),
-    tx
-      .select({
-        id: tvEpisodes.id,
-        seasonNumber: tvEpisodes.seasonNumber,
-        episodeNumber: tvEpisodes.episodeNumber,
-        name: tvEpisodes.name,
-        airDate: tvEpisodes.airDate,
-        stillUrl: tvEpisodes.stillUrl,
-      })
-      .from(tvEpisodes)
-      .where(and(eq(tvEpisodes.mediaItemId, mediaItemId), gte(tvEpisodes.seasonNumber, 1)))
-      .orderBy(asc(tvEpisodes.seasonNumber), asc(tvEpisodes.episodeNumber)),
-    tx
-      .select({
-        tvEpisodeId: mediaActivity.tvEpisodeId,
-        seasonNumber: tvEpisodes.seasonNumber,
-        watchCount: sql<number>`count(*)::int`,
-      })
-      .from(mediaActivity)
-      .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
-      .where(
-        and(
-          eq(mediaActivity.userId, userId),
-          eq(mediaActivity.mediaItemId, mediaItemId),
-          isNotNull(mediaActivity.tvEpisodeId),
-        ),
-      )
-      .groupBy(mediaActivity.tvEpisodeId, tvEpisodes.seasonNumber),
-  ]);
+  const [showRows, seasonRows, regularEpisodes, watchedEpisodeRows, ignoreRows] = await Promise.all(
+    [
+      tx
+        .select({ inProduction: tvShowDetails.inProduction })
+        .from(tvShowDetails)
+        .where(eq(tvShowDetails.mediaItemId, mediaItemId))
+        .limit(1),
+      tx
+        .select({
+          seasonNumber: tvSeasons.seasonNumber,
+          episodeCount: tvSeasons.episodeCount,
+        })
+        .from(tvSeasons)
+        .where(eq(tvSeasons.mediaItemId, mediaItemId)),
+      tx
+        .select({
+          id: tvEpisodes.id,
+          seasonNumber: tvEpisodes.seasonNumber,
+          episodeNumber: tvEpisodes.episodeNumber,
+          name: tvEpisodes.name,
+          airDate: tvEpisodes.airDate,
+          stillUrl: tvEpisodes.stillUrl,
+        })
+        .from(tvEpisodes)
+        .where(and(eq(tvEpisodes.mediaItemId, mediaItemId), gte(tvEpisodes.seasonNumber, 1)))
+        .orderBy(asc(tvEpisodes.seasonNumber), asc(tvEpisodes.episodeNumber)),
+      tx
+        .select({
+          tvEpisodeId: mediaActivity.tvEpisodeId,
+          seasonNumber: tvEpisodes.seasonNumber,
+          watchCount: sql<number>`count(*)::int`,
+        })
+        .from(mediaActivity)
+        .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
+        .where(
+          and(
+            eq(mediaActivity.userId, userId),
+            eq(mediaActivity.mediaItemId, mediaItemId),
+            isNotNull(mediaActivity.tvEpisodeId),
+          ),
+        )
+        .groupBy(mediaActivity.tvEpisodeId, tvEpisodes.seasonNumber),
+      tx
+        .select({
+          seasonNumber: userTvIgnores.seasonNumber,
+          tvEpisodeId: userTvIgnores.tvEpisodeId,
+        })
+        .from(userTvIgnores)
+        .where(and(eq(userTvIgnores.userId, userId), eq(userTvIgnores.mediaItemId, mediaItemId))),
+    ],
+  );
 
   const watchedSet = new Set<string>();
   const watchedBySeason = new Map<number, number>();
@@ -155,16 +178,51 @@ export async function computeUserTvProgress(
     }
   }
 
-  let totalRegularFromSeasons = 0;
-  for (const season of seasonRows) {
-    if (season.seasonNumber >= 1) {
-      totalRegularFromSeasons += season.episodeCount;
+  const ignoredSeasons = new Set<number>();
+  const ignoredEpisodeIds = new Set<string>();
+  const ignoredBySeason = new Map<number, number>();
+  const ignoredUnwatchedBySeason = new Map<number, number>();
+
+  for (const row of ignoreRows) {
+    if (row.tvEpisodeId === null) {
+      ignoredSeasons.add(row.seasonNumber);
+    } else {
+      ignoredEpisodeIds.add(row.tvEpisodeId);
+      ignoredBySeason.set(row.seasonNumber, (ignoredBySeason.get(row.seasonNumber) ?? 0) + 1);
+      if (!watchedSet.has(row.tvEpisodeId)) {
+        ignoredUnwatchedBySeason.set(
+          row.seasonNumber,
+          (ignoredUnwatchedBySeason.get(row.seasonNumber) ?? 0) + 1,
+        );
+      }
     }
   }
 
+  let totalRegularFromSeasons = 0;
+  for (const season of seasonRows) {
+    if (season.seasonNumber >= 1) {
+      const watchedInSeason = watchedBySeason.get(season.seasonNumber) ?? 0;
+      if (ignoredSeasons.has(season.seasonNumber)) {
+        totalRegularFromSeasons += watchedInSeason;
+      } else {
+        const ignoredUnwatched = ignoredUnwatchedBySeason.get(season.seasonNumber) ?? 0;
+        totalRegularFromSeasons += Math.max(
+          watchedInSeason,
+          season.episodeCount - ignoredUnwatched,
+        );
+      }
+    }
+  }
+
+  const activeRegularEpisodesCount = regularEpisodes.filter(
+    (ep) =>
+      watchedSet.has(ep.id) ||
+      (!ignoredSeasons.has(ep.seasonNumber) && !ignoredEpisodeIds.has(ep.id)),
+  ).length;
+
   const totalRegularEpisodes = Math.max(
     totalRegularFromSeasons,
-    regularEpisodes.length,
+    activeRegularEpisodesCount,
     watchedRegularEpisodes,
   );
   const completionPercentage =
@@ -177,6 +235,8 @@ export async function computeUserTvProgress(
     regularEpisodes,
     watchedSet,
     todayIso,
+    ignoredEpisodeIds,
+    ignoredSeasons,
   );
 
   return {
@@ -207,6 +267,8 @@ export async function computeUserTvProgress(
         : null,
     },
     watchedBySeason,
+    ignoredSeasons,
+    ignoredBySeason,
     inProduction: showRows[0]?.inProduction ?? false,
   };
 }
@@ -240,66 +302,77 @@ export async function computeUserTvProgressBatch(
   >();
   if (uniqueIds.length === 0) return result;
 
-  const [showRows, seasonRows, regularEpisodes, watchedEpisodeRows] = await Promise.all([
-    tx
-      .select({
-        mediaItemId: tvShowDetails.mediaItemId,
-        inProduction: tvShowDetails.inProduction,
-      })
-      .from(tvShowDetails)
-      .where(inArray(tvShowDetails.mediaItemId, uniqueIds)),
-    tx
-      .select({
-        mediaItemId: tvSeasons.mediaItemId,
-        seasonNumber: tvSeasons.seasonNumber,
-        episodeCount: tvSeasons.episodeCount,
-      })
-      .from(tvSeasons)
-      .where(inArray(tvSeasons.mediaItemId, uniqueIds)),
-    tx
-      .select({
-        id: tvEpisodes.id,
-        mediaItemId: tvEpisodes.mediaItemId,
-        seasonNumber: tvEpisodes.seasonNumber,
-        episodeNumber: tvEpisodes.episodeNumber,
-        name: tvEpisodes.name,
-        airDate: tvEpisodes.airDate,
-        stillUrl: tvEpisodes.stillUrl,
-      })
-      .from(tvEpisodes)
-      .where(and(inArray(tvEpisodes.mediaItemId, uniqueIds), gte(tvEpisodes.seasonNumber, 1)))
-      .orderBy(asc(tvEpisodes.seasonNumber), asc(tvEpisodes.episodeNumber)),
-    tx
-      .select({
-        mediaItemId: mediaActivity.mediaItemId,
-        tvEpisodeId: mediaActivity.tvEpisodeId,
-        seasonNumber: tvEpisodes.seasonNumber,
-        watchCount: sql<number>`count(*)::int`,
-      })
-      .from(mediaActivity)
-      .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
-      .where(
-        and(
-          eq(mediaActivity.userId, userId),
-          inArray(mediaActivity.mediaItemId, uniqueIds),
-          isNotNull(mediaActivity.tvEpisodeId),
+  const [showRows, seasonRows, regularEpisodes, watchedEpisodeRows, ignoreRows] = await Promise.all(
+    [
+      tx
+        .select({
+          mediaItemId: tvShowDetails.mediaItemId,
+          inProduction: tvShowDetails.inProduction,
+        })
+        .from(tvShowDetails)
+        .where(inArray(tvShowDetails.mediaItemId, uniqueIds)),
+      tx
+        .select({
+          mediaItemId: tvSeasons.mediaItemId,
+          seasonNumber: tvSeasons.seasonNumber,
+          episodeCount: tvSeasons.episodeCount,
+        })
+        .from(tvSeasons)
+        .where(inArray(tvSeasons.mediaItemId, uniqueIds)),
+      tx
+        .select({
+          id: tvEpisodes.id,
+          mediaItemId: tvEpisodes.mediaItemId,
+          seasonNumber: tvEpisodes.seasonNumber,
+          episodeNumber: tvEpisodes.episodeNumber,
+          name: tvEpisodes.name,
+          airDate: tvEpisodes.airDate,
+          stillUrl: tvEpisodes.stillUrl,
+        })
+        .from(tvEpisodes)
+        .where(and(inArray(tvEpisodes.mediaItemId, uniqueIds), gte(tvEpisodes.seasonNumber, 1)))
+        .orderBy(asc(tvEpisodes.seasonNumber), asc(tvEpisodes.episodeNumber)),
+      tx
+        .select({
+          mediaItemId: mediaActivity.mediaItemId,
+          tvEpisodeId: mediaActivity.tvEpisodeId,
+          seasonNumber: tvEpisodes.seasonNumber,
+          watchCount: sql<number>`count(*)::int`,
+        })
+        .from(mediaActivity)
+        .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
+        .where(
+          and(
+            eq(mediaActivity.userId, userId),
+            inArray(mediaActivity.mediaItemId, uniqueIds),
+            isNotNull(mediaActivity.tvEpisodeId),
+          ),
+        )
+        .groupBy(mediaActivity.mediaItemId, mediaActivity.tvEpisodeId, tvEpisodes.seasonNumber),
+      tx
+        .select({
+          mediaItemId: userTvIgnores.mediaItemId,
+          seasonNumber: userTvIgnores.seasonNumber,
+          tvEpisodeId: userTvIgnores.tvEpisodeId,
+        })
+        .from(userTvIgnores)
+        .where(
+          and(eq(userTvIgnores.userId, userId), inArray(userTvIgnores.mediaItemId, uniqueIds)),
         ),
-      )
-      .groupBy(mediaActivity.mediaItemId, mediaActivity.tvEpisodeId, tvEpisodes.seasonNumber),
-  ]);
+    ],
+  );
 
   const inProductionByShow = new Map<string, boolean>();
   for (const row of showRows) {
     inProductionByShow.set(row.mediaItemId, row.inProduction);
   }
 
-  const seasonCountByShow = new Map<string, number>();
+  const seasonsByShow = new Map<string, Array<{ seasonNumber: number; episodeCount: number }>>();
   for (const season of seasonRows) {
     if (season.seasonNumber >= 1) {
-      seasonCountByShow.set(
-        season.mediaItemId,
-        (seasonCountByShow.get(season.mediaItemId) ?? 0) + season.episodeCount,
-      );
+      const list = seasonsByShow.get(season.mediaItemId);
+      if (list) list.push(season);
+      else seasonsByShow.set(season.mediaItemId, [season]);
     }
   }
 
@@ -340,6 +413,39 @@ export async function computeUserTvProgressBatch(
     }
   }
 
+  const ignoresByShow = new Map<
+    string,
+    {
+      ignoredSeasons: Set<number>;
+      ignoredEpisodeIds: Set<string>;
+      ignoredUnwatchedBySeason: Map<number, number>;
+    }
+  >();
+
+  for (const row of ignoreRows) {
+    let ig = ignoresByShow.get(row.mediaItemId);
+    if (!ig) {
+      ig = {
+        ignoredSeasons: new Set<number>(),
+        ignoredEpisodeIds: new Set<string>(),
+        ignoredUnwatchedBySeason: new Map<number, number>(),
+      };
+      ignoresByShow.set(row.mediaItemId, ig);
+    }
+    if (row.tvEpisodeId === null) {
+      ig.ignoredSeasons.add(row.seasonNumber);
+    } else {
+      ig.ignoredEpisodeIds.add(row.tvEpisodeId);
+      const watchedSet = watchedByShow.get(row.mediaItemId)?.watchedSet;
+      if (!watchedSet?.has(row.tvEpisodeId)) {
+        ig.ignoredUnwatchedBySeason.set(
+          row.seasonNumber,
+          (ig.ignoredUnwatchedBySeason.get(row.seasonNumber) ?? 0) + 1,
+        );
+      }
+    }
+  }
+
   const todayIso = new Date().toISOString().slice(0, 10);
 
   for (const mediaItemId of uniqueIds) {
@@ -350,10 +456,34 @@ export async function computeUserTvProgressBatch(
     const watchedRegularEpisodes = acc?.watchedRegularEpisodes ?? 0;
     const totalWatchCount = acc?.totalWatchCount ?? 0;
 
-    const totalRegularFromSeasons = seasonCountByShow.get(mediaItemId) ?? 0;
+    const ig = ignoresByShow.get(mediaItemId);
+    const ignoredSeasons = ig?.ignoredSeasons ?? new Set<number>();
+    const ignoredEpisodeIds = ig?.ignoredEpisodeIds ?? new Set<string>();
+    const ignoredUnwatchedBySeason = ig?.ignoredUnwatchedBySeason ?? new Map<number, number>();
+
+    let totalRegularFromSeasons = 0;
+    for (const season of seasonsByShow.get(mediaItemId) ?? []) {
+      const watchedInSeason = watchedBySeason.get(season.seasonNumber) ?? 0;
+      if (ignoredSeasons.has(season.seasonNumber)) {
+        totalRegularFromSeasons += watchedInSeason;
+      } else {
+        const ignoredUnwatched = ignoredUnwatchedBySeason.get(season.seasonNumber) ?? 0;
+        totalRegularFromSeasons += Math.max(
+          watchedInSeason,
+          season.episodeCount - ignoredUnwatched,
+        );
+      }
+    }
+
+    const activeRegularEpisodesCount = eps.filter(
+      (ep) =>
+        watchedSet.has(ep.id) ||
+        (!ignoredSeasons.has(ep.seasonNumber) && !ignoredEpisodeIds.has(ep.id)),
+    ).length;
+
     const totalRegularEpisodes = Math.max(
       totalRegularFromSeasons,
-      eps.length,
+      activeRegularEpisodesCount,
       watchedRegularEpisodes,
     );
     const completionPercentage =
@@ -362,7 +492,7 @@ export async function computeUserTvProgressBatch(
         : 0;
 
     const { nextEpisode: nextEpRow, upcomingEpisode: upcomingEpRow } =
-      selectNextAndUpcomingEpisodes(eps, watchedSet, todayIso);
+      selectNextAndUpcomingEpisodes(eps, watchedSet, todayIso, ignoredEpisodeIds, ignoredSeasons);
 
     result.set(mediaItemId, {
       progress: {
@@ -710,6 +840,8 @@ export class TvService {
         libraryRow: libraryRows[0] ?? null,
         progress: progressData.progress,
         watchedBySeason: progressData.watchedBySeason,
+        ignoredSeasons: progressData.ignoredSeasons,
+        ignoredBySeason: progressData.ignoredBySeason,
       };
     });
 
@@ -747,17 +879,24 @@ export class TvService {
       genres,
       creators,
       cast,
-      seasons: seasonRows.map((s) => ({
-        id: s.id,
-        seasonNumber: s.seasonNumber,
-        name: s.name,
-        overview: s.overview,
-        airDate: s.airDate,
-        posterUrl: s.posterUrl,
-        episodeCount: s.episodeCount,
-        synced: Boolean(s.syncedAt),
-        watchedEpisodes: userScoped.watchedBySeason.get(s.seasonNumber) ?? 0,
-      })),
+      seasons: seasonRows.map((s) => {
+        const isIgnored = userScoped.ignoredSeasons.has(s.seasonNumber);
+        return {
+          id: s.id,
+          seasonNumber: s.seasonNumber,
+          name: s.name,
+          overview: s.overview,
+          airDate: s.airDate,
+          posterUrl: s.posterUrl,
+          episodeCount: s.episodeCount,
+          synced: Boolean(s.syncedAt),
+          watchedEpisodes: userScoped.watchedBySeason.get(s.seasonNumber) ?? 0,
+          ignored: isIgnored,
+          ignoredEpisodes: isIgnored
+            ? s.episodeCount
+            : (userScoped.ignoredBySeason.get(s.seasonNumber) ?? 0),
+        };
+      }),
       libraryEntry: userScoped.libraryRow ? mapUserMediaRowToEntry(userScoped.libraryRow) : null,
       progress: userScoped.progress,
       attribution: TMDB_ATTRIBUTION_TEXT,
@@ -952,71 +1091,103 @@ export class TvService {
     }
 
     const episodeIds = synced.episodes.map((ep) => ep.id);
-    const { stats, progressByEpisodeId } = await withUserContext(this.db, userId, async (tx) => {
-      const [rows, progressRows] = await Promise.all([
-        tx
-          .select({
-            tvEpisodeId: mediaActivity.tvEpisodeId,
-            watchCount: sql<number>`count(*)::int`,
-            lastWatchedAt: max(mediaActivity.watchedAt),
-          })
-          .from(mediaActivity)
-          .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
-          .where(
-            and(
-              eq(mediaActivity.userId, userId),
-              eq(mediaActivity.mediaItemId, mediaItemId),
-              eq(tvEpisodes.seasonNumber, seasonNumber),
+    const { stats, progressByEpisodeId, seasonIgnored, directlyIgnoredIds } = await withUserContext(
+      this.db,
+      userId,
+      async (tx) => {
+        const [rows, progressRows, ignoreRows] = await Promise.all([
+          tx
+            .select({
+              tvEpisodeId: mediaActivity.tvEpisodeId,
+              watchCount: sql<number>`count(*)::int`,
+              lastWatchedAt: max(mediaActivity.watchedAt),
+            })
+            .from(mediaActivity)
+            .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
+            .where(
+              and(
+                eq(mediaActivity.userId, userId),
+                eq(mediaActivity.mediaItemId, mediaItemId),
+                eq(tvEpisodes.seasonNumber, seasonNumber),
+              ),
+            )
+            .groupBy(mediaActivity.tvEpisodeId),
+          episodeIds.length > 0
+            ? tx
+                .select()
+                .from(userPlaybackProgress)
+                .where(
+                  and(
+                    eq(userPlaybackProgress.userId, userId),
+                    eq(userPlaybackProgress.mediaItemId, mediaItemId),
+                    inArray(userPlaybackProgress.tvEpisodeId, episodeIds),
+                  ),
+                )
+            : Promise.resolve([]),
+          tx
+            .select({
+              tvEpisodeId: userTvIgnores.tvEpisodeId,
+            })
+            .from(userTvIgnores)
+            .where(
+              and(
+                eq(userTvIgnores.userId, userId),
+                eq(userTvIgnores.mediaItemId, mediaItemId),
+                eq(userTvIgnores.seasonNumber, seasonNumber),
+              ),
             ),
-          )
-          .groupBy(mediaActivity.tvEpisodeId),
-        episodeIds.length > 0
-          ? tx
-              .select()
-              .from(userPlaybackProgress)
-              .where(
-                and(
-                  eq(userPlaybackProgress.userId, userId),
-                  eq(userPlaybackProgress.mediaItemId, mediaItemId),
-                  inArray(userPlaybackProgress.tvEpisodeId, episodeIds),
-                ),
-              )
-          : Promise.resolve([]),
-      ]);
+        ]);
 
-      const statsMap = new Map<string, { watchCount: number; lastWatchedAt: string | null }>();
-      for (const r of rows) {
-        if (r.tvEpisodeId) {
-          statsMap.set(r.tvEpisodeId, {
-            watchCount: Number(r.watchCount),
-            lastWatchedAt: r.lastWatchedAt ? r.lastWatchedAt.toISOString() : null,
-          });
+        const statsMap = new Map<string, { watchCount: number; lastWatchedAt: string | null }>();
+        for (const r of rows) {
+          if (r.tvEpisodeId) {
+            statsMap.set(r.tvEpisodeId, {
+              watchCount: Number(r.watchCount),
+              lastWatchedAt: r.lastWatchedAt ? r.lastWatchedAt.toISOString() : null,
+            });
+          }
         }
-      }
 
-      const progressMap = new Map<
-        string,
-        {
-          positionSeconds: number;
-          durationSeconds: number | null;
-          progressPercent: number;
-          updatedAt: string;
+        const progressMap = new Map<
+          string,
+          {
+            positionSeconds: number;
+            durationSeconds: number | null;
+            progressPercent: number;
+            updatedAt: string;
+          }
+        >();
+        for (const p of progressRows) {
+          if (!p.tvEpisodeId) continue;
+          const existing = progressMap.get(p.tvEpisodeId);
+          if (!existing || p.updatedAt.toISOString() > existing.updatedAt) {
+            progressMap.set(p.tvEpisodeId, {
+              positionSeconds: p.positionSeconds,
+              durationSeconds: p.durationSeconds ?? null,
+              progressPercent: p.progressPercent,
+              updatedAt: p.updatedAt.toISOString(),
+            });
+          }
         }
-      >();
-      for (const p of progressRows) {
-        if (!p.tvEpisodeId) continue;
-        const existing = progressMap.get(p.tvEpisodeId);
-        if (!existing || p.updatedAt.toISOString() > existing.updatedAt) {
-          progressMap.set(p.tvEpisodeId, {
-            positionSeconds: p.positionSeconds,
-            durationSeconds: p.durationSeconds ?? null,
-            progressPercent: p.progressPercent,
-            updatedAt: p.updatedAt.toISOString(),
-          });
+
+        let isSeasonIgnored = false;
+        const ignoredIds = new Set<string>();
+        for (const r of ignoreRows) {
+          if (r.tvEpisodeId === null) {
+            isSeasonIgnored = true;
+          } else {
+            ignoredIds.add(r.tvEpisodeId);
+          }
         }
-      }
-      return { stats: statsMap, progressByEpisodeId: progressMap };
-    });
+
+        return {
+          stats: statsMap,
+          progressByEpisodeId: progressMap,
+          seasonIgnored: isSeasonIgnored,
+          directlyIgnoredIds: ignoredIds,
+        };
+      },
+    );
 
     let watchedInSeason = 0;
     const episodeDtos = synced.episodes.map((ep) => {
@@ -1038,6 +1209,7 @@ export class TvService {
         watchCount: countVal,
         lastWatchedAt: st?.lastWatchedAt ?? null,
         playbackProgress: progressByEpisodeId.get(ep.id) ?? null,
+        ignored: seasonIgnored || directlyIgnoredIds.has(ep.id),
       };
     });
 
@@ -1053,6 +1225,8 @@ export class TvService {
         episodeCount: synced.season.episodeCount,
         synced: Boolean(synced.season.syncedAt),
         watchedEpisodes: watchedInSeason,
+        ignored: seasonIgnored,
+        ignoredEpisodes: seasonIgnored ? synced.episodes.length : directlyIgnoredIds.size,
       },
       episodes: episodeDtos,
       attribution: TMDB_ATTRIBUTION_TEXT,
@@ -1071,21 +1245,38 @@ export class TvService {
     }
 
     await withUserContext(this.db, userId, async (tx) => {
-      const existingRows = await tx
-        .select({
-          tvEpisodeId: mediaActivity.tvEpisodeId,
-          watchCount: sql<number>`count(*)::int`,
-        })
-        .from(mediaActivity)
-        .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
-        .where(
-          and(
-            eq(mediaActivity.userId, userId),
-            eq(mediaActivity.mediaItemId, mediaItemId),
-            eq(tvEpisodes.seasonNumber, seasonNumber),
+      const [existingRows, ignoreRows] = await Promise.all([
+        tx
+          .select({
+            tvEpisodeId: mediaActivity.tvEpisodeId,
+            watchCount: sql<number>`count(*)::int`,
+          })
+          .from(mediaActivity)
+          .innerJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
+          .where(
+            and(
+              eq(mediaActivity.userId, userId),
+              eq(mediaActivity.mediaItemId, mediaItemId),
+              eq(tvEpisodes.seasonNumber, seasonNumber),
+            ),
+          )
+          .groupBy(mediaActivity.tvEpisodeId),
+        tx
+          .select({ tvEpisodeId: userTvIgnores.tvEpisodeId })
+          .from(userTvIgnores)
+          .where(
+            and(
+              eq(userTvIgnores.userId, userId),
+              eq(userTvIgnores.mediaItemId, mediaItemId),
+              eq(userTvIgnores.seasonNumber, seasonNumber),
+              isNotNull(userTvIgnores.tvEpisodeId),
+            ),
           ),
-        )
-        .groupBy(mediaActivity.tvEpisodeId);
+      ]);
+
+      const ignoredEpisodeIds = new Set(
+        ignoreRows.map((r) => r.tvEpisodeId).filter((id): id is string => id !== null),
+      );
 
       const watchedCountMap = new Map<string, number>();
       for (const r of existingRows) {
@@ -1099,6 +1290,7 @@ export class TvService {
       const watchedTimeKnown = isUnknownDate ? false : (input.watchedTimeKnown ?? true);
       const newlyLoggedEpisodeIds: string[] = [];
       for (const ep of synced.episodes) {
+        if (!input.forceRewatch && ignoredEpisodeIds.has(ep.id)) continue;
         const priorCount = watchedCountMap.get(ep.id) ?? 0;
         if (priorCount === 0 || input.forceRewatch) {
           await tx.insert(mediaActivity).values({
@@ -1148,10 +1340,130 @@ export class TvService {
       return this.getLocalTvShowDetails(mediaItemId, userId, locale);
     }
 
+    const ignoredSeasons = await withUserContext(this.db, userId, async (tx) => {
+      const rows = await tx
+        .select({ seasonNumber: userTvIgnores.seasonNumber })
+        .from(userTvIgnores)
+        .where(
+          and(
+            eq(userTvIgnores.userId, userId),
+            eq(userTvIgnores.mediaItemId, mediaItemId),
+            isNull(userTvIgnores.tvEpisodeId),
+          ),
+        );
+      return new Set(rows.map((r) => r.seasonNumber));
+    });
+
     for (const season of regularSeasons) {
+      if (!input.forceRewatch && ignoredSeasons.has(season.seasonNumber)) continue;
       await this.markSeasonWatched(mediaItemId, season.seasonNumber, userId, input);
     }
 
     return this.getLocalTvShowDetails(mediaItemId, userId, locale);
+  }
+
+  async setSeasonIgnored(
+    mediaItemId: string,
+    seasonNumber: number,
+    userId: string,
+    ignored: boolean,
+    locale?: string,
+  ): Promise<TvSeasonDetailResponse | null> {
+    const seasonRows = await this.db
+      .select({ id: tvSeasons.id })
+      .from(tvSeasons)
+      .where(and(eq(tvSeasons.mediaItemId, mediaItemId), eq(tvSeasons.seasonNumber, seasonNumber)))
+      .limit(1);
+
+    if (!seasonRows[0]) {
+      return null;
+    }
+
+    await withUserContext(this.db, userId, async (tx) => {
+      if (ignored) {
+        const existing = await tx
+          .select({ id: userTvIgnores.id })
+          .from(userTvIgnores)
+          .where(
+            and(
+              eq(userTvIgnores.userId, userId),
+              eq(userTvIgnores.mediaItemId, mediaItemId),
+              eq(userTvIgnores.seasonNumber, seasonNumber),
+              isNull(userTvIgnores.tvEpisodeId),
+            ),
+          )
+          .limit(1);
+        if (!existing[0]) {
+          await tx.insert(userTvIgnores).values({
+            userId,
+            mediaItemId,
+            seasonNumber,
+            tvEpisodeId: null,
+          });
+        }
+      } else {
+        await tx
+          .delete(userTvIgnores)
+          .where(
+            and(
+              eq(userTvIgnores.userId, userId),
+              eq(userTvIgnores.mediaItemId, mediaItemId),
+              eq(userTvIgnores.seasonNumber, seasonNumber),
+              isNull(userTvIgnores.tvEpisodeId),
+            ),
+          );
+      }
+      await syncTvLibraryStatusAfterWatch(tx, userId, mediaItemId);
+    });
+
+    return this.getSeasonDetails(mediaItemId, seasonNumber, userId, locale);
+  }
+
+  async setEpisodeIgnored(
+    mediaItemId: string,
+    episodeId: string,
+    userId: string,
+    ignored: boolean,
+  ): Promise<TvEpisodeIgnoreResponse | null> {
+    const epRows = await this.db
+      .select({ id: tvEpisodes.id, seasonNumber: tvEpisodes.seasonNumber })
+      .from(tvEpisodes)
+      .where(and(eq(tvEpisodes.id, episodeId), eq(tvEpisodes.mediaItemId, mediaItemId)))
+      .limit(1);
+
+    const ep = epRows[0];
+    if (!ep) {
+      return null;
+    }
+
+    await withUserContext(this.db, userId, async (tx) => {
+      if (ignored) {
+        const existing = await tx
+          .select({ id: userTvIgnores.id })
+          .from(userTvIgnores)
+          .where(and(eq(userTvIgnores.userId, userId), eq(userTvIgnores.tvEpisodeId, episodeId)))
+          .limit(1);
+        if (!existing[0]) {
+          await tx.insert(userTvIgnores).values({
+            userId,
+            mediaItemId,
+            seasonNumber: ep.seasonNumber,
+            tvEpisodeId: episodeId,
+          });
+        }
+      } else {
+        await tx
+          .delete(userTvIgnores)
+          .where(and(eq(userTvIgnores.userId, userId), eq(userTvIgnores.tvEpisodeId, episodeId)));
+      }
+      await syncTvLibraryStatusAfterWatch(tx, userId, mediaItemId);
+    });
+
+    return {
+      mediaItemId,
+      episodeId,
+      seasonNumber: ep.seasonNumber,
+      ignored,
+    };
   }
 }
