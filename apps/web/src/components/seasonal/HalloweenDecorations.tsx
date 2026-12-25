@@ -99,7 +99,7 @@ export function HalloweenDecorations() {
       {/* Top-left cobweb */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 left-0 z-[36] h-28 w-28 opacity-35"
+        className="top-safe pointer-events-none fixed left-0 z-[36] h-28 w-28 opacity-35"
       >
         <svg aria-hidden="true" viewBox="0 0 120 120" className="h-full w-full" fill="none">
           <g stroke="#d6cfc3" strokeWidth="1">
@@ -117,7 +117,7 @@ export function HalloweenDecorations() {
       {/* Top-right cobweb with tiny swaying spider */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 right-0 z-[36] h-36 w-32 opacity-40"
+        className="top-safe pointer-events-none fixed right-0 z-[36] h-36 w-32 opacity-40"
       >
         <svg aria-hidden="true" viewBox="0 0 128 144" className="h-full w-full" fill="none">
           <g stroke="#d6cfc3" strokeWidth="1">
