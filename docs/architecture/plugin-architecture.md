@@ -19,10 +19,10 @@ Oryven Core (API + Worker)
 
 ### Runtime Isolation Trade-offs
 
-| Option                                                              | Pros                                                                                    | Cons                                              | Status                                      |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------- |
-| **In-process runtime** (admin-approved, permission-gated context)   | Zero extra container overhead, works on small VPS & NAS without Docker socket access    | Shares API process environment; requires trusted plugins | **Current** (admin-approved trusted plugins) |
-| **Isolated child process / container** (future optional runtime)    | Strong process/filesystem/network/CPU cgroup isolation                                  | Higher overhead, requires IPC / orchestration     | **Planned** for untrusted or heavy plugins  |
+| Option                                                            | Pros                                                                                 | Cons                                                     | Status                                       |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------- | -------------------------------------------- |
+| **In-process runtime** (admin-approved, permission-gated context) | Zero extra container overhead, works on small VPS & NAS without Docker socket access | Shares API process environment; requires trusted plugins | **Current** (admin-approved trusted plugins) |
+| **Isolated child process / container** (future optional runtime)  | Strong process/filesystem/network/CPU cgroup isolation                               | Higher overhead, requires IPC / orchestration            | **Planned** for untrusted or heavy plugins   |
 
 Plugins have **zero direct PostgreSQL access** through the SDK contract. All mediated data access (`ctx.data`, `ctx.storage`, `ctx.tmdb`) and `/api/v1/plugins/self/*` endpoints enforce explicit approved permissions, per-user RLS scoping, and audit logs. Only install plugins from trusted sources.
 
