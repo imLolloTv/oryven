@@ -35,6 +35,12 @@ function classifyMutation(
           : "activity.created";
     return { type, resources: ["activity", "library", "statistics", "upcoming", "media"] };
   }
+  if (/^\/api\/v1\/tv\/[^/]+\/(?:seasons|episodes)\/[^/]+\/ignore/.test(path)) {
+    return {
+      type: "library.item.updated",
+      resources: ["library", "upcoming", "media", "calendar"],
+    };
+  }
   if (path.startsWith("/api/v1/library")) {
     const type: RealtimeEventType =
       method === "DELETE"

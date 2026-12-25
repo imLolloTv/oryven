@@ -51,7 +51,7 @@ const MAX_REPLAY_BUFFER = 500;
 export class RealtimeHub {
   private readonly clients = new Map<string, RealtimeClient>();
   private readonly userClients = new Map<string, Set<string>>();
-  private readonly replayBuffer: RealtimeEvent[] = [];
+  private readonly replayBuffer: Array<{ event: RealtimeEvent; adminOnly: boolean }> = [];
   private seq = 0;
 
   registerClient(client: RealtimeClient): () => void {
@@ -110,8 +110,10 @@ export class RealtimeHub {
       payload: input.payload ?? {},
     };
 
+    const isAdminOnly = input.adminOnly === true || input.type === "system.update.available";
+
     if (input.type !== "system.ping") {
-      this.replayBuffer.push(event);
+      this.replayBuffer.push({ event, adminOnly: isAdminOnly });
       if (this.replayBuffer.length > MAX_REPLAY_BUFFER) {
         this.replayBuffer.splice(0, this.replayBuffer.length - MAX_REPLAY_BUFFER);
       }
@@ -149,16 +151,18 @@ export class RealtimeHub {
     if (lastSeq <= 0 || this.replayBuffer.length === 0) {
       return { events: [], truncated: lastSeq > 0 && this.seq > lastSeq, currentSeq: this.seq };
     }
-    const oldestSeq = this.replayBuffer[0]?.seq ?? this.seq;
+    const oldestSeq = this.replayBuffer[0]?.event.seq ?? this.seq;
     const truncated = lastSeq < oldestSeq - 1;
     const isAdmin = role === "ADMIN" || role === "OWNER";
 
-    const events = this.replayBuffer.filter((ev) => {
-      if (ev.seq <= lastSeq) return false;
-      if (ev.userId !== null && ev.userId !== userId) return false;
-      if (ev.type === "system.update.available" && !isAdmin) return false;
-      return true;
-    });
+    const events = this.replayBuffer
+      .filter((entry) => {
+        if (entry.event.seq <= lastSeq) return false;
+        if (entry.event.userId !== null && entry.event.userId !== userId) return false;
+        if (entry.adminOnly && !isAdmin) return false;
+        return true;
+      })
+      .map((entry) => entry.event);
 
     return { events, truncated, currentSeq: this.seq };
   }

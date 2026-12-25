@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   mediaActivity,
+  mediaItemLocalizations,
   mediaItems,
   movieDetails,
   type OryvenDatabase,
@@ -21,7 +22,7 @@ import {
   paginatedLibraryResponseSchema,
   updateLibraryEntrySchema,
 } from "@oryven/shared";
-import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gte, ilike, isNotNull, isNull, or } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
@@ -186,7 +187,25 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         filters.push(eq(userMedia.inWatchlist, inWatchlist));
       }
       if (q && q.length > 0) {
-        filters.push(ilike(mediaItems.title, `%${q}%`));
+        const pattern = `%${q}%`;
+        const searchCondition = or(
+          ilike(mediaItems.title, pattern),
+          ilike(mediaItems.originalTitle, pattern),
+          exists(
+            tx
+              .select({ one: mediaItemLocalizations.mediaItemId })
+              .from(mediaItemLocalizations)
+              .where(
+                and(
+                  eq(mediaItemLocalizations.mediaItemId, mediaItems.id),
+                  ilike(mediaItemLocalizations.title, pattern),
+                ),
+              ),
+          ),
+        );
+        if (searchCondition) {
+          filters.push(searchCondition);
+        }
       }
       if (unrated === true) {
         filters.push(isNull(userMedia.rating));
