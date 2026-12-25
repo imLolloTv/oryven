@@ -225,6 +225,13 @@ export function OverviewPage() {
             .listPlaybackProgress()
             .then((res) => setPlaybackProgressItems(res.items))
             .catch(() => {}),
+          apiClient
+            .getNextUp()
+            .then((res) => {
+              setNextUpItems(res.items);
+              setUpcomingNextUp(res.upcoming ?? []);
+            })
+            .catch(() => {}),
         );
       } else {
         if (hasUpcoming || hasActivity || hasLibrary) {

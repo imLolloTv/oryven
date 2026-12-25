@@ -58,7 +58,12 @@ function classifyMutation(
   return null;
 }
 
-function extractEntityPayload(path: string, responseBody: unknown): Record<string, unknown> {
+function extractEntityPayload(
+  method: string,
+  path: string,
+  query: Record<string, string | undefined>,
+  responseBody: unknown,
+): Record<string, unknown> {
   const extra: Record<string, unknown> = {};
 
   const tvMatch = /^\/api\/v1\/tv\/([^/]+)(?:\/seasons\/(\d+))?\/watch/.exec(path);
@@ -84,12 +89,19 @@ function extractEntityPayload(path: string, responseBody: unknown): Record<strin
     extra.activityId = watchMatch[1];
   }
 
+  if (typeof query.mediaItemId === "string" && !extra.mediaItemId) {
+    extra.mediaItemId = query.mediaItemId;
+  }
+  if (typeof query.tvEpisodeId === "string" && !extra.tvEpisodeId) {
+    extra.tvEpisodeId = query.tvEpisodeId;
+  }
+
   if (responseBody && typeof responseBody === "object" && !Array.isArray(responseBody)) {
     const rec = responseBody as Record<string, unknown>;
     if (typeof rec.mediaItemId === "string" && !extra.mediaItemId) {
       extra.mediaItemId = rec.mediaItemId;
     }
-    if (typeof rec.tvEpisodeId === "string") {
+    if (typeof rec.tvEpisodeId === "string" || rec.tvEpisodeId === null) {
       extra.tvEpisodeId = rec.tvEpisodeId;
     }
     if (typeof rec.status === "string") {
@@ -101,9 +113,34 @@ function extractEntityPayload(path: string, responseBody: unknown): Record<strin
     if (typeof rec.rating === "number" || rec.rating === null) {
       extra.rating = rec.rating;
     }
+    if (typeof rec.positionSeconds === "number") {
+      extra.positionSeconds = rec.positionSeconds;
+    }
+    if (typeof rec.durationSeconds === "number" || rec.durationSeconds === null) {
+      extra.durationSeconds = rec.durationSeconds;
+    }
+    if (typeof rec.progressPercent === "number") {
+      extra.progressPercent = rec.progressPercent;
+    }
+    if (typeof rec.updatedAt === "string") {
+      extra.updatedAt = rec.updatedAt;
+    }
+    if (
+      typeof rec.id === "string" &&
+      (path.startsWith("/api/v1/watches/progress") || path.startsWith("/api/v1/activity/progress"))
+    ) {
+      extra.progressId = rec.id;
+    }
     if (path.startsWith("/api/v1/library") && typeof rec.id === "string" && !extra.libraryEntryId) {
       extra.libraryEntryId = rec.id;
     }
+  }
+
+  if (
+    method === "DELETE" &&
+    (path.startsWith("/api/v1/watches/progress") || path.startsWith("/api/v1/activity/progress"))
+  ) {
+    extra.cleared = true;
   }
 
   return extra;
@@ -140,7 +177,7 @@ export function createRealtimeMutationMiddleware(options?: {
       }
     }
 
-    const entityPayload = extractEntityPayload(c.req.path, responseBody);
+    const entityPayload = extractEntityPayload(method, c.req.path, c.req.query(), responseBody);
     const payload = {
       method,
       path: c.req.path,

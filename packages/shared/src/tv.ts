@@ -89,14 +89,20 @@ export type TvSeasonDetailResponse = z.infer<typeof tvSeasonDetailResponseSchema
 
 export const markSeasonWatchedInputSchema = z
   .object({
-    watchedAt: z
-      .string()
-      .datetime({ offset: true })
-      .nullable()
-      .optional()
-      .transform((value) => (value === undefined ? new Date().toISOString() : value)),
+    watchedAt: z.string().datetime({ offset: true }).nullable().optional(),
+    dateUnknown: z.boolean().optional(),
+    watchedTimeKnown: z.boolean().optional(),
     forceRewatch: z.boolean().default(false),
     notes: z.string().max(10_000).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .transform((input) => {
+    const isUnknown = input.dateUnknown === true || input.watchedAt === null;
+    return {
+      ...input,
+      dateUnknown: isUnknown,
+      watchedAt: isUnknown ? null : (input.watchedAt ?? new Date().toISOString()),
+      watchedTimeKnown: isUnknown ? false : (input.watchedTimeKnown ?? true),
+    };
+  });
 export type MarkSeasonWatchedInput = z.infer<typeof markSeasonWatchedInputSchema>;
