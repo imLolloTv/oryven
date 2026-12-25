@@ -494,12 +494,15 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           "content-type": mime,
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
+          "content-security-policy":
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'self'",
         });
       }
       return c.body(content, 200, {
         "content-type": mime,
         "cache-control": "no-cache",
         "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox",
       });
     } catch {
       return c.json(
@@ -576,6 +579,27 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     const manifest = plugin.manifestJson as {
       uiExtensions?: Array<{ entryPath?: string; adminOnly?: boolean }>;
     };
+    const declaredUiEntries = (manifest.uiExtensions ?? [])
+      .map((ext) => ext.entryPath)
+      .filter((p): p is string => typeof p === "string" && p.length > 0);
+    const isAllowedUiAssetPath =
+      declaredUiEntries.includes(rawRelPath) || /^(?:ui|assets|public|dist)\//.test(rawRelPath);
+    if (
+      !isAllowedUiAssetPath ||
+      rawRelPath.startsWith("server/") ||
+      rawRelPath === "manifest.json"
+    ) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Requested file is not an exposed plugin UI asset",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
     const isAdminOnlyEntry = (manifest.uiExtensions ?? []).some(
       (ext) => ext.adminOnly === true && ext.entryPath === rawRelPath,
     );
@@ -621,12 +645,15 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           "content-type": mime,
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
+          "content-security-policy":
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'self'",
         });
       }
       return c.body(content, 200, {
         "content-type": mime,
         "cache-control": "no-cache",
         "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox",
       });
     } catch {
       return c.json(
@@ -836,8 +863,22 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       userId?: string | null;
       payload?: Record<string, unknown>;
     };
+    const requestedType =
+      typeof body.type === "string" && body.type.trim() ? body.type.trim() : "plugin.event";
+    if (requestedType !== "plugin.event" && !requestedType.startsWith(`plugin.${plugin.id}.`)) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: `Plugins may only emit 'plugin.event' or 'plugin.${plugin.id}.*' events`,
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
     const ev = realtimeHub.publish({
-      type: (body.type as RealtimeEventType) ?? "plugin.event",
+      type: requestedType as RealtimeEventType,
       userId: typeof body.userId === "string" ? body.userId : null,
       payload: { ...(body.payload ?? {}), pluginId: plugin.id },
     });
@@ -1379,7 +1420,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           author: p.author,
           status: p.status,
           approvedPermissions: p.approvedPermissions,
-          config: p.configJson,
+          config: readUserPluginConfig(p.manifestJson, p.configJson, { includeSecrets: false }),
           source: readPluginSourceMeta(p.configJson),
           update: readPluginUpdateMeta(p.configJson),
           changelog: readPluginChangelog(p.configJson),
@@ -1406,14 +1447,31 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     sourceMeta: Record<string, unknown>,
     changelog: PluginChangelogEntry[] = [],
     bundleFiles?: Map<string, Uint8Array>,
-  ) {
+  ): Promise<true | "downgrade" | "missing_assets" | "incompatible_version"> {
+    if (compareSemverVersions(manifest.sdkVersion, PLUGIN_SDK_VERSION) > 0) {
+      return "incompatible_version";
+    }
+    const currentOryvenVersion = process.env.ORYVEN_VERSION?.trim() || "1.1.0";
+    if (
+      manifest.oryvenVersion?.min &&
+      compareSemverVersions(currentOryvenVersion, manifest.oryvenVersion.min) < 0
+    ) {
+      return "incompatible_version";
+    }
+
     const [existing] = await deps.db
-      .select({ version: installedPlugins.version })
+      .select({
+        version: installedPlugins.version,
+        status: installedPlugins.status,
+        configJson: installedPlugins.configJson,
+        approvedPermissions: installedPlugins.approvedPermissions,
+        tokenHash: installedPlugins.tokenHash,
+      })
       .from(installedPlugins)
       .where(eq(installedPlugins.id, manifest.id))
       .limit(1);
     if (existing && compareSemverVersions(manifest.version, existing.version) < 0) {
-      return false;
+      return "downgrade";
     }
     if (bundleFiles) await writePluginBundleFiles(manifest.id, bundleFiles);
     if (!bundleFiles) {
@@ -1431,12 +1489,35 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           missingAssets.push(relativePath);
         }
       }
-      if (missingAssets.length > 0) return null;
+      if (missingAssets.length > 0) return "missing_assets";
     }
-    const initialConfig: Record<string, unknown> = {
+
+    const preservedUserConfig: Record<string, unknown> = {};
+    if (
+      existing?.configJson &&
+      typeof existing.configJson === "object" &&
+      !Array.isArray(existing.configJson)
+    ) {
+      for (const [k, v] of Object.entries(existing.configJson as Record<string, unknown>)) {
+        if (k === "_source" || k === "_changelog" || k === "_update") continue;
+        preservedUserConfig[k] = v;
+      }
+    }
+
+    const mergedConfig: Record<string, unknown> = {
+      ...preservedUserConfig,
       _source: sourceMeta,
       ...(changelog.length > 0 ? { _changelog: changelog } : {}),
     };
+
+    const existingApproved = new Set(existing?.approvedPermissions ?? []);
+    const allPermissionsStillApproved = manifest.permissions.every((p) => existingApproved.has(p));
+    const nextStatus =
+      existing && existing.status === "active" && allPermissionsStillApproved
+        ? "active"
+        : "installed";
+    const nextTokenHash = nextStatus === "active" ? (existing?.tokenHash ?? null) : null;
+
     await deps.db.transaction(async (tx) => {
       await tx
         .insert(installedPlugins)
@@ -1449,7 +1530,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           status: "installed",
           manifestJson: manifest,
           approvedPermissions: [],
-          configJson: initialConfig,
+          configJson: mergedConfig,
           tokenHash: null,
           installedByUserId: actorUserId,
         })
@@ -1461,9 +1542,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
             description: manifest.description,
             author: manifest.author.name,
             manifestJson: manifest,
-            configJson: initialConfig,
-            status: "installed",
-            tokenHash: null,
+            configJson: mergedConfig,
+            status: nextStatus,
+            tokenHash: nextTokenHash,
             updatedAt: new Date(),
           },
         });
@@ -1482,8 +1563,11 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     return true;
   }
 
-  function installError(c: Context<AppEnv>, result: boolean | null) {
-    if (result === false) {
+  function installError(
+    c: Context<AppEnv>,
+    result: true | "downgrade" | "missing_assets" | "incompatible_version",
+  ) {
+    if (result === "downgrade") {
       return c.json(
         {
           error: {
@@ -1493,6 +1577,18 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           },
         },
         409,
+      );
+    }
+    if (result === "incompatible_version") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Plugin requires a newer Oryven or Plugin SDK version than this instance.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
       );
     }
     return c.json(
@@ -1544,7 +1640,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       { type: "manifest" },
       extractPluginChangelog(null, manifest),
     );
-    if (!installed) return installError(c, installed);
+    if (installed !== true) return installError(c, installed);
 
     return c.json(
       {
@@ -1676,7 +1772,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       changelog,
       fetchedBundle?.files,
     );
-    if (!installed) return installError(c, installed);
+    if (installed !== true) return installError(c, installed);
 
     return c.json(
       {
@@ -1945,7 +2041,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       extractPluginChangelog(files, manifest),
       files,
     );
-    if (!installed) return installError(c, installed);
+    if (installed !== true) return installError(c, installed);
 
     return c.json(
       {

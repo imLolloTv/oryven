@@ -10,6 +10,7 @@ const PLUGIN_DISPATCHABLE_EVENTS = new Set<string>([
   "activity.created",
   "library.item.added",
   "library.item.updated",
+  "playback.progress",
 ]);
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
