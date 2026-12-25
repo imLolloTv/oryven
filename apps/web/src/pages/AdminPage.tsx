@@ -3,6 +3,7 @@ import type { ReadinessResponse, SystemInfoResponse } from "@oryven/shared";
 import {
   Badge,
   Button,
+  buttonVariants,
   Card,
   CardContent,
   CardDescription,
@@ -350,34 +351,43 @@ export function AdminPage() {
 
       {activeSection === "logs" && <AdminLogsSection />}
 
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/[0.06] pt-4 text-xs text-ink-muted">
-        <span className="flex flex-wrap items-center gap-1.5">
-          <span className="font-medium text-ink-secondary">
-            Oryven{systemInfo?.version ? ` v${systemInfo.version}` : ""}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {t("admin.footerCreatedBy")}{" "}
-            <a
-              href="https://github.com/imLolloTv"
-              target="_blank"
-              rel="noreferrer"
-              className="text-ink-secondary transition-colors hover:text-ink"
-            >
-              @nloreee
-            </a>
-          </span>
-        </span>
-        <a
-          href="https://github.com/imLolloTv/oryven"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 text-ink-secondary transition-colors hover:text-ink"
-        >
-          <span>{t("admin.footerGithubRepo")}</span>
-          <ExternalLink className="h-3 w-3 opacity-75" />
-        </a>
-      </footer>
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+            <span className="text-sm font-semibold text-ink">Oryven</span>
+            {systemInfo?.version && (
+              <Badge variant="neutral">
+                {/^\d/.test(systemInfo.version) ? `v${systemInfo.version}` : systemInfo.version}
+              </Badge>
+            )}
+            <span aria-hidden="true">·</span>
+            <span>
+              {t("admin.footerCreatedBy")}{" "}
+              <a
+                href="https://nloreee.it"
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-ink-secondary transition-colors hover:text-accent"
+              >
+                @nloreee
+              </a>
+            </span>
+          </div>
+          <a
+            href="https://github.com/imLolloTv/oryven"
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({
+              variant: "secondary",
+              size: "sm",
+              className: "gap-1.5",
+            })}
+          >
+            <span>{t("admin.footerGithubRepo")}</span>
+            <ExternalLink className="h-3.5 w-3.5 opacity-80" />
+          </a>
+        </CardContent>
+      </Card>
     </div>
   );
 }
