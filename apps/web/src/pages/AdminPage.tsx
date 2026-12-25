@@ -364,7 +364,7 @@ export function AdminPage() {
               rel="noreferrer"
               className="text-ink-secondary transition-colors hover:text-ink"
             >
-              Lorenzo (@imLolloTv)
+              @nloreee
             </a>
           </span>
         </span>
