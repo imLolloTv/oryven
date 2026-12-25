@@ -152,7 +152,7 @@ export function MobileNavigation({
 
   return (
     <>
-      {/* Mobile & PWA Top Bar: Scroll-Triggered Context Pill + Notifications Bell */}
+      {/* Mobile & PWA Top Bar: Scroll-Triggered Context Pill */}
       <div
         className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-center px-4 lg:hidden"
         style={{ paddingTop: "max(0.65rem, env(safe-area-inset-top, 0.65rem))" }}
@@ -180,14 +180,6 @@ export function MobileNavigation({
             </m.button>
           )}
         </AnimatePresence>
-        {user && (
-          <div
-            className="pointer-events-auto fixed right-4 z-30"
-            style={{ top: "max(0.65rem, env(safe-area-inset-top, 0.65rem))" }}
-          >
-            <NotificationBell />
-          </div>
-        )}
       </div>
 
       {/* Mobile & PWA Modern Floating Split Dock (3 core tabs + detached menu orb) */}
@@ -337,6 +329,12 @@ export function MobileNavigation({
                 )}
 
                 <div className="flex shrink-0 items-center gap-1.5">
+                  {user && (
+                    <NotificationBell
+                      variant="mobile-sheet"
+                      onNavigate={() => setMoreSheetOpen(false)}
+                    />
+                  )}
                   <button
                     type="button"
                     aria-label={t("nav.searchAria")}

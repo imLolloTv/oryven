@@ -1,6 +1,7 @@
 import { Avatar, Button } from "@oryven/ui";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext.tsx";
 import { useI18n } from "../../i18n/I18nContext.tsx";
@@ -22,7 +23,12 @@ interface InboxNotification {
   } | null;
 }
 
-export function NotificationBell() {
+interface NotificationBellProps {
+  variant?: "default" | "mobile-sheet";
+  onNavigate?: () => void;
+}
+
+export function NotificationBell({ variant = "default", onNavigate }: NotificationBellProps) {
   const { user } = useAuth();
   const { t, formatDate } = useI18n();
   const [open, setOpen] = useState(false);
@@ -82,7 +88,7 @@ export function NotificationBell() {
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || variant !== "default") return;
     const onDocClick = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
@@ -90,6 +96,18 @@ export function NotificationBell() {
     };
     document.addEventListener("mousedown", onDocClick);
     return () => document.removeEventListener("mousedown", onDocClick);
+  }, [open, variant]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [open]);
 
   if (!user) return null;
@@ -133,107 +151,150 @@ export function NotificationBell() {
     }
   };
 
+  const isMobileSheet = variant === "mobile-sheet";
+
+  const panelContent = (
+    <>
+      <div className="flex items-center justify-between border-b border-ink/[0.08] px-3.5 py-2.5">
+        <span className="text-xs font-semibold text-ink">{t("notificationsInbox.title")}</span>
+        <div className="flex items-center gap-1">
+          {unreadCount > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => void handleMarkAllRead()}
+              className="h-6 px-2 text-[11px]"
+            >
+              <CheckCheck className="h-3 w-3" />
+              {t("notificationsInbox.markAllRead")}
+            </Button>
+          )}
+          {isMobileSheet && (
+            <button
+              type="button"
+              aria-label={t("nav.close")}
+              onClick={() => setOpen(false)}
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+      <div
+        className={`${isMobileSheet ? "max-h-[65dvh]" : "max-h-96"} divide-y divide-ink/[0.06] overflow-y-auto`}
+      >
+        {loading && items.length === 0 ? (
+          <p className="p-4 text-center text-xs text-ink-muted">
+            {t("notificationsInbox.loading")}
+          </p>
+        ) : items.length === 0 ? (
+          <p className="p-6 text-center text-xs text-ink-muted">{t("notificationsInbox.empty")}</p>
+        ) : (
+          items.map((item) => {
+            const body = (
+              <div
+                key={item.id}
+                className={`flex items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-surface-hover ${
+                  item.readAt ? "opacity-75" : "bg-accent/[0.06]"
+                }`}
+              >
+                {item.actor && (
+                  <Avatar
+                    src={item.actor.avatarUrl ?? undefined}
+                    name={item.actor.displayName ?? item.actor.username}
+                    size="sm"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-ink">{item.title}</p>
+                  {item.body && (
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-ink-secondary">
+                      {item.body}
+                    </p>
+                  )}
+                  <p className="mt-1 text-[10px] text-ink-muted">{formatDate(item.createdAt)}</p>
+                </div>
+              </div>
+            );
+
+            return item.linkPath ? (
+              <Link
+                key={item.id}
+                to={item.linkPath}
+                onClick={() => {
+                  if (!item.readAt) void handleMarkRead(item.id);
+                  setOpen(false);
+                  onNavigate?.();
+                }}
+                className="block"
+              >
+                {body}
+              </Link>
+            ) : (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (!item.readAt) void handleMarkRead(item.id);
+                }}
+                className="block w-full"
+              >
+                {body}
+              </button>
+            );
+          })
+        )}
+      </div>
+    </>
+  );
+
   return (
     <div ref={containerRef} className="relative">
       <button
         type="button"
         aria-label={t("notificationsInbox.ariaLabel")}
         onClick={handleToggle}
-        className="relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-ink/[0.08] bg-surface text-ink-secondary transition-colors hover:border-accent/35 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className={
+          isMobileSheet
+            ? "relative inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-ink/[0.09] bg-surface text-ink-secondary transition-colors hover:border-ink/[0.2] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            : "relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-ink/[0.08] bg-surface text-ink-secondary transition-colors hover:border-accent/35 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        }
       >
         <Bell className="h-4 w-4" />
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-accent-ink">
+          <span
+            className={`absolute flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-accent-ink ${
+              isMobileSheet ? "-right-0.5 -top-0.5" : "-right-1 -top-1"
+            }`}
+          >
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
       </button>
 
-      {open && (
-        <div className="absolute right-0 top-10 z-50 w-80 overflow-hidden rounded-xl border border-ink/[0.12] bg-surface-elevated shadow-2xl">
-          <div className="flex items-center justify-between border-b border-ink/[0.08] px-3.5 py-2.5">
-            <span className="text-xs font-semibold text-ink">{t("notificationsInbox.title")}</span>
-            {unreadCount > 0 && (
-              <Button
+      {open &&
+        (isMobileSheet ? (
+          createPortal(
+            <div className="fixed inset-0 z-[60] flex items-end justify-center p-4 sm:items-center">
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => void handleMarkAllRead()}
-                className="h-6 px-2 text-[11px]"
-              >
-                <CheckCheck className="h-3 w-3" />
-                {t("notificationsInbox.markAllRead")}
-              </Button>
-            )}
+                aria-label={t("nav.close")}
+                onClick={() => setOpen(false)}
+                className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
+              />
+              <div className="pb-safe relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-ink/[0.12] bg-surface-elevated shadow-2xl">
+                {panelContent}
+              </div>
+            </div>,
+            document.body,
+          )
+        ) : (
+          <div className="absolute right-0 top-10 z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-ink/[0.12] bg-surface-elevated shadow-2xl">
+            {panelContent}
           </div>
-          <div className="max-h-96 overflow-y-auto divide-y divide-ink/[0.06]">
-            {loading && items.length === 0 ? (
-              <p className="p-4 text-center text-xs text-ink-muted">
-                {t("notificationsInbox.loading")}
-              </p>
-            ) : items.length === 0 ? (
-              <p className="p-6 text-center text-xs text-ink-muted">
-                {t("notificationsInbox.empty")}
-              </p>
-            ) : (
-              items.map((item) => {
-                const body = (
-                  <div
-                    key={item.id}
-                    className={`flex items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-surface-hover ${
-                      item.readAt ? "opacity-75" : "bg-accent/[0.06]"
-                    }`}
-                  >
-                    {item.actor && (
-                      <Avatar
-                        src={item.actor.avatarUrl ?? undefined}
-                        name={item.actor.displayName ?? item.actor.username}
-                        size="sm"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-ink">{item.title}</p>
-                      {item.body && (
-                        <p className="mt-0.5 line-clamp-2 text-[11px] text-ink-secondary">
-                          {item.body}
-                        </p>
-                      )}
-                      <p className="mt-1 text-[10px] text-ink-muted">
-                        {formatDate(item.createdAt)}
-                      </p>
-                    </div>
-                  </div>
-                );
-
-                return item.linkPath ? (
-                  <Link
-                    key={item.id}
-                    to={item.linkPath}
-                    onClick={() => {
-                      if (!item.readAt) void handleMarkRead(item.id);
-                      setOpen(false);
-                    }}
-                    className="block"
-                  >
-                    {body}
-                  </Link>
-                ) : (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      if (!item.readAt) void handleMarkRead(item.id);
-                    }}
-                    className="block w-full"
-                  >
-                    {body}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+        ))}
     </div>
   );
 }
