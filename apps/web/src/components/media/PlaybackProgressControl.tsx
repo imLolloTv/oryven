@@ -1,9 +1,14 @@
 import type { PlaybackProgressEntry } from "@oryven/shared";
 import { Button, Input, ProgressBar, useToast } from "@oryven/ui";
 import { Clock, Pencil, Trash2 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 import { apiClient } from "../../lib/api.ts";
+import {
+  batchAffectsMediaItem,
+  type RealtimeBatch,
+  useRealtimeRefresh,
+} from "../../realtime/RealtimeContext.tsx";
 
 export function formatPlaybackTimestamp(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -98,6 +103,87 @@ export function PlaybackProgressControl({
       cancelled = true;
     };
   }, [mediaItemId, tvEpisodeId, initialProgress]);
+
+  const refetchProgress = useCallback(() => {
+    void apiClient
+      .listPlaybackProgress({
+        mediaItemId,
+        ...(tvEpisodeId ? { tvEpisodeId } : {}),
+      })
+      .then((res) => {
+        const match =
+          res.items.find((item) =>
+            tvEpisodeId ? item.tvEpisodeId === tvEpisodeId : item.tvEpisodeId === null,
+          ) ?? null;
+        setProgress(match);
+      })
+      .catch(() => {});
+  }, [mediaItemId, tvEpisodeId]);
+
+  useRealtimeRefresh(
+    ["playback", "activity"],
+    useCallback(
+      (batch: RealtimeBatch) => {
+        if (!batchAffectsMediaItem(batch, mediaItemId)) return;
+
+        if (!batch.resyncRequired && batch.resources.has("playback")) {
+          let patched = false;
+          for (const ev of batch.events) {
+            if (ev.type !== "playback.progress") continue;
+            const evMediaId = ev.payload?.mediaItemId;
+            if (typeof evMediaId === "string" && evMediaId !== mediaItemId) continue;
+            const evEpisodeId =
+              typeof ev.payload?.tvEpisodeId === "string" ? ev.payload.tvEpisodeId : null;
+            if (evEpisodeId !== (tvEpisodeId ?? null)) continue;
+
+            if (ev.payload?.cleared === true) {
+              setProgress(null);
+              patched = true;
+            } else if (typeof ev.payload?.positionSeconds === "number") {
+              setProgress((prev) => ({
+                id:
+                  typeof ev.payload?.progressId === "string"
+                    ? ev.payload.progressId
+                    : (prev?.id ?? ""),
+                userId: prev?.userId ?? "",
+                mediaItemId,
+                tvEpisodeId: tvEpisodeId ?? null,
+                positionSeconds: ev.payload.positionSeconds as number,
+                durationSeconds:
+                  typeof ev.payload?.durationSeconds === "number"
+                    ? ev.payload.durationSeconds
+                    : ev.payload?.durationSeconds === null
+                      ? null
+                      : (prev?.durationSeconds ?? null),
+                progressPercent:
+                  typeof ev.payload?.progressPercent === "number"
+                    ? ev.payload.progressPercent
+                    : (prev?.progressPercent ?? 0),
+                createdAt:
+                  prev?.createdAt ??
+                  (typeof ev.payload?.updatedAt === "string"
+                    ? ev.payload.updatedAt
+                    : new Date().toISOString()),
+                updatedAt:
+                  typeof ev.payload?.updatedAt === "string"
+                    ? ev.payload.updatedAt
+                    : new Date().toISOString(),
+              }));
+              patched = true;
+            }
+          }
+          if (patched && !batch.resources.has("activity")) {
+            return;
+          }
+        }
+
+        if (initialProgress === undefined) {
+          refetchProgress();
+        }
+      },
+      [mediaItemId, tvEpisodeId, initialProgress, refetchProgress],
+    ),
+  );
 
   const durationSeconds =
     progress?.durationSeconds ??

@@ -40,6 +40,51 @@ import {
 } from "../movies/localization.ts";
 import type { TmdbAdapterClient, TmdbTvSeasonData, TmdbTvShowData } from "../movies/tmdb.ts";
 
+export interface RegularEpisodeCandidate {
+  id: string;
+  seasonNumber: number;
+  episodeNumber: number;
+  name: string;
+  airDate: string | null;
+  stillUrl: string | null;
+}
+
+/**
+ * Selects `nextEpisode` and `upcomingEpisode` from regular (season >= 1) episodes
+ * ordered by `(seasonNumber ASC, episodeNumber ASC)` relative to the user's current
+ * progression anchor (the furthest watched regular episode).
+ *
+ * - If no regular episodes are watched, starts from the first regular episode (e.g. S1E1).
+ * - If the user started from a later season (e.g. S10E1) or skipped earlier episodes,
+ *   the anchor is the furthest watched regular episode so earlier gaps are ignored.
+ * - If the next episode after the anchor is in the future, `nextEpisode` is null and
+ *   `upcomingEpisode` is that future episode.
+ */
+export function selectNextAndUpcomingEpisodes<T extends RegularEpisodeCandidate>(
+  regularEpisodes: readonly T[],
+  watchedSet: ReadonlySet<string>,
+  todayIso: string,
+): { nextEpisode: T | null; upcomingEpisode: T | null } {
+  let anchorIndex = -1;
+  for (let i = regularEpisodes.length - 1; i >= 0; i -= 1) {
+    const ep = regularEpisodes[i];
+    if (ep && watchedSet.has(ep.id)) {
+      anchorIndex = i;
+      break;
+    }
+  }
+
+  const candidate =
+    regularEpisodes.slice(anchorIndex + 1).find((ep) => !watchedSet.has(ep.id)) ?? null;
+  if (!candidate) {
+    return { nextEpisode: null, upcomingEpisode: null };
+  }
+  if (isDateInFuture(candidate.airDate, todayIso)) {
+    return { nextEpisode: null, upcomingEpisode: candidate };
+  }
+  return { nextEpisode: candidate, upcomingEpisode: null };
+}
+
 /**
  * Recomputes user TV progress (excluding Season 0 Specials from denominator, percentage, and nextUp).
  */
@@ -128,11 +173,11 @@ export async function computeUserTvProgress(
       : 0;
 
   const todayIso = new Date().toISOString().slice(0, 10);
-  const firstUnwatched = regularEpisodes.find((ep) => !watchedSet.has(ep.id)) ?? null;
-  const nextEpRow =
-    firstUnwatched && !isDateInFuture(firstUnwatched.airDate, todayIso) ? firstUnwatched : null;
-  const upcomingEpRow =
-    firstUnwatched && isDateInFuture(firstUnwatched.airDate, todayIso) ? firstUnwatched : null;
+  const { nextEpisode: nextEpRow, upcomingEpisode: upcomingEpRow } = selectNextAndUpcomingEpisodes(
+    regularEpisodes,
+    watchedSet,
+    todayIso,
+  );
 
   return {
     progress: {
@@ -861,7 +906,10 @@ export class TvService {
         }
       }
 
-      const watchedAtDate = input.watchedAt === null ? null : new Date(input.watchedAt);
+      const isUnknownDate = input.dateUnknown === true || input.watchedAt === null;
+      const watchedAtDate = isUnknownDate || !input.watchedAt ? null : new Date(input.watchedAt);
+      const watchedTimeKnown = isUnknownDate ? false : (input.watchedTimeKnown ?? true);
+      const newlyLoggedEpisodeIds: string[] = [];
       for (const ep of synced.episodes) {
         const priorCount = watchedCountMap.get(ep.id) ?? 0;
         if (priorCount === 0 || input.forceRewatch) {
@@ -870,10 +918,24 @@ export class TvService {
             mediaItemId,
             tvEpisodeId: ep.id,
             watchedAt: watchedAtDate,
+            watchedTimeKnown,
             isRewatch: priorCount > 0,
             notes: input.notes ?? null,
           });
+          newlyLoggedEpisodeIds.push(ep.id);
         }
+      }
+
+      if (newlyLoggedEpisodeIds.length > 0) {
+        await tx
+          .delete(userPlaybackProgress)
+          .where(
+            and(
+              eq(userPlaybackProgress.userId, userId),
+              eq(userPlaybackProgress.mediaItemId, mediaItemId),
+              inArray(userPlaybackProgress.tvEpisodeId, newlyLoggedEpisodeIds),
+            ),
+          );
       }
 
       await syncTvLibraryStatusAfterWatch(tx, userId, mediaItemId);
