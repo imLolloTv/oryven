@@ -276,6 +276,7 @@ export function SettingsPage() {
   const isEmailChanged =
     email.trim().toLowerCase() !== (user?.email ?? "").trim().toLowerCase() &&
     email.trim().length > 0;
+  const isUploadedAvatar = avatarUrl.startsWith("/api/v1/users/");
 
   const handleSaveProfile = async (event: FormEvent) => {
     event.preventDefault();
@@ -294,7 +295,7 @@ export function SettingsPage() {
         ...(isEmailChanged && emailCurrentPassword
           ? { currentPassword: emailCurrentPassword }
           : {}),
-        avatarUrl: avatarUrl.trim() ? avatarUrl.trim() : null,
+        ...(isUploadedAvatar ? {} : { avatarUrl: avatarUrl.trim() ? avatarUrl.trim() : null }),
       });
       setUserProfile(updated);
       setProfileSaved(true);
@@ -703,23 +704,27 @@ export function SettingsPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label
-                      htmlFor="profile-avatar-url"
-                      className="block text-xs font-medium text-ink-subtle"
-                    >
-                      {t("settings.avatarUrlLabel")}
-                    </label>
-                    <Input
-                      id="profile-avatar-url"
-                      type="url"
-                      maxLength={2048}
-                      value={avatarUrl}
-                      onChange={(e) => {
-                        setAvatarUrl(e.target.value);
-                        setProfileSaved(false);
-                      }}
-                      placeholder="https://…"
-                    />
+                    {!isUploadedAvatar && (
+                      <>
+                        <label
+                          htmlFor="profile-avatar-url"
+                          className="block text-xs font-medium text-ink-subtle"
+                        >
+                          {t("settings.avatarUrlLabel")}
+                        </label>
+                        <Input
+                          id="profile-avatar-url"
+                          type="url"
+                          maxLength={2048}
+                          value={avatarUrl}
+                          onChange={(e) => {
+                            setAvatarUrl(e.target.value);
+                            setProfileSaved(false);
+                          }}
+                          placeholder="https://…"
+                        />
+                      </>
+                    )}
                     <div className="flex flex-wrap items-center gap-3 pt-1.5">
                       <Avatar
                         src={avatarUrl || undefined}
