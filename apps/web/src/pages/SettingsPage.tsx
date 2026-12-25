@@ -109,6 +109,7 @@ export function SettingsPage() {
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -731,47 +732,56 @@ export function SettingsPage() {
                         name={displayName || user?.username || "User"}
                         size="lg"
                       />
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface-elevated px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-hover">
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp,image/gif"
-                          className="sr-only"
-                          disabled={uploadingAvatar}
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = "";
-                            if (!file) return;
-                            setPendingAvatarFile(file);
-                          }}
-                        />
-                        {uploadingAvatar ? t("common.saving") : t("settings.avatarUploadBtn")}
-                      </label>
-                      {avatarUrl && (
+                      <input
+                        ref={avatarFileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        className="sr-only"
+                        disabled={uploadingAvatar}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          setPendingAvatarFile(file);
+                        }}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="secondary"
                           size="sm"
                           disabled={uploadingAvatar}
-                          onClick={async () => {
-                            setUploadingAvatar(true);
-                            try {
-                              await fetch("/api/v1/users/me/avatar", {
-                                method: "DELETE",
-                                credentials: "include",
-                              });
-                              setAvatarUrl("");
-                              if (user) {
-                                setUserProfile({ ...user, avatarUrl: null });
-                              }
-                              notify("Profile image removed.", "info");
-                            } finally {
-                              setUploadingAvatar(false);
-                            }
-                          }}
+                          onClick={() => avatarFileInputRef.current?.click()}
                         >
-                          {t("common.remove")}
+                          {uploadingAvatar ? t("common.saving") : t("settings.avatarUploadBtn")}
                         </Button>
-                      )}
+                        {avatarUrl && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={uploadingAvatar}
+                            onClick={async () => {
+                              setUploadingAvatar(true);
+                              try {
+                                await fetch("/api/v1/users/me/avatar", {
+                                  method: "DELETE",
+                                  credentials: "include",
+                                });
+                                setAvatarUrl("");
+                                if (user) {
+                                  setUserProfile({ ...user, avatarUrl: null });
+                                }
+                                notify("Profile image removed.", "info");
+                              } finally {
+                                setUploadingAvatar(false);
+                              }
+                            }}
+                          >
+                            {t("common.remove")}
+                          </Button>
+                        )}
+                      </div>
                     </div>
                     <AvatarCropDialog
                       open={pendingAvatarFile !== null}
