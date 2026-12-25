@@ -29,6 +29,12 @@ import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
+import {
+  canViewSection,
+  getPrivacySettings,
+  getRelationContext,
+  normalizeVisibility,
+} from "../community/privacy.ts";
 
 export interface CollectionsRoutesDeps {
   db: OryvenDatabase;
@@ -73,9 +79,11 @@ function toCollectionSummary(
 }
 
 async function resolveCollectionAccess(
+  db: OryvenDatabase,
   tx: Parameters<Parameters<OryvenDatabase["transaction"]>[0]>[0],
   collectionId: string,
   userId: string,
+  allowPublicRead = false,
 ): Promise<{ collection: CollectionRow; role: CollectionAccessRole } | null> {
   const [collectionRow] = await tx
     .select()
@@ -112,13 +120,26 @@ async function resolveCollectionAccess(
       ),
     )
     .limit(1);
-  if (!collab) {
-    return null;
+  if (collab) {
+    return {
+      collection: collectionRow,
+      role: collab.role === "editor" ? "editor" : "viewer",
+    };
   }
-  return {
-    collection: collectionRow,
-    role: collab.role === "editor" ? "editor" : "viewer",
-  };
+  // Allow read-only access for community/friends collections when owner privacy permits (#212)
+  if (allowPublicRead && collectionRow.visibility !== "private") {
+    const [relation, ownerPrivacy] = await Promise.all([
+      getRelationContext(db, userId, collectionRow.userId),
+      getPrivacySettings(db, collectionRow.userId),
+    ]);
+    if (
+      canViewSection(normalizeVisibility(collectionRow.visibility), relation) &&
+      canViewSection(ownerPrivacy.listsVisibility, relation)
+    ) {
+      return { collection: collectionRow, role: "viewer" };
+    }
+  }
+  return null;
 }
 
 function toCollectionItemDto(
@@ -502,7 +523,7 @@ export function registerCollectionsRoutes(
     const { page, pageSize } = c.req.valid("query");
 
     const detail = await withSystemBypassRls(deps.db, async (tx) => {
-      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      const access = await resolveCollectionAccess(deps.db, tx, collectionId, auth.user.id, true);
       if (!access) {
         return null;
       }
@@ -687,7 +708,7 @@ export function registerCollectionsRoutes(
     const body = c.req.valid("json");
 
     const result = await withSystemBypassRls(deps.db, async (tx) => {
-      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      const access = await resolveCollectionAccess(deps.db, tx, collectionId, auth.user.id);
       if (!access) {
         return { kind: "not_found" as const, message: "Collection not found" };
       }
@@ -837,7 +858,7 @@ export function registerCollectionsRoutes(
     const { itemIds } = c.req.valid("json");
 
     const result = await withSystemBypassRls(deps.db, async (tx) => {
-      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      const access = await resolveCollectionAccess(deps.db, tx, collectionId, auth.user.id);
       if (!access) {
         return { kind: "not_found" as const };
       }
@@ -955,7 +976,7 @@ export function registerCollectionsRoutes(
     const { collectionId, itemId } = c.req.valid("param");
 
     const removed = await withSystemBypassRls(deps.db, async (tx) => {
-      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      const access = await resolveCollectionAccess(deps.db, tx, collectionId, auth.user.id);
       if (!access) {
         return "not_found" as const;
       }

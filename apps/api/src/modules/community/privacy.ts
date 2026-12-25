@@ -107,6 +107,7 @@ export interface RelationContext {
   followPending: boolean;
   isFriend: boolean;
   friendRequestPending: boolean;
+  friendRequestDirection: "incoming" | "outgoing" | null;
   isMuted: boolean;
 }
 
@@ -123,6 +124,7 @@ export async function getRelationContext(
       followPending: false,
       isFriend: false,
       friendRequestPending: false,
+      friendRequestDirection: null,
       isMuted: false,
     };
   }
@@ -135,7 +137,10 @@ export async function getRelationContext(
       .where(and(eq(userFollows.followerId, viewerId), eq(userFollows.followingId, targetId)))
       .limit(1),
     db
-      .select({ status: userFriendships.status })
+      .select({
+        status: userFriendships.status,
+        requesterId: userFriendships.requesterId,
+      })
       .from(userFriendships)
       .where(
         or(
@@ -148,7 +153,14 @@ export async function getRelationContext(
   ]);
 
   const followStatus = followRows[0]?.status;
-  const friendStatus = friendRows[0]?.status;
+  const friendRow = friendRows[0];
+  const friendStatus = friendRow?.status;
+  const friendRequestDirection =
+    friendStatus === "pending"
+      ? friendRow?.requesterId === viewerId
+        ? "outgoing"
+        : "incoming"
+      : null;
 
   return {
     isSelf: false,
@@ -157,6 +169,7 @@ export async function getRelationContext(
     followPending: followStatus === "pending",
     isFriend: friendStatus === "accepted",
     friendRequestPending: friendStatus === "pending",
+    friendRequestDirection,
     isMuted: mutedSet.has(targetId),
   };
 }
@@ -188,6 +201,7 @@ export async function batchRelationAndPrivacy(
               followPending: false,
               isFriend: false,
               friendRequestPending: false,
+              friendRequestDirection: null,
               isMuted: false,
             }
           : {
@@ -197,6 +211,7 @@ export async function batchRelationAndPrivacy(
               followPending: false,
               isFriend: false,
               friendRequestPending: false,
+              friendRequestDirection: null,
               isMuted: false,
             },
       getPrivacy: () => ({ ...DEFAULT_PRIVACY_SETTINGS }),
@@ -264,12 +279,23 @@ export async function batchRelationAndPrivacy(
     followStatusMap.set(row.followingId, row.status);
   }
 
-  const friendStatusMap = new Map<string, string>();
+  const friendInfoMap = new Map<
+    string,
+    { status: string; direction: "incoming" | "outgoing" | null }
+  >();
   for (const row of friendRows) {
     const otherId = row.requesterId === viewerId ? row.addresseeId : row.requesterId;
-    const prev = friendStatusMap.get(otherId);
-    if (prev !== "accepted") {
-      friendStatusMap.set(otherId, row.status);
+    const prev = friendInfoMap.get(otherId);
+    if (prev?.status !== "accepted") {
+      friendInfoMap.set(otherId, {
+        status: row.status,
+        direction:
+          row.status === "pending"
+            ? row.requesterId === viewerId
+              ? "outgoing"
+              : "incoming"
+            : null,
+      });
     }
   }
 
@@ -299,18 +325,20 @@ export async function batchRelationAndPrivacy(
           followPending: false,
           isFriend: false,
           friendRequestPending: false,
+          friendRequestDirection: null,
           isMuted: false,
         };
       }
       const followStatus = followStatusMap.get(targetId);
-      const friendStatus = friendStatusMap.get(targetId);
+      const friendInfo = friendInfoMap.get(targetId);
       return {
         isSelf: false,
         isBlocked: blockedSet.has(targetId),
         isFollowing: followStatus === "accepted",
         followPending: followStatus === "pending",
-        isFriend: friendStatus === "accepted",
-        friendRequestPending: friendStatus === "pending",
+        isFriend: friendInfo?.status === "accepted",
+        friendRequestPending: friendInfo?.status === "pending",
+        friendRequestDirection: friendInfo?.direction ?? null,
         isMuted: mutedSet.has(targetId),
       };
     },

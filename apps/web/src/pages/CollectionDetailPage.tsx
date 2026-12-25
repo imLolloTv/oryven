@@ -57,6 +57,9 @@ export function CollectionDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editVisibility, setEditVisibility] = useState<"private" | "friends" | "community">(
+    "private",
+  );
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingCollection, setDeletingCollection] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -115,6 +118,8 @@ export function CollectionDetailPage() {
         setDetail(response);
         setEditName(response.collection.name);
         setEditDescription(response.collection.description ?? "");
+        const vis = response.collection.visibility;
+        setEditVisibility(vis === "community" || vis === "friends" ? vis : "private");
       } catch (err) {
         if (err instanceof OryvenApiError && err.status === 401) {
           markSessionExpired();
@@ -183,6 +188,7 @@ export function CollectionDetailPage() {
       await apiClient.updateCollection(collectionId, {
         name: editName.trim(),
         description: editDescription.trim() ? editDescription.trim() : null,
+        visibility: editVisibility,
       });
       setEditOpen(false);
       notify("Collection updated.", "success");
@@ -292,6 +298,26 @@ export function CollectionDetailPage() {
   }
 
   const { collection, items } = detail;
+  const isOwner = !collection.collaboratorRole || collection.collaboratorRole === "owner";
+  const canEdit = isOwner || collection.collaboratorRole === "editor";
+  const visibilityLabel =
+    collection.visibility === "community"
+      ? "Community"
+      : collection.visibility === "friends"
+        ? "Friends"
+        : t("common.private");
+
+  const handleLeaveCollection = async () => {
+    if (!collectionId) return;
+    const res = await fetch(
+      `/api/v1/collections/${encodeURIComponent(collectionId)}/collaborators/self`,
+      { method: "DELETE", credentials: "include" },
+    );
+    if (res.ok) {
+      notify("Left collection.", "info");
+      navigate("/collections", { replace: true });
+    }
+  };
 
   return (
     <div className="space-y-7">
@@ -318,7 +344,7 @@ export function CollectionDetailPage() {
               </h1>
               <Badge variant="neutral">
                 <Lock className="h-3 w-3" />
-                {t("common.private")}
+                {visibilityLabel}
               </Badge>
             </div>
             {collection.description && (
@@ -330,19 +356,28 @@ export function CollectionDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
-              <Pencil className="h-3.5 w-3.5" />
-              Edit details
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              disabled={deletingCollection}
-              onClick={() => setConfirmDeleteOpen(true)}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {deletingCollection ? "Deleting…" : "Delete"}
-            </Button>
+            {canEdit && (
+              <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
+                <Pencil className="h-3.5 w-3.5" />
+                Edit details
+              </Button>
+            )}
+            {isOwner && (
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={deletingCollection}
+                onClick={() => setConfirmDeleteOpen(true)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {deletingCollection ? "Deleting…" : "Delete"}
+              </Button>
+            )}
+            {!isOwner && collaborators.length > 0 && (
+              <Button variant="secondary" size="sm" onClick={() => void handleLeaveCollection()}>
+                Leave collection
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -551,6 +586,23 @@ export function CollectionDetailPage() {
               value={editDescription}
               onChange={(e) => setEditDescription(e.target.value)}
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="edit-coll-vis" className="block text-xs font-medium text-ink-subtle">
+              Visibility
+            </label>
+            <Select
+              id="edit-coll-vis"
+              value={editVisibility}
+              onChange={(e) =>
+                setEditVisibility(e.target.value as "private" | "friends" | "community")
+              }
+            >
+              <option value="private">{t("common.private")}</option>
+              <option value="friends">Friends</option>
+              <option value="community">Community</option>
+            </Select>
           </div>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">

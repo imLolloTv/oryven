@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { MediaReviewsSection } from "../components/community/MediaReviewsSection.tsx";
 import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog.tsx";
 import { LogActivityModal } from "../components/media/LogActivityModal.tsx";
 import { MediaActivityTab } from "../components/media/MediaActivityTab.tsx";
@@ -1584,6 +1585,8 @@ export function TvShowDetailPage() {
             mediaId={detail?.item.id ?? mediaItemId ?? null}
             title={detail?.item.title ?? preview?.title}
           />
+
+          {detail && <MediaReviewsSection mediaItemId={detail.item.id} />}
 
           <MediaExtrasSection
             mediaType="tv_show"

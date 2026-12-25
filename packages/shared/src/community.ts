@@ -69,6 +69,7 @@ export const communityMemberSummarySchema = z.object({
   followPending: z.boolean(),
   isFriend: z.boolean(),
   friendRequestPending: z.boolean(),
+  friendRequestDirection: z.enum(["incoming", "outgoing"]).nullable().optional(),
   isMuted: z.boolean(),
 });
 export type CommunityMemberSummary = z.infer<typeof communityMemberSummarySchema>;

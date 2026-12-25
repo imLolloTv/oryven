@@ -403,6 +403,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         followPending: relation.followPending,
         isFriend: relation.isFriend,
         friendRequestPending: relation.friendRequestPending,
+        friendRequestDirection: relation.friendRequestDirection,
         isMuted: relation.isMuted,
       });
     }
@@ -742,6 +743,165 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       return c.json({ error: { code: "NOT_FOUND", message: "Follow request not found" } }, 404);
     }
     return c.json({ status: "accepted" }, 200);
+  });
+
+  app.delete("/api/v1/community/follows/:followId", async (c) => {
+    const auth = getAuthContext(c);
+    const followId = c.req.param("followId");
+    const deleted = await deps.db
+      .delete(userFollows)
+      .where(
+        and(
+          eq(userFollows.id, followId),
+          or(eq(userFollows.followingId, auth.user.id), eq(userFollows.followerId, auth.user.id)),
+        ),
+      )
+      .returning({ id: userFollows.id });
+    if (deleted.length === 0) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Follow request not found" } }, 404);
+    }
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/v1/community/followers/:followerId", async (c) => {
+    const auth = getAuthContext(c);
+    const followerId = c.req.param("followerId");
+    await deps.db
+      .delete(userFollows)
+      .where(
+        and(eq(userFollows.followerId, followerId), eq(userFollows.followingId, auth.user.id)),
+      );
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/v1/community/users/:userId/friend", async (c) => {
+    const auth = getAuthContext(c);
+    const targetId = c.req.param("userId");
+    await deps.db
+      .delete(userFriendships)
+      .where(
+        or(
+          and(
+            eq(userFriendships.requesterId, auth.user.id),
+            eq(userFriendships.addresseeId, targetId),
+          ),
+          and(
+            eq(userFriendships.requesterId, targetId),
+            eq(userFriendships.addresseeId, auth.user.id),
+          ),
+        ),
+      );
+    return c.body(null, 204);
+  });
+
+  app.get("/api/v1/community/profiles/:username/:relationList", async (c) => {
+    const auth = getAuthContext(c);
+    const username = c.req.param("username");
+    const relationList = c.req.param("relationList");
+    if (
+      relationList !== "followers" &&
+      relationList !== "following" &&
+      relationList !== "friends"
+    ) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Not found" } }, 404);
+    }
+    const page = Math.max(1, Number.parseInt(c.req.query("page") ?? "1", 10) || 1);
+    const pageSize = Math.min(
+      100,
+      Math.max(1, Number.parseInt(c.req.query("pageSize") ?? "50", 10) || 50),
+    );
+    const offset = (page - 1) * pageSize;
+
+    const [target] = await deps.db
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(sql`LOWER(${users.username}) = ${username.toLowerCase()}`, eq(users.isActive, true)),
+      )
+      .limit(1);
+    if (!target) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Profile not found" } }, 404);
+    }
+
+    const [viewerRel, targetPrivacy, blocked] = await Promise.all([
+      getRelationContext(deps.db, auth.user.id, target.id),
+      getPrivacySettings(deps.db, target.id),
+      getBlockedUserIds(deps.db, auth.user.id),
+    ]);
+    if (viewerRel.isBlocked || !canViewSection(targetPrivacy.profileVisibility, viewerRel)) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Profile not found" } }, 404);
+    }
+
+    let userIds: string[] = [];
+    if (relationList === "followers") {
+      const rows = await deps.db
+        .select({ uid: userFollows.followerId })
+        .from(userFollows)
+        .where(and(eq(userFollows.followingId, target.id), eq(userFollows.status, "accepted")));
+      userIds = rows.map((r) => r.uid);
+    } else if (relationList === "following") {
+      const rows = await deps.db
+        .select({ uid: userFollows.followingId })
+        .from(userFollows)
+        .where(and(eq(userFollows.followerId, target.id), eq(userFollows.status, "accepted")));
+      userIds = rows.map((r) => r.uid);
+    } else {
+      const rows = await deps.db
+        .select({
+          requesterId: userFriendships.requesterId,
+          addresseeId: userFriendships.addresseeId,
+        })
+        .from(userFriendships)
+        .where(
+          and(
+            eq(userFriendships.status, "accepted"),
+            or(
+              eq(userFriendships.requesterId, target.id),
+              eq(userFriendships.addresseeId, target.id),
+            ),
+          ),
+        );
+      userIds = rows.map((r) => (r.requesterId === target.id ? r.addresseeId : r.requesterId));
+    }
+
+    const filteredIds = userIds.filter((uid) => !blocked.has(uid));
+    const slicedIds = filteredIds.slice(offset, offset + pageSize + 1);
+    const hasMore = slicedIds.length > pageSize;
+    const pageIds = hasMore ? slicedIds.slice(0, pageSize) : slicedIds;
+
+    if (pageIds.length === 0) {
+      return c.json({ items: [], page, pageSize, hasMore: false }, 200);
+    }
+
+    const [memberRows, batchCtx] = await Promise.all([
+      deps.db
+        .select({ user: users, privacy: userPrivacySettings })
+        .from(users)
+        .leftJoin(userPrivacySettings, eq(users.id, userPrivacySettings.userId))
+        .where(and(inArray(users.id, pageIds), eq(users.isActive, true))),
+      batchRelationAndPrivacy(deps.db, auth.user.id, pageIds),
+    ]);
+
+    const items = memberRows.map((row) => {
+      const rel = batchCtx.getRelation(row.user.id);
+      const profileVis = normalizeVisibility(row.privacy?.profileVisibility ?? "community");
+      const canSeeBio = canViewSection(profileVis, rel);
+      return {
+        id: row.user.id,
+        username: row.user.username,
+        displayName: row.user.displayName,
+        avatarUrl: row.user.avatarUrl,
+        bio: canSeeBio ? (row.privacy?.bio ?? null) : null,
+        isFollowing: rel.isFollowing,
+        followPending: rel.followPending,
+        isFriend: rel.isFriend,
+        friendRequestPending: rel.friendRequestPending,
+        friendRequestDirection: rel.friendRequestDirection,
+        isMuted: rel.isMuted,
+      };
+    });
+
+    return c.json({ items, page, pageSize, hasMore }, 200);
   });
 
   app.post("/api/v1/community/users/:userId/friend", async (c) => {
@@ -1492,6 +1652,41 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     );
   });
 
+  app.patch("/api/v1/community/comments/:commentId", async (c) => {
+    const auth = getAuthContext(c);
+    const commentId = c.req.param("commentId");
+    const raw = (await c.req.json().catch(() => ({}))) as { body?: string };
+    const nextBody = raw.body?.trim() ?? "";
+    if (!nextBody || nextBody.length > 2000) {
+      return c.json(
+        { error: { code: "VALIDATION_ERROR", message: "Comment body must be 1-2000 characters" } },
+        400,
+      );
+    }
+    const [updated] = await deps.db
+      .update(socialComments)
+      .set({ body: nextBody })
+      .where(and(eq(socialComments.id, commentId), eq(socialComments.userId, auth.user.id)))
+      .returning({ id: socialComments.id, body: socialComments.body });
+    if (!updated) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Comment not found" } }, 404);
+    }
+    return c.json(updated, 200);
+  });
+
+  app.delete("/api/v1/community/comments/:commentId", async (c) => {
+    const auth = getAuthContext(c);
+    const commentId = c.req.param("commentId");
+    const deleted = await deps.db
+      .delete(socialComments)
+      .where(and(eq(socialComments.id, commentId), eq(socialComments.userId, auth.user.id)))
+      .returning({ id: socialComments.id });
+    if (deleted.length === 0) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Comment not found" } }, 404);
+    }
+    return c.body(null, 204);
+  });
+
   const toggleReactionRoute = createRoute({
     method: "post",
     path: "/api/v1/community/reactions/toggle",
@@ -1789,6 +1984,50 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       }
     }
 
+    // Populate real reactionCount & commentCount on feed review items (#213)
+    const feedReviewIds = feedItems
+      .filter((item) => item.kind === "review")
+      .map((item) => item.targetId);
+    if (feedReviewIds.length > 0) {
+      const [feedReactions, feedComments] = await Promise.all([
+        deps.db
+          .select({ targetId: socialReactions.targetId, userId: socialReactions.userId })
+          .from(socialReactions)
+          .where(
+            and(
+              eq(socialReactions.targetType, "review"),
+              inArray(socialReactions.targetId, feedReviewIds),
+            ),
+          ),
+        deps.db
+          .select({ targetId: socialComments.targetId, userId: socialComments.userId })
+          .from(socialComments)
+          .where(
+            and(
+              eq(socialComments.targetType, "review"),
+              eq(socialComments.isHidden, false),
+              inArray(socialComments.targetId, feedReviewIds),
+            ),
+          ),
+      ]);
+      const reactionCounts = new Map<string, number>();
+      for (const r of feedReactions) {
+        if (blocked.has(r.userId)) continue;
+        reactionCounts.set(r.targetId, (reactionCounts.get(r.targetId) ?? 0) + 1);
+      }
+      const commentCounts = new Map<string, number>();
+      for (const cm of feedComments) {
+        if (blocked.has(cm.userId)) continue;
+        commentCounts.set(cm.targetId, (commentCounts.get(cm.targetId) ?? 0) + 1);
+      }
+      for (const item of feedItems) {
+        if (item.kind === "review") {
+          item.reactionCount = reactionCounts.get(item.targetId) ?? 0;
+          item.commentCount = commentCounts.get(item.targetId) ?? 0;
+        }
+      }
+    }
+
     if (mode === "ranked") {
       feedItems.sort((a, b) => b._score - a._score);
     } else {
@@ -1856,15 +2095,27 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
   app.get("/api/v1/collections/:collectionId/collaborators", async (c) => {
     const auth = getAuthContext(c);
     const collectionId = c.req.param("collectionId");
-    const owned = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const [row] = await tx
+    const canViewCollaborators = await withSystemBypassRls(deps.db, async (tx) => {
+      const [owned] = await tx
         .select({ id: collections.id })
         .from(collections)
         .where(and(eq(collections.id, collectionId), eq(collections.userId, auth.user.id)))
         .limit(1);
-      return Boolean(row);
+      if (owned) return true;
+      const [collab] = await tx
+        .select({ id: collectionCollaborators.id })
+        .from(collectionCollaborators)
+        .where(
+          and(
+            eq(collectionCollaborators.collectionId, collectionId),
+            eq(collectionCollaborators.userId, auth.user.id),
+            eq(collectionCollaborators.status, "accepted"),
+          ),
+        )
+        .limit(1);
+      return Boolean(collab);
     });
-    if (!owned) {
+    if (!canViewCollaborators) {
       return c.json({ error: { code: "NOT_FOUND", message: "Collection not found" } }, 404);
     }
 
@@ -1895,6 +2146,27 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       },
       200,
     );
+  });
+
+  app.delete("/api/v1/collections/:collectionId/collaborators/self", async (c) => {
+    const auth = getAuthContext(c);
+    const collectionId = c.req.param("collectionId");
+    const deleted = await deps.db
+      .delete(collectionCollaborators)
+      .where(
+        and(
+          eq(collectionCollaborators.collectionId, collectionId),
+          eq(collectionCollaborators.userId, auth.user.id),
+        ),
+      )
+      .returning({ id: collectionCollaborators.id });
+    if (deleted.length === 0) {
+      return c.json(
+        { error: { code: "NOT_FOUND", message: "Collaborator membership not found" } },
+        404,
+      );
+    }
+    return c.body(null, 204);
   });
 
   app.delete("/api/v1/collections/:collectionId/collaborators/:userId", async (c) => {
@@ -2168,6 +2440,88 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     });
 
     return c.json({ actionId }, 200);
+  });
+
+  // User-facing moderation self-service endpoints (#214)
+  app.get("/api/v1/moderation/my-actions", async (c) => {
+    const auth = getAuthContext(c);
+    const [ownReviewIds, ownCommentIds, appeals] = await Promise.all([
+      deps.db.select({ id: reviews.id }).from(reviews).where(eq(reviews.userId, auth.user.id)),
+      deps.db
+        .select({ id: socialComments.id })
+        .from(socialComments)
+        .where(eq(socialComments.userId, auth.user.id)),
+      deps.db
+        .select()
+        .from(moderationAppeals)
+        .where(eq(moderationAppeals.userId, auth.user.id))
+        .orderBy(desc(moderationAppeals.createdAt))
+        .limit(50),
+    ]);
+
+    const targetIds = [
+      auth.user.id,
+      ...ownReviewIds.map((r) => r.id),
+      ...ownCommentIds.map((cm) => cm.id),
+    ];
+
+    const actions = await deps.db
+      .select()
+      .from(moderationActions)
+      .where(inArray(moderationActions.targetId, targetIds))
+      .orderBy(desc(moderationActions.createdAt))
+      .limit(50);
+
+    const appealByAction = new Map(appeals.map((a) => [a.actionId, a]));
+    return c.json(
+      {
+        items: actions.map((a) => {
+          const existingAppeal = appealByAction.get(a.id);
+          return {
+            id: a.id,
+            actionType: a.action,
+            targetType: a.targetType,
+            targetId: a.targetId,
+            reason: a.reason,
+            createdAt: a.createdAt.toISOString(),
+            appeal: existingAppeal
+              ? {
+                  id: existingAppeal.id,
+                  status: existingAppeal.status,
+                  resolutionNotes: existingAppeal.decisionNote,
+                  createdAt: existingAppeal.createdAt.toISOString(),
+                }
+              : null,
+          };
+        }),
+      },
+      200,
+    );
+  });
+
+  app.get("/api/v1/moderation/my-reports", async (c) => {
+    const auth = getAuthContext(c);
+    const rows = await deps.db
+      .select()
+      .from(moderationReports)
+      .where(eq(moderationReports.reporterId, auth.user.id))
+      .orderBy(desc(moderationReports.createdAt))
+      .limit(50);
+    return c.json(
+      {
+        items: rows.map((r) => ({
+          id: r.id,
+          targetType: r.targetType,
+          targetId: r.targetId,
+          reason: r.reason,
+          status: r.status,
+          resolutionNotes: r.resolutionNote,
+          createdAt: r.createdAt.toISOString(),
+          resolvedAt: r.status !== "open" ? r.updatedAt.toISOString() : null,
+        })),
+      },
+      200,
+    );
   });
 
   app.get("/api/v1/moderation/actions", requireRole("ADMIN"), async (c) => {
