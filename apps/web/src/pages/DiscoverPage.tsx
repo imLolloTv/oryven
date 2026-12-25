@@ -82,7 +82,7 @@ function parseMediaType(raw: string | null): DiscoverTabFilter {
 
 export function DiscoverPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -548,7 +548,10 @@ export function DiscoverPage() {
                         {featured.voteAverage && featured.voteAverage > 0 && (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink tabular-nums">
                             <Star className="h-3.5 w-3.5 fill-state-amber text-state-amber" />
-                            {featured.voteAverage.toFixed(1)}
+                            {formatNumber(featured.voteAverage, {
+                              minimumFractionDigits: 1,
+                              maximumFractionDigits: 1,
+                            })}
                           </span>
                         )}
                       </div>

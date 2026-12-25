@@ -30,6 +30,49 @@ export interface CreateUserNotificationInput {
 }
 
 /**
+ * Renders a localized notification title from structured `type` + `actorUsername`
+ * at read time so notifications automatically adapt to the recipient's active locale (#210/#228).
+ */
+export function renderLocalizedNotificationTitle(
+  type: string,
+  actorUsername: string | null | undefined,
+  fallbackTitle: string,
+  locale: string,
+): string {
+  const isIt = locale.trim().toLowerCase().startsWith("it");
+  const handle = actorUsername ? `@${actorUsername}` : isIt ? "Qualcuno" : "Someone";
+
+  switch (type) {
+    case "follow":
+      return isIt ? `${handle} ha iniziato a seguirti` : `${handle} started following you`;
+    case "follow_request":
+      return isIt ? `${handle} ha richiesto di seguirti` : `${handle} requested to follow you`;
+    case "follow_accepted":
+      return isIt
+        ? `${handle} ha accettato la tua richiesta di follow`
+        : `${handle} accepted your follow request`;
+    case "friend_request":
+      return isIt
+        ? `${handle} ti ha inviato una richiesta di amicizia`
+        : `${handle} sent you a friend request`;
+    case "friend_accepted":
+      return isIt ? `Tu e ${handle} ora siete amici` : `You and ${handle} are now friends`;
+    case "review_comment":
+      return isIt
+        ? `${handle} ha commentato la tua recensione`
+        : `${handle} commented on your review`;
+    case "review_reaction":
+      return isIt ? `${handle} ha reagito alla tua recensione` : `${handle} reacted to your review`;
+    case "collaborator_added":
+      return isIt
+        ? `${handle} ti ha aggiunto a una collezione condivisa`
+        : `${handle} added you to a shared collection`;
+    default:
+      return fallbackTitle;
+  }
+}
+
+/**
  * Inserts an in-app notification for `userId` honoring self-action suppression,
  * reciprocal blocks, and the user's `notifyCommunity` preference (#210).
  */

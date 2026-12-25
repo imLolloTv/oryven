@@ -65,6 +65,7 @@ export const statisticsQuerySchema = z.object({
     .union([z.boolean(), z.enum(["true", "false", "1", "0"])])
     .transform((v) => v === true || v === "true" || v === "1")
     .optional(),
+  tz: z.string().trim().min(1).max(64).optional(),
 });
 export type StatisticsQuery = z.input<typeof statisticsQuerySchema>;
 
@@ -158,12 +159,14 @@ export const statisticsOverviewResponseSchema = z.object({
     movieMinutes: z.number().int().nonnegative(),
     tvMinutes: z.number().int().nonnegative(),
     missingRuntimeEvents: z.number().int().nonnegative(),
+    unknownDateMinutes: z.number().int().nonnegative().optional(),
   }),
   counts: z.object({
     totalWatches: z.number().int().nonnegative(),
     movieWatches: z.number().int().nonnegative(),
     episodeWatches: z.number().int().nonnegative(),
     rewatches: z.number().int().nonnegative(),
+    unknownDateWatches: z.number().int().nonnegative().optional(),
     uniqueMoviesWatched: z.number().int().nonnegative(),
     uniqueShowsWatched: z.number().int().nonnegative(),
     completedSeasons: z.number().int().nonnegative(),
@@ -317,6 +320,27 @@ export const portableExportResponseSchema = z.object({
         positionSeconds: z.number().int().nonnegative(),
         durationSeconds: z.number().int().positive().nullable(),
         progressPercent: z.number().int().min(0).max(100),
+      }),
+    )
+    .optional(),
+  reviews: z
+    .array(
+      z.object({
+        mediaType: mediaTypeSchema,
+        title: z.string(),
+        externalIds: z.array(
+          z.object({
+            provider: z.string(),
+            namespace: z.string(),
+            externalId: z.string(),
+          }),
+        ),
+        rating: z.number().min(0).max(10).nullable(),
+        body: z.string().nullable(),
+        containsSpoilers: z.boolean(),
+        visibility: z.enum(["private", "friends", "followers", "community"]),
+        createdAt: z.string().datetime(),
+        updatedAt: z.string().datetime(),
       }),
     )
     .optional(),

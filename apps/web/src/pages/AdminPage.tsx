@@ -101,8 +101,11 @@ export function AdminPage() {
       ]);
       setSystemInfo(sys);
       setReadiness(ready);
-      if (localeRes?.defaultLocale === "en" || localeRes?.defaultLocale === "it") {
-        setDefaultLocale(localeRes.defaultLocale);
+      if (
+        typeof localeRes?.defaultLocale === "string" &&
+        /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(localeRes.defaultLocale.trim())
+      ) {
+        setDefaultLocale(localeRes.defaultLocale.trim().toLowerCase() as SupportedLocale);
       }
       if (typeof seasonalRes?.enabled === "boolean") {
         setInstanceEnabled(seasonalRes.enabled);
@@ -457,7 +460,7 @@ export function AdminPage() {
             </span>
           </div>
           <a
-            href="https://github.com/imLolloTv/oryven"
+            href="https://github.com/nloreee/oryven"
             target="_blank"
             rel="noreferrer"
             className={buttonVariants({

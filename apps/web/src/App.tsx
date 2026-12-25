@@ -418,11 +418,11 @@ export function App() {
   return (
     <I18nProvider>
       <BrowserRouter>
-        <PluginClientScripts />
         <ScrollToTop />
         <RouteDocumentTitle />
         <ToastProvider>
           <AuthProvider>
+            <PluginClientScripts />
             <SeasonalProvider>
               <SeasonalDecorationsOverlay />
               <RealtimeProvider>

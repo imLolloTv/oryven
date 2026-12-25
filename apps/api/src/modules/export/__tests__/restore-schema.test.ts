@@ -30,12 +30,24 @@ describe("portable export/restore schema roundtrip", () => {
         goals: [],
         tvIgnores: [],
         playbackProgress: [],
+        reviews: [
+          {
+            mediaType: "movie",
+            title: "Inception",
+            externalIds: [{ provider: "tmdb", namespace: "movie", externalId: "27205" }],
+            rating: 9.0,
+            body: "Masterpiece",
+            containsSpoilers: false,
+            visibility: "community",
+          },
+        ],
       },
     });
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.backup.activity).toHaveLength(1);
       expect(parsed.data.backup.collections).toHaveLength(3);
+      expect(parsed.data.backup.reviews).toHaveLength(1);
     }
   });
 

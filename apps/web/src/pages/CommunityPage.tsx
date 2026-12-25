@@ -56,7 +56,7 @@ type CommunityTab = "feed" | "members";
 
 export function CommunityPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const { notify } = useToast();
 
   const [activeTab, setActiveTab] = useState<CommunityTab>("feed");
@@ -315,7 +315,10 @@ export function CommunityPage() {
                           {item.rating !== null && (
                             <Badge variant="warning">
                               <Star className="h-3 w-3 fill-current" />
-                              {item.rating.toFixed(1)}
+                              {formatNumber(item.rating, {
+                                minimumFractionDigits: 1,
+                                maximumFractionDigits: 1,
+                              })}
                             </Badge>
                           )}
                         </div>

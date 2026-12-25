@@ -1508,6 +1508,99 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     return c.json({ id: saved?.id ?? crypto.randomUUID() }, 200);
   });
 
+  const patchReviewSchema = z
+    .object({
+      rating: z.number().min(0).max(10).nullable().optional(),
+      body: z.string().trim().max(4000).nullable().optional(),
+      containsSpoilers: z.boolean().optional(),
+      visibility: z.enum(["private", "friends", "followers", "community"]).optional(),
+    })
+    .strict();
+
+  app.patch("/api/v1/community/reviews/:reviewId", async (c) => {
+    const auth = getAuthContext(c);
+    const reviewId = c.req.param("reviewId");
+    if (!z.string().uuid().safeParse(reviewId).success) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid review ID",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const parsed = patchReviewSchema.safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid review update payload",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const patch = parsed.data;
+    const updateSet: Record<string, unknown> = { updatedAt: new Date() };
+    if (patch.rating !== undefined) {
+      updateSet.rating = patch.rating !== null ? patch.rating.toFixed(1) : null;
+    }
+    if (patch.body !== undefined) {
+      updateSet.body = patch.body;
+    }
+    if (patch.containsSpoilers !== undefined) {
+      updateSet.containsSpoilers = patch.containsSpoilers;
+    }
+    if (patch.visibility !== undefined) {
+      updateSet.visibility = patch.visibility;
+    }
+
+    const [updated] = await deps.db
+      .update(reviews)
+      .set(updateSet)
+      .where(and(eq(reviews.id, reviewId), eq(reviews.userId, auth.user.id)))
+      .returning({
+        id: reviews.id,
+        rating: reviews.rating,
+        body: reviews.body,
+        containsSpoilers: reviews.containsSpoilers,
+        visibility: reviews.visibility,
+        updatedAt: reviews.updatedAt,
+      });
+
+    if (!updated) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            message: "Review not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    return c.json(
+      {
+        id: updated.id,
+        rating: updated.rating !== null ? Number(updated.rating) : null,
+        body: updated.body,
+        containsSpoilers: updated.containsSpoilers,
+        visibility: updated.visibility,
+        updatedAt: updated.updatedAt.toISOString(),
+      },
+      200,
+    );
+  });
+
   app.delete("/api/v1/community/reviews/:reviewId", async (c) => {
     const auth = getAuthContext(c);
     const reviewId = c.req.param("reviewId");

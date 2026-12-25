@@ -96,12 +96,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 ? (navigator.languages?.[0] ?? navigator.language ?? "").toLowerCase().split("-")[0]
                 : "";
             const browserSupported = browserLang === "en" || browserLang === "it";
+            const providerLocale = providers?.defaultLocale?.trim().toLowerCase() ?? "";
+            const providerLocaleValid = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(providerLocale);
             if (
               !hasStored &&
-              !browserSupported &&
-              (providers?.defaultLocale === "en" || providers?.defaultLocale === "it")
+              providerLocaleValid &&
+              (!browserSupported || providerLocale !== "en")
             ) {
-              setLocale(providers.defaultLocale as SupportedLocale);
+              setLocale(providerLocale as SupportedLocale);
             }
           } else {
             throw err;

@@ -34,6 +34,9 @@ import {
   computeMostWatchedRankings,
   computePeriodComparison,
   computeTimeOfDayDistribution,
+  formatDateKeyInTimeZone,
+  formatMonthKeyInTimeZone,
+  resolveSafeTimeZone,
   resolveStatisticsWindow,
 } from "./analytics.ts";
 
@@ -70,15 +73,10 @@ function resolveActivityMinutes(row: ActivityStatRow): { minutes: number; missin
     : { minutes: 0, missing: true };
 }
 
-function toUtcDayKey(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function toUtcMonthKey(date: Date): string {
-  return date.toISOString().slice(0, 7);
-}
-
-function computeStreaks(dates: Date[]): {
+function computeStreaks(
+  dates: Date[],
+  timeZone = "UTC",
+): {
   currentStreakDays: number;
   longestStreakDays: number;
   activeDays: number;
@@ -88,7 +86,9 @@ function computeStreaks(dates: Date[]): {
     return { currentStreakDays: 0, longestStreakDays: 0, activeDays: 0, lastWatchDate: null };
   }
 
-  const uniqueDays = Array.from(new Set(dates.map(toUtcDayKey))).sort();
+  const uniqueDays = Array.from(
+    new Set(dates.map((d) => formatDateKeyInTimeZone(d, timeZone))),
+  ).sort();
   const dayMs = 86_400_000;
   let longest = 1;
   let running = 1;
@@ -104,8 +104,8 @@ function computeStreaks(dates: Date[]): {
     }
   }
 
-  const todayKey = toUtcDayKey(new Date());
-  const yesterdayKey = toUtcDayKey(new Date(Date.now() - dayMs));
+  const todayKey = formatDateKeyInTimeZone(new Date(), timeZone);
+  const yesterdayKey = formatDateKeyInTimeZone(new Date(Date.now() - dayMs), timeZone);
   const lastDay = uniqueDays[uniqueDays.length - 1] ?? null;
   let currentStreak = 0;
 
@@ -249,7 +249,8 @@ export function registerStatisticsRoutes(
 
   app.openapi(getStatisticsRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { year, range, from, to, compare } = c.req.valid("query");
+    const { year, range, from, to, compare, tz } = c.req.valid("query");
+    const timeZone = resolveSafeTimeZone(tz ?? c.req.header("x-timezone") ?? process.env.TZ);
     const window = resolveStatisticsWindow({ year, range, from, to });
 
     const overview = await withUserContext(deps.db, auth.user.id, async (tx) => {
@@ -340,6 +341,8 @@ export function registerStatisticsRoutes(
       let movieMinutes = 0;
       let tvMinutes = 0;
       let missingRuntimeEvents = 0;
+      let unknownDateWatches = 0;
+      let unknownDateMinutes = 0;
       let movieWatches = 0;
       let episodeWatches = 0;
       let rewatches = 0;
@@ -362,8 +365,12 @@ export function registerStatisticsRoutes(
         const { minutes, missing } = resolveActivityMinutes(row);
         if (missing) missingRuntimeEvents += 1;
         if (row.isRewatch) rewatches += 1;
+        if (!row.watchedAt) {
+          unknownDateWatches += 1;
+          unknownDateMinutes += minutes;
+        }
 
-        const monthKey = row.watchedAt ? toUtcMonthKey(row.watchedAt) : null;
+        const monthKey = row.watchedAt ? formatMonthKeyInTimeZone(row.watchedAt, timeZone) : null;
         const monthBucket = monthKey
           ? (monthlyMap.get(monthKey) ?? {
               moviesWatched: 0,
@@ -548,7 +555,7 @@ export function registerStatisticsRoutes(
       const dailyMap = new Map<string, { watches: number; minutes: number }>();
       for (const row of scopedActivities) {
         if (!row.watchedAt) continue;
-        const dateKey = row.watchedAt.toISOString().slice(0, 10);
+        const dateKey = formatDateKeyInTimeZone(row.watchedAt, timeZone);
         const { minutes } = resolveActivityMinutes(row);
         const existing = dailyMap.get(dateKey) ?? { watches: 0, minutes: 0 };
         existing.watches += 1;
@@ -575,12 +582,14 @@ export function registerStatisticsRoutes(
           movieMinutes,
           tvMinutes,
           missingRuntimeEvents,
+          unknownDateMinutes,
         },
         counts: {
           totalWatches: scopedActivities.length,
           movieWatches,
           episodeWatches,
           rewatches,
+          unknownDateWatches,
           uniqueMoviesWatched: uniqueMovies.size,
           uniqueShowsWatched: uniqueShows.size,
           completedSeasons,
@@ -591,11 +600,12 @@ export function registerStatisticsRoutes(
         },
         streaks: computeStreaks(
           streakSource.map((r) => r.watchedAt).filter((d): d is Date => d !== null),
+          timeZone,
         ),
         topGenres,
         monthlyTimeline,
         dailyActivity,
-        timeOfDay: computeTimeOfDayDistribution(scopedAnalyticsEvents),
+        timeOfDay: computeTimeOfDayDistribution(scopedAnalyticsEvents, timeZone),
         rankings: {
           mostWatchedTitles: computeMostWatchedRankings(scopedAnalyticsEvents, 8),
           topRatedTitles,
