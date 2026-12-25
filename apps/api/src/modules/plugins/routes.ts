@@ -14,6 +14,7 @@ import {
   findUnknownManifestFields,
   PLUGIN_SDK_VERSION,
   PluginManifestValidationError,
+  resolveLocalizedPluginManifest,
   validateDeclarativePluginUi,
   validatePluginManifest,
 } from "@oryven/plugin-sdk";
@@ -24,6 +25,7 @@ import type { AppEnv } from "../../types.ts";
 import { extractRequestIp, recordAuditLog } from "../audit/service.ts";
 import { constantTimeEqual, generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
+import { resolveRequestLocale } from "../movies/localization.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
 import { type RealtimeEventType, realtimeHub } from "../realtime/hub.ts";
 import {
@@ -940,11 +942,23 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       .from(installedPlugins)
       .where(eq(installedPlugins.status, "active"));
 
+    const locale = resolveRequestLocale(c);
     const extensions = [];
     for (const plugin of active) {
       if (!plugin.approvedPermissions.includes("ui.register")) continue;
-      const manifest = plugin.manifestJson as { uiExtensions?: Array<Record<string, unknown>> };
-      for (const ext of manifest.uiExtensions ?? []) {
+      let localizedManifest = plugin.manifestJson as {
+        name?: string;
+        uiExtensions?: Array<Record<string, unknown>>;
+      };
+      try {
+        localizedManifest = resolveLocalizedPluginManifest(
+          validatePluginManifest(plugin.manifestJson),
+          locale,
+        ) as unknown as { name?: string; uiExtensions?: Array<Record<string, unknown>> };
+      } catch {
+        // fall back to stored manifest
+      }
+      for (const ext of localizedManifest.uiExtensions ?? []) {
         if (ext.adminOnly === true && !isAdmin) continue;
         let resolvedDeclarativeUi = ext.declarativeUi ?? undefined;
         if (
@@ -1409,25 +1423,42 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       deps.db.select().from(pluginAuditLogs).orderBy(desc(pluginAuditLogs.createdAt)).limit(50),
     ]);
 
+    const locale = resolveRequestLocale(c);
     return c.json(
       {
         availableBuiltins: [],
-        items: plugins.map((p) => ({
-          id: p.id,
-          name: p.name,
-          version: p.version,
-          description: p.description,
-          author: p.author,
-          status: p.status,
-          approvedPermissions: p.approvedPermissions,
-          config: readUserPluginConfig(p.manifestJson, p.configJson, { includeSecrets: false }),
-          source: readPluginSourceMeta(p.configJson),
-          update: readPluginUpdateMeta(p.configJson),
-          changelog: readPluginChangelog(p.configJson),
-          manifest: p.manifestJson,
-          createdAt: p.createdAt.toISOString(),
-          updatedAt: p.updatedAt.toISOString(),
-        })),
+        items: plugins.map((p) => {
+          let localizedManifest = p.manifestJson;
+          let localizedName = p.name;
+          let localizedDescription = p.description;
+          try {
+            const resolved = resolveLocalizedPluginManifest(
+              validatePluginManifest(p.manifestJson),
+              locale,
+            );
+            localizedManifest = resolved;
+            localizedName = resolved.name;
+            localizedDescription = resolved.description;
+          } catch {
+            // fall back to stored fields
+          }
+          return {
+            id: p.id,
+            name: localizedName,
+            version: p.version,
+            description: localizedDescription,
+            author: p.author,
+            status: p.status,
+            approvedPermissions: p.approvedPermissions,
+            config: readUserPluginConfig(p.manifestJson, p.configJson, { includeSecrets: false }),
+            source: readPluginSourceMeta(p.configJson),
+            update: readPluginUpdateMeta(p.configJson),
+            changelog: readPluginChangelog(p.configJson),
+            manifest: localizedManifest,
+            createdAt: p.createdAt.toISOString(),
+            updatedAt: p.updatedAt.toISOString(),
+          };
+        }),
         auditLogs: logs.map((l) => ({
           id: l.id,
           pluginId: l.pluginId,

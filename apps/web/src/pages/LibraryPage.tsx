@@ -469,25 +469,25 @@ export function LibraryPage() {
     return [
       {
         id: "open",
-        label: "Open details",
+        label: t("common.openDetails"),
         icon: <ExternalLink className="h-3.5 w-3.5" />,
         onSelect: () => navigate(href),
       },
       {
         id: "complete",
-        label: "Mark completed",
+        label: t("discover.markCompleted"),
         icon: <CheckCircle2 className="h-3.5 w-3.5" />,
         disabled: entry.status === "completed",
         onSelect: () =>
-          void handleQuickUpdate(entry, { status: "completed" }, "Marked as completed."),
+          void handleQuickUpdate(entry, { status: "completed" }, t("discover.markCompleted")),
       },
       {
         id: "in_progress",
-        label: "Mark in progress",
+        label: t("discover.markInProgress"),
         icon: <PlayCircle className="h-3.5 w-3.5" />,
         disabled: entry.status === "in_progress",
         onSelect: () =>
-          void handleQuickUpdate(entry, { status: "in_progress" }, "Marked as in progress."),
+          void handleQuickUpdate(entry, { status: "in_progress" }, t("discover.markInProgress")),
       },
       {
         id: "dropped",
@@ -770,7 +770,7 @@ export function LibraryPage() {
             className="shrink-0 sm:hidden"
           >
             <SlidersHorizontal className="h-4 w-4" />
-            <span>Filters</span>
+            <span>{t("library.filterSortTitle")}</span>
             {(ratingFilter !== "any" || yearFilter.trim() !== "" || watchlistOnly) && (
               <span className="rounded-full bg-canvas/20 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
                 {
