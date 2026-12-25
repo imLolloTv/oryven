@@ -180,26 +180,82 @@ export function PublicProfilePage() {
       )}
 
       {/* Member Hero */}
-      <Card elevated>
-        <CardContent className="flex flex-col justify-between gap-6 pt-6 sm:flex-row sm:items-center">
+      <Card
+        elevated
+        className={
+          memberRole === "OWNER"
+            ? "relative overflow-hidden border-accent/25"
+            : memberRole === "ADMIN"
+              ? "relative overflow-hidden border-state-sky/25"
+              : undefined
+        }
+      >
+        {memberRole === "OWNER" && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-20 -left-16 h-56 w-56 rounded-full bg-accent/12 blur-3xl"
+          />
+        )}
+        {memberRole === "ADMIN" && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-20 -left-16 h-56 w-56 rounded-full bg-state-sky/12 blur-3xl"
+          />
+        )}
+        <CardContent className="relative flex flex-col justify-between gap-6 pt-6 sm:flex-row sm:items-center">
           <div className="flex items-start gap-4">
-            <Avatar src={member.avatarUrl} name={displayName} size="xl" />
+            <div className="relative shrink-0">
+              <Avatar
+                src={member.avatarUrl}
+                name={displayName}
+                size="xl"
+                className={
+                  memberRole === "OWNER"
+                    ? "ring-2 ring-accent/65 ring-offset-2 ring-offset-surface shadow-[0_0_24px_-4px_rgba(229,160,13,0.5)]"
+                    : memberRole === "ADMIN"
+                      ? "ring-2 ring-state-sky/60 ring-offset-2 ring-offset-surface shadow-[0_0_22px_-4px_rgba(123,167,217,0.45)]"
+                      : undefined
+                }
+              />
+              {memberRole === "OWNER" && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -bottom-1 flex h-6 w-6 items-center justify-center rounded-full border border-accent-hover/70 bg-gradient-to-br from-accent-hover via-accent to-accent-active text-accent-ink shadow-[0_2px_10px_rgba(229,160,13,0.55)]"
+                >
+                  <Crown className="h-3.5 w-3.5 stroke-[2.25]" />
+                </span>
+              )}
+              {memberRole === "ADMIN" && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -bottom-1 flex h-6 w-6 items-center justify-center rounded-full border border-state-sky-soft/70 bg-gradient-to-br from-state-sky-soft via-state-sky to-[#4d79ad] text-canvas shadow-[0_2px_10px_rgba(123,167,217,0.5)]"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 stroke-[2.25]" />
+                </span>
+              )}
+            </div>
             <div className="min-w-0 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
                   {displayName}
                 </h1>
                 {memberRole === "OWNER" && (
-                  <Badge variant="accent" className="gap-1">
-                    <Crown className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    {t("profile.ownerBadge")}
-                  </Badge>
+                  <span className="role-pill role-pill-owner inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-state-amber-soft">
+                    <Crown
+                      className="h-3 w-3 shrink-0 text-accent-hover drop-shadow-[0_0_6px_rgba(242,182,50,0.65)]"
+                      aria-hidden="true"
+                    />
+                    <span>{t("profile.ownerBadge")}</span>
+                  </span>
                 )}
                 {memberRole === "ADMIN" && (
-                  <Badge variant="info" className="gap-1">
-                    <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    {t("profile.adminBadge")}
-                  </Badge>
+                  <span className="role-pill role-pill-admin inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-state-sky-soft">
+                    <ShieldCheck
+                      className="h-3 w-3 shrink-0 text-state-sky-soft drop-shadow-[0_0_6px_rgba(169,199,234,0.6)]"
+                      aria-hidden="true"
+                    />
+                    <span>{t("profile.adminBadge")}</span>
+                  </span>
                 )}
                 {member.isFriend && <Badge variant="success">{t("profile.friendBadge")}</Badge>}
                 {member.isMuted && <Badge variant="warning">{t("profile.mutedBadge")}</Badge>}

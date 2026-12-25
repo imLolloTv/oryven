@@ -506,3 +506,79 @@ html.low-power .oryven-seasonal-bulb,
 html.low-power .oryven-seasonal-sway {
   animation: none;
 }
+
+/* Public profile Owner / Admin metallic crest pill */
+@keyframes oryven-role-sheen {
+  0%,
+  72% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  78% {
+    opacity: 1;
+  }
+  96%,
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.role-pill {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.role-pill::after {
+  content: "";
+  position: absolute;
+  inset: -40% auto -40% -25%;
+  width: 42%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 250, 235, 0.34) 50%,
+    transparent 100%
+  );
+  animation: oryven-role-sheen 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.role-pill-owner {
+  background: linear-gradient(
+    135deg,
+    rgba(229, 160, 13, 0.24) 0%,
+    rgba(245, 199, 93, 0.13) 50%,
+    rgba(180, 112, 8, 0.24) 100%
+  );
+  border: 1px solid rgba(242, 182, 50, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.28),
+    0 0 18px -4px rgba(229, 160, 13, 0.42);
+}
+
+.role-pill-admin {
+  background: linear-gradient(
+    135deg,
+    rgba(123, 167, 217, 0.22) 0%,
+    rgba(169, 199, 234, 0.11) 50%,
+    rgba(76, 118, 176, 0.22) 100%
+  );
+  border: 1px solid rgba(169, 199, 234, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(220, 238, 255, 0.24),
+    0 0 16px -4px rgba(123, 167, 217, 0.38);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .role-pill::after {
+    animation: none;
+    display: none;
+  }
+}
+
+html.low-power .role-pill::after {
+  animation: none;
+  display: none;
+}
