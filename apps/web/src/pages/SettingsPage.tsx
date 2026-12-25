@@ -76,7 +76,7 @@ function isArchivedRevokedKey(item: PersonalApiKeyItem): boolean {
 
 export function SettingsPage() {
   const { user, setUserProfile, markSessionExpired, logoutAll } = useAuth();
-  const { locale, setLocale, t } = useI18n();
+  const { locale, setLocale, t, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -231,8 +231,7 @@ export function SettingsPage() {
         notify(t("settings.emailConfirmedToast", { email: res.email }), "success");
       })
       .catch((err) => {
-        const message =
-          err instanceof OryvenApiError ? err.message : t("settings.emailConfirmFailed");
+        const message = formatApiError(err, t("settings.emailConfirmFailed"));
         setProfileError(message);
         notify(message, "error");
       })
@@ -240,7 +239,7 @@ export function SettingsPage() {
         setConfirmingEmail(false);
         setSearchParams({}, { replace: true });
       });
-  }, [searchParams, setSearchParams, user, setUserProfile, notify, t]);
+  }, [searchParams, setSearchParams, user, setUserProfile, notify, t, formatApiError]);
 
   useEffect(() => {
     setUsername(user?.username ?? "");
@@ -351,8 +350,7 @@ export function SettingsPage() {
         void loadSessions();
       }
     } catch (err) {
-      const message =
-        err instanceof OryvenApiError ? err.message : t("settings.passwordUpdateFailed");
+      const message = formatApiError(err, t("settings.passwordUpdateFailed"));
       setPasswordError(message);
       notify(message, "error");
     } finally {
