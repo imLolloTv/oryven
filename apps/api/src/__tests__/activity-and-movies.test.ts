@@ -705,4 +705,163 @@ describe("Milestone 2 — TMDB Movies Catalog, Personal Library, Watch History &
     });
     expect(adminDeleteBobAct.status).toBe(404);
   });
+
+  it("handles concurrent idempotent watches and library inserts without 500s, and rejects mismatched idempotency keys with 409", async () => {
+    const app = buildApp();
+    const setupToken = await cleanDatabase();
+    const adminCookie = await bootstrapAdmin(app, setupToken);
+
+    const import1 = await app.request("/api/v1/movies/tmdb/27205/import", {
+      method: "POST",
+      headers: sameOriginHeaders(adminCookie),
+    });
+    const movie1Id = ((await import1.json()) as { item: { id: string } }).item.id;
+
+    const import2 = await app.request("/api/v1/movies/tmdb/329865/import", {
+      method: "POST",
+      headers: sameOriginHeaders(adminCookie),
+    });
+    const movie2Id = ((await import2.json()) as { item: { id: string } }).item.id;
+
+    // 10 parallel POST /watches with same idempotencyKey -> zero 500s, 1 DB row
+    const key = `idem-${crypto.randomUUID()}`;
+    const watchResponses = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        app.request("/api/v1/watches", {
+          method: "POST",
+          headers: sameOriginHeaders(adminCookie),
+          body: JSON.stringify({
+            mediaItemId: movie1Id,
+            idempotencyKey: key,
+            notes: "concurrent watch",
+          }),
+        }),
+      ),
+    );
+    for (const res of watchResponses) {
+      expect(res.status).toBe(201);
+    }
+    const watchIds = new Set(
+      await Promise.all(watchResponses.map(async (r) => ((await r.json()) as { id: string }).id)),
+    );
+    expect(watchIds.size).toBe(1);
+
+    // Reusing same idempotencyKey on a different movie -> 409 CONFLICT
+    const conflictRes = await app.request("/api/v1/watches", {
+      method: "POST",
+      headers: sameOriginHeaders(adminCookie),
+      body: JSON.stringify({
+        mediaItemId: movie2Id,
+        idempotencyKey: key,
+      }),
+    });
+    expect(conflictRes.status).toBe(409);
+
+    // 10 parallel POST /library for same movie -> 1x201, 9x409, zero 500s
+    const libResponses = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        app.request("/api/v1/library", {
+          method: "POST",
+          headers: sameOriginHeaders(adminCookie),
+          body: JSON.stringify({
+            mediaItemId: movie2Id,
+            status: "planned",
+            inWatchlist: true,
+          }),
+        }),
+      ),
+    );
+    const libStatuses = libResponses.map((r) => r.status).sort();
+    expect(libStatuses.filter((s) => s === 201)).toHaveLength(1);
+    expect(libStatuses.filter((s) => s === 409)).toHaveLength(9);
+    expect(libStatuses.filter((s) => s >= 500)).toHaveLength(0);
+  });
+
+  it("validates batch activity episode/media consistency, clears movie watchlist, enforces watchedAt constraints, and resyncs status on delete", async () => {
+    const app = buildApp();
+    const setupToken = await cleanDatabase();
+    const adminCookie = await bootstrapAdmin(app, setupToken);
+
+    const import1 = await app.request("/api/v1/movies/tmdb/27205/import", {
+      method: "POST",
+      headers: sameOriginHeaders(adminCookie),
+    });
+    const movieId = ((await import1.json()) as { item: { id: string } }).item.id;
+
+    // Add movie to watchlist first
+    const addLibRes = await app.request("/api/v1/library", {
+      method: "POST",
+      headers: sameOriginHeaders(adminCookie),
+      body: JSON.stringify({ mediaItemId: movieId, status: "planned", inWatchlist: true }),
+    });
+    expect(addLibRes.status).toBe(201);
+    const libEntryId = ((await addLibRes.json()) as { id: string }).id;
+
+    // Batch with movie + bogus tvEpisodeId -> skipped; valid movie -> inserted + watchlist cleared
+    const batchRes = await app.request("/api/v1/watches/batch", {
+      method: "POST",
+      headers: sameOriginHeaders(adminCookie),
+      body: JSON.stringify({
+        items: [
+          { mediaItemId: movieId, tvEpisodeId: crypto.randomUUID(), markCompleted: true },
+          { mediaItemId: movieId, markCompleted: true },
+        ],
+      }),
+    });
+    expect(batchRes.status).toBe(200);
+    expect(await batchRes.json()).toEqual({ inserted: 1, skipped: 1 });
+
+    const libAfterBatch = (await (
+      await app.request(`/api/v1/library/${libEntryId}`, {
+        headers: { Cookie: adminCookie },
+      })
+    ).json()) as { status: string; inWatchlist: boolean };
+    expect(libAfterBatch.status).toBe("completed");
+    expect(libAfterBatch.inWatchlist).toBe(false);
+
+    // Future watchedAt rejected with 400
+    const futureRes = await app.request("/api/v1/watches", {
+      method: "POST",
+      headers: sameOriginHeaders(adminCookie),
+      body: JSON.stringify({
+        mediaItemId: movieId,
+        watchedAt: "2099-01-01T00:00:00.000Z",
+      }),
+    });
+    expect(futureRes.status).toBe(400);
+
+    // PATCH watchedAt=null + watchedTimeKnown=true -> forces watchedTimeKnown=false
+    const listRes = await app.request(`/api/v1/watches?mediaItemId=${movieId}`, {
+      headers: { Cookie: adminCookie },
+    });
+    const watchId = ((await listRes.json()) as { items: Array<{ id: string }> }).items[0]?.id;
+    expect(watchId).toBeTruthy();
+
+    const patchRes = await app.request(`/api/v1/watches/${watchId}`, {
+      method: "PATCH",
+      headers: sameOriginHeaders(adminCookie),
+      body: JSON.stringify({ watchedAt: null, watchedTimeKnown: true }),
+    });
+    expect(patchRes.status).toBe(200);
+    const patched = (await patchRes.json()) as {
+      watchedAt: string | null;
+      watchedTimeKnown: boolean;
+    };
+    expect(patched.watchedAt).toBeNull();
+    expect(patched.watchedTimeKnown).toBe(false);
+
+    // DELETE last watch -> downgrades movie status from completed to planned
+    const delRes = await app.request(`/api/v1/watches/${watchId}`, {
+      method: "DELETE",
+      headers: sameOriginHeaders(adminCookie),
+    });
+    expect(delRes.status).toBe(204);
+
+    const libAfterDelete = (await (
+      await app.request(`/api/v1/library/${libEntryId}`, {
+        headers: { Cookie: adminCookie },
+      })
+    ).json()) as { status: string };
+    expect(libAfterDelete.status).toBe("planned");
+  });
 });

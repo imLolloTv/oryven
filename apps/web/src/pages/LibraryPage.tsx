@@ -105,7 +105,7 @@ function parseStatus(raw: string | null): LibraryStatus | "all" {
 
 export function LibraryPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -279,7 +279,7 @@ export function LibraryPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load your library.");
+        setError(formatApiError(err, t("errors.INTERNAL_ERROR")));
       } finally {
         if (seq === fetchSeqRef.current) {
           setLoading(false);
@@ -297,6 +297,8 @@ export function LibraryPage() {
       yearFilter,
       sort,
       markSessionExpired,
+      formatApiError,
+      t,
     ],
   );
 
@@ -395,7 +397,7 @@ export function LibraryPage() {
       notify(msg, "success");
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Update failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     }
   };
 
@@ -405,7 +407,7 @@ export function LibraryPage() {
       notify(`Removed "${entry.mediaItem?.title ?? "title"}" from library.`, "info");
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Remove failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     }
   };
 
@@ -420,7 +422,7 @@ export function LibraryPage() {
       clearSelection();
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Batch status update failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     } finally {
       setBatchBusy(false);
     }
@@ -440,7 +442,7 @@ export function LibraryPage() {
       setBatchCollectionId("");
       clearSelection();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to add to collection.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     } finally {
       setBatchBusy(false);
     }
@@ -455,7 +457,7 @@ export function LibraryPage() {
       clearSelection();
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Batch removal failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     } finally {
       setBatchBusy(false);
     }
@@ -467,25 +469,25 @@ export function LibraryPage() {
     return [
       {
         id: "open",
-        label: "Open details",
+        label: t("common.openDetails"),
         icon: <ExternalLink className="h-3.5 w-3.5" />,
         onSelect: () => navigate(href),
       },
       {
         id: "complete",
-        label: "Mark completed",
+        label: t("discover.markCompleted"),
         icon: <CheckCircle2 className="h-3.5 w-3.5" />,
         disabled: entry.status === "completed",
         onSelect: () =>
-          void handleQuickUpdate(entry, { status: "completed" }, "Marked as completed."),
+          void handleQuickUpdate(entry, { status: "completed" }, t("discover.markCompleted")),
       },
       {
         id: "in_progress",
-        label: "Mark in progress",
+        label: t("discover.markInProgress"),
         icon: <PlayCircle className="h-3.5 w-3.5" />,
         disabled: entry.status === "in_progress",
         onSelect: () =>
-          void handleQuickUpdate(entry, { status: "in_progress" }, "Marked as in progress."),
+          void handleQuickUpdate(entry, { status: "in_progress" }, t("discover.markInProgress")),
       },
       {
         id: "dropped",
@@ -768,7 +770,7 @@ export function LibraryPage() {
             className="shrink-0 sm:hidden"
           >
             <SlidersHorizontal className="h-4 w-4" />
-            <span>Filters</span>
+            <span>{t("library.filterSortTitle")}</span>
             {(ratingFilter !== "any" || yearFilter.trim() !== "" || watchlistOnly) && (
               <span className="rounded-full bg-canvas/20 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
                 {
@@ -1045,7 +1047,12 @@ export function LibraryPage() {
                 : [year, runtime].filter(Boolean).join(" · ") || undefined;
 
             return (
-              <ContextMenu key={entry.id} title={title} items={buildItemContextActions(entry)}>
+              <ContextMenu
+                key={entry.id}
+                title={title}
+                cancelLabel={t("common.cancel")}
+                items={buildItemContextActions(entry)}
+              >
                 <div className="relative">
                   {selectMode && (
                     <button
@@ -1090,7 +1097,11 @@ export function LibraryPage() {
 
             return (
               <li key={entry.id}>
-                <ContextMenu title={title} items={buildItemContextActions(entry)}>
+                <ContextMenu
+                  title={title}
+                  cancelLabel={t("common.cancel")}
+                  items={buildItemContextActions(entry)}
+                >
                   <div className="flex items-center justify-between gap-4 rounded-xl border border-ink/[0.08] bg-surface p-3 transition-colors hover:border-ink/[0.16]">
                     <div className="flex min-w-0 items-center gap-3.5">
                       {selectMode && (
@@ -1196,14 +1207,18 @@ export function LibraryPage() {
                       </td>
                     )}
                     <td className="px-4 py-3 font-medium text-ink">
-                      <ContextMenu title={title} items={buildItemContextActions(entry)}>
+                      <ContextMenu
+                        title={title}
+                        cancelLabel={t("common.cancel")}
+                        items={buildItemContextActions(entry)}
+                      >
                         <Link to={href} className="hover:text-accent-hover">
                           {title}
                         </Link>
                       </ContextMenu>
                     </td>
                     <td className="px-3 py-3 text-ink-secondary">
-                      {media?.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                      {media?.mediaType === "tv_show" ? t("common.tvShow") : t("common.movie")}
                     </td>
                     <td className="px-3 py-3 text-ink-secondary">
                       {formatReleaseYear(media?.releaseDate) ?? "—"}

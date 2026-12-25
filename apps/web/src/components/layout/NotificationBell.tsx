@@ -153,6 +153,34 @@ export function NotificationBell({ variant = "default", onNavigate }: Notificati
     }
   };
 
+  const renderNotificationTitle = (item: InboxNotification): string => {
+    const actor = item.actor ? `@${item.actor.username}` : "";
+    switch (item.type) {
+      case "follow":
+        return actor ? t("notificationsInbox.typeFollow", { actor }) : item.title;
+      case "follow_request":
+        return actor ? t("notificationsInbox.typeFollowRequest", { actor }) : item.title;
+      case "follow_accepted":
+        return actor ? t("notificationsInbox.typeFollowAccepted", { actor }) : item.title;
+      case "friend_request":
+        return actor ? t("notificationsInbox.typeFriendRequest", { actor }) : item.title;
+      case "friend_accepted":
+        return actor ? t("notificationsInbox.typeFriendAccepted", { actor }) : item.title;
+      case "review_comment":
+        return actor ? t("notificationsInbox.typeReviewComment", { actor }) : item.title;
+      case "review_reaction":
+        return actor ? t("notificationsInbox.typeReviewReaction", { actor }) : item.title;
+      case "collaborator_added":
+        return actor ? t("notificationsInbox.typeCollaboratorAdded", { actor }) : item.title;
+      case "moderation_action":
+        return t("notificationsInbox.typeModerationAction");
+      case "appeal_resolved":
+        return t("notificationsInbox.typeAppealResolved");
+      default:
+        return item.title;
+    }
+  };
+
   const isMobileSheet = variant === "mobile-sheet";
 
   const panelContent = (
@@ -210,7 +238,7 @@ export function NotificationBell({ variant = "default", onNavigate }: Notificati
                   />
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-ink">{item.title}</p>
+                  <p className="text-xs font-medium text-ink">{renderNotificationTitle(item)}</p>
                   {item.body && (
                     <p className="mt-0.5 line-clamp-2 text-[11px] text-ink-secondary">
                       {item.body}

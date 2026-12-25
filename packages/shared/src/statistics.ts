@@ -240,7 +240,9 @@ export const portableExportResponseSchema = z.object({
         })
         .nullable(),
       watchedAt: z.string().nullable(),
+      watchedTimeKnown: z.boolean().optional(),
       isRewatch: z.boolean(),
+      source: z.string().nullable().optional(),
       notes: z.string().nullable(),
       idempotencyKey: z.string().nullable(),
     }),
@@ -277,5 +279,46 @@ export const portableExportResponseSchema = z.object({
       periodMonth: z.number().int().nullable(),
     }),
   ),
+  tvIgnores: z
+    .array(
+      z.object({
+        mediaType: mediaTypeSchema,
+        title: z.string(),
+        externalIds: z.array(
+          z.object({
+            provider: z.string(),
+            namespace: z.string(),
+            externalId: z.string(),
+          }),
+        ),
+        seasonNumber: z.number().int().nonnegative(),
+        episodeNumber: z.number().int().positive().nullable(),
+      }),
+    )
+    .optional(),
+  playbackProgress: z
+    .array(
+      z.object({
+        mediaType: mediaTypeSchema,
+        title: z.string(),
+        externalIds: z.array(
+          z.object({
+            provider: z.string(),
+            namespace: z.string(),
+            externalId: z.string(),
+          }),
+        ),
+        episode: z
+          .object({
+            seasonNumber: z.number().int().nonnegative(),
+            episodeNumber: z.number().int().positive(),
+          })
+          .nullable(),
+        positionSeconds: z.number().int().nonnegative(),
+        durationSeconds: z.number().int().positive().nullable(),
+        progressPercent: z.number().int().min(0).max(100),
+      }),
+    )
+    .optional(),
 });
 export type PortableExportResponse = z.infer<typeof portableExportResponseSchema>;

@@ -1235,8 +1235,17 @@ export async function dispatchPluginCustomRoute(params: {
         if (!approvedSet.has("events.emit")) {
           throw new Error("Permission 'events.emit' not approved for this plugin");
         }
+        const rawType = String(type ?? "plugin.event");
+        if (rawType !== "plugin.event" && !rawType.startsWith(`plugin.${pluginId}.`)) {
+          throw new Error(
+            `Plugins may only emit 'plugin.event' or 'plugin.${pluginId}.*' events (got '${rawType}')`,
+          );
+        }
+        if (targetUserId && !isAdmin && targetUserId !== effectiveUserId) {
+          throw new Error("Plugins cannot emit events targeting another user");
+        }
         realtimeHub.publish({
-          type: (type as RealtimeEventType) ?? "plugin.event",
+          type: rawType as RealtimeEventType,
           userId: targetUserId ?? effectiveUserId,
           payload: { ...payload, pluginId },
         });

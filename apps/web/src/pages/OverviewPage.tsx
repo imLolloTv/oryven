@@ -597,83 +597,113 @@ export function OverviewPage() {
                         item.nextEpisode.seasonNumber,
                         item.nextEpisode.episodeNumber,
                       );
+                      const nextUpActions: ContextMenuAction[] = [
+                        {
+                          id: "open",
+                          label: t("common.openDetails"),
+                          icon: <ExternalLink className="h-3.5 w-3.5" />,
+                          onSelect: () => navigate(`/tv/${item.mediaItemId}`),
+                        },
+                        {
+                          id: "watch",
+                          label: `${t("common.markWatched")} (${episodeCode})`,
+                          icon: <Check className="h-3.5 w-3.5" />,
+                          disabled: loggingNextUpId === item.nextEpisode.id,
+                          onSelect: () => void handleQuickLogNextEpisode(item),
+                        },
+                        {
+                          id: "copy",
+                          label: t("common.copyLink"),
+                          icon: <Copy className="h-3.5 w-3.5" />,
+                          separatorBefore: true,
+                          onSelect: () => {
+                            const url = `${window.location.origin}/tv/${item.mediaItemId}`;
+                            void navigator.clipboard?.writeText(url);
+                            notify(t("common.linkCopied"), "success");
+                          },
+                        },
+                      ];
                       return (
-                        <div
+                        <ContextMenu
                           key={item.mediaItemId}
-                          className="group flex flex-col gap-3 rounded-xl border border-ink/[0.09] bg-surface p-3 shadow-[inset_0_1px_0_rgba(244,244,245,0.04)] transition-[border-color,background-color] duration-150 hover:border-accent/35 hover:bg-surface-elevated sm:flex-row sm:items-center sm:gap-4"
+                          title={`${item.title} · ${episodeCode}`}
+                          cancelLabel={t("common.cancel")}
+                          items={nextUpActions}
                         >
-                          <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                            <Link
-                              to={`/tv/${item.mediaItemId}`}
-                              className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                            >
-                              <MediaPoster
-                                src={item.posterUrl}
-                                alt={item.title}
-                                mediaType="tv_show"
-                                size="compact"
-                                priority
-                              />
-                            </Link>
+                          <div className="group flex flex-col gap-3 rounded-xl border border-ink/[0.09] bg-surface p-3 shadow-[inset_0_1px_0_rgba(244,244,245,0.04)] transition-[border-color,background-color] duration-150 hover:border-accent/35 hover:bg-surface-elevated sm:flex-row sm:items-center sm:gap-4">
+                            <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                              <Link
+                                to={`/tv/${item.mediaItemId}`}
+                                className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                              >
+                                <MediaPoster
+                                  src={item.posterUrl}
+                                  alt={item.title}
+                                  mediaType="tv_show"
+                                  size="compact"
+                                  priority
+                                />
+                              </Link>
 
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Link
-                                  to={`/tv/${item.mediaItemId}`}
-                                  className="truncate text-sm font-semibold text-ink hover:text-accent-hover"
-                                >
-                                  {item.title}
-                                </Link>
-                                <Badge variant="accent">{episodeCode}</Badge>
-                                <span className="text-[11px] text-ink-muted tabular-nums">
-                                  {item.watchedRegularEpisodes}/{item.totalRegularEpisodes}
-                                </span>
-                              </div>
-                              <p className="truncate text-xs text-ink-secondary">
-                                {item.nextEpisode.name}
-                              </p>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Link
+                                    to={`/tv/${item.mediaItemId}`}
+                                    className="truncate text-sm font-semibold text-ink hover:text-accent-hover"
+                                  >
+                                    {item.title}
+                                  </Link>
+                                  <Badge variant="accent">{episodeCode}</Badge>
+                                  <span className="text-[11px] text-ink-muted tabular-nums">
+                                    {item.watchedRegularEpisodes}/{item.totalRegularEpisodes}
+                                  </span>
+                                </div>
+                                <p className="truncate text-xs text-ink-secondary">
+                                  {item.nextEpisode.name}
+                                </p>
 
-                              {item.nextEpisode.playbackProgress &&
-                                item.nextEpisode.playbackProgress.positionSeconds > 0 && (
-                                  <div className="max-w-xs space-y-1 pt-1">
-                                    <div className="flex items-center justify-between text-[11px] text-ink-secondary tabular-nums">
-                                      <span>
-                                        {t("detail.playbackResumeAt", {
-                                          time: formatPlaybackTimestamp(
-                                            item.nextEpisode.playbackProgress.positionSeconds,
-                                          ),
-                                        })}
-                                      </span>
-                                      {item.nextEpisode.playbackProgress.progressPercent > 0 && (
+                                {item.nextEpisode.playbackProgress &&
+                                  item.nextEpisode.playbackProgress.positionSeconds > 0 && (
+                                    <div className="max-w-xs space-y-1 pt-1">
+                                      <div className="flex items-center justify-between text-[11px] text-ink-secondary tabular-nums">
                                         <span>
-                                          {item.nextEpisode.playbackProgress.progressPercent}%
+                                          {t("detail.playbackResumeAt", {
+                                            time: formatPlaybackTimestamp(
+                                              item.nextEpisode.playbackProgress.positionSeconds,
+                                            ),
+                                          })}
                                         </span>
+                                        {item.nextEpisode.playbackProgress.progressPercent > 0 && (
+                                          <span>
+                                            {item.nextEpisode.playbackProgress.progressPercent}%
+                                          </span>
+                                        )}
+                                      </div>
+                                      {item.nextEpisode.playbackProgress.progressPercent > 0 && (
+                                        <ProgressBar
+                                          value={item.nextEpisode.playbackProgress.progressPercent}
+                                        />
                                       )}
                                     </div>
-                                    {item.nextEpisode.playbackProgress.progressPercent > 0 && (
-                                      <ProgressBar
-                                        value={item.nextEpisode.playbackProgress.progressPercent}
-                                      />
-                                    )}
-                                  </div>
-                                )}
+                                  )}
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center justify-end">
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                disabled={loggingNextUpId === item.nextEpisode.id}
+                                onClick={() => void handleQuickLogNextEpisode(item)}
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                                {loggingNextUpId === item.nextEpisode.id
+                                  ? t("home.logging")
+                                  : t("common.markWatched")}
+                              </Button>
                             </div>
                           </div>
-
-                          <div className="flex shrink-0 items-center justify-end">
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              disabled={loggingNextUpId === item.nextEpisode.id}
-                              onClick={() => void handleQuickLogNextEpisode(item)}
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              {loggingNextUpId === item.nextEpisode.id
-                                ? t("home.logging")
-                                : t("common.markWatched")}
-                            </Button>
-                          </div>
-                        </div>
+                        </ContextMenu>
                       );
                     })}
                   </div>

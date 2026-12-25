@@ -67,14 +67,15 @@ function getActiveDocumentLocale(): string {
 }
 
 export function formatDisplayDate(value?: string | null, locale?: string): string {
+  const activeLocale = locale ?? getActiveDocumentLocale();
   if (!value) {
-    return "Unknown";
+    return activeLocale.toLowerCase().startsWith("it") ? "Sconosciuta" : "Unknown";
   }
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleDateString(locale ?? getActiveDocumentLocale(), {
+  return parsed.toLocaleDateString(activeLocale, {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -86,17 +87,17 @@ export function formatDisplayDateTime(
   timeKnown = true,
   locale?: string,
 ): string {
+  const activeLocale = locale ?? getActiveDocumentLocale();
   if (!value) {
-    return "Unknown";
+    return activeLocale.toLowerCase().startsWith("it") ? "Sconosciuta" : "Unknown";
   }
   if (!timeKnown) {
-    return formatDisplayDate(value, locale);
+    return formatDisplayDate(value, activeLocale);
   }
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  const activeLocale = locale ?? getActiveDocumentLocale();
   const datePart = parsed.toLocaleDateString(activeLocale, {
     year: "numeric",
     month: "short",

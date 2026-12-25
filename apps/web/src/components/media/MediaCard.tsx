@@ -104,8 +104,8 @@ export function MediaCard({
           {inWatchlist && (
             <span
               role="img"
-              title="In your watchlist"
-              aria-label="In your watchlist"
+              title={t("common.watchlist")}
+              aria-label={t("common.watchlist")}
               className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/90 text-accent-hover"
             >
               <Bookmark aria-hidden="true" className="h-3.5 w-3.5 fill-current" />

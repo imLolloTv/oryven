@@ -324,7 +324,11 @@ export function ContextMenu({
                 onClick={close}
                 className="mt-1 min-h-11 w-full cursor-pointer rounded-xl bg-ink/[0.07] py-2.5 text-center text-sm font-medium text-ink-subtle transition-colors hover:bg-ink/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                {cancelLabel}
+                {cancelLabel === "Cancel" &&
+                typeof document !== "undefined" &&
+                document.documentElement?.lang?.toLowerCase().startsWith("it")
+                  ? "Annulla"
+                  : cancelLabel}
               </button>
             </div>
           </dialog>,

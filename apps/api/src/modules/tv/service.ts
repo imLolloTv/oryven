@@ -529,6 +529,12 @@ export async function computeUserTvProgressBatch(
   return result;
 }
 
+export interface SyncTvLibraryStatusOptions {
+  createIfMissing?: boolean;
+  preserveDropped?: boolean;
+  downgradeIfEmpty?: boolean;
+}
+
 /**
  * Updates `user_media` status for a TV show after watching an episode or season,
  * honoring Season 0 exclusion from completion.
@@ -537,6 +543,7 @@ export async function syncTvLibraryStatusAfterWatch(
   tx: CatalogTransaction,
   userId: string,
   mediaItemId: string,
+  options?: SyncTvLibraryStatusOptions,
 ): Promise<void> {
   const { progress, inProduction } = await computeUserTvProgress(tx, userId, mediaItemId);
 
@@ -557,6 +564,9 @@ export async function syncTvLibraryStatusAfterWatch(
     .limit(1);
 
   if (existing[0]) {
+    if (options?.preserveDropped && existing[0].status === "dropped") {
+      return;
+    }
     if (progress.watchedRegularEpisodes > 0) {
       await tx
         .update(userMedia)
@@ -566,14 +576,32 @@ export async function syncTvLibraryStatusAfterWatch(
           updatedAt: new Date(),
         })
         .where(and(eq(userMedia.id, existing[0].id), eq(userMedia.userId, userId)));
+    } else if (
+      options?.downgradeIfEmpty &&
+      existing[0].status !== "planned" &&
+      existing[0].status !== "dropped" &&
+      existing[0].status !== "paused"
+    ) {
+      await tx
+        .update(userMedia)
+        .set({
+          status: "planned",
+          updatedAt: new Date(),
+        })
+        .where(and(eq(userMedia.id, existing[0].id), eq(userMedia.userId, userId)));
     }
-  } else {
-    await tx.insert(userMedia).values({
-      userId,
-      mediaItemId,
-      status: nextStatus,
-      inWatchlist: false,
-    });
+  } else if (options?.createIfMissing !== false) {
+    await tx
+      .insert(userMedia)
+      .values({
+        userId,
+        mediaItemId,
+        status: nextStatus,
+        inWatchlist: false,
+      })
+      .onConflictDoNothing({
+        target: [userMedia.userId, userMedia.mediaItemId],
+      });
   }
 }
 
@@ -1269,14 +1297,23 @@ export class TvService {
               eq(userTvIgnores.userId, userId),
               eq(userTvIgnores.mediaItemId, mediaItemId),
               eq(userTvIgnores.seasonNumber, seasonNumber),
-              isNotNull(userTvIgnores.tvEpisodeId),
             ),
           ),
       ]);
 
-      const ignoredEpisodeIds = new Set(
-        ignoreRows.map((r) => r.tvEpisodeId).filter((id): id is string => id !== null),
-      );
+      let seasonIgnored = false;
+      const ignoredEpisodeIds = new Set<string>();
+      for (const r of ignoreRows) {
+        if (r.tvEpisodeId === null) {
+          seasonIgnored = true;
+        } else {
+          ignoredEpisodeIds.add(r.tvEpisodeId);
+        }
+      }
+
+      if (seasonIgnored) {
+        return;
+      }
 
       const watchedCountMap = new Map<string, number>();
       for (const r of existingRows) {
@@ -1285,12 +1322,14 @@ export class TvService {
         }
       }
 
+      const todayIso = new Date().toISOString().slice(0, 10);
       const isUnknownDate = input.dateUnknown === true || input.watchedAt === null;
       const watchedAtDate = isUnknownDate || !input.watchedAt ? null : new Date(input.watchedAt);
       const watchedTimeKnown = isUnknownDate ? false : (input.watchedTimeKnown ?? true);
       const newlyLoggedEpisodeIds: string[] = [];
       for (const ep of synced.episodes) {
-        if (!input.forceRewatch && ignoredEpisodeIds.has(ep.id)) continue;
+        if (ignoredEpisodeIds.has(ep.id)) continue;
+        if (isDateInFuture(ep.airDate, todayIso)) continue;
         const priorCount = watchedCountMap.get(ep.id) ?? 0;
         if (priorCount === 0 || input.forceRewatch) {
           await tx.insert(mediaActivity).values({
@@ -1355,7 +1394,7 @@ export class TvService {
     });
 
     for (const season of regularSeasons) {
-      if (!input.forceRewatch && ignoredSeasons.has(season.seasonNumber)) continue;
+      if (ignoredSeasons.has(season.seasonNumber)) continue;
       await this.markSeasonWatched(mediaItemId, season.seasonNumber, userId, input);
     }
 
@@ -1413,7 +1452,10 @@ export class TvService {
             ),
           );
       }
-      await syncTvLibraryStatusAfterWatch(tx, userId, mediaItemId);
+      await syncTvLibraryStatusAfterWatch(tx, userId, mediaItemId, {
+        createIfMissing: false,
+        preserveDropped: true,
+      });
     });
 
     return this.getSeasonDetails(mediaItemId, seasonNumber, userId, locale);
@@ -1456,7 +1498,10 @@ export class TvService {
           .delete(userTvIgnores)
           .where(and(eq(userTvIgnores.userId, userId), eq(userTvIgnores.tvEpisodeId, episodeId)));
       }
-      await syncTvLibraryStatusAfterWatch(tx, userId, mediaItemId);
+      await syncTvLibraryStatusAfterWatch(tx, userId, mediaItemId, {
+        createIfMissing: false,
+        preserveDropped: true,
+      });
     });
 
     return {

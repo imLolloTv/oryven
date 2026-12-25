@@ -106,12 +106,16 @@ Example manifest fragment:
 }
 ```
 
-## 6. First-Party Reference Plugin: `oryven-plugin-streamvault`
+## 6. Official Public Reference Plugins & Execution Model
 
-Planned for Milestone 5 to validate the SDK end-to-end:
+Oryven maintains four official public plugins that validate the Plugin SDK across distinct extension points:
 
-- Connects to a user-configured StreamVault instance using StreamVault's official authentication mechanism (to be verified against actual StreamVault API docs before coding).
-- Fetches watch events, resolves movies via `/api/v1` catalog endpoints, creates append-only watch activities with idempotency keys to avoid duplicates, supports manual & scheduled syncs, and operates independently of n8n.
+- **`oryven-plugin-ics-calendar`**: Personalized localized iCalendar (`.ics`) subscription feeds using PAT auth, `ctx.locale`, and `ctx.data.getCalendarItems()`.
+- **`oryven-plugin-watch-providers`**: Mediated TMDB streaming/watch provider lookups via `ctx.tmdb.get()` without exposing `TMDB_API_KEY`.
+- **`oryven-plugin-discord`**: Domain event subscriber (`events.subscribe`) sending formatted webhook notifications on watch activity.
+- **`oryven-plugin-wrapped`**: Year-in-review UI extension (`ui.register`) leveraging Oryven statistics APIs.
+
+**Execution Trust Model:** Custom route handlers and event handlers currently execute in-process inside the API runtime under explicit administrator approval (`ADMIN` / `OWNER`) and version/SDK compatibility checks. Out-of-process integrations can authenticate against `/api/v1/plugins/self/*` using revocable scoped tokens. Only install plugins from trusted sources.
 
 ## 7. Future Registry & Scaffolding CLI
 

@@ -15,6 +15,7 @@ import {
 import {
   Activity,
   Database,
+  ExternalLink,
   Flag,
   Puzzle,
   RefreshCw,
@@ -35,7 +36,7 @@ import { AdminUsersSection } from "../components/admin/AdminUsersSection.tsx";
 import { OidcSetupWizard } from "../components/admin/OidcSetupWizard.tsx";
 import { SectionErrorBoundary } from "../components/common/SectionErrorBoundary.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
-import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
+import { type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 type AdminSection = "system" | "users" | "plugins" | "moderation" | "logs";
@@ -59,7 +60,7 @@ function formatVersionTag(version: string): string {
 
 export function AdminPage() {
   const { user, authProviders, markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, availableLocales } = useI18n();
   const { notify } = useToast();
   const { section } = useParams<{ section?: string }>();
   const [searchParams] = useSearchParams();
@@ -316,7 +317,7 @@ export function AdminPage() {
                       }
                       className="w-32 shrink-0"
                     >
-                      {SUPPORTED_LOCALES.map((loc) => (
+                      {availableLocales.map((loc) => (
                         <option key={loc.code} value={loc.code}>
                           {loc.label}
                         </option>
@@ -348,6 +349,35 @@ export function AdminPage() {
       {activeSection === "moderation" && <AdminModerationSection />}
 
       {activeSection === "logs" && <AdminLogsSection />}
+
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/[0.06] pt-4 text-xs text-ink-muted">
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="font-medium text-ink-secondary">
+            Oryven{systemInfo?.version ? ` v${systemInfo.version}` : ""}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {t("admin.footerCreatedBy")}{" "}
+            <a
+              href="https://github.com/imLolloTv"
+              target="_blank"
+              rel="noreferrer"
+              className="text-ink-secondary transition-colors hover:text-ink"
+            >
+              @nloreee
+            </a>
+          </span>
+        </span>
+        <a
+          href="https://github.com/imLolloTv/oryven"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-ink-secondary transition-colors hover:text-ink"
+        >
+          <span>{t("admin.footerGithubRepo")}</span>
+          <ExternalLink className="h-3 w-3 opacity-75" />
+        </a>
+      </footer>
     </div>
   );
 }

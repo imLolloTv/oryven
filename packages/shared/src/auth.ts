@@ -60,7 +60,13 @@ export const updateProfileSchema = z
       .optional(),
     currentPassword: z.string().min(1).max(128).optional(),
     avatarUrl: z.string().url().max(2048).nullable().optional(),
-    locale: z.string().trim().min(2).max(16).optional(),
+    locale: z
+      .string()
+      .trim()
+      .min(2)
+      .max(16)
+      .regex(/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i, "Locale must be a valid BCP-47 language code")
+      .optional(),
   })
   .strict();
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
