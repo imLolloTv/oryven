@@ -1136,6 +1136,8 @@ export const it: TranslationDictionary = {
     unavailableDesc:
       "Questo profilo non esiste, è impostato come privato o è limitato dalle impostazioni sulla privacy.",
     unableToDisplay: "Impossibile visualizzare questo profilo.",
+    ownerBadge: "Owner",
+    adminBadge: "Admin",
     friendBadge: "Amico",
     mutedBadge: "Silenziato",
     myFullProfileBtn: "Il mio profilo completo",

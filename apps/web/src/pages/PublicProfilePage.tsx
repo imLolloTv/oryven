@@ -19,6 +19,7 @@ import {
   ArrowLeft,
   Ban,
   Clock,
+  Crown,
   EyeOff,
   Flag,
   FolderHeart,
@@ -27,6 +28,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   Settings,
+  ShieldCheck,
   Star,
   UserCheck,
   UserPlus,
@@ -160,6 +162,7 @@ export function PublicProfilePage() {
 
   const { member, stats, visibleSections } = profile;
   const isSelf = user?.id === member.id;
+  const memberRole = member.role ?? (isSelf ? user?.role : undefined);
   const displayName = member.displayName ?? member.username;
 
   return (
@@ -186,6 +189,18 @@ export function PublicProfilePage() {
                 <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
                   {displayName}
                 </h1>
+                {memberRole === "OWNER" && (
+                  <Badge variant="accent" className="gap-1">
+                    <Crown className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    {t("profile.ownerBadge")}
+                  </Badge>
+                )}
+                {memberRole === "ADMIN" && (
+                  <Badge variant="info" className="gap-1">
+                    <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    {t("profile.adminBadge")}
+                  </Badge>
+                )}
                 {member.isFriend && <Badge variant="success">{t("profile.friendBadge")}</Badge>}
                 {member.isMuted && <Badge variant="warning">{t("profile.mutedBadge")}</Badge>}
               </div>
