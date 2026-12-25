@@ -207,7 +207,11 @@ export function ActivityHeatmapCard({
           <div
             ref={scrollContainerRef}
             role="img"
-            aria-label={`Activity heatmap over the past 52 weeks: ${stats.activeDays} active days, ${stats.totalHours} hours logged, longest streak ${stats.longestStreak} days.`}
+            aria-label={t("home.heatmapAria", {
+              activeDays: stats.activeDays,
+              totalHours: stats.totalHours,
+              longestStreak: stats.longestStreak,
+            })}
             onMouseLeave={() => setHoveredDay(null)}
             className="max-w-full overflow-x-auto pb-1"
           >
@@ -235,7 +239,9 @@ export function ActivityHeatmapCard({
                 <span>
                   <span className="font-medium text-ink">{hoveredDay.dateKey}</span>
                   {" · "}
-                  {hoveredDay.count} {hoveredDay.count === 1 ? "watch" : "watches"}
+                  {hoveredDay.count === 1
+                    ? t("detail.watchCountOne", { count: hoveredDay.count })
+                    : t("detail.watchCountMany", { count: hoveredDay.count })}
                   {hoveredDay.minutes > 0 ? ` · ${Math.round(hoveredDay.minutes)}m` : ""}
                 </span>
               ) : null}

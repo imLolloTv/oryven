@@ -2,6 +2,7 @@ import type { MovieGenre, MoviePersonCredit } from "@oryven/shared";
 import { Avatar, Breadcrumb, type BreadcrumbItem } from "@oryven/ui";
 import { Users } from "lucide-react";
 import type { ReactNode } from "react";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 import { MediaBackdrop } from "./MediaBackdrop.tsx";
 import { MediaPoster } from "./MediaPoster.tsx";
 
@@ -121,13 +122,16 @@ export function MediaDetailHero({
 }
 
 export function MediaCastSection({ cast }: { cast: readonly MoviePersonCredit[] }) {
+  const { t } = useI18n();
   if (cast.length === 0) return null;
 
   return (
-    <section aria-label="Cast" className="space-y-4">
+    <section aria-label={t("detail.castHeading")} className="space-y-4">
       <div className="flex items-center gap-2 border-b border-ink/[0.08] pb-2.5">
         <Users className="h-4 w-4 text-accent-hover" />
-        <h2 className="text-base font-semibold tracking-tight text-ink">Cast</h2>
+        <h2 className="text-base font-semibold tracking-tight text-ink">
+          {t("detail.castHeading")}
+        </h2>
       </div>
       <div className="shelf-scroll flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0 md:grid-cols-4 lg:grid-cols-5">
         {cast.map((person) => (

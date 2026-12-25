@@ -175,12 +175,12 @@ export function DiscoverPage() {
         }
         setResults(null);
         setAnimeResults(null);
-        setError(err instanceof Error ? err.message : "Failed to query catalog. Please try again.");
+        setError(err instanceof Error ? err.message : t("discover.queryCatalogFailed"));
       } finally {
         setLoading(false);
       }
     },
-    [markSessionExpired, pageSize],
+    [markSessionExpired, pageSize, t],
   );
 
   const handleQuickAddDiscoverItem = async (
@@ -255,7 +255,7 @@ export function DiscoverPage() {
         error?: { message?: string };
       };
       if (!res.ok || !data.mediaItemId) {
-        notify(data.error?.message ?? "Failed to import anime from AniList.", "error");
+        notify(data.error?.message ?? t("discover.importAnimeFailed"), "error");
         return;
       }
       navigate(`/tv/${data.mediaItemId}`);
@@ -353,7 +353,7 @@ export function DiscoverPage() {
               {queryInput && (
                 <button
                   type="button"
-                  aria-label="Clear search"
+                  aria-label={t("common.clearSearch")}
                   onClick={clearSearch}
                   className="absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-muted hover:text-ink"
                 >
@@ -470,7 +470,7 @@ export function DiscoverPage() {
       {loading && (
         <div
           role="status"
-          aria-label="Loading search results"
+          aria-label={t("discover.loadingSearchResultsAria")}
           className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7"
         >
           {["d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9", "d10", "d11", "d12"].map(
@@ -516,7 +516,7 @@ export function DiscoverPage() {
                     : `/movies/tmdb/${featured.tmdbId}`;
               return (
                 <section
-                  aria-label="Featured trending title"
+                  aria-label={t("discover.featuredTrendingAria")}
                   className="relative overflow-hidden rounded-2xl border border-ink/[0.09] bg-surface p-4 sm:p-6"
                 >
                   <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -567,7 +567,7 @@ export function DiscoverPage() {
                           to={featuredHref}
                           className={buttonVariants({ variant: "primary", size: "sm" })}
                         >
-                          <span>Open details</span>
+                          <span>{t("discover.openDetails")}</span>
                           <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                       </div>
@@ -686,7 +686,7 @@ export function DiscoverPage() {
             page={results.pagination.page}
             totalPages={results.pagination.totalPages}
             totalItems={results.pagination.totalItems}
-            itemLabel="results"
+            itemLabel={t("discover.resultsItemLabel")}
             onPageChange={(nextPage) =>
               updateParams({
                 page: nextPage,
@@ -706,13 +706,15 @@ export function DiscoverPage() {
           <EmptyState
             icon={<Compass className="h-5 w-5" />}
             title={
-              activeQuery ? `No anime found for “${activeQuery}”` : t("discover.noResultsTitle")
+              activeQuery
+                ? t("discover.noAnimeFoundFor", { query: activeQuery })
+                : t("discover.noResultsTitle")
             }
-            description="Try a different anime title or clear your filters."
+            description={t("discover.noAnimeFoundDesc")}
             action={
               activeQuery ? (
                 <Button variant="secondary" size="sm" onClick={clearSearch}>
-                  Clear filters
+                  {t("discover.clearFilters")}
                 </Button>
               ) : undefined
             }
@@ -727,7 +729,7 @@ export function DiscoverPage() {
               const subtitleParts = [
                 year,
                 item.episodes ? `${item.episodes} ep` : null,
-                importingAnilistId === item.anilistId ? "Importing…" : null,
+                importingAnilistId === item.anilistId ? t("detail.importing") : null,
               ].filter(Boolean);
               return (
                 <ContextMenu

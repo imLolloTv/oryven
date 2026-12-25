@@ -15,7 +15,7 @@ import { Eye, MessageSquare, Pencil, Star, ThumbsUp, Trash2 } from "lucide-react
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext.tsx";
-import { useI18n } from "../../i18n/I18nContext.tsx";
+import { type TranslationKey, useI18n } from "../../i18n/I18nContext.tsx";
 import { apiClient } from "../../lib/api.ts";
 
 export interface MediaReviewsSectionProps {
@@ -23,11 +23,11 @@ export interface MediaReviewsSectionProps {
   title?: string;
 }
 
-const VISIBILITY_OPTIONS: Array<{ value: SectionVisibility; label: string }> = [
-  { value: "community", label: "Community" },
-  { value: "followers", label: "Followers" },
-  { value: "friends", label: "Friends" },
-  { value: "private", label: "Private" },
+const VISIBILITY_OPTIONS: Array<{ value: SectionVisibility; labelKey: TranslationKey }> = [
+  { value: "community", labelKey: "community.title" },
+  { value: "followers", labelKey: "profile.followers" },
+  { value: "friends", labelKey: "profile.friends" },
+  { value: "private", labelKey: "common.private" },
 ];
 
 export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
@@ -106,7 +106,7 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
         "success",
       );
     } catch (err) {
-      notify(formatApiError(err, "Failed to save review."), "error");
+      notify(formatApiError(err, t("reviewsSection.saveFailed")), "error");
     } finally {
       setSaving(false);
     }
@@ -120,12 +120,12 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
         method: "DELETE",
         credentials: "include",
       });
-      if (!res.ok) throw new Error("Failed to delete review");
+      if (!res.ok) throw new Error(t("reviewsSection.deleteFailed"));
       setEditing(false);
       await loadReviews();
       notify(t("reviewsSection.deleted"), "success");
     } catch (err) {
-      notify(formatApiError(err, "Failed to delete review."), "error");
+      notify(formatApiError(err, t("reviewsSection.deleteFailed")), "error");
     } finally {
       setDeleting(false);
     }
@@ -186,7 +186,7 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
                 >
                   {VISIBILITY_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
-                      {opt.label}
+                      {t(opt.labelKey)}
                     </option>
                   ))}
                 </Select>
@@ -292,7 +292,9 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
                           {rev.rating.toFixed(1)}
                         </Badge>
                       )}
-                      {rev.containsSpoilers && <Badge variant="warning">Spoiler</Badge>}
+                      {rev.containsSpoilers && (
+                        <Badge variant="warning">{t("reviewsSection.spoilerBadge")}</Badge>
+                      )}
                     </div>
                   </div>
 
@@ -307,7 +309,7 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
                           className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink"
                         >
                           <Eye className="h-3.5 w-3.5" />
-                          Reveal spoiler review
+                          {t("reviewsSection.revealSpoiler")}
                         </button>
                       ) : (
                         <p className="whitespace-pre-wrap text-sm text-ink-subtle">{rev.body}</p>

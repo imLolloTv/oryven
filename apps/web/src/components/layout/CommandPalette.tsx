@@ -21,7 +21,7 @@ import { type KeyboardEvent, useCallback, useEffect, useMemo, useState } from "r
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 import { apiClient } from "../../lib/api.ts";
-import { LIBRARY_STATUS_LABELS, mediaDetailPath } from "../../lib/media.ts";
+import { LIBRARY_STATUS_I18N_KEY, mediaDetailPath } from "../../lib/media.ts";
 import { MediaPoster } from "../media/MediaPoster.tsx";
 
 export interface CommandPaletteProps {
@@ -259,15 +259,21 @@ export function CommandPalette({ open, onClose, user, onOpenQuickAdd }: CommandP
                         </div>
                         <div className="min-w-0">
                           <div className="truncate text-sm font-medium text-ink">
-                            {entry.mediaItem?.title ?? "Untitled"}
+                            {entry.mediaItem?.title ?? t("common.untitled")}
                           </div>
                           <div className="text-xs text-ink-muted">
-                            {entry.mediaItem?.mediaType ?? ""}
+                            {entry.mediaItem?.mediaType === "tv_show"
+                              ? t("common.tvShow")
+                              : entry.mediaItem?.mediaType === "movie"
+                                ? t("common.movie")
+                                : ""}
                           </div>
                         </div>
                       </div>
                       <Badge variant="neutral">
-                        {LIBRARY_STATUS_LABELS[entry.status] ?? entry.status}
+                        {LIBRARY_STATUS_I18N_KEY[entry.status]
+                          ? t(LIBRARY_STATUS_I18N_KEY[entry.status])
+                          : entry.status}
                       </Badge>
                     </button>
                   );
@@ -328,20 +334,20 @@ export function CommandPalette({ open, onClose, user, onOpenQuickAdd }: CommandP
               <kbd className="rounded border border-ink/[0.12] bg-canvas-subtle px-1.5 py-0.5 font-sans text-[10px] text-ink-secondary">
                 ↑↓
               </kbd>
-              Navigate
+              {t("commandPalette.navigateHint")}
             </span>
             <span className="inline-flex items-center gap-1">
               <kbd className="rounded border border-ink/[0.12] bg-canvas-subtle px-1.5 py-0.5 font-sans text-[10px] text-ink-secondary">
                 ↵
               </kbd>
-              Open
+              {t("commandPalette.openHint")}
             </span>
           </div>
           <span className="inline-flex items-center gap-1">
             <kbd className="rounded border border-ink/[0.12] bg-canvas-subtle px-1.5 py-0.5 font-sans text-[10px] text-ink-secondary">
               Esc
             </kbd>
-            Close
+            {t("commandPalette.closeHint")}
           </span>
         </div>
       </div>

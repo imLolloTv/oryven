@@ -53,12 +53,12 @@ export function CollectionsPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load collections.");
+        setError(err instanceof Error ? err.message : t("detail.loadCollectionsFailed"));
       } finally {
         setLoading(false);
       }
     },
-    [markSessionExpired],
+    [markSessionExpired, t],
   );
 
   useEffect(() => {
@@ -86,14 +86,14 @@ export function CollectionsPage() {
       setDescription("");
       setVisibility("private");
       setCreateOpen(false);
-      notify(`Created collection "${created.name}".`, "success");
+      notify(t("collections.createdNamedToast", { name: created.name }), "success");
       await loadCollections(true);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to create collection.", "error");
+      notify(err instanceof Error ? err.message : t("detail.createCollectionFailed"), "error");
     } finally {
       setCreating(false);
     }
@@ -147,11 +147,11 @@ export function CollectionsPage() {
             <div className="flex flex-wrap justify-center gap-2.5">
               <Button size="sm" onClick={() => setCreateOpen(true)}>
                 <Plus className="h-4 w-4" />
-                Create collection
+                {t("collections.createCollectionBtn")}
               </Button>
               <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                 <Compass className="h-4 w-4" />
-                Browse Discover
+                {t("collections.browseDiscover")}
               </Link>
             </div>
           }
@@ -271,7 +271,7 @@ export function CollectionsPage() {
               htmlFor="collection-visibility"
               className="block text-xs font-medium text-ink-subtle"
             >
-              Visibility
+              {t("reviewsSection.visibilityLabel")}
             </label>
             <Select
               id="collection-visibility"
@@ -279,8 +279,8 @@ export function CollectionsPage() {
               onChange={(e) => setVisibility(e.target.value as "private" | "friends" | "community")}
             >
               <option value="private">{t("common.private")}</option>
-              <option value="friends">Friends</option>
-              <option value="community">Community</option>
+              <option value="friends">{t("profile.friends")}</option>
+              <option value="community">{t("community.title")}</option>
             </Select>
           </div>
 

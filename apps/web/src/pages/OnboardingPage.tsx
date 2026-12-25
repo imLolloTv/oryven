@@ -99,10 +99,12 @@ export function OnboardingPage() {
                 />
                 <div className="min-w-0">
                   <div className="truncate text-sm font-semibold text-ink">
-                    {displayName.trim() || normalizeUsername(username) || "Your Name"}
+                    {displayName.trim() ||
+                      normalizeUsername(username) ||
+                      t("onboarding.yourNameFallback")}
                   </div>
                   <div className="truncate text-xs text-ink-secondary">
-                    @{normalizeUsername(username) || "username"}
+                    @{normalizeUsername(username) || t("auth.usernamePlaceholder")}
                   </div>
                 </div>
               </div>

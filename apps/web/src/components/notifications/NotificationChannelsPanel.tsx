@@ -92,7 +92,7 @@ function ToggleSwitch({
 
 export function NotificationChannelsPanel() {
   const { notify } = useToast();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const [loading, setLoading] = useState(true);
   const [savingPrefs, setSavingPrefs] = useState(false);
@@ -378,7 +378,7 @@ export function NotificationChannelsPanel() {
                       </div>
                       <div className="text-[11px] text-ink-muted">
                         {t("notifications.deviceAddedOn", {
-                          date: new Date(sub.createdAt).toLocaleDateString(),
+                          date: new Date(sub.createdAt).toLocaleDateString(locale),
                         })}
                         {sub.lastError ? ` · ${sub.lastError}` : ""}
                       </div>

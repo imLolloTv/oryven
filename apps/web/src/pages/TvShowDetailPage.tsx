@@ -72,7 +72,7 @@ import {
   formatEpisodeCode,
   formatReleaseYear,
   LIBRARY_STATUS_BADGE,
-  LIBRARY_STATUS_LABELS,
+  LIBRARY_STATUS_I18N_KEY,
 } from "../lib/media.ts";
 import {
   batchAffectsMediaItem,
@@ -185,7 +185,7 @@ export function TvShowDetailPage() {
             setSelectedSeasonNumber(null);
           }
         } else {
-          setError("Missing TV show identifier.");
+          setError(t("detail.missingTvShowId"));
         }
       } catch (err) {
         if (err instanceof OryvenApiError && err.status === 401) {
@@ -221,12 +221,12 @@ export function TvShowDetailPage() {
           markSessionExpired();
           return;
         }
-        setSeasonError(err instanceof Error ? err.message : "Failed to load episodes.");
+        setSeasonError(err instanceof Error ? err.message : t("detail.loadEpisodesFailed"));
       } finally {
         setLoadingSeason(false);
       }
     },
-    [seasonCache, markSessionExpired],
+    [seasonCache, markSessionExpired, t],
   );
 
   useEffect(() => {
@@ -362,7 +362,7 @@ export function TvShowDetailPage() {
       setPreview(null);
       syncFormFromDetail(imported);
       setSelectedSeasonNumber(pickDefaultSeason(imported.seasons));
-      notify("Series imported to local catalog.", "success");
+      notify(t("detail.seriesImportedToast"), "success");
       skipNextLoadForIdRef.current = imported.item.id;
       navigate(`/tv/${imported.item.id}`, { replace: true });
     } catch (err) {
@@ -370,7 +370,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to import TV show.";
+      const message = err instanceof Error ? err.message : t("detail.importTvShowFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -468,7 +468,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to update status.";
+      const message = err instanceof Error ? err.message : t("detail.updateStatusFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -509,7 +509,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to save rating.";
+      const message = err instanceof Error ? err.message : t("detail.saveRatingFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -544,7 +544,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to save notes.";
+      const message = err instanceof Error ? err.message : t("detail.saveNotesFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -586,7 +586,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to update watchlist.";
+      const message = err instanceof Error ? err.message : t("detail.updateWatchlistFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -609,7 +609,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to remove library entry.";
+      const message = err instanceof Error ? err.message : t("detail.removeLibraryFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -651,7 +651,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to log episode watch.";
+      const message = err instanceof Error ? err.message : t("detail.logEpisodeFailed");
       setSeasonError(message);
       notify(message, "error");
     } finally {
@@ -700,11 +700,11 @@ export function TvShowDetailPage() {
       notify(
         forceRewatch
           ? seasonNumber === 0
-            ? "Logged rewatch for Specials."
-            : `Logged rewatch for Season ${seasonNumber}.`
+            ? t("detail.loggedRewatchSpecialsToast")
+            : t("detail.loggedRewatchSeasonToast", { season: seasonNumber })
           : seasonNumber === 0
-            ? "Marked all episodes in Specials watched."
-            : `Marked Season ${seasonNumber} watched.`,
+            ? t("detail.markedSpecialsWatchedToast")
+            : t("detail.markedSeasonWatchedToast", { season: seasonNumber }),
         "success",
       );
     } catch (err) {
@@ -712,7 +712,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to mark season watched.";
+      const message = err instanceof Error ? err.message : t("detail.markSeasonWatchedFailed");
       setSeasonError(message);
       notify(message, "error");
     } finally {
@@ -739,7 +739,7 @@ export function TvShowDetailPage() {
         await loadSeason(detail.item.id, selectedSeasonNumber, true);
       }
       notify(
-        forceRewatch ? "Logged full series rewatch." : "Marked all regular seasons watched.",
+        forceRewatch ? t("detail.loggedSeriesRewatchToast") : t("detail.markedSeriesWatchedToast"),
         "success",
       );
     } catch (err) {
@@ -747,7 +747,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to mark series watched.";
+      const message = err instanceof Error ? err.message : t("detail.markSeriesWatchedFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -778,7 +778,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = formatApiError(err, "Failed to update season ignore state.");
+      const message = formatApiError(err, t("detail.updateSeasonIgnoreFailed"));
       setSeasonError(message);
       notify(message, "error");
     } finally {
@@ -808,7 +808,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = formatApiError(err, "Failed to update episode ignore state.");
+      const message = formatApiError(err, t("detail.updateEpisodeIgnoreFailed"));
       setSeasonError(message);
       notify(message, "error");
     } finally {
@@ -834,18 +834,18 @@ export function TvShowDetailPage() {
           className="inline-flex min-h-9 items-center gap-2 text-xs font-medium text-ink-secondary hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Discover
+          {t("detail.backToDiscover")}
         </Link>
         <Card className="border-state-crimson/35 bg-state-crimson/10">
           <CardContent className="space-y-3 pt-5">
             <h1 className="text-base font-semibold text-state-crimson-pale">
-              Unable to load TV show
+              {t("detail.unableToLoadTvShow")}
             </h1>
             <p className="text-sm text-state-crimson-pale/80">
-              {error ?? "TV show could not be found."}
+              {error ?? t("detail.tvShowNotFound")}
             </p>
             <Button variant="secondary" size="sm" onClick={() => void loadShow()}>
-              Retry
+              {t("common.retry")}
             </Button>
           </CardContent>
         </Card>
@@ -869,12 +869,20 @@ export function TvShowDetailPage() {
   const metaItems: string[] = [];
   if (yearRange) metaItems.push(yearRange);
   if (numSeasons !== null) {
-    metaItems.push(`${numSeasons} ${numSeasons === 1 ? "Season" : "Seasons"}`);
+    metaItems.push(
+      numSeasons === 1
+        ? t("detail.seasonCountOne", { count: numSeasons })
+        : t("detail.seasonCountMany", { count: numSeasons }),
+    );
   }
   if (numEpisodes !== null) {
-    metaItems.push(`${numEpisodes} ${numEpisodes === 1 ? "Episode" : "Episodes"}`);
+    metaItems.push(
+      numEpisodes === 1
+        ? t("detail.episodeCountOne", { count: numEpisodes })
+        : t("detail.episodeCountMany", { count: numEpisodes }),
+    );
   }
-  if (epRuntime) metaItems.push(`~${epRuntime}m / ep`);
+  if (epRuntime) metaItems.push(t("detail.epRuntimeMeta", { minutes: epRuntime }));
   if (showStatus) metaItems.push(showStatus);
 
   const activeSeason =
@@ -895,7 +903,7 @@ export function TvShowDetailPage() {
       <MediaDetailHero
         breadcrumbs={[
           {
-            label: detail?.libraryEntry ? "Library" : "Discover",
+            label: detail?.libraryEntry ? t("nav.library") : t("nav.discover"),
             renderLink: (label) => (
               <Link
                 to={detail?.libraryEntry ? "/library?type=tv_show" : "/discover?type=tv_show"}
@@ -918,24 +926,27 @@ export function TvShowDetailPage() {
         genres={genres}
         creditsLine={
           creators.length > 0
-            ? { label: "Created by", value: creators.map((c) => c.name).join(", ") }
+            ? { label: t("detail.createdBy"), value: creators.map((c) => c.name).join(", ") }
             : null
         }
         statusSlot={
           <>
             <Badge variant="info">
               <Tv className="h-3 w-3" />
-              TV Series
+              {t("detail.tvSeriesBadge")}
             </Badge>
             {detail?.libraryEntry && (
               <Badge variant={LIBRARY_STATUS_BADGE[detail.libraryEntry.status]}>
-                {LIBRARY_STATUS_LABELS[detail.libraryEntry.status]}
+                {t(LIBRARY_STATUS_I18N_KEY[detail.libraryEntry.status])}
               </Badge>
             )}
             {detail && (
               <Badge variant="neutral">
-                {detail.progress.watchedRegularEpisodes} / {detail.progress.totalRegularEpisodes}{" "}
-                eps ({detail.progress.completionPercentage}%)
+                {t("detail.epsProgressBadge", {
+                  watched: detail.progress.watchedRegularEpisodes,
+                  total: detail.progress.totalRegularEpisodes,
+                  pct: detail.progress.completionPercentage,
+                })}
               </Badge>
             )}
             {detail?.libraryEntry?.rating !== null &&
@@ -952,7 +963,7 @@ export function TvShowDetailPage() {
             {!detail && tmdbId && (
               <Button disabled={importing} onClick={() => void handleImportShow()}>
                 <Layers className="h-4 w-4" />
-                {importing ? "Loading seasons…" : "Track & load seasons"}
+                {importing ? t("detail.loadingSeasons") : t("detail.trackAndLoadSeasons")}
               </Button>
             )}
             {detail?.progress.nextEpisode?.id && (
@@ -983,7 +994,9 @@ export function TvShowDetailPage() {
                           syncFormFromDetail(refreshed);
                           await loadSeason(detail.item.id, next.seasonNumber, true);
                           notify(
-                            `Marked watched: ${formatEpisodeCode(next.seasonNumber, next.episodeNumber)}`,
+                            t("detail.markedWatchedEpisodeToast", {
+                              code: formatEpisodeCode(next.seasonNumber, next.episodeNumber),
+                            }),
                             "success",
                           );
                         } catch (err) {
@@ -992,7 +1005,7 @@ export function TvShowDetailPage() {
                             return;
                           }
                           notify(
-                            err instanceof Error ? err.message : "Failed to log episode watch.",
+                            err instanceof Error ? err.message : t("detail.logEpisodeFailed"),
                             "error",
                           );
                         } finally {
@@ -1003,15 +1016,16 @@ export function TvShowDetailPage() {
                   }}
                 >
                   <Play className="h-4 w-4" />
-                  Watch{" "}
-                  {formatEpisodeCode(
-                    detail.progress.nextEpisode.seasonNumber,
-                    detail.progress.nextEpisode.episodeNumber,
-                  )}
+                  {t("detail.watchEpisodeBtn", {
+                    code: formatEpisodeCode(
+                      detail.progress.nextEpisode.seasonNumber,
+                      detail.progress.nextEpisode.episodeNumber,
+                    ),
+                  })}
                 </Button>
                 <Button
                   type="button"
-                  aria-label="More logging options"
+                  aria-label={t("detail.moreLoggingOptionsAria")}
                   className="rounded-l-none border-l border-accent-ink/20 px-2.5"
                   onClick={() => {
                     if (detail.progress.nextEpisode) {
@@ -1055,11 +1069,11 @@ export function TvShowDetailPage() {
               >
                 <CheckCheck className="h-4 w-4" />
                 {markingSeries
-                  ? "Logging…"
+                  ? t("detail.logging")
                   : detail.progress.totalRegularEpisodes > 0 &&
                       detail.progress.watchedRegularEpisodes >= detail.progress.totalRegularEpisodes
-                    ? "Rewatch series"
-                    : "Mark series watched"}
+                    ? t("detail.rewatchSeries")
+                    : t("detail.markSeriesWatched")}
               </Button>
             )}
             <QuickStatusMenu
@@ -1098,7 +1112,7 @@ export function TvShowDetailPage() {
       {detail && (
         <div className="border-b border-ink/[0.08] pb-3">
           <Tabs
-            ariaLabel="TV show detail sections"
+            ariaLabel={t("detail.tvDetailSectionsAria")}
             value={detailTab}
             onChange={(tabKey) => {
               setDetailTab(tabKey);
@@ -1113,7 +1127,7 @@ export function TvShowDetailPage() {
                       return;
                     }
                     notify(
-                      err instanceof Error ? err.message : "Failed to load activity history.",
+                      err instanceof Error ? err.message : t("detail.loadActivityFailed"),
                       "error",
                     );
                   })
@@ -1144,7 +1158,7 @@ export function TvShowDetailPage() {
               const refreshed = await apiClient.getTvShowDetails(detail.item.id);
               setDetail(refreshed);
               syncFormFromDetail(refreshed);
-              notify("Watch entry removed.", "info");
+              notify(t("detail.watchDeletedToast"), "info");
             }}
           />
         )
@@ -1173,8 +1187,10 @@ export function TvShowDetailPage() {
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-xs tabular-nums">
                         <span className="font-medium text-ink">
-                          {detail.progress.watchedRegularEpisodes} /{" "}
-                          {detail.progress.totalRegularEpisodes} episodes
+                          {t("detail.regularEpisodesProgress", {
+                            watched: detail.progress.watchedRegularEpisodes,
+                            total: detail.progress.totalRegularEpisodes,
+                          })}
                         </span>
                         <span className="font-semibold text-ink">
                           {detail.progress.completionPercentage}%
@@ -1182,14 +1198,14 @@ export function TvShowDetailPage() {
                       </div>
                       <ProgressBar
                         value={detail.progress.completionPercentage}
-                        label="Series regular episodes completion"
+                        label={t("detail.seriesRegularCompletionAria")}
                       />
                     </div>
 
                     {detail.progress.nextEpisode ? (
                       <div className="rounded-xl border border-ink/[0.09] bg-canvas-subtle p-3.5">
                         <div className="text-[11px] font-semibold tracking-wider text-ink uppercase">
-                          Next Up
+                          {t("home.nextUp")}
                         </div>
                         <div className="mt-1 text-sm font-medium text-ink">
                           {formatEpisodeCode(
@@ -1200,7 +1216,9 @@ export function TvShowDetailPage() {
                         </div>
                         {detail.progress.nextEpisode.airDate && (
                           <div className="mt-0.5 text-xs text-ink-secondary tabular-nums">
-                            Aired {formatDisplayDate(detail.progress.nextEpisode.airDate)}
+                            {t("detail.airedOn", {
+                              date: formatDisplayDate(detail.progress.nextEpisode.airDate),
+                            })}
                           </div>
                         )}
                         {detail.progress.nextEpisode.id && (
@@ -1219,15 +1237,15 @@ export function TvShowDetailPage() {
                         {detail.progress.totalRegularEpisodes > 0 &&
                         detail.progress.watchedRegularEpisodes >=
                           detail.progress.totalRegularEpisodes
-                          ? "All regular episodes watched!"
-                          : "Load a season below to start tracking episodes."}
+                          ? t("detail.allRegularEpisodesWatched")
+                          : t("detail.loadSeasonToStart")}
                       </div>
                     )}
                   </>
                 ) : (
                   <div className="space-y-3">
                     <p className="text-xs leading-relaxed text-ink-secondary">
-                      Import this series to sync its seasons and track every episode and rewatch.
+                      {t("detail.importSeriesHint")}
                     </p>
                     <Button
                       variant="secondary"
@@ -1236,7 +1254,7 @@ export function TvShowDetailPage() {
                       onClick={() => void handleImportShow()}
                     >
                       <Layers className="h-3.5 w-3.5" />
-                      {importing ? "Importing…" : "Load seasons"}
+                      {importing ? t("detail.importing") : t("detail.loadSeasonsBtn")}
                     </Button>
                   </div>
                 )}
@@ -1246,7 +1264,7 @@ export function TvShowDetailPage() {
 
           {/* Seasons & Episodes */}
           {detail && (
-            <section aria-label="Seasons and Episodes" className="space-y-4">
+            <section aria-label={t("detail.seasonsAndEpisodes")} className="space-y-4">
               <div className="flex flex-col justify-between gap-3 border-b border-ink/[0.08] pb-3 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="text-lg font-semibold tracking-tight text-ink">
@@ -1265,7 +1283,11 @@ export function TvShowDetailPage() {
                 />
               ) : (
                 <>
-                  <div className="flex flex-wrap gap-2" role="tablist" aria-label="Select season">
+                  <div
+                    className="flex flex-wrap gap-2"
+                    role="tablist"
+                    aria-label={t("detail.selectSeasonAria")}
+                  >
                     {detail.seasons.map((season) => {
                       const isActive = selectedSeasonNumber === season.seasonNumber;
                       const isSpecials = season.seasonNumber === 0;
@@ -1287,9 +1309,13 @@ export function TvShowDetailPage() {
                         >
                           {isIgnored && <EyeOff className="h-3 w-3 shrink-0" />}
                           <span className={isIgnored ? "line-through" : undefined}>
-                            {isSpecials ? "Specials" : `Season ${season.seasonNumber}`}
+                            {isSpecials
+                              ? t("detail.specials")
+                              : t("detail.seasonNumber", { number: season.seasonNumber })}
                           </span>
-                          {isSpecials && <Badge variant="neutral">Season 0</Badge>}
+                          {isSpecials && (
+                            <Badge variant="neutral">{t("detail.seasonZeroBadge")}</Badge>
+                          )}
                           <span className="text-[11px] text-ink-secondary tabular-nums">
                             {season.watchedEpisodes}/{season.episodeCount}
                           </span>
@@ -1332,7 +1358,7 @@ export function TvShowDetailPage() {
                             <div className="flex flex-wrap items-center gap-2">
                               <CardTitle>{activeSeason.season.name}</CardTitle>
                               {activeSeason.season.seasonNumber === 0 && (
-                                <Badge variant="neutral">Specials</Badge>
+                                <Badge variant="neutral">{t("detail.specials")}</Badge>
                               )}
                               {activeSeason.season.ignored && (
                                 <Badge variant="neutral">
@@ -1342,10 +1368,12 @@ export function TvShowDetailPage() {
                               )}
                             </div>
                             <CardDescription>
-                              {activeSeason.season.watchedEpisodes} of{" "}
-                              {activeSeason.episodes.length} episodes watched
+                              {t("detail.seasonWatchedProgress", {
+                                watched: activeSeason.season.watchedEpisodes,
+                                total: activeSeason.episodes.length,
+                              })}
                               {activeSeason.season.airDate
-                                ? ` · Premiered ${formatDisplayDate(activeSeason.season.airDate)}`
+                                ? ` · ${t("detail.premieredOn", { date: formatDisplayDate(activeSeason.season.airDate) })}`
                                 : ""}
                             </CardDescription>
                             {activeSeason.episodes.length > 0 && (
@@ -1356,7 +1384,9 @@ export function TvShowDetailPage() {
                                       activeSeason.episodes.length) *
                                       100,
                                   )}
-                                  label={`${activeSeason.season.name} completion`}
+                                  label={t("detail.seasonCompletionAria", {
+                                    name: activeSeason.season.name,
+                                  })}
                                 />
                               </div>
                             )}
@@ -1407,10 +1437,10 @@ export function TvShowDetailPage() {
                                   >
                                     <CheckCheck className="h-4 w-4" />
                                     {markingSeason
-                                      ? "Logging…"
+                                      ? t("detail.logging")
                                       : allSeasonWatched
-                                        ? "Rewatch season"
-                                        : "Mark season watched"}
+                                        ? t("detail.rewatchSeason")
+                                        : t("detail.markSeasonWatched")}
                                   </Button>
                                 );
                               })()}
@@ -1444,14 +1474,16 @@ export function TvShowDetailPage() {
                                 {nextUnwatched.stillUrl && (
                                   <img
                                     src={nextUnwatched.stillUrl}
-                                    alt={`${nextUnwatched.name} still`}
+                                    alt={t("detail.episodeStillAlt", { name: nextUnwatched.name })}
                                     loading="lazy"
                                     className="hidden h-20 w-36 shrink-0 rounded-lg border border-ink/[0.1] object-cover sm:block"
                                   />
                                 )}
                                 <div className="min-w-0 space-y-1">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <Badge variant="accent">NEXT UP · {nextCode}</Badge>
+                                    <Badge variant="accent">
+                                      {t("detail.nextUpBadge", { code: nextCode })}
+                                    </Badge>
                                     <span className="text-sm font-semibold text-ink">
                                       {nextUnwatched.name}
                                     </span>
@@ -1490,7 +1522,9 @@ export function TvShowDetailPage() {
                                         {nextUnwatched.playbackProgress.progressPercent > 0 && (
                                           <ProgressBar
                                             value={nextUnwatched.playbackProgress.progressPercent}
-                                            label={`${nextCode} playback progress`}
+                                            label={t("detail.playbackProgressAria", {
+                                              code: nextCode,
+                                            })}
                                           />
                                         )}
                                       </div>
@@ -1501,7 +1535,9 @@ export function TvShowDetailPage() {
                                 <Button
                                   variant="secondary"
                                   size="sm"
-                                  aria-label={`Log ${nextCode} with date`}
+                                  aria-label={t("detail.logEpisodeWithDateAria", {
+                                    code: nextCode,
+                                  })}
                                   title={t("logModal.logWithDetails")}
                                   onClick={() => {
                                     setLogModalEpisodeId(nextUnwatched.id);
@@ -1517,8 +1553,8 @@ export function TvShowDetailPage() {
                                 >
                                   <Check className="h-3.5 w-3.5" />
                                   {loggingEpisodeId === nextUnwatched.id
-                                    ? "Saving…"
-                                    : "Mark watched"}
+                                    ? t("common.saving")
+                                    : t("common.markWatched")}
                                 </Button>
                               </div>
                             </div>
@@ -1527,7 +1563,7 @@ export function TvShowDetailPage() {
 
                         {activeSeason.episodes.length === 0 ? (
                           <p className="text-sm text-ink-secondary">
-                            No episodes are currently listed for this season on TMDB.
+                            {t("detail.noEpisodesOnTmdb")}
                           </p>
                         ) : (
                           <ol className="space-y-2.5">
@@ -1560,7 +1596,7 @@ export function TvShowDetailPage() {
                                       <div className="relative hidden h-16 w-28 shrink-0 overflow-hidden rounded-lg border border-ink/[0.08] sm:block">
                                         <img
                                           src={episode.stillUrl}
-                                          alt={`${episode.name} still`}
+                                          alt={t("detail.episodeStillAlt", { name: episode.name })}
                                           loading="lazy"
                                           className="h-full w-full object-cover"
                                         />
@@ -1628,7 +1664,7 @@ export function TvShowDetailPage() {
                                         <div className="max-w-[220px] pt-0.5">
                                           <ProgressBar
                                             value={partial.progressPercent}
-                                            label={`${code} playback progress`}
+                                            label={t("detail.playbackProgressAria", { code })}
                                           />
                                         </div>
                                       )}
@@ -1670,7 +1706,7 @@ export function TvShowDetailPage() {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      aria-label={`Log ${code} with date`}
+                                      aria-label={t("detail.logEpisodeWithDateAria", { code })}
                                       title={t("logModal.logWithDetails")}
                                       onClick={() => {
                                         setLogModalEpisodeId(episode.id);
@@ -1689,15 +1725,15 @@ export function TvShowDetailPage() {
                                         <>
                                           <Repeat className="h-3.5 w-3.5" />
                                           {loggingEpisodeId === episode.id
-                                            ? "Logging…"
-                                            : "Log rewatch"}
+                                            ? t("detail.logging")
+                                            : t("detail.logRewatch")}
                                         </>
                                       ) : (
                                         <>
                                           <Check className="h-3.5 w-3.5" />
                                           {loggingEpisodeId === episode.id
-                                            ? "Saving…"
-                                            : "Mark watched"}
+                                            ? t("common.saving")
+                                            : t("common.markWatched")}
                                         </>
                                       )}
                                     </Button>
@@ -1760,7 +1796,7 @@ export function TvShowDetailPage() {
             {inspectedEpisode.stillUrl && (
               <img
                 src={inspectedEpisode.stillUrl}
-                alt={`${inspectedEpisode.name} still`}
+                alt={t("detail.episodeStillAlt", { name: inspectedEpisode.name })}
                 className="aspect-video w-full rounded-xl border border-ink/[0.08] object-cover"
               />
             )}
@@ -1771,8 +1807,8 @@ export function TvShowDetailPage() {
               {inspectedEpisode.runtimeMinutes && <span>· {inspectedEpisode.runtimeMinutes}m</span>}
               <Badge variant={inspectedEpisode.watchCount > 0 ? "success" : "neutral"}>
                 {inspectedEpisode.watchCount > 0
-                  ? `${inspectedEpisode.watchCount}× watched`
-                  : "Unwatched"}
+                  ? t("detail.watchedTimesCount", { count: inspectedEpisode.watchCount })
+                  : t("common.unwatched")}
               </Badge>
               {inspectedEpisode.watchCount > 0 && inspectedEpisode.lastWatchedAt && (
                 <span className="text-ink-muted">
@@ -1832,7 +1868,7 @@ export function TvShowDetailPage() {
                 }}
               >
                 <Check className="h-3.5 w-3.5" />
-                {inspectedEpisode.watchCount > 0 ? "Log rewatch" : "Mark watched"}
+                {inspectedEpisode.watchCount > 0 ? t("detail.logRewatch") : t("common.markWatched")}
               </Button>
             </div>
           </div>
@@ -1873,7 +1909,7 @@ export function TvShowDetailPage() {
             if (selectedSeasonNumber !== null) {
               await loadSeason(detail.item.id, selectedSeasonNumber, true);
             }
-            notify("Activity logged.", "success");
+            notify(t("detail.activityLoggedShortToast"), "success");
           }}
           onChangeStatus={async (nextStatus) => {
             if (detail.libraryEntry) {
@@ -1891,7 +1927,7 @@ export function TvShowDetailPage() {
             const refreshed = await apiClient.getTvShowDetails(detail.item.id);
             setDetail(refreshed);
             syncFormFromDetail(refreshed);
-            notify("Status updated.", "success");
+            notify(t("detail.statusUpdatedShortToast"), "success");
           }}
         />
       )}

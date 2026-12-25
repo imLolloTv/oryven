@@ -51,15 +51,14 @@ interface NavItem {
 
 interface NavSection {
   id: string;
-  titleKey?: TranslationKey;
-  titleFallback?: { en: string; it: string };
+  titleKey: TranslationKey;
   items: readonly NavItem[];
 }
 
 const DESKTOP_SECTIONS: readonly NavSection[] = [
   {
     id: "core",
-    titleFallback: { en: "Tracking", it: "Principale" },
+    titleKey: "nav.trackingSection",
     items: [
       {
         to: "/",
@@ -84,7 +83,7 @@ const DESKTOP_SECTIONS: readonly NavSection[] = [
   },
   {
     id: "archive",
-    titleFallback: { en: "Archive & Insights", it: "Archivio e Dati" },
+    titleKey: "nav.exploreSection",
     items: [
       {
         to: "/collections",
@@ -114,7 +113,7 @@ const DESKTOP_SECTIONS: readonly NavSection[] = [
   },
   {
     id: "social-ext",
-    titleFallback: { en: "Social & Tools", it: "Community e Strumenti" },
+    titleKey: "nav.socialToolsSection",
     items: [
       {
         to: "/community",
@@ -213,7 +212,7 @@ function OryvenBrand({ collapsed = false }: { collapsed?: boolean }) {
 export function AppShell({ children, user, onLogout }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { notify } = useToast();
   const { extensions: pluginExtensions } = usePluginUiExtensions(Boolean(user));
   const pluginNavItems = pluginExtensions.filter(
@@ -268,18 +267,13 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           const summary = newlyDetected
             .map((p) => `${p.name} (${p.version} → ${p.update?.latestVersion ?? "new"})`)
             .join(", ");
-          notify(
-            locale === "it"
-              ? `Aggiornamenti plugin disponibili: ${summary}. Vai in Admin → Plugin.`
-              : `Plugin updates available: ${summary}. Open Admin → Plugins.`,
-            "info",
-          );
+          notify(t("nav.pluginUpdatesAvailableToast", { summary }), "info");
         }
       }
     } catch {
       // non-fatal
     }
-  }, [isAdmin, locale, notify]);
+  }, [isAdmin, notify, t]);
 
   useEffect(() => {
     void checkAdminPluginUpdates();
@@ -322,18 +316,14 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
 
   const renderDesktopNav = (isCompact: boolean) => (
     <nav
-      aria-label="Main navigation"
+      aria-label={t("nav.mainNavAria")}
       className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-2.5 py-3"
     >
       {DESKTOP_SECTIONS.map((section) => (
         <div key={section.id} className="space-y-1">
           {!isCompact ? (
             <div className="px-2.5 pb-1 text-[11px] font-medium text-ink-muted">
-              {section.titleKey
-                ? t(section.titleKey)
-                : locale === "it"
-                  ? section.titleFallback?.it
-                  : section.titleFallback?.en}
+              {t(section.titleKey)}
             </div>
           ) : (
             <div className="mx-auto my-2 h-px w-6 bg-ink/[0.08]" aria-hidden="true" />
@@ -450,13 +440,9 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
             const isAdminActive = location.pathname.startsWith("/admin");
             const label = t("nav.admin");
             const updateTooltip =
-              locale === "it"
-                ? pluginUpdateCount === 1
-                  ? "1 aggiornamento plugin disponibile"
-                  : `${pluginUpdateCount} aggiornamenti plugin disponibili`
-                : pluginUpdateCount === 1
-                  ? "1 plugin update available"
-                  : `${pluginUpdateCount} plugin updates available`;
+              pluginUpdateCount === 1
+                ? t("nav.pluginUpdateAvailableOne")
+                : t("nav.pluginUpdatesAvailableMany", { count: pluginUpdateCount });
             const adminLink = (
               <Link
                 to="/admin"
@@ -539,7 +525,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={open}
-                aria-label="Account menu"
+                aria-label={t("nav.accountMenuAria")}
                 onClick={toggle}
                 className={cn(
                   "flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",

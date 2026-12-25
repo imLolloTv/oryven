@@ -117,12 +117,12 @@ export function HistoryPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load watch history.");
+        setError(err instanceof Error ? err.message : t("history.loadFailed"));
       } finally {
         setLoading(false);
       }
     },
-    [page, markSessionExpired],
+    [page, markSessionExpired, t],
   );
 
   useEffect(() => {
@@ -173,7 +173,7 @@ export function HistoryPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to update watch entry.";
+      const message = err instanceof Error ? err.message : t("history.updateFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -193,7 +193,7 @@ export function HistoryPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to remove watch entry.";
+      const message = err instanceof Error ? err.message : t("history.removeFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -202,12 +202,7 @@ export function HistoryPage() {
   };
 
   const grouped = useMemo(
-    () =>
-      groupByMonth(
-        data?.items ?? [],
-        locale === "it" ? "it-IT" : "en-US",
-        t("history.dateUnknown"),
-      ),
+    () => groupByMonth(data?.items ?? [], locale, t("history.dateUnknown")),
     [data?.items, locale, t],
   );
 
@@ -344,7 +339,7 @@ export function HistoryPage() {
                                     )}
                                     className="text-sm font-semibold text-ink transition-colors hover:text-accent-hover sm:text-base"
                                   >
-                                    {entry.mediaItem?.title ?? "Title"}
+                                    {entry.mediaItem?.title ?? t("common.untitled")}
                                   </Link>
                                   {year && (
                                     <span className="text-xs text-ink-muted tabular-nums">
@@ -492,7 +487,7 @@ export function HistoryPage() {
                         onClick={() => setDetailEntry(null)}
                         className="text-base font-semibold text-ink hover:text-accent-hover"
                       >
-                        {detailEntry.mediaItem?.title ?? "Title"}
+                        {detailEntry.mediaItem?.title ?? t("common.untitled")}
                       </Link>
                       {detailYear && (
                         <span className="text-xs text-ink-muted tabular-nums">{detailYear}</span>
@@ -648,7 +643,7 @@ export function HistoryPage() {
                     value={editTime}
                     onChange={setEditTime}
                     locale={locale}
-                    aria-label={locale === "it" ? "Ora (opzionale)" : "Time (optional)"}
+                    aria-label={t("common.timeOptionalAria")}
                     className="sm:w-32"
                   />
                 </div>

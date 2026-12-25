@@ -410,7 +410,7 @@ export function PrivacySettingsPanel() {
           {myActions.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                Moderation actions on your account
+                {t("privacy.moderationActionsHeading")}
               </p>
               {myActions.map((act) => (
                 <div
@@ -422,7 +422,9 @@ export function PrivacySettingsPanel() {
                     <span className="text-ink-muted"> · {act.reason}</span>
                   </div>
                   {act.appeal ? (
-                    <Badge variant="neutral">Appeal: {act.appeal.status}</Badge>
+                    <Badge variant="neutral">
+                      {t("privacy.appealStatusBadge", { status: act.appeal.status })}
+                    </Badge>
                   ) : (
                     <Button
                       type="button"
@@ -430,7 +432,7 @@ export function PrivacySettingsPanel() {
                       variant="secondary"
                       onClick={() => setAppealActionId(act.id)}
                     >
-                      Appeal this action
+                      {t("privacy.appealThisActionBtn")}
                     </Button>
                   )}
                 </div>
@@ -441,7 +443,7 @@ export function PrivacySettingsPanel() {
           {myReports.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                Your submitted reports
+                {t("privacy.submittedReportsHeading")}
               </p>
               {myReports.map((rep) => (
                 <div

@@ -128,7 +128,7 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
                     >
                       <img
                         src={img.url}
-                        alt={`Backdrop ${idx + 1}`}
+                        alt={t("detail.backdropAlt", { index: idx + 1 })}
                         width={640}
                         height={360}
                         loading="lazy"
@@ -154,7 +154,7 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
                     >
                       <img
                         src={img.url}
-                        alt={`Poster ${idx + 1}`}
+                        alt={t("detail.posterAlt", { index: idx + 1 })}
                         width={300}
                         height={450}
                         loading="lazy"
@@ -183,7 +183,7 @@ export function MediaExtrasSection({ mediaType, tmdbId }: MediaExtrasSectionProp
                 /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:w\d+)(\/)/,
                 "$1original$2",
               )}
-              alt="Full preview"
+              alt={t("detail.fullPreviewAlt")}
               className="max-h-[82dvh] w-auto max-w-full rounded-xl object-contain"
             />
           </div>

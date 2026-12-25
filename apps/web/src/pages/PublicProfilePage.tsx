@@ -91,11 +91,11 @@ export function PublicProfilePage() {
           return;
         }
       }
-      setError(err instanceof Error ? err.message : "Failed to load member profile.");
+      setError(err instanceof Error ? err.message : t("profile.loadFailed"));
     } finally {
       setLoading(false);
     }
-  }, [username, markSessionExpired]);
+  }, [username, markSessionExpired, t]);
 
   useEffect(() => {
     void loadProfile();
@@ -108,7 +108,7 @@ export function PublicProfilePage() {
       notify(message, "success");
       await loadProfile();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Action failed.", "error");
+      notify(err instanceof Error ? err.message : t("profile.actionFailed"), "error");
     } finally {
       setBusyAction(false);
     }
@@ -128,12 +128,12 @@ export function PublicProfilePage() {
       <div className="mx-auto max-w-3xl py-8">
         <EmptyState
           icon={<Lock className="h-5 w-5" />}
-          title="Profile unavailable"
-          description="This member profile does not exist, is set to private, or is restricted by privacy controls."
+          title={t("profile.unavailableTitle")}
+          description={t("profile.unavailableDesc")}
           action={
             <Link to="/community" className={buttonVariants({ variant: "secondary", size: "sm" })}>
               <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Community
+              {t("profile.backToCommunity")}
             </Link>
           }
         />
@@ -148,7 +148,7 @@ export function PublicProfilePage() {
           role="alert"
           className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale"
         >
-          {error ?? "Unable to display this profile."}
+          {error ?? t("profile.unableToDisplay")}
         </div>
         <Link to="/community" className={buttonVariants({ variant: "secondary", size: "sm" })}>
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -184,8 +184,8 @@ export function PublicProfilePage() {
                 <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
                   {displayName}
                 </h1>
-                {member.isFriend && <Badge variant="success">Friend</Badge>}
-                {member.isMuted && <Badge variant="warning">Muted</Badge>}
+                {member.isFriend && <Badge variant="success">{t("profile.friendBadge")}</Badge>}
+                {member.isMuted && <Badge variant="warning">{t("profile.mutedBadge")}</Badge>}
               </div>
               <p className="text-sm text-ink-secondary">@{member.username}</p>
               {member.bio && (
@@ -246,11 +246,11 @@ export function PublicProfilePage() {
                   to="/profile"
                   className={buttonVariants({ variant: "secondary", size: "sm" })}
                 >
-                  My full profile
+                  {t("profile.myFullProfileBtn")}
                 </Link>
                 <Link to="/settings" className={buttonVariants({ variant: "ghost", size: "sm" })}>
                   <Settings className="h-3.5 w-3.5" />
-                  Settings
+                  {t("profile.settingsBtn")}
                 </Link>
               </>
             ) : (
@@ -312,7 +312,9 @@ export function PublicProfilePage() {
                       disabled={busyAction}
                       aria-haspopup="menu"
                       aria-expanded={open}
-                      aria-label={`More actions for ${member.username}`}
+                      aria-label={t("community.moreActionsForAria", {
+                        username: member.username,
+                      })}
                       onClick={toggle}
                     >
                       <MoreHorizontal className="h-4 w-4" />
@@ -322,9 +324,7 @@ export function PublicProfilePage() {
                   {(close) => (
                     <>
                       <div className="px-3 py-1.5 text-[11px] text-ink-secondary">
-                        {member.isMuted
-                          ? "Muted — their posts are hidden from your feed."
-                          : "Mute hides posts from your feed without blocking."}
+                        {member.isMuted ? t("community.mutedHint") : t("community.muteHint")}
                       </div>
                       <DropdownItem
                         icon={
@@ -342,12 +342,14 @@ export function PublicProfilePage() {
                                 ? apiClient.unmuteUser(member.id)
                                 : apiClient.muteUser(member.id),
                             member.isMuted
-                              ? `Unmuted @${member.username}.`
-                              : `Muted @${member.username}. Their posts are now hidden from your feed.`,
+                              ? t("community.unmutedToast", { username: member.username })
+                              : t("community.mutedToast", { username: member.username }),
                           );
                         }}
                       >
-                        {member.isMuted ? `Unmute @${member.username}` : `Mute @${member.username}`}
+                        {member.isMuted
+                          ? t("community.unmuteUserAction", { username: member.username })
+                          : t("community.muteUserAction", { username: member.username })}
                       </DropdownItem>
                       <DropdownSeparator />
                       <DropdownItem
@@ -357,11 +359,11 @@ export function PublicProfilePage() {
                           close();
                           void runRelationAction(
                             () => apiClient.blockUser(member.id),
-                            `Blocked @${member.username}. You can unblock them anytime in Settings → Privacy.`,
+                            t("community.blockedToast", { username: member.username }),
                           );
                         }}
                       >
-                        Block @{member.username}
+                        {t("community.blockUserAction", { username: member.username })}
                       </DropdownItem>
                       <DropdownItem
                         icon={<Flag className="h-3.5 w-3.5" />}
@@ -370,7 +372,7 @@ export function PublicProfilePage() {
                           setReportOpen(true);
                         }}
                       >
-                        Report @{member.username}
+                        {t("profile.reportUserAction", { username: member.username })}
                       </DropdownItem>
                     </>
                   )}
@@ -384,7 +386,7 @@ export function PublicProfilePage() {
       {/* Profile Content Showcase (Privacy-Honoring) */}
       <div className="space-y-4">
         <Tabs
-          ariaLabel="Public profile sections"
+          ariaLabel={t("profile.publicProfileSectionsAria")}
           value={activeTab}
           onChange={setActiveTab}
           items={[
@@ -445,7 +447,7 @@ export function PublicProfilePage() {
                       />
                     ) : (
                       <div className="flex h-full items-center justify-center text-xs text-ink-muted">
-                        No poster
+                        {t("profile.noPoster")}
                       </div>
                     )}
                   </div>
@@ -506,13 +508,15 @@ export function PublicProfilePage() {
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant={act.isRewatch ? "info" : "neutral"}>
-                        {act.isRewatch ? "Rewatched" : "Watched"}
+                        {act.isRewatch ? t("profile.rewatchedLabel") : t("common.watched")}
                       </Badge>
                       <Badge variant="neutral">
-                        {act.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                        {act.mediaType === "tv_show" ? t("common.tvShow") : t("common.movie")}
                       </Badge>
                       <span className="ml-auto text-[11px] text-ink-muted tabular-nums">
-                        {act.watchedAt ? formatDisplayDate(act.watchedAt) : "Date unknown"}
+                        {act.watchedAt
+                          ? formatDisplayDate(act.watchedAt)
+                          : t("history.dateUnknown")}
                       </span>
                     </div>
                     <Link
@@ -585,7 +589,7 @@ export function PublicProfilePage() {
                         {rev.body &&
                           (spoilerHidden ? (
                             <div className="flex items-center justify-between rounded-lg border border-state-amber/30 bg-state-amber/10 px-3 py-2 text-xs text-state-amber-soft">
-                              <span>This review contains spoilers.</span>
+                              <span>{t("profile.reviewContainsSpoilers")}</span>
                               <Button
                                 size="sm"
                                 variant="ghost"
@@ -593,7 +597,7 @@ export function PublicProfilePage() {
                                   setRevealedSpoilers((prev) => ({ ...prev, [rev.id]: true }))
                                 }
                               >
-                                Reveal
+                                {t("profile.revealBtn")}
                               </Button>
                             </div>
                           ) : (
@@ -639,7 +643,9 @@ export function PublicProfilePage() {
                         </p>
                       )}
                     </div>
-                    <Badge variant="neutral">{col.itemCount} items</Badge>
+                    <Badge variant="neutral">
+                      {t("collections.itemsCount", { count: col.itemCount })}
+                    </Badge>
                   </div>
                 </Link>
               ))}

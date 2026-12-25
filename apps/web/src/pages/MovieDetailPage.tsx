@@ -55,7 +55,7 @@ import {
   formatReleaseYear,
   formatRuntime,
   LIBRARY_STATUS_BADGE,
-  LIBRARY_STATUS_LABELS,
+  LIBRARY_STATUS_I18N_KEY,
 } from "../lib/media.ts";
 import {
   batchAffectsMediaItem,
@@ -136,7 +136,7 @@ export function MovieDetailPage() {
           setRatingValue(null);
           setNotesInput("");
         } else {
-          setError("Missing movie identifier.");
+          setError(t("detail.missingMovieId"));
         }
       } catch (err) {
         if (err instanceof OryvenApiError && err.status === 401) {
@@ -266,7 +266,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to update status.";
+      const message = err instanceof Error ? err.message : t("detail.updateStatusFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -307,7 +307,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to save rating.";
+      const message = err instanceof Error ? err.message : t("detail.saveRatingFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -342,7 +342,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to save notes.";
+      const message = err instanceof Error ? err.message : t("detail.saveNotesFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -384,7 +384,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to update watchlist.";
+      const message = err instanceof Error ? err.message : t("detail.updateWatchlistFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -407,7 +407,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to remove library entry.";
+      const message = err instanceof Error ? err.message : t("detail.removeLibraryFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -430,7 +430,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to delete watch log.";
+      const message = err instanceof Error ? err.message : t("detail.deleteWatchLogFailed");
       setError(message);
       notify(message, "error");
     } finally {
@@ -490,18 +490,20 @@ export function MovieDetailPage() {
           className="inline-flex min-h-9 items-center gap-2 text-xs font-medium text-ink-secondary hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Discover
+          {t("detail.backToDiscover")}
         </Link>
         <Card className="border-state-crimson/35 bg-state-crimson/10">
           <CardHeader>
-            <CardTitle className="text-state-crimson-pale">Unable to load movie</CardTitle>
+            <CardTitle className="text-state-crimson-pale">
+              {t("detail.unableToLoadMovie")}
+            </CardTitle>
             <CardDescription className="text-state-crimson-pale/80">
-              {error ?? "Movie could not be found."}
+              {error ?? t("detail.movieNotFound")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Button variant="secondary" size="sm" onClick={() => void loadMovie()}>
-              Retry
+              {t("common.retry")}
             </Button>
           </CardContent>
         </Card>
@@ -530,7 +532,7 @@ export function MovieDetailPage() {
       <MediaDetailHero
         breadcrumbs={[
           {
-            label: detail?.libraryEntry ? "Library" : "Discover",
+            label: detail?.libraryEntry ? t("nav.library") : t("nav.discover"),
             renderLink: (label) => (
               <Link
                 to={detail?.libraryEntry ? "/library" : "/discover"}
@@ -553,19 +555,24 @@ export function MovieDetailPage() {
         genres={movie.genres}
         creditsLine={
           movie.directors.length > 0
-            ? { label: "Directed by", value: movie.directors.map((d) => d.name).join(", ") }
+            ? {
+                label: t("detail.directedBy"),
+                value: movie.directors.map((d) => d.name).join(", "),
+              }
             : null
         }
         statusSlot={
           <>
             {detail?.libraryEntry && (
               <Badge variant={LIBRARY_STATUS_BADGE[detail.libraryEntry.status]}>
-                {LIBRARY_STATUS_LABELS[detail.libraryEntry.status]}
+                {t(LIBRARY_STATUS_I18N_KEY[detail.libraryEntry.status])}
               </Badge>
             )}
             <Badge variant="neutral">
               <Film className="h-3 w-3 text-ink-secondary" />
-              {watchCount} {watchCount === 1 ? "watch" : "watches"}
+              {watchCount === 1
+                ? t("detail.watchCountOne", { count: watchCount })
+                : t("detail.watchCountMany", { count: watchCount })}
             </Badge>
             {detail?.libraryEntry?.rating !== null &&
               detail?.libraryEntry?.rating !== undefined && (
@@ -618,7 +625,7 @@ export function MovieDetailPage() {
       {detail && (
         <div className="border-b border-ink/[0.08] pb-3">
           <Tabs
-            ariaLabel="Movie detail sections"
+            ariaLabel={t("detail.movieDetailSectionsAria")}
             value={detailTab}
             onChange={setDetailTab}
             items={[
@@ -706,7 +713,9 @@ export function MovieDetailPage() {
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`Delete watch entry from ${formatDisplayDateTime(entry.watchedAt, entry.watchedTimeKnown)}`}
+                          aria-label={t("detail.deleteWatchEntryFromAria", {
+                            date: formatDisplayDateTime(entry.watchedAt, entry.watchedTimeKnown),
+                          })}
                           disabled={deletingActivityId === entry.id}
                           onClick={() => void handleDeleteActivity(entry.id)}
                           className="shrink-0 text-ink-secondary hover:bg-state-crimson/15 hover:text-state-crimson-soft"
