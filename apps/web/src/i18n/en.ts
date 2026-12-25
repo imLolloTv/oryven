@@ -1117,6 +1117,8 @@ export const en = {
     unavailableDesc:
       "This member profile does not exist, is set to private, or is restricted by privacy controls.",
     unableToDisplay: "Unable to display this profile.",
+    ownerBadge: "Owner",
+    adminBadge: "Admin",
     friendBadge: "Friend",
     mutedBadge: "Muted",
     myFullProfileBtn: "My full profile",
