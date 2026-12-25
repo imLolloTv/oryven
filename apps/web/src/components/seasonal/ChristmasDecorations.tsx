@@ -18,45 +18,36 @@ const BULB_PALETTE: ReadonlyArray<{ color: string; glow: string }> = [
   { color: "#fef3c7", glow: "rgba(254, 243, 199, 0.72)" }, // warm ivory
 ];
 
-// Generate bulbs positioned neatly along 6 draped catenary arcs across a 1440px viewBox
+// Compact 1:1-pixel bulbs along a shallow 200px catenary swag so they stay
+// neatly above the top header controls and never clip or scale on wide screens.
 const CHRISTMAS_BULBS: readonly BulbSpec[] = (() => {
   const bulbs: BulbSpec[] = [];
-  const arcCount = 6;
-  const arcWidth = 1440 / arcCount; // 240px per swag
-  const bulbsPerArc = 5;
+  const swagWidth = 200;
+  const bulbsPerSwag = 5;
 
-  for (let arc = 0; arc < arcCount; arc++) {
-    const startX = arc * arcWidth;
-    for (let i = 1; i <= bulbsPerArc; i++) {
-      const t = i / (bulbsPerArc + 1);
-      const x = startX + t * arcWidth;
-      // Quadratic Bezier y(t) with P0=(0,2), P1=(120,34), P2=(240,2)
-      const y = 2 * (1 - t) * (1 - t) + 2 * (1 - t) * t * 34 + t * t * 2;
-      const palette = BULB_PALETTE[(arc * bulbsPerArc + i) % BULB_PALETTE.length] ?? {
-        color: "#fbbf24",
-        glow: "rgba(251, 191, 36, 0.72)",
-      };
-      bulbs.push({
-        x: Math.round(x * 10) / 10,
-        y: Math.round(y * 10) / 10,
-        color: palette.color,
-        glow: palette.glow,
-        delay: ((arc * 7 + i * 3) % 11) * 0.35,
-        duration: 2.6 + ((arc + i) % 4) * 0.55,
-      });
-    }
+  for (let i = 1; i <= bulbsPerSwag; i++) {
+    const t = i / (bulbsPerSwag + 1);
+    const x = t * swagWidth;
+    // Shallow Quadratic Bezier y(t) with P0=(0,0.5), P1=(100,10.5), P2=(200,0.5)
+    // Max wire sag at center (t=0.5) is 5.5px -> bulb tip ends at ~11.5px
+    const y = 0.5 * (1 - t) * (1 - t) + 2 * (1 - t) * t * 10.5 + t * t * 0.5;
+    const palette = BULB_PALETTE[(i - 1) % BULB_PALETTE.length] ?? {
+      color: "#fbbf24",
+      glow: "rgba(251, 191, 36, 0.72)",
+    };
+    bulbs.push({
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+      color: palette.color,
+      glow: palette.glow,
+      delay: ((i * 3) % 5) * 0.45,
+      duration: 2.6 + (i % 3) * 0.55,
+    });
   }
   return bulbs;
 })();
 
-const GARLAND_PATH = [
-  "M 0 2 Q 120 34 240 2",
-  "Q 360 34 480 2",
-  "Q 600 34 720 2",
-  "Q 840 34 960 2",
-  "Q 1080 34 1200 2",
-  "Q 1320 34 1440 2",
-].join(" ");
+const GARLAND_SWAG_PATH = "M 0 0.5 Q 100 10.5 200 0.5";
 
 interface Snowflake {
   x: number;
@@ -175,47 +166,47 @@ export function ChristmasDecorations() {
     <>
       <SnowfallCanvas />
 
-      {/* Top fairy lights garland draped across the viewport */}
+      {/* Compact top fairy lights garland tiled 1:1 across any viewport width */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-[36] h-11 overflow-hidden sm:h-12"
+        className="pointer-events-none fixed inset-x-0 top-0 z-[36] h-6 overflow-visible"
       >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 1440 48"
-          preserveAspectRatio="xMidYMin slice"
-          className="h-full w-full"
-          fill="none"
-        >
-          <path
-            d={GARLAND_PATH}
-            stroke="rgba(168, 160, 147, 0.32)"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-          {CHRISTMAS_BULBS.map((bulb) => (
-            <g
-              key={`${bulb.x}-${bulb.y}`}
-              transform={`translate(${bulb.x}, ${bulb.y})`}
-              className="oryven-seasonal-bulb"
-              style={{
-                animationDelay: `${bulb.delay}s`,
-                animationDuration: `${bulb.duration}s`,
-              }}
-            >
-              {/* Soft glow halo */}
-              <circle cx="0" cy="8" r="10" fill={bulb.glow} opacity="0.32" />
-              {/* Wire socket */}
-              <rect x="-2" y="-1" width="4" height="4" rx="1" fill="#3a3630" />
-              {/* Glowing bulb teardrop */}
+        <svg aria-hidden="true" width="100%" height="24" className="block w-full overflow-visible">
+          <defs>
+            <pattern id="oryven-xmas-garland" width="200" height="24" patternUnits="userSpaceOnUse">
               <path
-                d="M -2.5 3 C -3.6 6.5, -2.5 11.5, 0 12.2 C 2.5 11.5, 3.6 6.5, 2.5 3 Z"
-                fill={bulb.color}
+                d={GARLAND_SWAG_PATH}
+                stroke="rgba(168, 160, 147, 0.34)"
+                strokeWidth="1.1"
+                strokeLinecap="round"
+                fill="none"
               />
-              {/* Specular filament dot */}
-              <circle cx="-0.7" cy="6.5" r="1" fill="#ffffff" opacity="0.72" />
-            </g>
-          ))}
+              {CHRISTMAS_BULBS.map((bulb) => (
+                <g
+                  key={`${bulb.x}-${bulb.y}`}
+                  transform={`translate(${bulb.x}, ${bulb.y})`}
+                  className="oryven-seasonal-bulb"
+                  style={{
+                    animationDelay: `${bulb.delay}s`,
+                    animationDuration: `${bulb.duration}s`,
+                  }}
+                >
+                  {/* Soft glow halo */}
+                  <circle cx="0" cy="4.8" r="5.5" fill={bulb.glow} opacity="0.26" />
+                  {/* Wire socket */}
+                  <rect x="-1.2" y="-0.6" width="2.4" height="2.2" rx="0.6" fill="#3a3630" />
+                  {/* Crisp mini bulb teardrop */}
+                  <path
+                    d="M -1.5 1.5 C -2.2 3.8, -1.5 6.4, 0 6.8 C 1.5 6.4, 2.2 3.8, 1.5 1.5 Z"
+                    fill={bulb.color}
+                  />
+                  {/* Specular filament dot */}
+                  <circle cx="-0.4" cy="3.6" r="0.55" fill="#ffffff" opacity="0.78" />
+                </g>
+              ))}
+            </pattern>
+          </defs>
+          <rect width="100%" height="24" fill="url(#oryven-xmas-garland)" />
         </svg>
       </div>
 

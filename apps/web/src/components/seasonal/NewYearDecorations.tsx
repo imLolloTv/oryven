@@ -183,16 +183,9 @@ function FireworksCanvas() {
 }
 
 const STAR_POSITIONS = [
-  { x: 96, y: 18, scale: 1.0, delay: 0 },
-  { x: 240, y: 10, scale: 0.75, delay: 0.6 },
-  { x: 384, y: 20, scale: 1.05, delay: 1.2 },
-  { x: 528, y: 12, scale: 0.8, delay: 0.3 },
-  { x: 672, y: 19, scale: 0.95, delay: 1.5 },
-  { x: 816, y: 11, scale: 0.75, delay: 0.9 },
-  { x: 960, y: 20, scale: 1.05, delay: 0.2 },
-  { x: 1104, y: 12, scale: 0.8, delay: 1.1 },
-  { x: 1248, y: 19, scale: 1.0, delay: 0.5 },
-  { x: 1368, y: 13, scale: 0.8, delay: 1.4 },
+  { x: 40, y: 4.5, scale: 0.72, delay: 0 },
+  { x: 100, y: 7.5, scale: 0.88, delay: 0.7 },
+  { x: 160, y: 4.5, scale: 0.72, delay: 1.4 },
 ] as const;
 
 export function NewYearDecorations() {
@@ -200,40 +193,45 @@ export function NewYearDecorations() {
     <>
       <FireworksCanvas />
 
-      {/* Champagne-gold star bunting across the top edge */}
+      {/* Compact champagne-gold star bunting tiled 1:1 across any viewport width */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-[36] h-10 overflow-hidden"
+        className="pointer-events-none fixed inset-x-0 top-0 z-[36] h-6 overflow-visible"
       >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 1440 40"
-          preserveAspectRatio="xMidYMin slice"
-          className="h-full w-full"
-          fill="none"
-        >
-          <path
-            d="M 0 2 Q 180 24 360 2 Q 540 24 720 2 Q 900 24 1080 2 Q 1260 24 1440 2"
-            stroke="rgba(229, 160, 13, 0.28)"
-            strokeWidth="1.2"
-          />
-          {STAR_POSITIONS.map((star, idx) => (
-            <g
-              key={`${star.x}-${star.y}`}
-              transform={`translate(${star.x}, ${star.y}) scale(${star.scale})`}
-              className="oryven-seasonal-bulb"
-              style={{
-                animationDelay: `${star.delay}s`,
-                animationDuration: "3.2s",
-              }}
+        <svg aria-hidden="true" width="100%" height="24" className="block w-full overflow-visible">
+          <defs>
+            <pattern
+              id="oryven-newyear-bunting"
+              width="200"
+              height="24"
+              patternUnits="userSpaceOnUse"
             >
-              <circle cx="0" cy="0" r="8" fill="rgba(251, 191, 36, 0.22)" />
               <path
-                d="M 0 -6 L 1.6 -1.6 L 6 0 L 1.6 1.6 L 0 6 L -1.6 1.6 L -6 0 L -1.6 -1.6 Z"
-                fill={idx % 2 === 0 ? "#fbbf24" : "#fef3c7"}
+                d="M 0 0.5 Q 100 10 200 0.5"
+                stroke="rgba(229, 160, 13, 0.3)"
+                strokeWidth="1"
+                fill="none"
               />
-            </g>
-          ))}
+              {STAR_POSITIONS.map((star, idx) => (
+                <g
+                  key={`${star.x}-${star.y}`}
+                  transform={`translate(${star.x}, ${star.y}) scale(${star.scale})`}
+                  className="oryven-seasonal-bulb"
+                  style={{
+                    animationDelay: `${star.delay}s`,
+                    animationDuration: "3.2s",
+                  }}
+                >
+                  <circle cx="0" cy="0" r="6" fill="rgba(251, 191, 36, 0.22)" />
+                  <path
+                    d="M 0 -5 L 1.3 -1.3 L 5 0 L 1.3 1.3 L 0 5 L -1.3 1.3 L -5 0 L -1.3 -1.3 Z"
+                    fill={idx % 2 === 0 ? "#fbbf24" : "#fef3c7"}
+                  />
+                </g>
+              ))}
+            </pattern>
+          </defs>
+          <rect width="100%" height="24" fill="url(#oryven-newyear-bunting)" />
         </svg>
       </div>
     </>
