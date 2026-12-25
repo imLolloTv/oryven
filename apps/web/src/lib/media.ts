@@ -59,7 +59,14 @@ export function formatRuntime(runtimeMinutes?: number | null): string | null {
   return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
 }
 
-export function formatDisplayDate(value?: string | null): string {
+function getActiveDocumentLocale(): string {
+  if (typeof document !== "undefined" && document.documentElement?.lang) {
+    return document.documentElement.lang;
+  }
+  return "en";
+}
+
+export function formatDisplayDate(value?: string | null, locale?: string): string {
   if (!value) {
     return "Unknown";
   }
@@ -67,30 +74,35 @@ export function formatDisplayDate(value?: string | null): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleDateString("en-US", {
+  return parsed.toLocaleDateString(locale ?? getActiveDocumentLocale(), {
     year: "numeric",
     month: "short",
     day: "numeric",
   });
 }
 
-export function formatDisplayDateTime(value?: string | null, timeKnown = true): string {
+export function formatDisplayDateTime(
+  value?: string | null,
+  timeKnown = true,
+  locale?: string,
+): string {
   if (!value) {
     return "Unknown";
   }
   if (!timeKnown) {
-    return formatDisplayDate(value);
+    return formatDisplayDate(value, locale);
   }
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  const datePart = parsed.toLocaleDateString("en-US", {
+  const activeLocale = locale ?? getActiveDocumentLocale();
+  const datePart = parsed.toLocaleDateString(activeLocale, {
     year: "numeric",
     month: "short",
     day: "numeric",
   });
-  const timePart = parsed.toLocaleTimeString([], {
+  const timePart = parsed.toLocaleTimeString(activeLocale, {
     hour: "2-digit",
     minute: "2-digit",
   });

@@ -9,7 +9,9 @@ import {
   notificationChannels,
   type OryvenDatabase,
   userNotificationPreferences,
+  userNotifications,
   userPushSubscriptions,
+  users,
   withUserContext,
 } from "@oryven/database";
 import {
@@ -20,7 +22,7 @@ import {
   updateMediaReminderSchema,
   updateNotificationChannelSchema,
 } from "@oryven/shared";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
@@ -89,6 +91,105 @@ export function registerNotificationsRoutes(
   app.use("/api/v1/notifications/*", deps.requireAuth);
   app.use("/api/v1/reminders", deps.requireAuth);
   app.use("/api/v1/reminders/*", deps.requireAuth);
+
+  // ── In-App Social & System Notifications Inbox (#210) ──────────────────────
+  app.get("/api/v1/notifications/inbox", async (c) => {
+    const auth = getAuthContext(c);
+    const page = Math.max(1, Number.parseInt(c.req.query("page") ?? "1", 10) || 1);
+    const pageSize = Math.min(
+      50,
+      Math.max(1, Number.parseInt(c.req.query("pageSize") ?? "25", 10) || 25),
+    );
+    const offset = (page - 1) * pageSize;
+
+    const result = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [rows, unreadRows] = await Promise.all([
+        tx
+          .select({
+            notification: userNotifications,
+            actor: {
+              id: users.id,
+              username: users.username,
+              displayName: users.displayName,
+              avatarUrl: users.avatarUrl,
+            },
+          })
+          .from(userNotifications)
+          .leftJoin(users, eq(userNotifications.actorId, users.id))
+          .where(eq(userNotifications.userId, auth.user.id))
+          .orderBy(desc(userNotifications.createdAt))
+          .limit(pageSize + 1)
+          .offset(offset),
+        tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(userNotifications)
+          .where(and(eq(userNotifications.userId, auth.user.id), isNull(userNotifications.readAt))),
+      ]);
+      const hasMore = rows.length > pageSize;
+      const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+      return {
+        items: pageRows.map((r) => ({
+          id: r.notification.id,
+          type: r.notification.type,
+          targetType: r.notification.targetType,
+          targetId: r.notification.targetId,
+          title: r.notification.title,
+          body: r.notification.body,
+          linkPath: r.notification.linkPath,
+          readAt: r.notification.readAt ? r.notification.readAt.toISOString() : null,
+          createdAt: r.notification.createdAt.toISOString(),
+          actor: r.actor?.id ? r.actor : null,
+        })),
+        unreadCount: Number(unreadRows[0]?.count ?? 0),
+        page,
+        pageSize,
+        hasMore,
+      };
+    });
+
+    return c.json(result, 200);
+  });
+
+  app.get("/api/v1/notifications/unread-count", async (c) => {
+    const auth = getAuthContext(c);
+    const unreadCount = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [row] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(userNotifications)
+        .where(and(eq(userNotifications.userId, auth.user.id), isNull(userNotifications.readAt)));
+      return Number(row?.count ?? 0);
+    });
+    return c.json({ unreadCount }, 200);
+  });
+
+  app.post("/api/v1/notifications/read-all", async (c) => {
+    const auth = getAuthContext(c);
+    await withUserContext(deps.db, auth.user.id, async (tx) => {
+      await tx
+        .update(userNotifications)
+        .set({ readAt: new Date() })
+        .where(and(eq(userNotifications.userId, auth.user.id), isNull(userNotifications.readAt)));
+    });
+    return c.json({ ok: true }, 200);
+  });
+
+  app.post("/api/v1/notifications/:notificationId/read", async (c) => {
+    const auth = getAuthContext(c);
+    const notificationId = c.req.param("notificationId");
+    const updated = await withUserContext(deps.db, auth.user.id, async (tx) =>
+      tx
+        .update(userNotifications)
+        .set({ readAt: new Date() })
+        .where(
+          and(eq(userNotifications.id, notificationId), eq(userNotifications.userId, auth.user.id)),
+        )
+        .returning({ id: userNotifications.id }),
+    );
+    if (updated.length === 0) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Notification not found" } }, 404);
+    }
+    return c.json({ ok: true }, 200);
+  });
 
   // ── Notification Channels ──────────────────────────────────────────────────
   app.get("/api/v1/notifications/channels", async (c) => {

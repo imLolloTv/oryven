@@ -38,6 +38,7 @@ import { useRealtimeRefresh } from "../../realtime/RealtimeContext.tsx";
 import { QuickAddModal } from "../media/QuickAddModal.tsx";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { MobileNavigation } from "./MobileNavigation.tsx";
+import { NotificationBell } from "./NotificationBell.tsx";
 
 const SIDEBAR_STORAGE_KEY = "oryven.sidebar.collapsed";
 
@@ -770,6 +771,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
               <Plus className="h-3.5 w-3.5" />
               <span>{t("quickAdd.button")}</span>
             </button>
+            <NotificationBell />
           </div>
         </header>
 

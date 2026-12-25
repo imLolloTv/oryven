@@ -274,6 +274,13 @@
       "when": 1798364800000,
       "tag": "0038_hot_query_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798451200000,
+      "tag": "0039_user_notifications_inbox",
+      "breakpoints": true
     }
   ]
 }

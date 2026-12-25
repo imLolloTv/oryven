@@ -117,6 +117,32 @@ export const userNotificationPreferences = pgTable("user_notification_preference
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Per-user in-app notifications inbox (#210) protected by PostgreSQL RLS.
+ */
+export const userNotifications = pgTable(
+  "user_notifications",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    type: varchar("type", { length: 64 }).notNull(),
+    targetType: varchar("target_type", { length: 64 }),
+    targetId: uuid("target_id"),
+    title: varchar("title", { length: 255 }).notNull(),
+    body: varchar("body", { length: 500 }),
+    linkPath: varchar("link_path", { length: 512 }),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("user_notifications_user_created_idx").on(table.userId, table.createdAt)],
+);
+
+export type UserNotificationRow = typeof userNotifications.$inferSelect;
+export type NewUserNotificationRow = typeof userNotifications.$inferInsert;
+
 export type InstanceNotificationChannelRow = typeof instanceNotificationChannels.$inferSelect;
 export type UserPushSubscriptionRow = typeof userPushSubscriptions.$inferSelect;
 export type UserNotificationPreferencesRow = typeof userNotificationPreferences.$inferSelect;
