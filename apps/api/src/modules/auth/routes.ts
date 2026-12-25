@@ -83,6 +83,7 @@ export function toUserProfileDto(user: AuthenticatedUser) {
     email: user.email,
     avatarUrl: user.avatarUrl,
     locale: user.locale ?? "en",
+    seasonalDecorationsEnabled: user.seasonalDecorationsEnabled ?? true,
     role: user.role,
     isActive: user.isActive,
     approvalStatus,
@@ -95,7 +96,7 @@ export function toUserProfileDto(user: AuthenticatedUser) {
 }
 
 import type { Logger } from "@oryven/config";
-import { instanceEmailSettings, type OryvenDatabase } from "@oryven/database";
+import { instanceEmailSettings, instanceState, type OryvenDatabase } from "@oryven/database";
 import { eq } from "drizzle-orm";
 import {
   getInstanceDefaultLocale,
@@ -235,7 +236,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
   });
 
   app.openapi(providersRoute, async (c) => {
-    const [registrationMode, defaultLocale, emailRow] = await Promise.all([
+    const [registrationMode, defaultLocale, emailRow, instanceRow] = await Promise.all([
       deps.authService.getEffectiveRegistrationMode(),
       deps.db ? getInstanceDefaultLocale(deps.db) : Promise.resolve("en" as const),
       deps.db
@@ -246,6 +247,17 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
             })
             .from(instanceEmailSettings)
             .where(eq(instanceEmailSettings.id, 1))
+            .limit(1)
+            .then((rows) => rows[0] ?? null)
+            .catch(() => null)
+        : Promise.resolve(null),
+      deps.db
+        ? deps.db
+            .select({
+              seasonalDecorationsEnabled: instanceState.seasonalDecorationsEnabled,
+            })
+            .from(instanceState)
+            .where(eq(instanceState.id, 1))
             .limit(1)
             .then((rows) => rows[0] ?? null)
             .catch(() => null)
@@ -262,6 +274,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
         publicRegistrationEnabled: registrationMode === "open",
         registrationMode,
         defaultLocale,
+        seasonalDecorationsEnabled: instanceRow?.seasonalDecorationsEnabled ?? true,
         loginPath: "/api/v1/auth/login",
       },
       200,

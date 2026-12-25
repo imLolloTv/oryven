@@ -68,6 +68,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   app.use("/api/v1/admin/invites", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/locale", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/seasonal-decorations", deps.requireAuth, requireRole("ADMIN"));
 
   const LOCALE_CODE_RE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/;
 
@@ -568,6 +569,9 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
             : {}),
           ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
           ...(validatedLocale !== undefined ? { locale: validatedLocale } : {}),
+          ...(input.seasonalDecorationsEnabled !== undefined
+            ? { seasonalDecorationsEnabled: input.seasonalDecorationsEnabled }
+            : {}),
           updatedAt: new Date(),
         })
         .where(eq(users.id, auth.user.id))
@@ -1707,5 +1711,50 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       requestId: c.get("requestId"),
     });
     return c.json({ defaultLocale: parsed }, 200);
+  });
+
+  // ── Instance Seasonal Decorations (master toggle for all users) ───────────
+  app.get("/api/v1/admin/seasonal-decorations", async (c) => {
+    const rows = await deps.db
+      .select({ enabled: instanceState.seasonalDecorationsEnabled })
+      .from(instanceState)
+      .where(eq(instanceState.id, 1))
+      .limit(1);
+    return c.json({ enabled: rows[0]?.enabled ?? true }, 200);
+  });
+
+  app.patch("/api/v1/admin/seasonal-decorations", async (c) => {
+    const auth = getAuthContext(c);
+    const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown };
+    if (typeof body.enabled !== "boolean") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "enabled must be a boolean",
+          },
+        },
+        400,
+      );
+    }
+    const enabled = body.enabled;
+    await deps.db
+      .update(instanceState)
+      .set({ seasonalDecorationsEnabled: enabled, updatedAt: new Date() })
+      .where(eq(instanceState.id, 1));
+    void recordAuditLog(deps.db, {
+      category: "instance",
+      action: "instance.seasonal_decorations_updated",
+      actorUserId: auth.user.id,
+      targetType: "instance_state",
+      targetId: "1",
+      message: enabled
+        ? "Enabled seasonal decorations instance-wide"
+        : "Disabled seasonal decorations instance-wide",
+      metadata: { enabled },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+    return c.json({ enabled }, 200);
   });
 }

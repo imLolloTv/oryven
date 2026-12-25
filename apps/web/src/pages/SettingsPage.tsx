@@ -30,6 +30,7 @@ import {
   Plus,
   Shield,
   Smartphone,
+  Sparkles,
   Tablet,
   Trash2,
   User,
@@ -42,6 +43,7 @@ import { UsernameField } from "../components/profile/UsernameField.tsx";
 import { AvatarCropDialog } from "../components/settings/AvatarCropDialog.tsx";
 import { PrivacySettingsPanel } from "../components/settings/PrivacySettingsPanel.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useSeasonal } from "../contexts/SeasonalContext.tsx";
 import { type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { detectSessionDevice } from "../lib/device.ts";
@@ -78,8 +80,10 @@ function isArchivedRevokedKey(item: PersonalApiKeyItem): boolean {
 
 export function SettingsPage() {
   const { user, setUserProfile, markSessionExpired, logoutAll } = useAuth();
+  const { instanceEnabled } = useSeasonal();
   const { locale, availableLocales, setLocale, t, formatApiError } = useI18n();
   const { notify } = useToast();
+  const [savingSeasonal, setSavingSeasonal] = useState(false);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTabParam = searchParams.get("tab");
@@ -1074,6 +1078,52 @@ export function SettingsPage() {
                     );
                   })}
                 </fieldset>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "account" && instanceEnabled && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-accent" />
+                  {t("settings.seasonalTitle")}
+                </CardTitle>
+                <CardDescription>{t("settings.seasonalDesc")}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <label
+                  htmlFor="settings-seasonal-decorations"
+                  className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-sm"
+                >
+                  <span className="font-medium text-ink">{t("settings.seasonalToggleLabel")}</span>
+                  <Checkbox
+                    id="settings-seasonal-decorations"
+                    checked={user?.seasonalDecorationsEnabled !== false}
+                    disabled={savingSeasonal}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setSavingSeasonal(true);
+                      void apiClient
+                        .updateMyProfile({ seasonalDecorationsEnabled: next })
+                        .then((updated) => {
+                          setUserProfile(updated);
+                          notify(
+                            next
+                              ? t("settings.seasonalEnabledToast")
+                              : t("settings.seasonalDisabledToast"),
+                            "success",
+                          );
+                        })
+                        .catch(() => {
+                          notify(t("settings.seasonalFailedToast"), "error");
+                        })
+                        .finally(() => {
+                          setSavingSeasonal(false);
+                        });
+                    }}
+                  />
+                </label>
               </CardContent>
             </Card>
           )}

@@ -33,6 +33,7 @@ export const userProfileSchema = z.object({
   pendingEmail: z.string().nullable().optional(),
   avatarUrl: z.string().nullable(),
   locale: z.string().min(2).max(16).default("en"),
+  seasonalDecorationsEnabled: z.boolean().default(true),
   role: userRoleSchema,
   isActive: z.boolean(),
   approvalStatus: approvalStatusSchema.default("approved"),
@@ -67,6 +68,7 @@ export const updateProfileSchema = z
       .max(16)
       .regex(/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i, "Locale must be a valid BCP-47 language code")
       .optional(),
+    seasonalDecorationsEnabled: z.boolean().optional(),
   })
   .strict();
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
@@ -194,6 +196,7 @@ export const authProvidersResponseSchema = z.object({
   publicRegistrationEnabled: z.boolean(),
   registrationMode: registrationModeSchema.default("invite_only"),
   defaultLocale: z.string().default("en").optional(),
+  seasonalDecorationsEnabled: z.boolean().default(true).optional(),
   loginPath: z.string(),
 });
 export type AuthProvidersResponse = z.infer<typeof authProvidersResponseSchema>;

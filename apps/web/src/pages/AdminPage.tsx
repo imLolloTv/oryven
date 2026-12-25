@@ -9,6 +9,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   Select,
   Tabs,
   useToast,
@@ -37,6 +38,7 @@ import { AdminUsersSection } from "../components/admin/AdminUsersSection.tsx";
 import { OidcSetupWizard } from "../components/admin/OidcSetupWizard.tsx";
 import { SectionErrorBoundary } from "../components/common/SectionErrorBoundary.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { useSeasonal } from "../contexts/SeasonalContext.tsx";
 import { type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
@@ -60,7 +62,8 @@ function formatVersionTag(version: string): string {
 }
 
 export function AdminPage() {
-  const { user, authProviders, markSessionExpired } = useAuth();
+  const { user, authProviders, markSessionExpired, refreshAuth } = useAuth();
+  const { instanceEnabled, setInstanceEnabled } = useSeasonal();
   const { t, availableLocales } = useI18n();
   const { notify } = useToast();
   const { section } = useParams<{ section?: string }>();
@@ -75,6 +78,7 @@ export function AdminPage() {
   const [systemError, setSystemError] = useState<string | null>(null);
   const [defaultLocale, setDefaultLocale] = useState<SupportedLocale>("en");
   const [savingDefaultLocale, setSavingDefaultLocale] = useState(false);
+  const [savingSeasonal, setSavingSeasonal] = useState(false);
 
   const handleSectionChange = (next: AdminSection) => {
     navigate(`/admin/${next}`);
@@ -84,17 +88,23 @@ export function AdminPage() {
     setSystemLoading(true);
     setSystemError(null);
     try {
-      const [sys, ready, localeRes] = await Promise.all([
+      const [sys, ready, localeRes, seasonalRes] = await Promise.all([
         apiClient.getSystemInfo(),
         apiClient.getReadiness().catch(() => null),
         fetch("/api/v1/admin/locale", { credentials: "include" })
           .then((r) => (r.ok ? (r.json() as Promise<{ defaultLocale: SupportedLocale }>) : null))
+          .catch(() => null),
+        fetch("/api/v1/admin/seasonal-decorations", { credentials: "include" })
+          .then((r) => (r.ok ? (r.json() as Promise<{ enabled: boolean }>) : null))
           .catch(() => null),
       ]);
       setSystemInfo(sys);
       setReadiness(ready);
       if (localeRes?.defaultLocale === "en" || localeRes?.defaultLocale === "it") {
         setDefaultLocale(localeRes.defaultLocale);
+      }
+      if (typeof seasonalRes?.enabled === "boolean") {
+        setInstanceEnabled(seasonalRes.enabled);
       }
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
@@ -105,7 +115,7 @@ export function AdminPage() {
     } finally {
       setSystemLoading(false);
     }
-  }, [markSessionExpired, t]);
+  }, [markSessionExpired, setInstanceEnabled, t]);
 
   useEffect(() => {
     if (activeSection === "system") {
@@ -130,6 +140,32 @@ export function AdminPage() {
       notify(t("admin.defaultLocaleSavedToast"), "success");
     } finally {
       setSavingDefaultLocale(false);
+    }
+  };
+
+  const handleToggleSeasonalDecorations = async (next: boolean) => {
+    setSavingSeasonal(true);
+    try {
+      const res = await fetch("/api/v1/admin/seasonal-decorations", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: next }),
+      });
+      if (!res.ok) {
+        notify(t("admin.seasonalDecorationsFailedToast"), "error");
+        return;
+      }
+      setInstanceEnabled(next);
+      void refreshAuth({ silent: true });
+      notify(
+        next
+          ? t("admin.seasonalDecorationsEnabledToast")
+          : t("admin.seasonalDecorationsDisabledToast"),
+        "success",
+      );
+    } finally {
+      setSavingSeasonal(false);
     }
   };
 
@@ -326,6 +362,26 @@ export function AdminPage() {
                     </Select>
                   </div>
                 </div>
+                <label
+                  htmlFor="admin-seasonal-decorations"
+                  className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-canvas-subtle px-3 py-2.5 text-xs text-ink-secondary"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-ink">
+                      {t("admin.seasonalDecorationsTitle")}
+                    </div>
+                    <p className="text-[11px] text-ink-muted">
+                      {t("admin.seasonalDecorationsDesc")}
+                    </p>
+                  </div>
+                  <Checkbox
+                    id="admin-seasonal-decorations"
+                    checked={instanceEnabled}
+                    disabled={savingSeasonal}
+                    onChange={(e) => void handleToggleSeasonalDecorations(e.target.checked)}
+                    aria-label={t("admin.seasonalDecorationsTitle")}
+                  />
+                </label>
               </CardContent>
             </Card>
           )}
