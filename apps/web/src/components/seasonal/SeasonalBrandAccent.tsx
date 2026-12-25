@@ -79,5 +79,62 @@ export function SeasonalBrandAccent() {
     );
   }
 
+  if (activeSeason === "valentines") {
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 18 18"
+        className="pointer-events-none absolute -top-1.5 -right-1.5 h-3.5 w-3.5"
+        fill="none"
+      >
+        <path
+          d="M 9 15.2 C 3.5 11.4, 2 7.4, 4.6 4.8 C 6.2 3.2, 8.2 4, 9 5.6 C 9.8 4, 11.8 3.2, 13.4 4.8 C 16 7.4, 14.5 11.4, 9 15.2 Z"
+          fill="#f43f5e"
+        />
+      </svg>
+    );
+  }
+
+  if (activeSeason === "summer") {
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 18 18"
+        className="pointer-events-none absolute -top-1.5 -right-1.5 h-3.5 w-3.5"
+        fill="none"
+      >
+        <circle cx="9" cy="9" r="3.6" fill="#fbbf24" />
+        <g stroke="#fbbf24" strokeWidth="1.3" strokeLinecap="round">
+          <line x1="9" y1="1.8" x2="9" y2="3.6" />
+          <line x1="9" y1="14.4" x2="9" y2="16.2" />
+          <line x1="1.8" y1="9" x2="3.6" y2="9" />
+          <line x1="14.4" y1="9" x2="16.2" y2="9" />
+        </g>
+      </svg>
+    );
+  }
+
+  if (activeSeason === "autumn") {
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 18 18"
+        className="pointer-events-none absolute -top-1.5 -right-1.5 h-3.5 w-3.5 rotate-12"
+        fill="none"
+      >
+        <path d="M 9 2 Q 14.5 8 9 15.5 Q 3.5 8 9 2 Z" fill="#ea580c" />
+        <line
+          x1="9"
+          y1="4.5"
+          x2="9"
+          y2="16"
+          stroke="#fed7aa"
+          strokeWidth="1"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
   return null;
 }

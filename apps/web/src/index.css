@@ -126,6 +126,7 @@
     background-color: var(--oryven-bg);
     color: var(--oryven-text);
     scroll-behavior: smooth;
+    overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -139,7 +140,7 @@
     background-color: var(--oryven-bg);
     color: var(--oryven-text);
     min-height: 100dvh;
-    overflow-x: hidden;
+    overflow-x: clip;
     caret-color: var(--oryven-accent-hover);
   }
 
@@ -496,6 +497,33 @@ html[data-season="spring"] body {
     ellipse 70% 220px at 85% 0%,
     rgba(249, 168, 212, 0.07),
     transparent 70%
+  );
+}
+
+html[data-season="valentines"] body {
+  background-image: radial-gradient(
+    ellipse 75% 240px at 50% 0%,
+    rgba(244, 63, 94, 0.08),
+    rgba(251, 113, 133, 0.03) 48%,
+    transparent 75%
+  );
+}
+
+html[data-season="summer"] body {
+  background-image: radial-gradient(
+    ellipse 70% 260px at 88% 0%,
+    rgba(251, 191, 36, 0.09),
+    rgba(245, 158, 11, 0.03) 50%,
+    transparent 75%
+  );
+}
+
+html[data-season="autumn"] body {
+  background-image: radial-gradient(
+    ellipse 75% 240px at 75% 0%,
+    rgba(234, 88, 12, 0.08),
+    rgba(217, 119, 6, 0.03) 48%,
+    transparent 75%
   );
 }
 

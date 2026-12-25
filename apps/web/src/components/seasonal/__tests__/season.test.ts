@@ -15,10 +15,28 @@ describe("getActiveSeason", () => {
     expect(getActiveSeason(new Date(2027, 0, 6))).toBe("new_year");
   });
 
+  it("returns valentines from Feb 11 to Feb 16", () => {
+    expect(getActiveSeason(new Date(2026, 1, 11))).toBe("valentines");
+    expect(getActiveSeason(new Date(2026, 1, 14))).toBe("valentines");
+    expect(getActiveSeason(new Date(2026, 1, 16))).toBe("valentines");
+  });
+
   it("returns spring from Mar 20 to Apr 10", () => {
     expect(getActiveSeason(new Date(2026, 2, 20))).toBe("spring");
     expect(getActiveSeason(new Date(2026, 3, 1))).toBe("spring");
     expect(getActiveSeason(new Date(2026, 3, 10))).toBe("spring");
+  });
+
+  it("returns summer from Jul 15 to Aug 25", () => {
+    expect(getActiveSeason(new Date(2026, 6, 15))).toBe("summer");
+    expect(getActiveSeason(new Date(2026, 7, 10))).toBe("summer");
+    expect(getActiveSeason(new Date(2026, 7, 25))).toBe("summer");
+  });
+
+  it("returns autumn from Oct 1 to Oct 23", () => {
+    expect(getActiveSeason(new Date(2026, 9, 1))).toBe("autumn");
+    expect(getActiveSeason(new Date(2026, 9, 15))).toBe("autumn");
+    expect(getActiveSeason(new Date(2026, 9, 23))).toBe("autumn");
   });
 
   it("returns halloween from Oct 24 to Nov 2", () => {
@@ -29,10 +47,12 @@ describe("getActiveSeason", () => {
 
   it("returns none outside seasonal windows", () => {
     expect(getActiveSeason(new Date(2026, 0, 7))).toBe("none");
+    expect(getActiveSeason(new Date(2026, 1, 10))).toBe("none");
+    expect(getActiveSeason(new Date(2026, 1, 17))).toBe("none");
     expect(getActiveSeason(new Date(2026, 2, 19))).toBe("none");
     expect(getActiveSeason(new Date(2026, 3, 11))).toBe("none");
-    expect(getActiveSeason(new Date(2026, 6, 15))).toBe("none");
-    expect(getActiveSeason(new Date(2026, 9, 23))).toBe("none");
+    expect(getActiveSeason(new Date(2026, 5, 15))).toBe("none");
+    expect(getActiveSeason(new Date(2026, 7, 26))).toBe("none");
     expect(getActiveSeason(new Date(2026, 10, 3))).toBe("none");
     expect(getActiveSeason(new Date(2026, 10, 30))).toBe("none");
   });
@@ -43,8 +63,11 @@ describe("parseSeasonalPreview", () => {
     expect(parseSeasonalPreview("christmas")).toBe("christmas");
     expect(parseSeasonalPreview("new_year")).toBe("new_year");
     expect(parseSeasonalPreview("new-year")).toBe("new_year");
+    expect(parseSeasonalPreview("valentines")).toBe("valentines");
     expect(parseSeasonalPreview("Halloween")).toBe("halloween");
     expect(parseSeasonalPreview(" spring ")).toBe("spring");
+    expect(parseSeasonalPreview("summer")).toBe("summer");
+    expect(parseSeasonalPreview("autumn")).toBe("autumn");
   });
 
   it("returns null for unknown or empty values", () => {

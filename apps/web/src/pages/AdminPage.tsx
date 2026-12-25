@@ -401,8 +401,11 @@ export function AdminPage() {
                       <option value="auto">{t("admin.seasonalPreviewAuto")}</option>
                       <option value="christmas">{t("admin.seasonalPreviewChristmas")}</option>
                       <option value="new_year">{t("admin.seasonalPreviewNewYear")}</option>
-                      <option value="halloween">{t("admin.seasonalPreviewHalloween")}</option>
+                      <option value="valentines">{t("admin.seasonalPreviewValentines")}</option>
                       <option value="spring">{t("admin.seasonalPreviewSpring")}</option>
+                      <option value="summer">{t("admin.seasonalPreviewSummer")}</option>
+                      <option value="autumn">{t("admin.seasonalPreviewAutumn")}</option>
+                      <option value="halloween">{t("admin.seasonalPreviewHalloween")}</option>
                     </Select>
                   </div>
                 )}

@@ -65,7 +65,9 @@ export function MobileNavigation({
 
   useEffect(() => {
     const onScroll = () => {
-      setMobileHeaderCompact(window.scrollY > 40);
+      const y = window.scrollY;
+      // Hysteresis prevents iOS scroll-bounce jitter near a single threshold from double-animating the pill
+      setMobileHeaderCompact((prev) => (y > 56 ? true : y < 24 ? false : prev));
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -154,20 +156,22 @@ export function MobileNavigation({
     <>
       {/* Mobile & PWA Top Bar: Scroll-Triggered Context Pill */}
       <div
-        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-center px-4 lg:hidden"
-        style={{ paddingTop: "max(0.65rem, env(safe-area-inset-top, 0.65rem))" }}
+        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex transform-gpu items-center justify-center px-4 lg:hidden"
+        style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.75rem)" }}
       >
-        <AnimatePresence>
+        <AnimatePresence initial={false}>
           {mobileHeaderCompact && (
             <m.button
+              key="mobile-context-pill"
               type="button"
               aria-label={t("nav.backToTopAria")}
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-              initial={{ opacity: 0, y: -18, scale: 0.92 }}
+              initial={{ opacity: 0, y: -16, scale: 0.94 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -14, scale: 0.94 }}
-              transition={{ duration: 0.28, ease: [0.19, 1, 0.22, 1] }}
-              className="oryven-dock pointer-events-auto inline-flex h-9 max-w-[min(72vw,260px)] cursor-pointer items-center justify-center gap-2 rounded-full px-3.5 text-xs font-semibold tracking-tight text-ink transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              exit={{ opacity: 0, y: -12, scale: 0.95 }}
+              whileTap={{ scale: 0.95 }}
+              transition={{ duration: 0.24, ease: [0.19, 1, 0.22, 1] }}
+              className="oryven-dock pointer-events-auto inline-flex h-9 max-w-[min(72vw,260px)] cursor-pointer items-center justify-center gap-2 rounded-full px-3.5 text-xs font-semibold tracking-tight text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <img
                 src="/favicon.svg?v=3"
@@ -185,7 +189,7 @@ export function MobileNavigation({
       {/* Mobile & PWA Modern Floating Split Dock (3 core tabs + detached menu orb) */}
       <nav
         aria-label={t("nav.mobileNavAria")}
-        className="bottom-dock-offset pointer-events-none fixed inset-x-0 z-40 flex items-center justify-center gap-2.5 px-4 lg:hidden"
+        className="bottom-dock-offset pointer-events-none fixed inset-x-0 z-40 flex transform-gpu items-center justify-center gap-2.5 px-4 will-change-transform lg:hidden"
       >
         <div className="oryven-dock pointer-events-auto relative grid max-w-[310px] flex-1 grid-cols-3 items-center rounded-full p-1.5">
           {(() => {
