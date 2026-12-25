@@ -1,5 +1,22 @@
 export type SeasonalTheme = "christmas" | "new_year" | "halloween" | "spring" | "none";
 
+export const PREVIEWABLE_SEASONS = ["christmas", "new_year", "halloween", "spring"] as const;
+export type PreviewableSeason = (typeof PREVIEWABLE_SEASONS)[number];
+
+export function parseSeasonalPreview(raw: string | null | undefined): PreviewableSeason | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toLowerCase().replace(/-/g, "_");
+  if (
+    normalized === "christmas" ||
+    normalized === "new_year" ||
+    normalized === "halloween" ||
+    normalized === "spring"
+  ) {
+    return normalized;
+  }
+  return null;
+}
+
 /**
  * Resolves the active seasonal decoration theme for a given calendar date.
  *

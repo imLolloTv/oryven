@@ -196,7 +196,7 @@ export function NewYearDecorations() {
       {/* Compact champagne-gold star bunting tiled 1:1 across any viewport width */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-[36] h-6 overflow-visible"
+        className="top-safe pointer-events-none fixed inset-x-0 z-[36] h-6 overflow-visible"
       >
         <svg aria-hidden="true" width="100%" height="24" className="block w-full overflow-visible">
           <defs>

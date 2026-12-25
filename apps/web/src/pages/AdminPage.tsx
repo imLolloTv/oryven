@@ -37,6 +37,7 @@ import { AdminUpdatesSection } from "../components/admin/AdminUpdatesSection.tsx
 import { AdminUsersSection } from "../components/admin/AdminUsersSection.tsx";
 import { OidcSetupWizard } from "../components/admin/OidcSetupWizard.tsx";
 import { SectionErrorBoundary } from "../components/common/SectionErrorBoundary.tsx";
+import type { PreviewableSeason } from "../components/seasonal/season.ts";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useSeasonal } from "../contexts/SeasonalContext.tsx";
 import { type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
@@ -63,7 +64,7 @@ function formatVersionTag(version: string): string {
 
 export function AdminPage() {
   const { user, authProviders, markSessionExpired, refreshAuth } = useAuth();
-  const { instanceEnabled, setInstanceEnabled } = useSeasonal();
+  const { instanceEnabled, setInstanceEnabled, previewSeason, setPreviewSeason } = useSeasonal();
   const { t, availableLocales } = useI18n();
   const { notify } = useToast();
   const { section } = useParams<{ section?: string }>();
@@ -382,6 +383,29 @@ export function AdminPage() {
                     aria-label={t("admin.seasonalDecorationsTitle")}
                   />
                 </label>
+                {instanceEnabled && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-canvas-subtle px-3 py-2 text-xs text-ink-secondary">
+                    <div className="min-w-0">
+                      <div className="font-medium text-ink">{t("admin.seasonalPreviewTitle")}</div>
+                      <p className="text-[11px] text-ink-muted">{t("admin.seasonalPreviewDesc")}</p>
+                    </div>
+                    <Select
+                      aria-label={t("admin.seasonalPreviewTitle")}
+                      value={previewSeason ?? "auto"}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPreviewSeason(val === "auto" ? null : (val as PreviewableSeason));
+                      }}
+                      className="w-44 shrink-0"
+                    >
+                      <option value="auto">{t("admin.seasonalPreviewAuto")}</option>
+                      <option value="christmas">{t("admin.seasonalPreviewChristmas")}</option>
+                      <option value="new_year">{t("admin.seasonalPreviewNewYear")}</option>
+                      <option value="halloween">{t("admin.seasonalPreviewHalloween")}</option>
+                      <option value="spring">{t("admin.seasonalPreviewSpring")}</option>
+                    </Select>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

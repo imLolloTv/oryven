@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getActiveSeason } from "../season.ts";
+import { getActiveSeason, parseSeasonalPreview } from "../season.ts";
 
 describe("getActiveSeason", () => {
   it("returns christmas from Dec 1 to Dec 29", () => {
@@ -35,5 +35,22 @@ describe("getActiveSeason", () => {
     expect(getActiveSeason(new Date(2026, 9, 23))).toBe("none");
     expect(getActiveSeason(new Date(2026, 10, 3))).toBe("none");
     expect(getActiveSeason(new Date(2026, 10, 30))).toBe("none");
+  });
+});
+
+describe("parseSeasonalPreview", () => {
+  it("parses valid seasonal preview names including hyphenated variants", () => {
+    expect(parseSeasonalPreview("christmas")).toBe("christmas");
+    expect(parseSeasonalPreview("new_year")).toBe("new_year");
+    expect(parseSeasonalPreview("new-year")).toBe("new_year");
+    expect(parseSeasonalPreview("Halloween")).toBe("halloween");
+    expect(parseSeasonalPreview(" spring ")).toBe("spring");
+  });
+
+  it("returns null for unknown or empty values", () => {
+    expect(parseSeasonalPreview("")).toBeNull();
+    expect(parseSeasonalPreview("auto")).toBeNull();
+    expect(parseSeasonalPreview("invalid")).toBeNull();
+    expect(parseSeasonalPreview(null)).toBeNull();
   });
 });

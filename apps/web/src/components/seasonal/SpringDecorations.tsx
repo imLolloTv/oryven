@@ -109,7 +109,7 @@ export function SpringDecorations() {
       {/* Top-right sakura blossom sprig */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 right-0 z-[36] h-28 w-44 opacity-65"
+        className="top-safe pointer-events-none fixed right-0 z-[36] h-28 w-44 opacity-65"
       >
         <svg aria-hidden="true" viewBox="0 0 180 110" className="h-full w-full" fill="none">
           <path

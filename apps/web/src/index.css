@@ -388,6 +388,10 @@
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+.top-safe {
+  top: env(safe-area-inset-top, 0px);
+}
+
 .bottom-dock-offset {
   bottom: max(0.75rem, env(safe-area-inset-bottom, 0.75rem));
 }
