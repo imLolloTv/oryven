@@ -730,26 +730,59 @@ export function DiscoverPage() {
                 importingAnilistId === item.anilistId ? "Importing…" : null,
               ].filter(Boolean);
               return (
-                <MediaCard
+                <ContextMenu
                   key={`anime-${item.anilistId}`}
-                  to={item.localMediaItemId ? `/tv/${item.localMediaItemId}` : "#"}
-                  onClick={(e) => {
-                    if (!item.localMediaItemId) {
-                      e.preventDefault();
-                      if (importingAnilistId !== item.anilistId) {
-                        void handleOpenAnime(item);
-                      }
-                    }
-                  }}
                   title={item.title}
-                  subtitle={subtitleParts.join(" · ") || "Anime"}
-                  posterUrl={item.posterUrl}
-                  mediaType="anime"
-                  rating={item.averageScore}
-                  ratingSource="catalog"
-                  isLocal={Boolean(item.localMediaItemId)}
-                  className={importingAnilistId === item.anilistId ? "opacity-60" : undefined}
-                />
+                  items={[
+                    {
+                      id: "open",
+                      label: item.localMediaItemId
+                        ? t("common.openDetails")
+                        : t("discover.openAndImport"),
+                      onSelect: () => {
+                        if (item.localMediaItemId) {
+                          navigate(`/tv/${item.localMediaItemId}`);
+                        } else if (importingAnilistId !== item.anilistId) {
+                          void handleOpenAnime(item);
+                        }
+                      },
+                    },
+                    ...(item.localMediaItemId
+                      ? [
+                          {
+                            id: "copy-link",
+                            label: t("common.copyLink"),
+                            onSelect: () => {
+                              void navigator.clipboard?.writeText(
+                                `${window.location.origin}/tv/${item.localMediaItemId}`,
+                              );
+                              notify(t("common.linkCopied"), "info");
+                            },
+                          },
+                        ]
+                      : []),
+                  ]}
+                >
+                  <MediaCard
+                    to={item.localMediaItemId ? `/tv/${item.localMediaItemId}` : "#"}
+                    onClick={(e) => {
+                      if (!item.localMediaItemId) {
+                        e.preventDefault();
+                        if (importingAnilistId !== item.anilistId) {
+                          void handleOpenAnime(item);
+                        }
+                      }
+                    }}
+                    title={item.title}
+                    subtitle={subtitleParts.join(" · ") || "Anime"}
+                    posterUrl={item.posterUrl}
+                    mediaType="anime"
+                    rating={item.averageScore}
+                    ratingSource="catalog"
+                    isLocal={Boolean(item.localMediaItemId)}
+                    className={importingAnilistId === item.anilistId ? "opacity-60" : undefined}
+                  />
+                </ContextMenu>
               );
             })}
           </div>

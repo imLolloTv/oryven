@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
   ConfirmDialog,
+  ContextMenu,
   Dialog,
   EmptyState,
   Input,
@@ -25,6 +26,8 @@ import {
   ArrowDown,
   ArrowUp,
   Compass,
+  Copy,
+  ExternalLink,
   Film,
   Lock,
   Pencil,
@@ -400,82 +403,119 @@ export function CollectionDetailPage() {
             const detailPath = mediaDetailPath(item.mediaItem.id, item.mediaItem.mediaType);
             const year = formatReleaseYear(item.mediaItem.releaseDate);
             return (
-              <li
-                key={item.id}
-                className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-surface p-3.5 sm:flex-row sm:items-center sm:p-4"
-              >
-                <div className="flex items-center gap-3.5">
-                  <span className="w-7 shrink-0 text-center text-xs font-semibold text-ink-muted tabular-nums">
-                    #{index + 1}
-                  </span>
-                  <Link
-                    to={detailPath}
-                    className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
-                  >
-                    <MediaPoster
-                      src={item.mediaItem.posterUrl}
-                      alt={item.mediaItem.title}
-                      mediaType={normalizeDisplayMediaType(item.mediaItem.mediaType)}
-                      size="compact"
-                    />
-                  </Link>
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
+              <li key={item.id}>
+                <ContextMenu
+                  title={item.mediaItem.title}
+                  items={[
+                    {
+                      id: "open",
+                      label: t("common.openDetails"),
+                      icon: <ExternalLink className="h-3.5 w-3.5" />,
+                      onSelect: () => navigate(detailPath),
+                    },
+                    {
+                      id: "copy-link",
+                      label: t("common.copyLink"),
+                      icon: <Copy className="h-3.5 w-3.5" />,
+                      onSelect: () => {
+                        void navigator.clipboard?.writeText(
+                          `${window.location.origin}${detailPath}`,
+                        );
+                        notify(t("common.linkCopied"), "info");
+                      },
+                    },
+                    ...(canEdit
+                      ? [
+                          {
+                            id: "remove",
+                            label: t("common.remove"),
+                            icon: <Trash2 className="h-3.5 w-3.5" />,
+                            danger: true,
+                            onSelect: () => void handleRemoveItem(item.id),
+                          },
+                        ]
+                      : []),
+                  ]}
+                >
+                  <div className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-surface p-3.5 sm:flex-row sm:items-center sm:p-4">
+                    <div className="flex items-center gap-3.5">
+                      <span className="w-7 shrink-0 text-center text-xs font-semibold text-ink-muted tabular-nums">
+                        #{index + 1}
+                      </span>
                       <Link
                         to={detailPath}
-                        className="text-sm font-semibold text-ink hover:text-accent-hover sm:text-base"
+                        className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
                       >
-                        {item.mediaItem.title}
+                        <MediaPoster
+                          src={item.mediaItem.posterUrl}
+                          alt={item.mediaItem.title}
+                          mediaType={normalizeDisplayMediaType(item.mediaItem.mediaType)}
+                          size="compact"
+                        />
                       </Link>
-                      <Badge variant={item.mediaItem.mediaType === "tv_show" ? "info" : "neutral"}>
-                        {item.mediaItem.mediaType === "tv_show" ? (
-                          <>
-                            <Tv className="h-3 w-3" />
-                            TV Series
-                          </>
-                        ) : (
-                          <>
-                            <Film className="h-3 w-3" />
-                            Movie
-                          </>
-                        )}
-                      </Badge>
-                      {year && <span className="text-xs text-ink-muted tabular-nums">{year}</span>}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            to={detailPath}
+                            className="text-sm font-semibold text-ink hover:text-accent-hover sm:text-base"
+                          >
+                            {item.mediaItem.title}
+                          </Link>
+                          <Badge
+                            variant={item.mediaItem.mediaType === "tv_show" ? "info" : "neutral"}
+                          >
+                            {item.mediaItem.mediaType === "tv_show" ? (
+                              <>
+                                <Tv className="h-3 w-3" />
+                                TV Series
+                              </>
+                            ) : (
+                              <>
+                                <Film className="h-3 w-3" />
+                                Movie
+                              </>
+                            )}
+                          </Badge>
+                          {year && (
+                            <span className="text-xs text-ink-muted tabular-nums">{year}</span>
+                          )}
+                        </div>
+                        {item.notes && <p className="text-xs text-ink-secondary">{item.notes}</p>}
+                      </div>
                     </div>
-                    {item.notes && <p className="text-xs text-ink-secondary">{item.notes}</p>}
-                  </div>
-                </div>
 
-                <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={reordering || index === 0}
-                    aria-label={`Move ${item.mediaItem.title} up`}
-                    onClick={() => void handleMoveItem(index, -1)}
-                  >
-                    <ArrowUp className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={reordering || index === items.length - 1}
-                    aria-label={`Move ${item.mediaItem.title} down`}
-                    onClick={() => void handleMoveItem(index, 1)}
-                  >
-                    <ArrowDown className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    disabled={removingItemId === item.id}
-                    aria-label={`Remove ${item.mediaItem.title} from collection`}
-                    onClick={() => void handleRemoveItem(item.id)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Remove
-                  </Button>
-                </div>
+                    <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={reordering || index === 0}
+                        aria-label={`Move ${item.mediaItem.title} up`}
+                        onClick={() => void handleMoveItem(index, -1)}
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={reordering || index === items.length - 1}
+                        aria-label={`Move ${item.mediaItem.title} down`}
+                        onClick={() => void handleMoveItem(index, 1)}
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={removingItemId === item.id}
+                        aria-label={`Remove ${item.mediaItem.title} from collection`}
+                        onClick={() => void handleRemoveItem(item.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Remove
+                      </Button>
+                    </div>
+                  </div>
+                </ContextMenu>
               </li>
             );
           })}

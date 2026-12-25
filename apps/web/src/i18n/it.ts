@@ -43,6 +43,10 @@ export const it: TranslationDictionary = {
     anime: "Anime",
     save: "Salva",
     cancel: "Annulla",
+    remove: "Rimuovi",
+    openDetails: "Apri dettagli",
+    copyLink: "Copia link",
+    linkCopied: "Link copiato negli appunti.",
     delete: "Elimina",
     edit: "Modifica",
     create: "Crea",
@@ -153,6 +157,7 @@ export const it: TranslationDictionary = {
     popularTv: "Serie TV popolari",
     searchResults: "Risultati di ricerca",
     noResultsTitle: "Nessun titolo trovato",
+    openAndImport: "Apri e importa",
     noResultsDesc: "Prova con un altro titolo o controlla l'ortografia.",
     tmdbNotConfiguredTitle: "Catalogo TMDB non disponibile",
     tmdbNotConfiguredDesc:
