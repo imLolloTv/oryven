@@ -12,6 +12,7 @@ import {
   type UserGoalRow,
   userGoals,
   userMedia,
+  userTvIgnores,
   withUserContext,
 } from "@oryven/database";
 import {
@@ -403,25 +404,62 @@ export function registerStatisticsRoutes(
         mediaWatchStats.set(row.mediaItemId, mStat);
       }
 
-      // Compute completed regular seasons (seasonNumber > 0, watched >= episodeCount)
+      // Compute completed regular seasons (seasonNumber > 0, watched >= active episodeCount)
       let completedSeasons = 0;
       const watchedShowIds = Array.from(uniqueShows);
       if (watchedShowIds.length > 0) {
-        const seasons = await tx
-          .select({
-            mediaItemId: tvSeasons.mediaItemId,
-            seasonNumber: tvSeasons.seasonNumber,
-            episodeCount: tvSeasons.episodeCount,
-          })
-          .from(tvSeasons)
-          .where(
-            and(inArray(tvSeasons.mediaItemId, watchedShowIds), gte(tvSeasons.seasonNumber, 1)),
-          );
+        const [seasons, ignoreRows] = await Promise.all([
+          tx
+            .select({
+              mediaItemId: tvSeasons.mediaItemId,
+              seasonNumber: tvSeasons.seasonNumber,
+              episodeCount: tvSeasons.episodeCount,
+            })
+            .from(tvSeasons)
+            .where(
+              and(inArray(tvSeasons.mediaItemId, watchedShowIds), gte(tvSeasons.seasonNumber, 1)),
+            ),
+          tx
+            .select({
+              mediaItemId: userTvIgnores.mediaItemId,
+              seasonNumber: userTvIgnores.seasonNumber,
+              tvEpisodeId: userTvIgnores.tvEpisodeId,
+            })
+            .from(userTvIgnores)
+            .where(
+              and(
+                eq(userTvIgnores.userId, auth.user.id),
+                inArray(userTvIgnores.mediaItemId, watchedShowIds),
+              ),
+            ),
+        ]);
+
+        const ignoredSeasonKeys = new Set<string>();
+        const ignoredEpisodesBySeason = new Map<string, Set<string>>();
+        for (const ig of ignoreRows) {
+          const key = `${ig.mediaItemId}:${ig.seasonNumber}`;
+          if (ig.tvEpisodeId === null) {
+            ignoredSeasonKeys.add(key);
+          } else {
+            const set = ignoredEpisodesBySeason.get(key) ?? new Set<string>();
+            set.add(ig.tvEpisodeId);
+            ignoredEpisodesBySeason.set(key, set);
+          }
+        }
 
         for (const s of seasons) {
-          const watchedCount =
-            watchedEpisodesByShowSeason.get(`${s.mediaItemId}:${s.seasonNumber}`)?.size ?? 0;
-          if (s.episodeCount > 0 && watchedCount >= s.episodeCount) {
+          const key = `${s.mediaItemId}:${s.seasonNumber}`;
+          if (ignoredSeasonKeys.has(key)) continue;
+          const watchedSet = watchedEpisodesByShowSeason.get(key);
+          const watchedCount = watchedSet?.size ?? 0;
+          let ignoredUnwatched = 0;
+          for (const epId of ignoredEpisodesBySeason.get(key) ?? []) {
+            if (!watchedSet?.has(epId)) {
+              ignoredUnwatched += 1;
+            }
+          }
+          const effectiveTotal = Math.max(0, s.episodeCount - ignoredUnwatched);
+          if (effectiveTotal > 0 && watchedCount >= effectiveTotal) {
             completedSeasons += 1;
           }
         }
