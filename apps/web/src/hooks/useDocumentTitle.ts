@@ -43,6 +43,7 @@ export function resolveRouteDocumentTitle(
   if (cleanPath === "/settings") return t("nav.settings");
   if (cleanPath === "/admin" || cleanPath.startsWith("/admin/")) return t("nav.admin");
   if (cleanPath === "/login") return t("pages.signIn");
+  if (cleanPath === "/legal") return t("legal.title");
   if (cleanPath === "/setup") return t("pages.setup");
   if (cleanPath === "/onboarding") return t("pages.onboarding");
   if (cleanPath === "/error") return t("pages.error");
