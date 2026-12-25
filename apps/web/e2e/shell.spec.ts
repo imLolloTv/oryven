@@ -2003,7 +2003,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await expect(page.getByRole("heading", { name: "Bob Cinema" })).toBeVisible();
     await expect(page.getByText("Classic noir fan.")).toBeVisible();
     await page.getByRole("button", { name: /^Follow$/i }).click();
-    await expect(page.getByRole("button", { name: /Following/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Following$/i })).toBeVisible();
 
     await page.goto("/u/hidden_user");
     await expect(page.getByText(/Profile unavailable/i)).toBeVisible();

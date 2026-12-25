@@ -36,6 +36,10 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import {
+  RelationListDialog,
+  type RelationListType,
+} from "../components/community/RelationListDialog.tsx";
 import { ReportDialog } from "../components/community/ReportDialog.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
@@ -66,6 +70,7 @@ export function PublicProfilePage() {
   const [reportOpen, setReportOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<PublicProfileTab>("library");
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<string, boolean>>({});
+  const [relationListType, setRelationListType] = useState<RelationListType | null>(null);
 
   const loadProfile = useCallback(async () => {
     if (!username) return;
@@ -188,18 +193,30 @@ export function PublicProfilePage() {
               )}
 
               <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-ink-secondary tabular-nums">
-                <span>
+                <button
+                  type="button"
+                  onClick={() => setRelationListType("followers")}
+                  className="cursor-pointer transition-colors hover:text-ink hover:underline"
+                >
                   <strong className="text-ink">{stats.followersCount}</strong>{" "}
                   {t("profile.followersLabel")}
-                </span>
-                <span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRelationListType("following")}
+                  className="cursor-pointer transition-colors hover:text-ink hover:underline"
+                >
                   <strong className="text-ink">{stats.followingCount}</strong>{" "}
                   {t("profile.followingLabel")}
-                </span>
-                <span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRelationListType("friends")}
+                  className="cursor-pointer transition-colors hover:text-ink hover:underline"
+                >
                   <strong className="text-ink">{stats.friendsCount}</strong>{" "}
                   {t("profile.friendsLabel")}
-                </span>
+                </button>
                 {visibleSections.library && (
                   <span>
                     <strong className="text-ink">{stats.libraryCount}</strong>{" "}
@@ -635,6 +652,14 @@ export function PublicProfilePage() {
         targetType="user"
         targetId={member.id}
         targetLabel={`@${member.username}`}
+      />
+      <RelationListDialog
+        open={relationListType !== null}
+        onClose={() => setRelationListType(null)}
+        username={member.username}
+        listType={relationListType}
+        isOwnProfile={user?.id === member.id}
+        onChanged={() => void loadProfile()}
       />
     </div>
   );

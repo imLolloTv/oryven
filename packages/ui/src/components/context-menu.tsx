@@ -69,7 +69,13 @@ export function ContextMenu({
     initialFocusables[0]?.focus();
 
     const onPointerDown = (event: PointerEvent) => {
+      if (menu.mode === "sheet") {
+        // Sheet backdrop handles its own click-to-dismiss to prevent mobile ghost-click tap-through
+        return;
+      }
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        event.preventDefault();
+        event.stopPropagation();
         close();
       }
     };
@@ -227,6 +233,29 @@ export function ContextMenu({
             open
             aria-modal="true"
             aria-label={title ?? "Actions"}
+            onPointerDown={(e) => {
+              if (e.target === e.currentTarget) {
+                e.stopPropagation();
+              }
+            }}
+            onTouchStart={(e) => {
+              if (e.target === e.currentTarget) {
+                e.stopPropagation();
+              }
+            }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                e.preventDefault();
+                e.stopPropagation();
+                close();
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                close();
+              }
+            }}
             className="fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-black/75 p-3 text-inherit backdrop-blur-[2px]"
           >
             <div
