@@ -10,29 +10,54 @@ import {
 } from "react";
 import { en, type TranslationDictionary } from "./en.ts";
 
-export type SupportedLocale = "en" | "it";
+export type BuiltinLocale = "en" | "it";
+export type SupportedLocale = BuiltinLocale | (string & {});
 
-export const SUPPORTED_LOCALES: ReadonlyArray<{ code: SupportedLocale; label: string }> = [
-  { code: "en", label: "English" },
-  { code: "it", label: "Italiano" },
+export interface LocaleOption {
+  code: string;
+  label: string;
+  source?: "builtin" | "plugin";
+  reviewed?: boolean;
+  pluginId?: string;
+}
+
+export const SUPPORTED_LOCALES: ReadonlyArray<LocaleOption> = [
+  { code: "en", label: "English", source: "builtin", reviewed: true },
+  { code: "it", label: "Italiano", source: "builtin", reviewed: true },
 ];
 
 const SUPPORTED_LOCALE_SET = new Set<string>(SUPPORTED_LOCALES.map((l) => l.code));
-const LOCALE_LOADERS: Record<SupportedLocale, () => Promise<TranslationDictionary>> = {
+const LOCALE_LOADERS: Record<string, () => Promise<TranslationDictionary>> = {
   en: async () => en,
   it: async () => (await import("./it.ts")).it,
 };
-const loadedDictionaries: Partial<Record<SupportedLocale, TranslationDictionary>> = {
+const loadedDictionaries: Record<string, TranslationDictionary> = {
   en,
 };
 
-async function loadLocaleDictionary(locale: SupportedLocale): Promise<TranslationDictionary> {
-  const cached = loadedDictionaries[locale];
+async function loadLocaleDictionary(locale: string): Promise<TranslationDictionary> {
+  const normalized = locale.trim().toLowerCase();
+  const cached = loadedDictionaries[normalized];
   if (cached) return cached;
-  const loader = LOCALE_LOADERS[locale] ?? LOCALE_LOADERS.en;
-  const dict = await loader();
-  loadedDictionaries[locale] = dict;
-  return dict;
+  const builtinLoader = LOCALE_LOADERS[normalized];
+  if (builtinLoader) {
+    const dict = await builtinLoader();
+    loadedDictionaries[normalized] = dict;
+    return dict;
+  }
+  try {
+    const res = await fetch(`/api/v1/i18n/packs/${encodeURIComponent(normalized)}`);
+    if (res.ok) {
+      const payload = (await res.json()) as { dictionary?: TranslationDictionary };
+      if (payload.dictionary) {
+        loadedDictionaries[normalized] = payload.dictionary;
+        return payload.dictionary;
+      }
+    }
+  } catch {
+    // Graceful fallback to English when pack is unavailable/removed (#254)
+  }
+  return en;
 }
 
 const STORAGE_KEY = "oryven.locale";
@@ -49,6 +74,7 @@ export type TranslationParams = Record<string, string | number>;
 
 interface I18nContextValue {
   locale: SupportedLocale;
+  availableLocales: readonly LocaleOption[];
   setLocale: (locale: SupportedLocale) => void;
   t: (key: TranslationKey, params?: TranslationParams) => string;
   formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string;
@@ -131,9 +157,50 @@ export function formatLocalizedDuration(totalMinutes: number, locale: SupportedL
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<SupportedLocale>(readInitialLocale);
+  const [availableLocales, setAvailableLocales] =
+    useState<readonly LocaleOption[]>(SUPPORTED_LOCALES);
   const [activeDict, setActiveDict] = useState<TranslationDictionary>(
     () => loadedDictionaries[readInitialLocale()] ?? en,
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/v1/i18n/packs")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            items?: Array<{
+              code: string;
+              nativeName: string;
+              reviewed: boolean;
+              pluginId: string;
+            }>;
+          } | null,
+        ) => {
+          if (cancelled || !data?.items?.length) return;
+          const seen = new Set(SUPPORTED_LOCALES.map((l) => l.code));
+          const merged: LocaleOption[] = [...SUPPORTED_LOCALES];
+          for (const pack of data.items) {
+            const code = pack.code.toLowerCase();
+            if (seen.has(code)) continue;
+            seen.add(code);
+            merged.push({
+              code,
+              label: pack.reviewed ? pack.nativeName : `${pack.nativeName} (beta)`,
+              source: "plugin",
+              reviewed: pack.reviewed,
+              pluginId: pack.pluginId,
+            });
+          }
+          setAvailableLocales(merged);
+        },
+      )
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -231,6 +298,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const value = useMemo<I18nContextValue>(
     () => ({
       locale,
+      availableLocales,
       setLocale,
       t,
       formatNumber,
@@ -242,6 +310,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }),
     [
       locale,
+      availableLocales,
       setLocale,
       t,
       formatNumber,
@@ -261,6 +330,7 @@ export function useI18n(): I18nContextValue {
   if (!ctx) {
     return {
       locale: "en",
+      availableLocales: SUPPORTED_LOCALES,
       setLocale: () => {},
       t: (key, params) => interpolate(resolveKey(en, key) ?? key, params),
       formatNumber: (value, options) => new Intl.NumberFormat("en", options).format(value),

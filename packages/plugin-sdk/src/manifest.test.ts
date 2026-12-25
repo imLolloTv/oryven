@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { PluginManifestValidationError, validatePluginManifest } from "./manifest.ts";
+import {
+  PluginManifestValidationError,
+  resolveLocalizedPluginManifest,
+  validateLanguagePackDictionary,
+  validatePluginManifest,
+} from "./manifest.ts";
 
 describe("validatePluginManifest error formatting (#244)", () => {
   const baseManifest = {
@@ -57,5 +62,71 @@ describe("validatePluginManifest error formatting (#244)", () => {
       expect(valErr.message).toContain('Unsupported permission "bogus.perm" at permissions[0]');
       expect(valErr.issues).toHaveLength(2);
     }
+  });
+
+  it("resolves localized manifest display strings with base-language fallback (#233)", () => {
+    const manifest = validatePluginManifest({
+      ...baseManifest,
+      uiExtensions: [
+        {
+          id: "ext-main",
+          point: "settings.page",
+          title: "English Title",
+          entryPath: "ui/index.html",
+        },
+      ],
+      locales: {
+        it: {
+          name: "Plugin di Test",
+          description: "Descrizione italiana",
+          uiExtensions: { "ext-main": "Titolo Italiano" },
+        },
+      },
+    });
+    const localized = resolveLocalizedPluginManifest(manifest, "it-IT");
+    expect(localized.name).toBe("Plugin di Test");
+    expect(localized.description).toBe("Descrizione italiana");
+    expect(localized.uiExtensions[0]?.title).toBe("Titolo Italiano");
+
+    const fallback = resolveLocalizedPluginManifest(manifest, "de");
+    expect(fallback.name).toBe("Test Plugin");
+  });
+
+  it("validates language pack manifest declarations and placeholder parity (#254)", () => {
+    const manifest = validatePluginManifest({
+      ...baseManifest,
+      languagePacks: [
+        {
+          code: "fr",
+          name: "French",
+          nativeName: "Français",
+          filePath: "locales/fr.json",
+          reviewed: false,
+          provider: "deepl",
+        },
+      ],
+    });
+    expect(manifest.languagePacks).toHaveLength(1);
+    expect(manifest.languagePacks?.[0]?.code).toBe("fr");
+
+    const canonical = {
+      greeting: "Hello {{name}}",
+      count: "{{count}} items",
+      unused: "Extra",
+    };
+    const report = validateLanguagePackDictionary(
+      {
+        greeting: "Bonjour {{name}}",
+        count: "Items senza placeholder",
+        staleKey: "Old",
+      },
+      canonical,
+    );
+    expect(report.valid).toBe(false);
+    expect(report.translatedKeys).toBe(1);
+    expect(report.missingKeys).toEqual(["unused"]);
+    expect(report.extraKeys).toEqual(["staleKey"]);
+    expect(report.placeholderMismatches).toHaveLength(1);
+    expect(report.placeholderMismatches[0]?.key).toBe("count");
   });
 });

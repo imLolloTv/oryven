@@ -116,6 +116,37 @@ export const pluginChangelogEntrySchema = z.object({
 
 export type PluginChangelogEntry = z.infer<typeof pluginChangelogEntrySchema>;
 
+export const pluginLanguagePackSchema = z.object({
+  code: z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/, "Invalid BCP-47 locale code"),
+  name: z.string().min(1).max(64),
+  nativeName: z.string().min(1).max(64),
+  filePath: z
+    .string()
+    .min(1)
+    .max(255)
+    .refine(
+      (p) => !p.includes("..") && !p.startsWith("/") && p.endsWith(".json"),
+      "filePath must be a safe relative .json path",
+    ),
+  reviewed: z.boolean().default(false),
+  provider: z.string().max(64).optional(),
+});
+
+export const pluginManifestLocaleOverrideSchema = z.object({
+  name: z.string().min(1).max(128).optional(),
+  description: z.string().min(1).max(500).optional(),
+  uiExtensions: z.record(z.string(), z.string().min(1).max(128)).optional(),
+  configSchema: z
+    .record(
+      z.string(),
+      z.object({
+        label: z.string().min(1).max(128).optional(),
+        description: z.string().max(500).optional(),
+      }),
+    )
+    .optional(),
+});
+
 export const pluginManifestSchema = z.object({
   id: z
     .string()
@@ -154,6 +185,13 @@ export const pluginManifestSchema = z.object({
   uiExtensions: z.array(pluginUiExtensionSchema).default([]),
   clientScripts: z.array(pluginClientScriptSchema).default([]),
   dependencies: z.array(pluginDependencySchema).default([]),
+  locales: z
+    .record(
+      z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/),
+      pluginManifestLocaleOverrideSchema,
+    )
+    .optional(),
+  languagePacks: z.array(pluginLanguagePackSchema).optional(),
 });
 
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
@@ -300,4 +338,116 @@ export function findUnknownManifestFields(input: unknown): string[] {
   return Object.keys(input as Record<string, unknown>).filter(
     (key) => !KNOWN_MANIFEST_KEYS.has(key),
   );
+}
+
+/**
+ * Resolves localized manifest display strings (`name`, `description`, `uiExtensions[].title`,
+ * `configSchema[].label/description`) for a target BCP-47 locale with base-language fallback (#233).
+ */
+export function resolveLocalizedPluginManifest(
+  manifest: PluginManifest,
+  locale: string,
+): PluginManifest {
+  const locales = manifest.locales;
+  if (!locales) return manifest;
+  const normalized = locale.trim().toLowerCase();
+  const base = normalized.split("-")[0] ?? normalized;
+  const override = locales[normalized] ?? locales[base];
+  if (!override) return manifest;
+
+  return {
+    ...manifest,
+    name: override.name ?? manifest.name,
+    description: override.description ?? manifest.description,
+    uiExtensions: manifest.uiExtensions.map((ext) => ({
+      ...ext,
+      title: override.uiExtensions?.[ext.id] ?? ext.title,
+    })),
+    configSchema: manifest.configSchema.map((field) => ({
+      ...field,
+      label: override.configSchema?.[field.key]?.label ?? field.label,
+      description: override.configSchema?.[field.key]?.description ?? field.description,
+    })),
+  };
+}
+
+function flattenDictionary(obj: Record<string, unknown>, prefix = ""): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [k, v] of Object.entries(obj)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (typeof v === "string") {
+      out.set(key, v);
+    } else if (v && typeof v === "object" && !Array.isArray(v)) {
+      for (const [ck, cv] of flattenDictionary(v as Record<string, unknown>, key)) {
+        out.set(ck, cv);
+      }
+    }
+  }
+  return out;
+}
+
+function extractPlaceholders(value: string): string[] {
+  const matches = value.match(/\{\{(\w+)\}\}/g) ?? [];
+  return Array.from(new Set(matches)).sort();
+}
+
+export interface LanguagePackValidationReport {
+  valid: boolean;
+  totalCanonicalKeys: number;
+  translatedKeys: number;
+  coveragePercent: number;
+  missingKeys: string[];
+  extraKeys: string[];
+  placeholderMismatches: Array<{ key: string; expected: string[]; actual: string[] }>;
+}
+
+/**
+ * Validates a plugin language pack dictionary against the canonical English dictionary,
+ * checking key coverage and `{{placeholder}}` token integrity (#254).
+ */
+export function validateLanguagePackDictionary(
+  pack: Record<string, unknown>,
+  canonicalEn: Record<string, unknown>,
+): LanguagePackValidationReport {
+  const canonicalFlat = flattenDictionary(canonicalEn);
+  const packFlat = flattenDictionary(pack);
+  const missingKeys: string[] = [];
+  const extraKeys: string[] = [];
+  const placeholderMismatches: Array<{ key: string; expected: string[]; actual: string[] }> = [];
+  let translatedKeys = 0;
+
+  for (const [key, enVal] of canonicalFlat.entries()) {
+    const packVal = packFlat.get(key);
+    if (!packVal?.trim()) {
+      missingKeys.push(key);
+      continue;
+    }
+    const expected = extractPlaceholders(enVal);
+    const actual = extractPlaceholders(packVal);
+    if (expected.join(",") !== actual.join(",")) {
+      placeholderMismatches.push({ key, expected, actual });
+      continue;
+    }
+    translatedKeys += 1;
+  }
+
+  for (const key of packFlat.keys()) {
+    if (!canonicalFlat.has(key)) {
+      extraKeys.push(key);
+    }
+  }
+
+  const totalCanonicalKeys = canonicalFlat.size;
+  const coveragePercent =
+    totalCanonicalKeys > 0 ? Math.round((translatedKeys / totalCanonicalKeys) * 100) : 100;
+
+  return {
+    valid: placeholderMismatches.length === 0,
+    totalCanonicalKeys,
+    translatedKeys,
+    coveragePercent,
+    missingKeys,
+    extraKeys,
+    placeholderMismatches,
+  };
 }

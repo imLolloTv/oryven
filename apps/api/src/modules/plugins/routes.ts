@@ -163,6 +163,112 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     });
   });
 
+  // ── Data-Only Plugin Language Packs (/api/v1/i18n/packs) (#254) ───────────
+  app.get("/api/v1/i18n/packs", async (c) => {
+    const active = await deps.db
+      .select({
+        id: installedPlugins.id,
+        name: installedPlugins.name,
+        version: installedPlugins.version,
+        manifestJson: installedPlugins.manifestJson,
+      })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.status, "active"));
+
+    const items: Array<{
+      code: string;
+      name: string;
+      nativeName: string;
+      reviewed: boolean;
+      provider: string | null;
+      pluginId: string;
+      pluginName: string;
+      pluginVersion: string;
+    }> = [];
+
+    const seenCodes = new Set<string>();
+    for (const plugin of active) {
+      let manifest: ReturnType<typeof validatePluginManifest>;
+      try {
+        manifest = validatePluginManifest(plugin.manifestJson);
+      } catch {
+        continue;
+      }
+      for (const pack of manifest.languagePacks ?? []) {
+        const code = pack.code.toLowerCase();
+        if (seenCodes.has(code)) continue;
+        seenCodes.add(code);
+        items.push({
+          code,
+          name: pack.name,
+          nativeName: pack.nativeName,
+          reviewed: pack.reviewed,
+          provider: pack.provider ?? null,
+          pluginId: plugin.id,
+          pluginName: plugin.name,
+          pluginVersion: plugin.version,
+        });
+      }
+    }
+
+    return c.json({ items }, 200);
+  });
+
+  app.get("/api/v1/i18n/packs/:code", async (c) => {
+    const requestedCode = c.req.param("code").trim().toLowerCase();
+    if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(requestedCode)) {
+      return c.json({ error: { code: "VALIDATION_ERROR", message: "Invalid locale code" } }, 400);
+    }
+
+    const active = await deps.db
+      .select({
+        id: installedPlugins.id,
+        manifestJson: installedPlugins.manifestJson,
+      })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.status, "active"));
+
+    for (const plugin of active) {
+      let manifest: ReturnType<typeof validatePluginManifest>;
+      try {
+        manifest = validatePluginManifest(plugin.manifestJson);
+      } catch {
+        continue;
+      }
+      const match = (manifest.languagePacks ?? []).find(
+        (p) => p.code.toLowerCase() === requestedCode,
+      );
+      if (!match) continue;
+      const pluginDir = resolve(pluginsRootDir, plugin.id);
+      const packPath = resolve(pluginDir, match.filePath);
+      if (!packPath.startsWith(`${pluginDir}${sep}`)) {
+        continue;
+      }
+      try {
+        const raw = await readFile(packPath, "utf8");
+        const dictionary = JSON.parse(raw) as Record<string, unknown>;
+        return c.json(
+          {
+            code: requestedCode,
+            name: match.name,
+            nativeName: match.nativeName,
+            reviewed: match.reviewed,
+            pluginId: plugin.id,
+            dictionary,
+          },
+          200,
+        );
+      } catch {
+        return c.json(
+          { error: { code: "INTERNAL_ERROR", message: "Failed to read language pack dictionary" } },
+          500,
+        );
+      }
+    }
+
+    return c.json({ error: { code: "NOT_FOUND", message: "Language pack not found" } }, 404);
+  });
+
   // ── Optional Plugin Registry Metadata & Host SDK Version ──────────────────
   // Exposes the single canonical PLUGIN_SDK_VERSION (0.2.0, dot-notation permissions).
   // The legacy 1.0.0 colon-permission compatibility API has been removed and is not supported.
