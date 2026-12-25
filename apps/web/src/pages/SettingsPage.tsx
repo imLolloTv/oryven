@@ -1,6 +1,7 @@
 import { OryvenApiError } from "@oryven/api-client";
 import { normalizeUsername, type SessionInfo } from "@oryven/shared";
 import {
+  Avatar,
   Badge,
   Button,
   Card,
@@ -38,6 +39,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom";
 import { NotificationChannelsPanel } from "../components/notifications/NotificationChannelsPanel.tsx";
 import { UsernameField } from "../components/profile/UsernameField.tsx";
+import { AvatarCropDialog } from "../components/settings/AvatarCropDialog.tsx";
 import { PrivacySettingsPanel } from "../components/settings/PrivacySettingsPanel.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
@@ -106,6 +108,7 @@ export function SettingsPage() {
   const emailConfirmRef = useRef(false);
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -717,51 +720,26 @@ export function SettingsPage() {
                       }}
                       placeholder="https://…"
                     />
-                    <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                    <div className="flex flex-wrap items-center gap-3 pt-1.5">
+                      <Avatar
+                        src={avatarUrl || undefined}
+                        name={displayName || user?.username || "User"}
+                        size="lg"
+                      />
                       <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface-elevated px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-hover">
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp,image/gif"
                           className="sr-only"
                           disabled={uploadingAvatar}
-                          onChange={async (e) => {
+                          onChange={(e) => {
                             const file = e.target.files?.[0];
                             e.target.value = "";
                             if (!file) return;
-                            setUploadingAvatar(true);
-                            try {
-                              const fd = new FormData();
-                              fd.append("file", file);
-                              const res = await fetch("/api/v1/users/me/avatar", {
-                                method: "POST",
-                                credentials: "include",
-                                body: fd,
-                              });
-                              if (!res.ok) {
-                                const errBody = (await res.json().catch(() => null)) as {
-                                  error?: { message?: string };
-                                } | null;
-                                throw new Error(
-                                  errBody?.error?.message ?? "Failed to upload avatar image.",
-                                );
-                              }
-                              const data = (await res.json()) as { avatarUrl: string };
-                              setAvatarUrl(data.avatarUrl);
-                              if (user) {
-                                setUserProfile({ ...user, avatarUrl: data.avatarUrl });
-                              }
-                              notify("Profile image updated.", "success");
-                            } catch (err) {
-                              notify(
-                                err instanceof Error ? err.message : "Failed to upload avatar.",
-                                "error",
-                              );
-                            } finally {
-                              setUploadingAvatar(false);
-                            }
+                            setPendingAvatarFile(file);
                           }}
                         />
-                        {uploadingAvatar ? "Uploading…" : "Upload image (max 2 MB)"}
+                        {uploadingAvatar ? t("common.saving") : t("settings.avatarUploadBtn")}
                       </label>
                       {avatarUrl && (
                         <Button
@@ -786,10 +764,51 @@ export function SettingsPage() {
                             }
                           }}
                         >
-                          Remove
+                          {t("common.remove")}
                         </Button>
                       )}
                     </div>
+                    <AvatarCropDialog
+                      open={pendingAvatarFile !== null}
+                      file={pendingAvatarFile}
+                      uploading={uploadingAvatar}
+                      onClose={() => setPendingAvatarFile(null)}
+                      onConfirm={async (croppedBlob) => {
+                        setUploadingAvatar(true);
+                        try {
+                          const fd = new FormData();
+                          const ext = croppedBlob.type === "image/png" ? "png" : "webp";
+                          fd.append("file", croppedBlob, `avatar.${ext}`);
+                          const res = await fetch("/api/v1/users/me/avatar", {
+                            method: "POST",
+                            credentials: "include",
+                            body: fd,
+                          });
+                          if (!res.ok) {
+                            const errBody = (await res.json().catch(() => null)) as {
+                              error?: { message?: string };
+                            } | null;
+                            throw new Error(
+                              errBody?.error?.message ?? "Failed to upload avatar image.",
+                            );
+                          }
+                          const data = (await res.json()) as { avatarUrl: string };
+                          setAvatarUrl(data.avatarUrl);
+                          if (user) {
+                            setUserProfile({ ...user, avatarUrl: data.avatarUrl });
+                          }
+                          setPendingAvatarFile(null);
+                          notify("Profile image updated.", "success");
+                        } catch (err) {
+                          notify(
+                            err instanceof Error ? err.message : "Failed to upload avatar.",
+                            "error",
+                          );
+                        } finally {
+                          setUploadingAvatar(false);
+                        }
+                      }}
+                    />
                   </div>
 
                   {profileError && (
