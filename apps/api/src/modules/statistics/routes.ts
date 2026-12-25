@@ -24,7 +24,7 @@ import {
   statisticsQuerySchema,
   updateGoalSchema,
 } from "@oryven/shared";
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
@@ -180,7 +180,17 @@ function evaluateGoalProgress(goal: UserGoalRow, activities: ActivityStatRow[]):
 async function fetchUserActivityStatRows(
   tx: Parameters<Parameters<OryvenDatabase["transaction"]>[0]>[0],
   userId: string,
+  bounds?: { from?: Date | null; to?: Date | null },
 ): Promise<ActivityStatRow[]> {
+  const filters = [eq(mediaActivity.userId, userId)];
+  if (bounds?.from && bounds?.to) {
+    filters.push(gte(mediaActivity.watchedAt, bounds.from));
+    filters.push(lte(mediaActivity.watchedAt, bounds.to));
+  } else if (bounds?.from) {
+    filters.push(gte(mediaActivity.watchedAt, bounds.from));
+  } else if (bounds?.to) {
+    filters.push(lte(mediaActivity.watchedAt, bounds.to));
+  }
   return tx
     .select({
       activityId: mediaActivity.id,
@@ -202,7 +212,7 @@ async function fetchUserActivityStatRows(
     .leftJoin(movieDetails, eq(mediaItems.id, movieDetails.mediaItemId))
     .leftJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
     .leftJoin(tvShowDetails, eq(mediaItems.id, tvShowDetails.mediaItemId))
-    .where(eq(mediaActivity.userId, userId));
+    .where(and(...filters));
 }
 
 /**
@@ -242,8 +252,7 @@ export function registerStatisticsRoutes(
     const window = resolveStatisticsWindow({ year, range, from, to });
 
     const overview = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const [allActivities, libraryRows, goalRows] = await Promise.all([
-        fetchUserActivityStatRows(tx, auth.user.id),
+      const [libraryRows, goalRows] = await Promise.all([
         tx
           .select({
             mediaItemId: userMedia.mediaItemId,
@@ -264,6 +273,33 @@ export function registerStatisticsRoutes(
       ]);
 
       const { from: winFrom, to: winTo, previousFrom, previousTo } = window;
+      // Push date window bounds into SQL when possible (#224), expanding to cover comparison
+      // period and any active goals so all metrics remain 100% identical.
+      let sqlFrom: Date | null = winFrom ?? null;
+      let sqlTo: Date | null = winTo ?? null;
+      if (sqlFrom && sqlTo) {
+        if (compare && previousFrom && previousTo) {
+          if (previousFrom < sqlFrom) sqlFrom = previousFrom;
+          if (previousTo > sqlTo) sqlTo = previousTo;
+        }
+        for (const goal of goalRows) {
+          if (goal.periodYear === null) {
+            sqlFrom = null;
+            sqlTo = null;
+            break;
+          }
+          const gStart = new Date(Date.UTC(goal.periodYear, 0, 1, 0, 0, 0, 0));
+          const gEnd = new Date(Date.UTC(goal.periodYear, 11, 31, 23, 59, 59, 999));
+          if (gStart < sqlFrom) sqlFrom = gStart;
+          if (gEnd > sqlTo) sqlTo = gEnd;
+        }
+      }
+
+      const allActivities = await fetchUserActivityStatRows(
+        tx,
+        auth.user.id,
+        sqlFrom && sqlTo ? { from: sqlFrom, to: sqlTo } : undefined,
+      );
       const scopedActivities =
         winFrom && winTo
           ? allActivities.filter(
