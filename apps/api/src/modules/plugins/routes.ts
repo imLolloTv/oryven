@@ -13,6 +13,7 @@ import {
   type CoreEventType,
   findUnknownManifestFields,
   PLUGIN_SDK_VERSION,
+  PluginManifestValidationError,
   validateDeclarativePluginUi,
   validatePluginManifest,
 } from "@oryven/plugin-sdk";
@@ -1414,6 +1415,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           error: {
             code: "VALIDATION_ERROR",
             message: err instanceof Error ? err.message : "Invalid plugin manifest",
+            ...(err instanceof PluginManifestValidationError
+              ? { details: { issues: err.issues } }
+              : {}),
             requestId: c.get("requestId"),
           },
         },
@@ -1530,6 +1534,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
                 bundleErr instanceof Error
                   ? bundleErr.message
                   : "Failed to fetch plugin from GitHub",
+              ...(bundleErr instanceof PluginManifestValidationError
+                ? { details: { issues: bundleErr.issues } }
+                : {}),
               requestId: c.get("requestId"),
             },
           },
@@ -1791,6 +1798,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           error: {
             code: "VALIDATION_ERROR",
             message: err instanceof Error ? err.message : "Invalid plugin ZIP archive",
+            ...(err instanceof PluginManifestValidationError
+              ? { details: { issues: err.issues } }
+              : {}),
             requestId: c.get("requestId"),
           },
         },
@@ -2120,6 +2130,38 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     }
 
     const manifest = validatePluginManifest(plugin.manifestJson);
+
+    // Ensure all local bundled files declared in the manifest exist on disk before activation (#218)
+    const requiredFiles = getRequiredManifestBundleFiles(manifest);
+    if (requiredFiles.length > 0) {
+      const pluginDir = resolve(pluginsRootDir, pluginId);
+      const missingOnDisk: string[] = [];
+      for (const relPath of requiredFiles) {
+        const absPath = resolve(pluginDir, relPath);
+        if (!absPath.startsWith(`${pluginDir}${sep}`)) {
+          missingOnDisk.push(relPath);
+          continue;
+        }
+        try {
+          await access(absPath);
+        } catch {
+          missingOnDisk.push(relPath);
+        }
+      }
+      if (missingOnDisk.length > 0) {
+        return c.json(
+          {
+            error: {
+              code: "VALIDATION_ERROR",
+              message: `Cannot activate plugin "${pluginId}": missing required bundled files on disk (${missingOnDisk.join(", ")}). Reinstall the plugin from a ZIP bundle or GitHub release.`,
+              requestId: c.get("requestId"),
+            },
+          },
+          400,
+        );
+      }
+    }
+
     const approved = new Set(body.approvedPermissions ?? []);
     const missing = manifest.permissions.filter((perm) => !approved.has(perm));
     if (missing.length > 0) {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { declarativePluginUiSchema } from "./declarative-ui.ts";
 import { coreEventTypeSchema } from "./events.ts";
+import { PLUGIN_SDK_VERSION } from "./lifecycle.ts";
 import { pluginPermissionSchema } from "./permissions.ts";
 
 export const PLUGIN_UI_EXTENSION_POINTS = [
@@ -158,11 +159,132 @@ export const pluginManifestSchema = z.object({
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 export type PluginManifestInput = z.input<typeof pluginManifestSchema>;
 
+export interface PluginManifestValidationIssue {
+  path: string;
+  code: string;
+  message: string;
+}
+
+export class PluginManifestValidationError extends Error {
+  readonly issues: PluginManifestValidationIssue[];
+
+  constructor(message: string, issues: PluginManifestValidationIssue[]) {
+    super(message);
+    this.name = "PluginManifestValidationError";
+    this.issues = issues;
+  }
+}
+
+function formatManifestPath(segments: readonly PropertyKey[]): string {
+  if (segments.length === 0) return "manifest";
+  let out = "";
+  for (const seg of segments) {
+    if (typeof seg === "number") {
+      out += `[${seg}]`;
+    } else {
+      const key = String(seg);
+      out += out ? `.${key}` : key;
+    }
+  }
+  return out;
+}
+
+function readValueAtPath(root: unknown, segments: readonly PropertyKey[]): unknown {
+  let curr: unknown = root;
+  for (const seg of segments) {
+    if (curr === null || curr === undefined) return undefined;
+    if (typeof seg === "number" && Array.isArray(curr)) {
+      curr = curr[seg];
+    } else if (typeof curr === "object" && !Array.isArray(curr)) {
+      curr = (curr as Record<PropertyKey, unknown>)[seg];
+    } else {
+      return undefined;
+    }
+  }
+  return curr;
+}
+
+function formatSingleManifestIssue(
+  issue: z.core.$ZodIssue,
+  input: unknown,
+): PluginManifestValidationIssue {
+  const path = formatManifestPath(issue.path);
+  const rawVal = readValueAtPath(input, issue.path);
+  const formattedVal =
+    typeof rawVal === "string" ? `"${rawVal}"` : rawVal !== undefined ? String(rawVal) : null;
+
+  if (/^uiExtensions\[\d+\]\.point$/.test(path)) {
+    const allowed =
+      "values" in issue && Array.isArray(issue.values)
+        ? ` (supported: ${issue.values.join(", ")})`
+        : "";
+    return {
+      path,
+      code: issue.code,
+      message: formattedVal
+        ? `Unsupported extension point ${formattedVal} at ${path}${allowed}.`
+        : `Invalid extension point at ${path}${allowed}.`,
+    };
+  }
+
+  if (/^permissions\[\d+\]$/.test(path)) {
+    return {
+      path,
+      code: issue.code,
+      message: formattedVal
+        ? `Unsupported permission ${formattedVal} at ${path}.`
+        : `Invalid permission at ${path}.`,
+    };
+  }
+
+  if (path === "sdkVersion") {
+    return {
+      path,
+      code: issue.code,
+      message: formattedVal
+        ? `Unsupported sdkVersion ${formattedVal} at sdkVersion (expected "${PLUGIN_SDK_VERSION}").`
+        : `Invalid or missing sdkVersion (expected "${PLUGIN_SDK_VERSION}").`,
+    };
+  }
+
+  if (issue.code === "invalid_type" && rawVal === undefined) {
+    return {
+      path,
+      code: issue.code,
+      message: `Missing required field "${path}".`,
+    };
+  }
+
+  return {
+    path,
+    code: issue.code,
+    message: path === "manifest" ? issue.message : `${path}: ${issue.message}`,
+  };
+}
+
+export function formatPluginManifestValidationError(
+  error: z.ZodError,
+  input?: unknown,
+): PluginManifestValidationError {
+  const issues = error.issues.map((issue) => formatSingleManifestIssue(issue, input));
+  const preview = issues.slice(0, 2).map((i) => i.message);
+  const extra = issues.length > 2 ? ` (+${issues.length - 2} more)` : "";
+  const summary =
+    preview.length > 0
+      ? `Invalid plugin manifest: ${preview.join(" ")}${extra}`
+      : "Invalid plugin manifest.";
+  return new PluginManifestValidationError(summary, issues);
+}
+
 /**
  * Validates an untrusted plugin manifest prior to installation or upgrade.
  */
 export function validatePluginManifest(input: unknown): PluginManifest {
-  return pluginManifestSchema.parse(input);
+  const parsed = pluginManifestSchema.safeParse(input);
+  if (!parsed.success) {
+    throw formatPluginManifestValidationError(parsed.error, input);
+  }
+  return parsed.data;
 }
 
 const KNOWN_MANIFEST_KEYS = new Set<string>(Object.keys(pluginManifestSchema.shape));
