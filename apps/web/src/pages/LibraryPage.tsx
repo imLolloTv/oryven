@@ -1047,7 +1047,12 @@ export function LibraryPage() {
                 : [year, runtime].filter(Boolean).join(" · ") || undefined;
 
             return (
-              <ContextMenu key={entry.id} title={title} items={buildItemContextActions(entry)}>
+              <ContextMenu
+                key={entry.id}
+                title={title}
+                cancelLabel={t("common.cancel")}
+                items={buildItemContextActions(entry)}
+              >
                 <div className="relative">
                   {selectMode && (
                     <button
@@ -1092,7 +1097,11 @@ export function LibraryPage() {
 
             return (
               <li key={entry.id}>
-                <ContextMenu title={title} items={buildItemContextActions(entry)}>
+                <ContextMenu
+                  title={title}
+                  cancelLabel={t("common.cancel")}
+                  items={buildItemContextActions(entry)}
+                >
                   <div className="flex items-center justify-between gap-4 rounded-xl border border-ink/[0.08] bg-surface p-3 transition-colors hover:border-ink/[0.16]">
                     <div className="flex min-w-0 items-center gap-3.5">
                       {selectMode && (
@@ -1198,14 +1207,18 @@ export function LibraryPage() {
                       </td>
                     )}
                     <td className="px-4 py-3 font-medium text-ink">
-                      <ContextMenu title={title} items={buildItemContextActions(entry)}>
+                      <ContextMenu
+                        title={title}
+                        cancelLabel={t("common.cancel")}
+                        items={buildItemContextActions(entry)}
+                      >
                         <Link to={href} className="hover:text-accent-hover">
                           {title}
                         </Link>
                       </ContextMenu>
                     </td>
                     <td className="px-3 py-3 text-ink-secondary">
-                      {media?.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                      {media?.mediaType === "tv_show" ? t("common.tvShow") : t("common.movie")}
                     </td>
                     <td className="px-3 py-3 text-ink-secondary">
                       {formatReleaseYear(media?.releaseDate) ?? "—"}
