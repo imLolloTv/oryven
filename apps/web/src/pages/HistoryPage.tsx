@@ -6,6 +6,7 @@ import {
   buttonVariants,
   Checkbox,
   ConfirmDialog,
+  ContextMenu,
   DatePicker,
   Dialog,
   EmptyState,
@@ -21,6 +22,7 @@ import {
   Calendar,
   Clock,
   Compass,
+  Copy,
   ExternalLink,
   Eye,
   Film,
@@ -31,7 +33,7 @@ import {
   Tv,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MediaPoster } from "../components/media/MediaPoster.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -70,6 +72,7 @@ function groupByMonth(
 
 export function HistoryPage() {
   const { markSessionExpired } = useAuth();
+  const navigate = useNavigate();
   const { t, locale } = useI18n();
   const { notify } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -273,122 +276,167 @@ export function HistoryPage() {
                 {group.entries.map((entry) => {
                   const year = formatReleaseYear(entry.mediaItem?.releaseDate);
                   const { source, cleanNotes } = extractActivitySource(entry);
+                  const entryHref = mediaDetailPath(entry.mediaItemId, entry.mediaItem?.mediaType);
+                  const entryTitle = entry.mediaItem?.title ?? "Title";
                   return (
-                    <li
-                      key={entry.id}
-                      className="relative rounded-xl border border-ink/[0.08] bg-surface p-3.5 transition-colors hover:border-ink/[0.16] sm:p-4"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-6 -left-[25px] h-2.5 w-2.5 rounded-full border-2 border-canvas bg-ink sm:-left-[29px]"
-                      />
+                    <li key={entry.id} className="relative">
+                      <ContextMenu
+                        title={entryTitle}
+                        items={[
+                          {
+                            id: "open",
+                            label: t("common.openDetails"),
+                            icon: <ExternalLink className="h-3.5 w-3.5" />,
+                            onSelect: () => navigate(entryHref),
+                          },
+                          {
+                            id: "edit",
+                            label: t("common.edit"),
+                            icon: <Pencil className="h-3.5 w-3.5" />,
+                            onSelect: () => openEditDialog(entry),
+                          },
+                          {
+                            id: "copy-link",
+                            label: t("common.copyLink"),
+                            icon: <Copy className="h-3.5 w-3.5" />,
+                            onSelect: () => {
+                              void navigator.clipboard?.writeText(
+                                `${window.location.origin}${entryHref}`,
+                              );
+                              notify(t("common.linkCopied"), "info");
+                            },
+                          },
+                          {
+                            id: "delete",
+                            label: t("common.delete"),
+                            icon: <Trash2 className="h-3.5 w-3.5" />,
+                            danger: true,
+                            onSelect: () => setPendingDeleteEntry(entry),
+                          },
+                        ]}
+                      >
+                        <div className="relative rounded-xl border border-ink/[0.08] bg-surface p-3.5 transition-colors hover:border-ink/[0.16] sm:p-4">
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-6 -left-[25px] h-2.5 w-2.5 rounded-full border-2 border-canvas bg-ink sm:-left-[29px]"
+                          />
 
-                      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                        <div className="flex items-start gap-3.5">
-                          <Link
-                            to={mediaDetailPath(entry.mediaItemId, entry.mediaItem?.mediaType)}
-                            className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink sm:w-14"
-                          >
-                            <MediaPoster
-                              src={entry.mediaItem?.posterUrl}
-                              alt={entry.mediaItem?.title ?? "Media poster"}
-                              mediaType={normalizeDisplayMediaType(entry.mediaItem?.mediaType)}
-                              size="compact"
-                            />
-                          </Link>
-
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                            <div className="flex items-start gap-3.5">
                               <Link
                                 to={mediaDetailPath(entry.mediaItemId, entry.mediaItem?.mediaType)}
-                                className="text-sm font-semibold text-ink transition-colors hover:text-accent-hover sm:text-base"
+                                className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink sm:w-14"
                               >
-                                {entry.mediaItem?.title ?? "Title"}
+                                <MediaPoster
+                                  src={entry.mediaItem?.posterUrl}
+                                  alt={entry.mediaItem?.title ?? "Media poster"}
+                                  mediaType={normalizeDisplayMediaType(entry.mediaItem?.mediaType)}
+                                  size="compact"
+                                />
                               </Link>
-                              {year && (
-                                <span className="text-xs text-ink-muted tabular-nums">{year}</span>
-                              )}
-                              <Badge variant="neutral">
-                                {entry.mediaItem?.mediaType === "tv_show" ? (
-                                  <Tv className="h-3 w-3" />
-                                ) : (
-                                  <Film className="h-3 w-3" />
+
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Link
+                                    to={mediaDetailPath(
+                                      entry.mediaItemId,
+                                      entry.mediaItem?.mediaType,
+                                    )}
+                                    className="text-sm font-semibold text-ink transition-colors hover:text-accent-hover sm:text-base"
+                                  >
+                                    {entry.mediaItem?.title ?? "Title"}
+                                  </Link>
+                                  {year && (
+                                    <span className="text-xs text-ink-muted tabular-nums">
+                                      {year}
+                                    </span>
+                                  )}
+                                  <Badge variant="neutral">
+                                    {entry.mediaItem?.mediaType === "tv_show" ? (
+                                      <Tv className="h-3 w-3" />
+                                    ) : (
+                                      <Film className="h-3 w-3" />
+                                    )}
+                                    {entry.mediaItem?.mediaType === "tv_show"
+                                      ? t("common.tvShow")
+                                      : t("common.movie")}
+                                  </Badge>
+                                  {entry.episode && (
+                                    <Badge variant="info">
+                                      {formatEpisodeCode(
+                                        entry.episode.seasonNumber,
+                                        entry.episode.episodeNumber,
+                                      )}{" "}
+                                      · {entry.episode.name}
+                                    </Badge>
+                                  )}
+                                  {source && (
+                                    <Badge variant="neutral">
+                                      <MonitorPlay className="h-3 w-3" />
+                                      {source}
+                                    </Badge>
+                                  )}
+                                  {entry.isRewatch && (
+                                    <Badge variant="accent">
+                                      <Repeat className="h-3 w-3" />
+                                      {t("history.rewatch")}
+                                    </Badge>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-1.5 text-xs text-ink-secondary tabular-nums">
+                                  <Calendar className="h-3.5 w-3.5 text-ink-muted" />
+                                  <span>
+                                    {entry.watchedAt
+                                      ? formatDisplayDateTime(
+                                          entry.watchedAt,
+                                          entry.watchedTimeKnown,
+                                        )
+                                      : t("history.dateUnknown")}
+                                  </span>
+                                </div>
+
+                                {cleanNotes && (
+                                  <p className="pt-0.5 text-xs leading-relaxed text-ink-subtle sm:text-sm">
+                                    {cleanNotes}
+                                  </p>
                                 )}
-                                {entry.mediaItem?.mediaType === "tv_show"
-                                  ? t("common.tvShow")
-                                  : t("common.movie")}
-                              </Badge>
-                              {entry.episode && (
-                                <Badge variant="info">
-                                  {formatEpisodeCode(
-                                    entry.episode.seasonNumber,
-                                    entry.episode.episodeNumber,
-                                  )}{" "}
-                                  · {entry.episode.name}
-                                </Badge>
-                              )}
-                              {source && (
-                                <Badge variant="neutral">
-                                  <MonitorPlay className="h-3 w-3" />
-                                  {source}
-                                </Badge>
-                              )}
-                              {entry.isRewatch && (
-                                <Badge variant="accent">
-                                  <Repeat className="h-3 w-3" />
-                                  {t("history.rewatch")}
-                                </Badge>
-                              )}
+                              </div>
                             </div>
 
-                            <div className="flex items-center gap-1.5 text-xs text-ink-secondary tabular-nums">
-                              <Calendar className="h-3.5 w-3.5 text-ink-muted" />
-                              <span>
-                                {entry.watchedAt
-                                  ? formatDisplayDateTime(entry.watchedAt, entry.watchedTimeKnown)
-                                  : t("history.dateUnknown")}
-                              </span>
+                            <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`${t("history.detailsBtn")} ${entry.mediaItem?.title ?? ""}`}
+                                onClick={() => setDetailEntry(entry)}
+                              >
+                                <Eye aria-hidden="true" className="h-3.5 w-3.5" />
+                                {t("history.detailsBtn")}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`${t("common.edit")} ${entry.mediaItem?.title ?? ""}`}
+                                onClick={() => openEditDialog(entry)}
+                              >
+                                <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                                {t("common.edit")}
+                              </Button>
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                aria-label={`${t("common.delete")} ${entry.mediaItem?.title ?? ""}`}
+                                disabled={deletingId === entry.id}
+                                onClick={() => setPendingDeleteEntry(entry)}
+                              >
+                                <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                                {deletingId === entry.id ? t("common.saving") : t("common.delete")}
+                              </Button>
                             </div>
-
-                            {cleanNotes && (
-                              <p className="pt-0.5 text-xs leading-relaxed text-ink-subtle sm:text-sm">
-                                {cleanNotes}
-                              </p>
-                            )}
                           </div>
                         </div>
-
-                        <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`${t("history.detailsBtn")} ${entry.mediaItem?.title ?? ""}`}
-                            onClick={() => setDetailEntry(entry)}
-                          >
-                            <Eye aria-hidden="true" className="h-3.5 w-3.5" />
-                            {t("history.detailsBtn")}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`${t("common.edit")} ${entry.mediaItem?.title ?? ""}`}
-                            onClick={() => openEditDialog(entry)}
-                          >
-                            <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-                            {t("common.edit")}
-                          </Button>
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            aria-label={`${t("common.delete")} ${entry.mediaItem?.title ?? ""}`}
-                            disabled={deletingId === entry.id}
-                            onClick={() => setPendingDeleteEntry(entry)}
-                          >
-                            <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                            {deletingId === entry.id ? t("common.saving") : t("common.delete")}
-                          </Button>
-                        </div>
-                      </div>
+                      </ContextMenu>
                     </li>
                   );
                 })}
