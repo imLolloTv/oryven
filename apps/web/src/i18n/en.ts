@@ -931,6 +931,8 @@ export const en = {
       "Fallback language for new accounts and emails when browser language is unsupported.",
     defaultLocaleSavedToast: "Default instance language updated.",
     defaultLocaleFailedToast: "Failed to update default instance language.",
+    footerCreatedBy: "Created by",
+    footerGithubRepo: "GitHub",
     usersStatusActive: "Active",
     usersStatusSuspended: "Suspended",
     usersSortNewest: "Newest first",

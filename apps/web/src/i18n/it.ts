@@ -943,6 +943,8 @@ export const it: TranslationDictionary = {
       "Lingua di fallback per nuovi account ed email quando la lingua del browser non è supportata.",
     defaultLocaleSavedToast: "Lingua predefinita dell'istanza aggiornata.",
     defaultLocaleFailedToast: "Impossibile aggiornare la lingua predefinita dell'istanza.",
+    footerCreatedBy: "Creato da",
+    footerGithubRepo: "GitHub",
     usersStatusActive: "Attivo",
     usersStatusSuspended: "Sospeso",
     usersSortNewest: "Più recenti",
