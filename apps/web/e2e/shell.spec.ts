@@ -619,6 +619,13 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/auth/sessions" && method === "GET") {
         return route.fulfill({ json: { sessions: [SAMPLE_SESSION] } });
       }
+      if (
+        url.pathname === "/api/v1/community/reviews" ||
+        url.pathname === "/api/v1/moderation/my-actions" ||
+        url.pathname === "/api/v1/moderation/my-reports"
+      ) {
+        return route.fulfill({ json: { items: [] } });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -1301,6 +1308,14 @@ test.describe("Oryven Complete UI/UX Flows", () => {
             attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
           },
         });
+      }
+      if (
+        url.pathname === "/api/v1/community/reviews" ||
+        url.pathname === "/api/v1/moderation/my-actions" ||
+        url.pathname === "/api/v1/moderation/my-reports" ||
+        url.pathname.endsWith("/collaborators")
+      ) {
+        return route.fulfill({ json: { items: [] } });
       }
       return route.fulfill({ status: 404, json: {} });
     });

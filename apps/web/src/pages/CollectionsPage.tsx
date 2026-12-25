@@ -8,6 +8,7 @@ import {
   Dialog,
   EmptyState,
   Input,
+  Select,
   Skeleton,
   Textarea,
   useToast,
@@ -35,6 +36,7 @@ export function CollectionsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [visibility, setVisibility] = useState<"private" | "friends" | "community">("private");
   const [creating, setCreating] = useState(false);
 
   const loadCollections = useCallback(
@@ -78,11 +80,13 @@ export function CollectionsPage() {
       const created = await apiClient.createCollection({
         name: name.trim(),
         description: description.trim() ? description.trim() : null,
+        visibility,
       });
       setName("");
       setDescription("");
+      setVisibility("private");
       setCreateOpen(false);
-      notify(`Created private collection "${created.name}".`, "success");
+      notify(`Created collection "${created.name}".`, "success");
       await loadCollections(true);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
@@ -260,6 +264,24 @@ export function CollectionsPage() {
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t("collections.descriptionPlaceholder")}
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="collection-visibility"
+              className="block text-xs font-medium text-ink-subtle"
+            >
+              Visibility
+            </label>
+            <Select
+              id="collection-visibility"
+              value={visibility}
+              onChange={(e) => setVisibility(e.target.value as "private" | "friends" | "community")}
+            >
+              <option value="private">{t("common.private")}</option>
+              <option value="friends">Friends</option>
+              <option value="community">Community</option>
+            </Select>
           </div>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
