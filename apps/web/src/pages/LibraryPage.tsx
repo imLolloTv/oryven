@@ -105,7 +105,7 @@ function parseStatus(raw: string | null): LibraryStatus | "all" {
 
 export function LibraryPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -279,7 +279,7 @@ export function LibraryPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load your library.");
+        setError(formatApiError(err, t("errors.INTERNAL_ERROR")));
       } finally {
         if (seq === fetchSeqRef.current) {
           setLoading(false);
@@ -297,6 +297,8 @@ export function LibraryPage() {
       yearFilter,
       sort,
       markSessionExpired,
+      formatApiError,
+      t,
     ],
   );
 
@@ -395,7 +397,7 @@ export function LibraryPage() {
       notify(msg, "success");
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Update failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     }
   };
 
@@ -405,7 +407,7 @@ export function LibraryPage() {
       notify(`Removed "${entry.mediaItem?.title ?? "title"}" from library.`, "info");
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Remove failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     }
   };
 
@@ -420,7 +422,7 @@ export function LibraryPage() {
       clearSelection();
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Batch status update failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     } finally {
       setBatchBusy(false);
     }
@@ -440,7 +442,7 @@ export function LibraryPage() {
       setBatchCollectionId("");
       clearSelection();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to add to collection.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     } finally {
       setBatchBusy(false);
     }
@@ -455,7 +457,7 @@ export function LibraryPage() {
       clearSelection();
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Batch removal failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     } finally {
       setBatchBusy(false);
     }

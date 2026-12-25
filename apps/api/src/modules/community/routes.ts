@@ -1675,6 +1675,26 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
 
     if (!created) throw new Error("Failed to create comment");
 
+    if (body.targetType === "review") {
+      const [reviewOwner] = await deps.db
+        .select({ userId: reviews.userId })
+        .from(reviews)
+        .where(eq(reviews.id, body.targetId))
+        .limit(1);
+      if (reviewOwner) {
+        void createUserNotification(deps.db, {
+          userId: reviewOwner.userId,
+          actorId: auth.user.id,
+          type: "review_comment",
+          targetType: "review",
+          targetId: body.targetId,
+          title: `@${auth.user.username} commented on your review`,
+          body: body.body.slice(0, 140),
+          linkPath: "/community",
+        });
+      }
+    }
+
     return c.json(
       {
         id: created.id,
@@ -1796,6 +1816,24 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       targetId: body.targetId,
       reaction: body.reaction,
     });
+    if (body.targetType === "review") {
+      const [reviewOwner] = await deps.db
+        .select({ userId: reviews.userId })
+        .from(reviews)
+        .where(eq(reviews.id, body.targetId))
+        .limit(1);
+      if (reviewOwner) {
+        void createUserNotification(deps.db, {
+          userId: reviewOwner.userId,
+          actorId: auth.user.id,
+          type: "review_reaction",
+          targetType: "review",
+          targetId: body.targetId,
+          title: `@${auth.user.username} reacted to your review`,
+          linkPath: "/community",
+        });
+      }
+    }
     return c.json({ active: true }, 200);
   });
 
