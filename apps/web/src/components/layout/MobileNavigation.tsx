@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { TranslationKey } from "../../i18n/I18nContext.tsx";
 import { useI18n } from "../../i18n/I18nContext.tsx";
+import { NotificationBell } from "./NotificationBell.tsx";
 
 export interface MobileNavItem {
   to: string;
@@ -151,9 +152,9 @@ export function MobileNavigation({
 
   return (
     <>
-      {/* Mobile & PWA Scroll-Triggered Floating Context Pill (Hidden at top, tap to scroll to top) */}
+      {/* Mobile & PWA Top Bar: Scroll-Triggered Context Pill + Notifications Bell */}
       <div
-        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center px-4 lg:hidden"
+        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-center px-4 lg:hidden"
         style={{ paddingTop: "max(0.65rem, env(safe-area-inset-top, 0.65rem))" }}
       >
         <AnimatePresence>
@@ -166,7 +167,7 @@ export function MobileNavigation({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -14, scale: 0.94 }}
               transition={{ duration: 0.28, ease: [0.19, 1, 0.22, 1] }}
-              className="oryven-dock pointer-events-auto inline-flex h-9 max-w-[min(82vw,300px)] cursor-pointer items-center justify-center gap-2 rounded-full px-3.5 text-xs font-semibold tracking-tight text-ink transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="oryven-dock pointer-events-auto inline-flex h-9 max-w-[min(72vw,260px)] cursor-pointer items-center justify-center gap-2 rounded-full px-3.5 text-xs font-semibold tracking-tight text-ink transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <img
                 src="/favicon.svg?v=3"
@@ -179,6 +180,14 @@ export function MobileNavigation({
             </m.button>
           )}
         </AnimatePresence>
+        {user && (
+          <div
+            className="pointer-events-auto fixed right-4 z-30"
+            style={{ top: "max(0.65rem, env(safe-area-inset-top, 0.65rem))" }}
+          >
+            <NotificationBell />
+          </div>
+        )}
       </div>
 
       {/* Mobile & PWA Modern Floating Split Dock (3 core tabs + detached menu orb) */}
