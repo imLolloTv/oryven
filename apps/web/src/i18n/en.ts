@@ -604,30 +604,57 @@ export const en = {
     acceptTermsPrefix: "I agree to the",
     back: "Back to sign in",
     title: "Privacy and terms",
-    privacyTitle: "Privacy notice",
+    subtitle:
+      "How data is handled on this self-hosted Oryven instance and the rules governing its use.",
+    versionBadge: "Version {{version}}",
+    jumpPrivacy: "Privacy Policy",
+    jumpTerms: "Terms of Use",
+    jumpContact: "Operator & Contact",
+    privacyTitle: "Privacy Policy",
     privacyIntro:
-      "Oryven is self-hosted software: the instance operator controls its database and sets its retention practices.",
+      "Oryven is self-hosted software: the operator of this instance controls the database, infrastructure, and retention practices.",
+    privacyDataHeading: "1. Data stored on this instance",
     privacyData:
-      "Accounts, sessions, libraries, activity, and community content stay in the instance database. The operator can access data on the server. Export is available in Settings; contact the operator for access or deletion requests.",
-    privacyThirdParty:
-      "Optional integrations may send requests to their providers. Third-party plugins may process data under permissions approved by the operator. Ask the operator for the provider list and applicable agreements.",
-    privacyTelemetry: "This installation does not send telemetry to Oryven maintainers.",
-    privacyProviders:
-      "Optional providers include TMDB, AniList, GitHub, email and push providers, notification destinations, and independently installed plugins. The instance operator controls which are enabled and is the contact for the instance's actual provider and sub-processor list.",
+      "Your account details (username, display name, optional email, avatar, locale), authentication records (password hash or OIDC identity link, active sessions, personal API keys), personal media tracking (library, watchlist, ratings, notes, watch history, playback progress, collections, goals), and community content (reviews, comments, reactions, follows, privacy settings) are stored in this instance's PostgreSQL database. The instance operator has administrative access to the server and database.",
+    privacyCookiesHeading: "2. Cookies, sessions & security",
+    privacyCookies:
+      "Oryven uses strictly necessary HttpOnly session cookies to keep you signed in and protect state-changing requests against CSRF. Local browser storage is used only for UI preferences such as language and view mode. No advertising trackers, cross-site analytics, or behavioral profiling cookies are used.",
+    privacyTelemetryHeading: "3. Zero telemetry & no AI training",
+    privacyTelemetry:
+      "This installation does not send telemetry, crash reports, or usage analytics to the Oryven maintainers.",
     privacyAi:
-      "Oryven core has no AI training feature and does not send user data to AI providers for training. Plugins and external services may add their own processing and must be reviewed separately.",
+      "Oryven core contains no AI training features and never sends user data to AI providers for model training. Independently installed plugins or external services may introduce their own processing and should be reviewed with the instance operator.",
+    privacyThirdPartyHeading: "4. Optional integrations & plugins",
+    privacyThirdParty:
+      "Optional metadata and notification integrations send requests to external providers only when enabled by the operator. Third-party plugins run under explicit permissions approved by the instance administrator.",
+    privacyProviders:
+      "Optional providers may include TMDB, AniList, GitHub, email/SMTP or push notification services, webhook destinations, and installed plugins. Contact the instance operator for the exact list of active integrations and sub-processors on this server.",
+    privacyRightsHeading: "5. Portability, retention & your rights",
     privacyRights:
-      "Export your library, activity, collections, and goals in Settings. Delete your account from Settings → Account. Contact the instance operator for other privacy requests; audit logs and backups may remain under the operator's retention settings.",
-    termsTitle: "Terms of use",
-    termsIntro: "Oryven is open-source software for independently operated installations.",
+      "You can export a portable JSON backup of your library, watch history, collections, goals, ignores, and playback progress at any time in Settings. You can permanently delete your account from Settings → Account. For access, rectification, or erasure requests—or details on server backups and audit log retention—contact the instance operator.",
+    termsTitle: "Terms of Use",
+    termsIntro:
+      "Oryven is open-source software deployed on independently operated installations. By using this instance, you agree to the terms below and any additional rules published by its operator.",
+    termsScopeHeading: "1. Self-hosted scope & operator responsibility",
+    termsScope:
+      "This instance is operated independently from the Oryven open-source maintainers. The instance operator is solely responsible for user accounts, content moderation, security, backups, legal compliance, and service availability.",
+    termsAccountHeading: "2. Accounts & security",
+    termsAccount:
+      "You are responsible for safeguarding your login credentials, active sessions, and personal API tokens, and for activity performed under your account. Notify the instance operator promptly if you suspect unauthorized access.",
+    termsUseHeading: "3. Acceptable use & community conduct",
     termsUse:
-      "Use the instance lawfully and follow rules published by its operator. The operator is responsible for accounts, moderation, security, backups, and availability.",
+      "Use this instance lawfully and respectfully, following any community guidelines set by the operator. Do not abuse APIs, attempt unauthorized access, or post unlawful, abusive, or infringing content. The operator may moderate content or suspend accounts that violate instance rules.",
+    termsPluginsHeading: "4. Third-party plugins & external services",
+    termsPlugins:
+      "Plugins and external metadata or notification services enabled on this instance are governed by their own licenses and terms. Oryven maintainers are not responsible for third-party plugins or external provider outages.",
+    termsLicenseHeading: "5. Open-source license & warranty disclaimer",
     termsOpenSource:
-      "The core is licensed AGPL-3.0-only; the plugin SDK is Apache-2.0. Plugins and external services may have their own terms. The software is provided without a guarantee of uninterrupted availability.",
+      'Oryven core is licensed under AGPL-3.0-only; the Plugin SDK is licensed under Apache-2.0. The software is provided "as is", without warranties of any kind or guarantees of uninterrupted availability.',
+    operatorTitle: "Instance Operator & Privacy Contact",
     operatorContact:
-      "This installation does not sell subscriptions or send marketing. Contact the instance operator for controller identity, privacy contact, retention, data requests, and instance-specific rules.",
-    controllerLabel: "Instance data controller and privacy contact",
-    controllerMissing: "The instance operator has not configured this information yet.",
+      "This installation does not sell subscriptions or send marketing messages. Reach out to the instance operator for controller identity, privacy requests, retention schedules, or instance-specific rules.",
+    controllerLabel: "Data controller / operator",
+    controllerMissing: "The instance operator has not configured contact details yet.",
   },
   statusError: {
     title: "Something went wrong",

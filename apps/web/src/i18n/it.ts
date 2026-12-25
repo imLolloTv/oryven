@@ -616,31 +616,57 @@ export const it: TranslationDictionary = {
     acceptTermsPrefix: "Accetto le",
     back: "Torna all'accesso",
     title: "Privacy e condizioni d'uso",
+    subtitle:
+      "Come vengono trattati i dati su questa istanza self-hosted di Oryven e le regole che ne disciplinano l'utilizzo.",
+    versionBadge: "Versione {{version}}",
+    jumpPrivacy: "Informativa privacy",
+    jumpTerms: "Condizioni d'uso",
+    jumpContact: "Gestore e contatti",
     privacyTitle: "Informativa privacy",
     privacyIntro:
-      "Oryven è software self-hosted: il gestore dell'istanza controlla il database e determina le proprie regole di conservazione.",
+      "Oryven è software self-hosted: il gestore di questa istanza controlla il database, l'infrastruttura e le politiche di conservazione dei dati.",
+    privacyDataHeading: "1. Dati memorizzati sull'istanza",
     privacyData:
-      "Account, sessioni, librerie, attività e contenuti della community restano nel database dell'istanza. Il gestore può accedere ai dati presenti sul server. L'esportazione è disponibile nelle Impostazioni; per accesso o cancellazione contatta il gestore.",
-    privacyThirdParty:
-      "Le integrazioni opzionali possono inviare richieste ai rispettivi fornitori. Plugin di terze parti possono trattare dati secondo permessi approvati dal gestore. Consulta il gestore per l'elenco dei fornitori e i relativi accordi.",
-    privacyTelemetry: "Questa installazione non invia telemetria ai maintainer di Oryven.",
-    privacyProviders:
-      "I fornitori opzionali includono TMDB, AniList, GitHub, servizi email e push, destinazioni notifiche e plugin installati separatamente. Il gestore decide quali abilitare ed è il contatto per l'elenco effettivo di fornitori e sub-responsabili dell'istanza.",
+      "I dati dell'account (nome utente, nome visualizzato, email facoltativa, avatar, lingua), le credenziali e sessioni (hash della password o collegamento OIDC, sessioni attive, API key personali), il tracciamento personale (libreria, watchlist, valutazioni, note, cronologia visioni, progresso di riproduzione, collezioni, obiettivi) e i contenuti community (recensioni, commenti, reazioni, follow, impostazioni privacy) risiedono nel database PostgreSQL di questa istanza. Il gestore dell'istanza ha accesso amministrativo al server e al database.",
+    privacyCookiesHeading: "2. Cookie, sessioni e sicurezza",
+    privacyCookies:
+      "Oryven utilizza esclusivamente cookie di sessione HttpOnly strettamente necessari per mantenere l'accesso attivo e proteggere le richieste da CSRF. Lo storage locale del browser salva solo preferenze dell'interfaccia come lingua e modalità di visualizzazione. Non vengono usati tracker pubblicitari, analytics di terze parti o cookie di profilazione.",
+    privacyTelemetryHeading: "3. Zero telemetria e nessun addestramento AI",
+    privacyTelemetry:
+      "Questa installazione non invia telemetria, report di crash né statistiche d'uso ai maintainer di Oryven.",
     privacyAi:
-      "Il core Oryven non include funzioni di training AI e non invia dati degli utenti a fornitori AI per addestrare modelli. Plugin e servizi esterni possono aggiungere trattamenti propri e vanno verificati separatamente.",
+      "Il core di Oryven non include funzioni di training AI e non invia mai dati degli utenti a fornitori AI per l'addestramento di modelli. Plugin o servizi esterni installati separatamente possono introdurre trattamenti propri e vanno verificati con il gestore.",
+    privacyThirdPartyHeading: "4. Integrazioni opzionali e plugin",
+    privacyThirdParty:
+      "Le integrazioni opzionali di metadati e notifiche inviano richieste a servizi esterni solo se abilitate dal gestore. I plugin di terze parti operano secondo i permessi approvati esplicitamente dall'amministratore dell'istanza.",
+    privacyProviders:
+      "I fornitori opzionali possono includere TMDB, AniList, GitHub, servizi email/SMTP o notifiche push, webhook e plugin installati. Contatta il gestore dell'istanza per l'elenco esatto delle integrazioni attive e dei sub-responsabili su questo server.",
+    privacyRightsHeading: "5. Portabilità, conservazione e diritti dell'utente",
     privacyRights:
-      "Esporta libreria, attività, collezioni e obiettivi dalle Impostazioni. Elimina l'account da Impostazioni → Account. Per altre richieste privacy contatta il gestore; log e backup possono restare secondo i tempi di conservazione configurati.",
+      "Puoi esportare in qualsiasi momento un backup JSON portabile di libreria, cronologia visioni, collezioni, obiettivi, episodi ignorati e progresso di riproduzione dalle Impostazioni. Puoi eliminare definitivamente l'account da Impostazioni → Account. Per richieste di accesso, rettifica, cancellazione o dettagli su backup e log di audit, contatta il gestore dell'istanza.",
     termsTitle: "Condizioni d'uso",
     termsIntro:
-      "Oryven è un'applicazione open source distribuita per installazioni gestite autonomamente.",
+      "Oryven è software open source distribuito per installazioni gestite in autonomia. Utilizzando questa istanza accetti le condizioni seguenti ed eventuali regole aggiuntive pubblicate dal gestore.",
+    termsScopeHeading: "1. Ambito self-hosted e responsabilità del gestore",
+    termsScope:
+      "Questa istanza è gestita in modo indipendente dai maintainer open source di Oryven. Il gestore dell'istanza è l'unico responsabile di account, moderazione dei contenuti, sicurezza, backup, conformità normativa e continuità del servizio.",
+    termsAccountHeading: "2. Account e sicurezza",
+    termsAccount:
+      "Sei responsabile della custodia delle tue credenziali di accesso, delle sessioni attive e dei token API personali, nonché delle attività svolte tramite il tuo account. Avvisa tempestivamente il gestore se sospetti un accesso non autorizzato.",
+    termsUseHeading: "3. Uso consentito e comportamento nella community",
     termsUse:
-      "Usa l'istanza nel rispetto della legge e delle regole pubblicate dal suo gestore. Il gestore è responsabile di account, moderazione, sicurezza, backup e disponibilità.",
+      "Utilizza l'istanza in modo lecito e rispettoso, attenendoti alle regole della community stabilite dal gestore. È vietato abusare delle API, tentare accessi non autorizzati o pubblicare contenuti illeciti, offensivi o lesivi di diritti altrui. Il gestore può moderare contenuti o sospendere account in caso di violazioni.",
+    termsPluginsHeading: "4. Plugin di terze parti e servizi esterni",
+    termsPlugins:
+      "I plugin e i servizi esterni di metadati o notifiche abilitati sull'istanza sono soggetti alle rispettive licenze e condizioni. I maintainer di Oryven non rispondono di plugin di terze parti o disservizi di provider esterni.",
+    termsLicenseHeading: "5. Licenza open source ed esclusione di garanzie",
     termsOpenSource:
-      "Il core è distribuito con licenza AGPL-3.0-only; il plugin SDK con Apache-2.0. Plugin e servizi esterni possono avere condizioni proprie. Il software è fornito senza garanzia di disponibilità ininterrotta.",
+      'Il core di Oryven è distribuito con licenza AGPL-3.0-only; il Plugin SDK con licenza Apache-2.0. Il software è fornito "così com\'è", senza garanzie di alcun tipo né impegni di disponibilità ininterrotta.',
+    operatorTitle: "Gestore dell'istanza e contatto privacy",
     operatorContact:
-      "Questa installazione non vende abbonamenti e non invia marketing. Per identità del titolare, contatto, conservazione, richieste dati e regole specifiche, rivolgiti al gestore dell'istanza.",
-    controllerLabel: "Titolare del trattamento e contatto privacy dell'istanza",
-    controllerMissing: "Il gestore dell'istanza non ha ancora configurato questi dati.",
+      "Questa installazione non vende abbonamenti e non invia comunicazioni promozionali. Rivolgiti al gestore dell'istanza per identità del titolare, richieste privacy, tempi di conservazione o regole specifiche dell'istanza.",
+    controllerLabel: "Titolare del trattamento / gestore",
+    controllerMissing: "Il gestore dell'istanza non ha ancora configurato i recapiti di contatto.",
   },
   statusError: {
     title: "Qualcosa è andato storto",
