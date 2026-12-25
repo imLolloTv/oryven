@@ -266,7 +266,13 @@ export function AdminLogsSection() {
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant={severityBadgeVariant(entry.severity)}>
-                            {entry.severity.toUpperCase()}
+                            {entry.severity === "info"
+                              ? t("admin.logsSeverityInfo")
+                              : entry.severity === "warn"
+                                ? t("admin.logsSeverityWarn")
+                                : entry.severity === "error"
+                                  ? t("admin.logsSeverityError")
+                                  : t("admin.logsSeverityCritical")}
                           </Badge>
                           <Badge variant={entry.logType === "system" ? "accent" : "neutral"}>
                             {entry.logType === "system" ? (
@@ -274,7 +280,11 @@ export function AdminLogsSection() {
                             ) : (
                               <ShieldAlert className="h-3 w-3" />
                             )}
-                            {entry.logType}
+                            {entry.logType === "system"
+                              ? t("admin.logsTypeSystem")
+                              : entry.logType === "audit"
+                                ? t("admin.logsTypeAudit")
+                                : entry.logType}
                           </Badge>
                           <code className="rounded bg-surface px-1.5 py-0.5 text-[11px] font-medium text-ink">
                             {entry.action}
@@ -331,7 +341,14 @@ export function AdminLogsSection() {
           )}
 
           {totalPages > 1 && (
-            <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              previousLabel={t("common.previous")}
+              nextLabel={t("common.next")}
+              ariaLabel={t("common.paginationAria")}
+              onPageChange={setPage}
+            />
           )}
         </CardContent>
       </Card>

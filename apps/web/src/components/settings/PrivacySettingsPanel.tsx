@@ -418,12 +418,35 @@ export function PrivacySettingsPanel() {
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-elevated/50 px-3 py-2 text-xs"
                 >
                   <div>
-                    <span className="font-medium text-ink">{act.actionType}</span>
+                    <span className="font-medium text-ink">
+                      {act.actionType === "dismiss"
+                        ? t("admin.modActionDismiss")
+                        : act.actionType === "hide_content"
+                          ? t("admin.modActionHide")
+                          : act.actionType === "restore_content"
+                            ? t("admin.modActionRestore")
+                            : act.actionType === "warn_user"
+                              ? t("admin.modActionWarn")
+                              : act.actionType === "suspend_user"
+                                ? t("admin.modActionSuspend")
+                                : act.actionType === "unsuspend_user"
+                                  ? t("admin.modActionUnsuspend")
+                                  : act.actionType.replace("_", " ")}
+                    </span>
                     <span className="text-ink-muted"> · {act.reason}</span>
                   </div>
                   {act.appeal ? (
                     <Badge variant="neutral">
-                      {t("privacy.appealStatusBadge", { status: act.appeal.status })}
+                      {t("privacy.appealStatusBadge", {
+                        status:
+                          act.appeal.status === "open"
+                            ? t("admin.modAppealStatusOpen")
+                            : act.appeal.status === "upheld"
+                              ? t("admin.modAppealStatusUpheld")
+                              : act.appeal.status === "overturned"
+                                ? t("admin.modAppealStatusOverturned")
+                                : act.appeal.status,
+                      })}
                     </Badge>
                   ) : (
                     <Button
@@ -451,13 +474,31 @@ export function PrivacySettingsPanel() {
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-elevated/40 px-3 py-2 text-xs"
                 >
                   <div>
-                    <span className="font-medium text-ink">{rep.targetType}</span>
+                    <span className="font-medium text-ink">
+                      {rep.targetType === "user"
+                        ? t("admin.modTargetUser")
+                        : rep.targetType === "review"
+                          ? t("admin.modTargetReview")
+                          : rep.targetType === "comment"
+                            ? t("admin.modTargetComment")
+                            : rep.targetType === "collection"
+                              ? t("admin.modTargetCollection")
+                              : rep.targetType}
+                    </span>
                     <span className="text-ink-muted"> · {rep.reason}</span>
                     {rep.resolutionNotes && (
                       <span className="text-ink-secondary"> — {rep.resolutionNotes}</span>
                     )}
                   </div>
-                  <Badge variant="neutral">{rep.status}</Badge>
+                  <Badge variant="neutral">
+                    {rep.status === "open"
+                      ? t("admin.modStatusOpen")
+                      : rep.status === "resolved"
+                        ? t("admin.modStatusResolved")
+                        : rep.status === "dismissed"
+                          ? t("admin.modStatusDismissed")
+                          : rep.status}
+                  </Badge>
                 </div>
               ))}
             </div>

@@ -1194,6 +1194,7 @@ export function AdminPluginsSection() {
         }
         description={t("admin.pluginsUninstallDesc")}
         confirmLabel={t("admin.pluginsUninstallBtn")}
+        cancelLabel={t("common.cancel")}
       />
     </div>
   );

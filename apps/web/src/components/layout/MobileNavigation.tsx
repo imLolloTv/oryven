@@ -301,9 +301,13 @@ export function MobileNavigation({
               <div className="mb-4 flex items-center justify-between gap-2">
                 {user ? (
                   <Link
-                    to="/profile"
+                    to={`/u/${encodeURIComponent(user.username)}`}
                     onClick={() => setMoreSheetOpen(false)}
-                    aria-current={location.pathname.startsWith("/profile") ? "page" : undefined}
+                    aria-current={
+                      location.pathname === `/u/${encodeURIComponent(user.username)}`
+                        ? "page"
+                        : undefined
+                    }
                     className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-full border border-ink/[0.08] bg-surface/80 py-1.5 pr-3 pl-1.5 transition-colors hover:border-ink/[0.18]"
                   >
                     <Avatar

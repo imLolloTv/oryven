@@ -169,7 +169,15 @@ export function AdminUsersSection() {
     try {
       const updated = await apiClient.updateAdminRegistrationSettings({ registrationMode: mode });
       setRegMode(updated.registrationMode);
-      notify(t("admin.usersPolicyUpdatedToast", { mode: updated.registrationMode }), "success");
+      const modeLabel =
+        updated.registrationMode === "open"
+          ? t("admin.regModeOpen")
+          : updated.registrationMode === "invite_only"
+            ? t("admin.regModeInviteOnly")
+            : updated.registrationMode === "approval_required"
+              ? t("admin.regModeApprovalRequired")
+              : updated.registrationMode;
+      notify(t("admin.usersPolicyUpdatedToast", { mode: modeLabel }), "success");
     } catch (err) {
       notify(err instanceof Error ? err.message : t("admin.usersPolicyUpdateFailed"), "error");
     } finally {
@@ -496,7 +504,14 @@ export function AdminUsersSection() {
           )}
 
           {totalPages > 1 && (
-            <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              previousLabel={t("common.previous")}
+              nextLabel={t("common.next")}
+              ariaLabel={t("common.paginationAria")}
+              onPageChange={setPage}
+            />
           )}
         </CardContent>
       </Card>

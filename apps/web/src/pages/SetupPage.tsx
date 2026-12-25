@@ -115,7 +115,11 @@ export function SetupPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Badge variant="accent">
                 <ShieldCheck className="h-3 w-3" />
-                {bootstrapStatus?.status ?? t("setup.checkingState")}
+                {bootstrapStatus?.status === "UNINITIALIZED"
+                  ? t("setup.statusUninitialized")
+                  : bootstrapStatus?.status === "INITIALIZED"
+                    ? t("setup.statusInitialized")
+                    : (bootstrapStatus?.status ?? t("setup.checkingState"))}
               </Badge>
               <Badge variant={oidcConfigured ? "success" : "neutral"}>
                 {oidcConfigured ? t("setup.oidcAndLocalReady") : t("setup.localPasswordSetup")}

@@ -1260,6 +1260,9 @@ export function LibraryPage() {
         <Pagination
           page={data.pagination.page}
           totalPages={data.pagination.totalPages}
+          previousLabel={t("common.previous")}
+          nextLabel={t("common.next")}
+          ariaLabel={t("common.paginationAria")}
           onPageChange={setPage}
         />
       )}

@@ -79,7 +79,6 @@ export function MediaCard({
       onClick={onClick}
       className={cn(
         "group flex flex-col rounded-xl transition-transform duration-200 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
-        !priority && "media-card-cv",
         className,
       )}
     >

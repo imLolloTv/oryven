@@ -619,41 +619,188 @@ export function SettingsPage() {
               </CardHeader>
 
               <CardContent>
-                <form onSubmit={(e) => void handleSaveProfile(e)} className="space-y-5">
-                  <UsernameField
-                    id="settings-username"
-                    value={username}
-                    currentUsername={user?.username}
-                    onChange={(next) => {
-                      setUsername(next);
-                      setProfileSaved(false);
-                    }}
-                    onValidityChange={setUsernameValid}
-                    disabled={savingProfile}
-                  />
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="profile-display-name"
-                        className="block text-xs font-medium text-ink-subtle"
-                      >
-                        {t("settings.displayNameLabel")}
-                      </label>
-                      <Input
-                        id="profile-display-name"
-                        type="text"
-                        maxLength={128}
-                        value={displayName}
+                <form onSubmit={(e) => void handleSaveProfile(e)} className="space-y-6">
+                  {/* Profile Picture & Identity Summary */}
+                  <div className="space-y-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center gap-4">
+                        <Avatar
+                          src={avatarUrl || undefined}
+                          name={displayName || user?.username || "User"}
+                          size="xl"
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="text-sm font-semibold text-ink">
+                            {t("settings.avatarSectionTitle")}
+                          </div>
+                          <p className="text-xs text-ink-muted">
+                            {t("settings.avatarSectionHint")}
+                          </p>
+                        </div>
+                      </div>
+                      <input
+                        ref={avatarFileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        className="sr-only"
+                        disabled={uploadingAvatar}
                         onChange={(e) => {
-                          setDisplayName(e.target.value);
-                          setProfileSaved(false);
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          setPendingAvatarFile(file);
                         }}
-                        placeholder={t("onboarding.displayNamePlaceholder")}
                       />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={uploadingAvatar}
+                          onClick={() => avatarFileInputRef.current?.click()}
+                        >
+                          {uploadingAvatar ? t("common.saving") : t("settings.avatarUploadBtn")}
+                        </Button>
+                        {avatarUrl && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={uploadingAvatar}
+                            onClick={async () => {
+                              setUploadingAvatar(true);
+                              try {
+                                await fetch("/api/v1/users/me/avatar", {
+                                  method: "DELETE",
+                                  credentials: "include",
+                                });
+                                setAvatarUrl("");
+                                if (user) {
+                                  setUserProfile({ ...user, avatarUrl: null });
+                                }
+                                notify(t("settings.avatarRemovedToast"), "info");
+                              } finally {
+                                setUploadingAvatar(false);
+                              }
+                            }}
+                          >
+                            {t("common.remove")}
+                          </Button>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="space-y-1.5">
+                    {!isUploadedAvatar && (
+                      <div className="space-y-1.5 border-t border-ink/[0.08] pt-3">
+                        <label
+                          htmlFor="profile-avatar-url"
+                          className="block text-xs font-medium text-ink-subtle"
+                        >
+                          {t("settings.avatarUrlLabel")}
+                        </label>
+                        <Input
+                          id="profile-avatar-url"
+                          type="url"
+                          maxLength={2048}
+                          value={avatarUrl}
+                          onChange={(e) => {
+                            setAvatarUrl(e.target.value);
+                            setProfileSaved(false);
+                          }}
+                          placeholder="https://…"
+                        />
+                      </div>
+                    )}
+
+                    <AvatarCropDialog
+                      open={pendingAvatarFile !== null}
+                      file={pendingAvatarFile}
+                      uploading={uploadingAvatar}
+                      onClose={() => setPendingAvatarFile(null)}
+                      onConfirm={async (croppedBlob) => {
+                        setUploadingAvatar(true);
+                        try {
+                          const fd = new FormData();
+                          const ext = croppedBlob.type === "image/png" ? "png" : "webp";
+                          fd.append("file", croppedBlob, `avatar.${ext}`);
+                          const res = await fetch("/api/v1/users/me/avatar", {
+                            method: "POST",
+                            credentials: "include",
+                            body: fd,
+                          });
+                          if (!res.ok) {
+                            const errBody = (await res.json().catch(() => null)) as {
+                              error?: { message?: string };
+                            } | null;
+                            throw new Error(
+                              errBody?.error?.message ?? t("settings.avatarUploadFailed"),
+                            );
+                          }
+                          const data = (await res.json()) as { avatarUrl: string };
+                          setAvatarUrl(data.avatarUrl);
+                          if (user) {
+                            setUserProfile({ ...user, avatarUrl: data.avatarUrl });
+                          }
+                          setPendingAvatarFile(null);
+                          notify(t("settings.avatarUpdatedToast"), "success");
+                        } catch (err) {
+                          notify(
+                            err instanceof Error ? err.message : t("settings.avatarUploadFailed"),
+                            "error",
+                          );
+                        } finally {
+                          setUploadingAvatar(false);
+                        }
+                      }}
+                    />
+                  </div>
+
+                  {/* Public Identity Section */}
+                  <div className="space-y-4">
+                    <h3 className="text-xs font-semibold tracking-wider text-ink-muted uppercase">
+                      {t("settings.identitySectionTitle")}
+                    </h3>
+                    <div className="grid items-start gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="profile-display-name"
+                          className="block text-xs font-medium text-ink-subtle"
+                        >
+                          {t("settings.displayNameLabel")}
+                        </label>
+                        <Input
+                          id="profile-display-name"
+                          type="text"
+                          maxLength={128}
+                          value={displayName}
+                          onChange={(e) => {
+                            setDisplayName(e.target.value);
+                            setProfileSaved(false);
+                          }}
+                          placeholder={t("onboarding.displayNamePlaceholder")}
+                        />
+                      </div>
+
+                      <UsernameField
+                        id="settings-username"
+                        value={username}
+                        currentUsername={user?.username}
+                        onChange={(next) => {
+                          setUsername(next);
+                          setProfileSaved(false);
+                        }}
+                        onValidityChange={setUsernameValid}
+                        disabled={savingProfile}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Email & Recovery Section */}
+                  <div className="space-y-3 border-t border-ink/[0.08] pt-5">
+                    <h3 className="text-xs font-semibold tracking-wider text-ink-muted uppercase">
+                      {t("settings.contactSectionTitle")}
+                    </h3>
+                    <div className="max-w-lg space-y-1.5">
                       <label
                         htmlFor="profile-email"
                         className="block text-xs font-medium text-ink-subtle"
@@ -708,128 +855,6 @@ export function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    {!isUploadedAvatar && (
-                      <>
-                        <label
-                          htmlFor="profile-avatar-url"
-                          className="block text-xs font-medium text-ink-subtle"
-                        >
-                          {t("settings.avatarUrlLabel")}
-                        </label>
-                        <Input
-                          id="profile-avatar-url"
-                          type="url"
-                          maxLength={2048}
-                          value={avatarUrl}
-                          onChange={(e) => {
-                            setAvatarUrl(e.target.value);
-                            setProfileSaved(false);
-                          }}
-                          placeholder="https://…"
-                        />
-                      </>
-                    )}
-                    <div className="flex flex-wrap items-center gap-3 pt-1.5">
-                      <Avatar
-                        src={avatarUrl || undefined}
-                        name={displayName || user?.username || "User"}
-                        size="lg"
-                      />
-                      <input
-                        ref={avatarFileInputRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
-                        className="sr-only"
-                        disabled={uploadingAvatar}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = "";
-                          if (!file) return;
-                          setPendingAvatarFile(file);
-                        }}
-                      />
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          disabled={uploadingAvatar}
-                          onClick={() => avatarFileInputRef.current?.click()}
-                        >
-                          {uploadingAvatar ? t("common.saving") : t("settings.avatarUploadBtn")}
-                        </Button>
-                        {avatarUrl && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={uploadingAvatar}
-                            onClick={async () => {
-                              setUploadingAvatar(true);
-                              try {
-                                await fetch("/api/v1/users/me/avatar", {
-                                  method: "DELETE",
-                                  credentials: "include",
-                                });
-                                setAvatarUrl("");
-                                if (user) {
-                                  setUserProfile({ ...user, avatarUrl: null });
-                                }
-                                notify(t("settings.avatarRemovedToast"), "info");
-                              } finally {
-                                setUploadingAvatar(false);
-                              }
-                            }}
-                          >
-                            {t("common.remove")}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                    <AvatarCropDialog
-                      open={pendingAvatarFile !== null}
-                      file={pendingAvatarFile}
-                      uploading={uploadingAvatar}
-                      onClose={() => setPendingAvatarFile(null)}
-                      onConfirm={async (croppedBlob) => {
-                        setUploadingAvatar(true);
-                        try {
-                          const fd = new FormData();
-                          const ext = croppedBlob.type === "image/png" ? "png" : "webp";
-                          fd.append("file", croppedBlob, `avatar.${ext}`);
-                          const res = await fetch("/api/v1/users/me/avatar", {
-                            method: "POST",
-                            credentials: "include",
-                            body: fd,
-                          });
-                          if (!res.ok) {
-                            const errBody = (await res.json().catch(() => null)) as {
-                              error?: { message?: string };
-                            } | null;
-                            throw new Error(
-                              errBody?.error?.message ?? t("settings.avatarUploadFailed"),
-                            );
-                          }
-                          const data = (await res.json()) as { avatarUrl: string };
-                          setAvatarUrl(data.avatarUrl);
-                          if (user) {
-                            setUserProfile({ ...user, avatarUrl: data.avatarUrl });
-                          }
-                          setPendingAvatarFile(null);
-                          notify(t("settings.avatarUpdatedToast"), "success");
-                        } catch (err) {
-                          notify(
-                            err instanceof Error ? err.message : t("settings.avatarUploadFailed"),
-                            "error",
-                          );
-                        } finally {
-                          setUploadingAvatar(false);
-                        }
-                      }}
-                    />
-                  </div>
-
                   {profileError && (
                     <div
                       role="alert"
@@ -840,16 +865,18 @@ export function SettingsPage() {
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink/[0.08] pt-4">
+                    <div>
+                      {profileSaved && (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
+                          <Check className="h-3.5 w-3.5" />
+                          {t("settings.saved")}
+                        </span>
+                      )}
+                    </div>
                     <Button type="submit" disabled={savingProfile || !usernameValid}>
                       {savingProfile ? t("common.saving") : t("settings.saveProfile")}
                     </Button>
-                    {profileSaved && (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
-                        <Check className="h-3.5 w-3.5" />
-                        {t("settings.saved")}
-                      </span>
-                    )}
                   </div>
                 </form>
               </CardContent>
@@ -1424,6 +1451,7 @@ export function SettingsPage() {
         title={t("settings.revokeAllConfirmTitle")}
         description={t("settings.revokeAllConfirmDesc")}
         confirmLabel={t("settings.revokeAllSessions")}
+        cancelLabel={t("common.cancel")}
         busy={loggingOutAll}
       />
 
@@ -1443,6 +1471,7 @@ export function SettingsPage() {
         }
         description={t("settings.revokeKeyConfirmDesc")}
         confirmLabel={t("settings.revokeKeyConfirmBtn")}
+        cancelLabel={t("common.cancel")}
       />
       <ConfirmDialog
         open={deleteAccountOpen}
@@ -1451,6 +1480,7 @@ export function SettingsPage() {
         title={t("settings.deleteAccountConfirmTitle")}
         description={t("settings.deleteAccountConfirmDesc")}
         confirmLabel={t("settings.deleteAccountBtn")}
+        cancelLabel={t("common.cancel")}
         busy={deletingAccount}
       />
     </div>

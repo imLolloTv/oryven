@@ -73,6 +73,7 @@ import {
   formatReleaseYear,
   LIBRARY_STATUS_BADGE,
   LIBRARY_STATUS_I18N_KEY,
+  TMDB_STATUS_I18N_KEY,
 } from "../lib/media.ts";
 import {
   batchAffectsMediaItem,
@@ -883,7 +884,10 @@ export function TvShowDetailPage() {
     );
   }
   if (epRuntime) metaItems.push(t("detail.epRuntimeMeta", { minutes: epRuntime }));
-  if (showStatus) metaItems.push(showStatus);
+  if (showStatus) {
+    const statusKey = TMDB_STATUS_I18N_KEY[showStatus.trim().toLowerCase()];
+    metaItems.push(statusKey ? t(statusKey) : showStatus);
+  }
 
   const activeSeason =
     detail && selectedSeasonNumber !== null ? seasonCache[selectedSeasonNumber] : undefined;
