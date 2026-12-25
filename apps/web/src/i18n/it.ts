@@ -863,7 +863,7 @@ export const it: TranslationDictionary = {
     updatesSavedToast: "Impostazioni aggiornamenti salvate",
     updatesChangelogTitle: "Cronologia changelog",
     updatesPrereleaseBadge: "Anteprima",
-    updatesBreakingShortBadge: "Incompatibile",
+    updatesBreakingShortBadge: "Breaking",
     updatesNoNotes: "Nessuna nota di rilascio disponibile.",
     creatingInvite: "Creazione…",
     inviteCreatedToast: "Link di invito creato.",
