@@ -1,3 +1,5 @@
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Logger } from "@oryven/config";
 import {
@@ -64,6 +66,138 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   app.use("/api/v1/admin/oidc/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites/*", deps.requireAuth, requireRole("ADMIN"));
+
+  const avatarsDir = resolve(process.env.DATA_DIR ?? "/var/lib/oryven", "avatars");
+  const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MiB
+  const AVATAR_MIME_BY_EXT: Record<string, string> = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    webp: "image/webp",
+    gif: "image/gif",
+  };
+
+  function detectAvatarExtension(bytes: Uint8Array): "png" | "jpg" | "webp" | "gif" | null {
+    if (bytes.length < 12) return null;
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+      return "png";
+    }
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+      return "jpg";
+    }
+    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+      return "gif";
+    }
+    if (
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    ) {
+      return "webp";
+    }
+    return null;
+  }
+
+  app.post("/api/v1/users/me/avatar", async (c) => {
+    const auth = getAuthContext(c);
+    const formData = await c.req.formData().catch(() => null);
+    const fileEntry = formData?.get("file");
+    if (!fileEntry || typeof fileEntry === "string") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Missing image file field 'file'",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+    if (fileEntry.size === 0 || fileEntry.size > MAX_AVATAR_BYTES) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Avatar image must be between 1 byte and 2 MiB",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+    const bytes = new Uint8Array(await fileEntry.arrayBuffer());
+    const ext = detectAvatarExtension(bytes);
+    if (!ext) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Unsupported image format. Please upload a PNG, JPEG, WebP, or GIF image.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    await mkdir(avatarsDir, { recursive: true });
+    for (const candidateExt of Object.keys(AVATAR_MIME_BY_EXT)) {
+      if (candidateExt !== ext) {
+        await rm(resolve(avatarsDir, `${auth.user.id}.${candidateExt}`), { force: true }).catch(
+          () => {},
+        );
+      }
+    }
+    await writeFile(resolve(avatarsDir, `${auth.user.id}.${ext}`), bytes);
+
+    const avatarUrl = `/api/v1/users/${encodeURIComponent(auth.user.id)}/avatar?v=${Date.now()}`;
+    await withSystemBypassRls(deps.db, (tx) =>
+      tx.update(users).set({ avatarUrl, updatedAt: new Date() }).where(eq(users.id, auth.user.id)),
+    );
+
+    return c.json({ avatarUrl }, 200);
+  });
+
+  app.delete("/api/v1/users/me/avatar", async (c) => {
+    const auth = getAuthContext(c);
+    for (const candidateExt of Object.keys(AVATAR_MIME_BY_EXT)) {
+      await rm(resolve(avatarsDir, `${auth.user.id}.${candidateExt}`), { force: true }).catch(
+        () => {},
+      );
+    }
+    await withSystemBypassRls(deps.db, (tx) =>
+      tx
+        .update(users)
+        .set({ avatarUrl: null, updatedAt: new Date() })
+        .where(eq(users.id, auth.user.id)),
+    );
+    return c.body(null, 204);
+  });
+
+  app.get("/api/v1/users/:userId/avatar", async (c) => {
+    const userId = c.req.param("userId");
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) {
+      return c.body(null, 404);
+    }
+    for (const [ext, mime] of Object.entries(AVATAR_MIME_BY_EXT)) {
+      try {
+        const data = await readFile(resolve(avatarsDir, `${userId}.${ext}`));
+        return c.body(data, 200, {
+          "content-type": mime,
+          "cache-control": "public, max-age=3600",
+          "x-content-type-options": "nosniff",
+        });
+      } catch {
+        // try next extension
+      }
+    }
+    return c.body(null, 404);
+  });
 
   app.delete("/api/v1/users/me", async (c) => {
     const auth = getAuthContext(c);

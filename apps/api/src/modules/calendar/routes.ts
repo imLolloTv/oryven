@@ -17,6 +17,12 @@ import { and, desc, eq, gt, gte, inArray, lte } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
+import {
+  loadEpisodeLocalizationMap,
+  loadMediaLocalizationMap,
+  normalizeLocaleCode,
+  resolveRequestLocale,
+} from "../movies/localization.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
 import { TvService } from "../tv/service.ts";
 
@@ -40,6 +46,7 @@ export async function loadCalendarItems(
   from: string,
   to: string,
   tmdb?: TmdbAdapterClient,
+  locale?: string,
 ): Promise<CalendarReleaseItem[]> {
   const libraryRows = await withUserContext(db, userId, async (tx) =>
     tx
@@ -178,6 +185,35 @@ export async function loadCalendarItems(
     }
   }
 
+  const normalizedLocale = normalizeLocaleCode(locale);
+  if (normalizedLocale !== "en" && items.length > 0) {
+    const mediaIds = Array.from(new Set(items.map((item) => item.mediaItemId)));
+    const epIds = items.filter((item) => item.id.startsWith("ep:")).map((item) => item.id.slice(3));
+
+    const [mediaLocMap, epLocMap] = await Promise.all([
+      loadMediaLocalizationMap(db, mediaIds, normalizedLocale),
+      epIds.length > 0
+        ? loadEpisodeLocalizationMap(db, epIds, normalizedLocale)
+        : Promise.resolve(new Map<string, { name: string | null; overview: string | null }>()),
+    ]);
+
+    for (const item of items) {
+      const mLoc = mediaLocMap.get(item.mediaItemId);
+      if (mLoc?.title) {
+        item.title = mLoc.title;
+      }
+      if (mLoc?.posterUrl) {
+        item.posterUrl = mLoc.posterUrl;
+      }
+      if (item.id.startsWith("ep:")) {
+        const eLoc = epLocMap.get(item.id.slice(3));
+        if (eLoc?.name) {
+          item.episodeTitle = eLoc.name;
+        }
+      }
+    }
+  }
+
   items.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
   return items;
 }
@@ -219,7 +255,14 @@ export function registerCalendarRoutes(app: OpenAPIHono<AppEnv>, deps: CalendarR
     const from = query.from ?? isoDate(defaultFrom);
     const to = query.to ?? isoDate(defaultTo);
 
-    const items = await loadCalendarItems(deps.db, auth.user.id, from, to, deps.tmdb);
+    const items = await loadCalendarItems(
+      deps.db,
+      auth.user.id,
+      from,
+      to,
+      deps.tmdb,
+      resolveRequestLocale(c),
+    );
 
     return c.json({ from, to, items }, 200);
   });
