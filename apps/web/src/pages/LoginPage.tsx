@@ -255,7 +255,7 @@ export function LoginPage() {
       setResetEmail("");
       setMode("signin");
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : t("auth.resetRequestFailed"));
+      setFormError(formatApiError(err, t("auth.resetRequestFailed")));
     } finally {
       setSubmitting(false);
     }
@@ -293,7 +293,7 @@ export function LoginPage() {
       setMode("signin");
       navigate("/login", { replace: true });
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : t("auth.resetConfirmFailed"));
+      setFormError(formatApiError(err, t("auth.resetConfirmFailed")));
     } finally {
       setSubmitting(false);
     }
@@ -310,7 +310,7 @@ export function LoginPage() {
       setMagicEmail("");
       setMode("signin");
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : t("auth.magicLinkRequestFailed"));
+      setFormError(formatApiError(err, t("auth.magicLinkRequestFailed")));
     } finally {
       setSubmitting(false);
     }

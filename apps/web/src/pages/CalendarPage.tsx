@@ -71,7 +71,7 @@ function formatDayHeading(iso: string, locale: string, todayLabel: string): stri
 
 export function CalendarPage() {
   const { markSessionExpired } = useAuth();
-  const { t, locale, formatNumber } = useI18n();
+  const { t, locale, formatNumber, formatPlural } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const now = useMemo(() => new Date(), []);
 
@@ -261,7 +261,10 @@ export function CalendarPage() {
 
         <div className="flex items-center gap-2">
           <Badge variant="neutral">
-            {formatNumber(items.length)} {t("calendar.releasesTab").toLowerCase()}
+            {formatPlural(items.length, {
+              one: t("calendar.releaseCountOne"),
+              other: t("calendar.releaseCountOther", { count: formatNumber(items.length) }),
+            })}
           </Badge>
           <Button size="sm" variant="secondary" onClick={resetToday}>
             {t("calendar.today")}

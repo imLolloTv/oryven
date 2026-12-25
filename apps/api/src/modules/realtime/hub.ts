@@ -110,7 +110,10 @@ export class RealtimeHub {
       payload: input.payload ?? {},
     };
 
-    const isAdminOnly = input.adminOnly === true || input.type === "system.update.available";
+    const isAdminOnly =
+      input.adminOnly === true ||
+      input.type === "system.update.available" ||
+      input.type === "plugin.updated";
 
     if (input.type !== "system.ping") {
       this.replayBuffer.push({ event, adminOnly: isAdminOnly });
@@ -130,7 +133,7 @@ export class RealtimeHub {
       }
     } else {
       for (const [clientId, client] of this.clients.entries()) {
-        if (input.adminOnly && client.role !== "ADMIN" && client.role !== "OWNER") {
+        if (isAdminOnly && client.role !== "ADMIN" && client.role !== "OWNER") {
           continue;
         }
         this.safeSend(clientId, serialized);

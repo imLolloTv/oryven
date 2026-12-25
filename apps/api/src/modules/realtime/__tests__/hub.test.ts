@@ -32,10 +32,16 @@ describe("RealtimeHub (#144)", () => {
     expect(userBMessages).toHaveLength(0);
     expect(adminMessages).toHaveLength(0);
 
-    hub.publish({ type: "plugin.updated", userId: null, payload: { pluginId: "ics" } });
+    hub.publish({ type: "plugin.activated", userId: null, payload: { pluginId: "ics" } });
     expect(userAMessages).toHaveLength(2);
     expect(userBMessages).toHaveLength(1);
     expect(adminMessages).toHaveLength(1);
+
+    // plugin.updated is always admin-only even if caller omits adminOnly flag
+    hub.publish({ type: "plugin.updated", userId: null, payload: { pluginId: "ics" } });
+    expect(userAMessages).toHaveLength(2);
+    expect(userBMessages).toHaveLength(1);
+    expect(adminMessages).toHaveLength(2);
 
     hub.publish({
       type: "system.update.available",
@@ -45,7 +51,7 @@ describe("RealtimeHub (#144)", () => {
     });
     expect(userAMessages).toHaveLength(2);
     expect(userBMessages).toHaveLength(1);
-    expect(adminMessages).toHaveLength(2);
+    expect(adminMessages).toHaveLength(3);
 
     unsubA();
     unsubB();

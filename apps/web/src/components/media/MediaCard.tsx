@@ -46,7 +46,7 @@ export function MediaCard({
   onClick,
   className,
 }: MediaCardProps) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const effectiveRatingSource = ratingSource ?? (status ? "personal" : "catalog");
   const normalizedRating =
     rating !== null && rating !== undefined && rating > 0
@@ -145,7 +145,10 @@ export function MediaCard({
                     : "fill-ink-secondary/70 text-ink-secondary",
                 )}
               />
-              {normalizedRating.toFixed(1)}
+              {formatNumber(normalizedRating, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              })}
             </span>
           </div>
         )}

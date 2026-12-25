@@ -21,9 +21,15 @@ import {
   validatePluginManifest,
 } from "@oryven/plugin-sdk";
 import { and, desc, eq } from "drizzle-orm";
-import { loadMediaLocalizationMap, normalizeLocaleCode } from "../movies/localization.ts";
+import {
+  loadEpisodeLocalizationMap,
+  loadMediaLocalizationMap,
+  normalizeLocaleCode,
+} from "../movies/localization.ts";
+import { type RealtimeEventType, realtimeHub } from "../realtime/hub.ts";
 import {
   assertSafePluginFetchUrl,
+  createPluginDataApi,
   createPluginStorageApi,
   createPluginTmdbApi,
 } from "./runtime.ts";
@@ -65,6 +71,7 @@ async function enrichDomainEventPayload(
             title: mediaItems.title,
             mediaType: mediaItems.mediaType,
             posterUrl: mediaItems.posterUrl,
+            tvEpisodeId: mediaActivity.tvEpisodeId,
             seasonNumber: tvEpisodes.seasonNumber,
             episodeNumber: tvEpisodes.episodeNumber,
             episodeName: tvEpisodes.name,
@@ -83,6 +90,10 @@ async function enrichDomainEventPayload(
       if (row) {
         const locMap = await loadMediaLocalizationMap(db, [row.mediaItemId], userLocale);
         const loc = locMap.get(row.mediaItemId);
+        const episodeLocMap = row.tvEpisodeId
+          ? await loadEpisodeLocalizationMap(db, [row.tvEpisodeId], userLocale)
+          : new Map();
+        const episodeLoc = row.tvEpisodeId ? episodeLocMap.get(row.tvEpisodeId) : undefined;
         return {
           locale: userLocale,
           payload: {
@@ -105,7 +116,7 @@ async function enrichDomainEventPayload(
                   episode: {
                     seasonNumber: row.seasonNumber,
                     episodeNumber: row.episodeNumber,
-                    name: row.episodeName,
+                    name: episodeLoc?.name ?? row.episodeName,
                   },
                 }
               : {}),
@@ -269,14 +280,27 @@ export async function dispatchDomainEventToPlugins(params: {
         },
         storage: createPluginStorageApi(params.db, plugin.id, params.userId, approvedSet),
         tmdb: createPluginTmdbApi(approvedSet),
-        data: {
-          getCalendarItems: async () => [],
-          getLibrary: async () => [],
-          getActivity: async () => [],
-          getCollections: async () => [],
-        },
+        data: createPluginDataApi(params.db, params.userId, approvedSet, userLocale),
         events: {
-          emit: async () => {},
+          async emit(type: CoreEventType, payload: Record<string, unknown>, targetUserId?: string) {
+            if (!approvedSet.has("events.emit")) {
+              throw new Error("Permission 'events.emit' not approved for this plugin");
+            }
+            const rawType = String(type ?? "plugin.event");
+            if (rawType !== "plugin.event" && !rawType.startsWith(`plugin.${plugin.id}.`)) {
+              throw new Error(
+                `Plugins may only emit 'plugin.event' or 'plugin.${plugin.id}.*' events (got '${rawType}')`,
+              );
+            }
+            if (targetUserId && targetUserId !== params.userId) {
+              throw new Error("Plugins cannot emit events targeting another user");
+            }
+            realtimeHub.publish({
+              type: rawType as RealtimeEventType,
+              userId: params.userId,
+              payload: { ...payload, pluginId: plugin.id },
+            });
+          },
         },
         async fetch(url: string, init?: RequestInit) {
           if (!approvedSet.has("network.fetch")) {

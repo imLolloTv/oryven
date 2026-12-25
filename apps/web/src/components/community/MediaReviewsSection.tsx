@@ -32,7 +32,7 @@ const VISIBILITY_OPTIONS: Array<{ value: SectionVisibility; labelKey: Translatio
 
 export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
   const { user } = useAuth();
-  const { t, formatDate, formatApiError } = useI18n();
+  const { t, formatDate, formatNumber, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
@@ -289,7 +289,10 @@ export function MediaReviewsSection({ mediaItemId }: MediaReviewsSectionProps) {
                       {rev.rating !== null && (
                         <Badge variant="accent">
                           <Star className="mr-1 h-3 w-3 fill-current" />
-                          {rev.rating.toFixed(1)}
+                          {formatNumber(rev.rating, {
+                            minimumFractionDigits: 1,
+                            maximumFractionDigits: 1,
+                          })}
                         </Badge>
                       )}
                       {rev.containsSpoilers && (

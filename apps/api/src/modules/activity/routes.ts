@@ -215,6 +215,11 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
       path: `${basePath}/next-up`,
       tags: ["Activity"],
       summary: "Return the next unwatched regular episode for in-progress TV shows",
+      request: {
+        query: z.object({
+          limit: z.coerce.number().int().min(1).max(100).optional(),
+        }),
+      },
       responses: {
         200: {
           description: "Continue watching / Next Up TV episodes",
@@ -226,168 +231,177 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
     app.openapi(nextUpRoute, async (c) => {
       const auth = getAuthContext(c);
       const locale = resolveRequestLocale(c);
+      const { limit: requestedLimit } = c.req.valid("query");
+      const limit = requestedLimit ?? 20;
 
-      const { items, upcoming } = await withUserContext(deps.db, auth.user.id, async (tx) => {
-        const showRows = await tx
-          .select({
-            mediaItemId: mediaItems.id,
-            title: mediaItems.title,
-            posterUrl: mediaItems.posterUrl,
-            backdropUrl: mediaItems.backdropUrl,
-            updatedAt: userMedia.updatedAt,
-          })
-          .from(userMedia)
-          .innerJoin(mediaItems, eq(userMedia.mediaItemId, mediaItems.id))
-          .where(
-            and(
-              eq(userMedia.userId, auth.user.id),
-              eq(mediaItems.mediaType, "tv_show"),
-              eq(userMedia.status, "in_progress"),
-            ),
-          )
-          .orderBy(desc(userMedia.updatedAt))
-          .limit(20);
-
-        const locMap = await loadMediaLocalizationMap(
-          deps.db,
-          showRows.map((s) => s.mediaItemId),
-          locale,
-        );
-
-        const readyResults = [];
-        const upcomingResults = [];
-        const epLocalizationTargets: Array<{
-          tvEpisodeId: string;
-          mediaItemId: string;
-          seasonNumber: number;
-        }> = [];
-        const nextEpisodeIds: string[] = [];
-
-        const tvProgressMap = await computeUserTvProgressBatch(
-          tx,
-          auth.user.id,
-          showRows.map((s) => s.mediaItemId),
-        );
-
-        for (const show of showRows) {
-          const loc = locMap.get(show.mediaItemId);
-          const localizedTitle = loc?.title ?? show.title;
-          const localizedPoster = loc?.posterUrl ?? show.posterUrl;
-          const localizedBackdrop = loc?.backdropUrl ?? show.backdropUrl;
-          const progress = tvProgressMap.get(show.mediaItemId)?.progress;
-          if (!progress) continue;
-          if (progress.nextEpisode?.id) {
-            epLocalizationTargets.push({
-              tvEpisodeId: progress.nextEpisode.id,
-              mediaItemId: show.mediaItemId,
-              seasonNumber: progress.nextEpisode.seasonNumber,
-            });
-            nextEpisodeIds.push(progress.nextEpisode.id);
-            readyResults.push({
-              mediaItemId: show.mediaItemId,
-              title: localizedTitle,
-              posterUrl: localizedPoster,
-              backdropUrl: localizedBackdrop,
-              watchedRegularEpisodes: progress.watchedRegularEpisodes,
-              totalRegularEpisodes: progress.totalRegularEpisodes,
-              completionPercentage: progress.completionPercentage,
-              nextEpisode: {
-                id: progress.nextEpisode.id,
-                seasonNumber: progress.nextEpisode.seasonNumber,
-                episodeNumber: progress.nextEpisode.episodeNumber,
-                name: progress.nextEpisode.name,
-                airDate: progress.nextEpisode.airDate,
-                stillUrl: progress.nextEpisode.stillUrl,
-                playbackProgress: null as {
-                  positionSeconds: number;
-                  durationSeconds: number | null;
-                  progressPercent: number;
-                  updatedAt: string;
-                } | null,
-              },
-            });
-          } else if (progress.upcomingEpisode?.id) {
-            epLocalizationTargets.push({
-              tvEpisodeId: progress.upcomingEpisode.id,
-              mediaItemId: show.mediaItemId,
-              seasonNumber: progress.upcomingEpisode.seasonNumber,
-            });
-            upcomingResults.push({
-              mediaItemId: show.mediaItemId,
-              title: localizedTitle,
-              posterUrl: localizedPoster,
-              backdropUrl: localizedBackdrop,
-              watchedRegularEpisodes: progress.watchedRegularEpisodes,
-              totalRegularEpisodes: progress.totalRegularEpisodes,
-              completionPercentage: progress.completionPercentage,
-              nextEpisode: {
-                id: progress.upcomingEpisode.id,
-                seasonNumber: progress.upcomingEpisode.seasonNumber,
-                episodeNumber: progress.upcomingEpisode.episodeNumber,
-                name: progress.upcomingEpisode.name,
-                airDate: progress.upcomingEpisode.airDate,
-                stillUrl: progress.upcomingEpisode.stillUrl,
-                playbackProgress: null as {
-                  positionSeconds: number;
-                  durationSeconds: number | null;
-                  progressPercent: number;
-                  updatedAt: string;
-                } | null,
-              },
-            });
-          }
-        }
-
-        const allNextEpisodeIds = [
-          ...nextEpisodeIds,
-          ...upcomingResults.map((u) => u.nextEpisode.id),
-        ];
-        const [epLocMap, progressRows] = await Promise.all([
-          ensureEpisodesLocalizedFromTmdb(deps.db, deps.tmdb, epLocalizationTargets, locale),
-          allNextEpisodeIds.length > 0
-            ? tx
-                .select()
-                .from(userPlaybackProgress)
-                .where(
-                  and(
-                    eq(userPlaybackProgress.userId, auth.user.id),
-                    inArray(userPlaybackProgress.tvEpisodeId, allNextEpisodeIds),
-                  ),
-                )
-            : Promise.resolve([]),
-        ]);
-
-        const progressByEpId = new Map(
-          progressRows
-            .filter((r): r is UserPlaybackProgressRow & { tvEpisodeId: string } =>
-              Boolean(r.tvEpisodeId),
+      const { items, upcoming, hasMore } = await withUserContext(
+        deps.db,
+        auth.user.id,
+        async (tx) => {
+          const fetchedShowRows = await tx
+            .select({
+              mediaItemId: mediaItems.id,
+              title: mediaItems.title,
+              posterUrl: mediaItems.posterUrl,
+              backdropUrl: mediaItems.backdropUrl,
+              updatedAt: userMedia.updatedAt,
+            })
+            .from(userMedia)
+            .innerJoin(mediaItems, eq(userMedia.mediaItemId, mediaItems.id))
+            .where(
+              and(
+                eq(userMedia.userId, auth.user.id),
+                eq(mediaItems.mediaType, "tv_show"),
+                eq(userMedia.status, "in_progress"),
+              ),
             )
-            .map((r) => [
-              r.tvEpisodeId,
-              {
-                positionSeconds: r.positionSeconds,
-                durationSeconds: r.durationSeconds ?? null,
-                progressPercent: r.progressPercent,
-                updatedAt: r.updatedAt.toISOString(),
-              },
-            ]),
-        );
+            .orderBy(desc(userMedia.updatedAt))
+            .limit(limit + 1);
 
-        for (const item of readyResults) {
-          const epLoc = epLocMap.get(item.nextEpisode.id);
-          if (epLoc?.name) item.nextEpisode.name = epLoc.name;
-          item.nextEpisode.playbackProgress = progressByEpId.get(item.nextEpisode.id) ?? null;
-        }
-        for (const item of upcomingResults) {
-          const epLoc = epLocMap.get(item.nextEpisode.id);
-          if (epLoc?.name) item.nextEpisode.name = epLoc.name;
-          item.nextEpisode.playbackProgress = progressByEpId.get(item.nextEpisode.id) ?? null;
-        }
+          const hasMoreShows = fetchedShowRows.length > limit;
+          const showRows = hasMoreShows ? fetchedShowRows.slice(0, limit) : fetchedShowRows;
 
-        return { items: readyResults, upcoming: upcomingResults };
-      });
+          const locMap = await loadMediaLocalizationMap(
+            deps.db,
+            showRows.map((s) => s.mediaItemId),
+            locale,
+          );
 
-      return c.json({ items, upcoming }, 200);
+          const readyResults = [];
+          const upcomingResults = [];
+          const epLocalizationTargets: Array<{
+            tvEpisodeId: string;
+            mediaItemId: string;
+            seasonNumber: number;
+          }> = [];
+          const nextEpisodeIds: string[] = [];
+
+          const tvProgressMap = await computeUserTvProgressBatch(
+            tx,
+            auth.user.id,
+            showRows.map((s) => s.mediaItemId),
+          );
+
+          for (const show of showRows) {
+            const loc = locMap.get(show.mediaItemId);
+            const localizedTitle = loc?.title ?? show.title;
+            const localizedPoster = loc?.posterUrl ?? show.posterUrl;
+            const localizedBackdrop = loc?.backdropUrl ?? show.backdropUrl;
+            const progress = tvProgressMap.get(show.mediaItemId)?.progress;
+            if (!progress) continue;
+            if (progress.nextEpisode?.id) {
+              epLocalizationTargets.push({
+                tvEpisodeId: progress.nextEpisode.id,
+                mediaItemId: show.mediaItemId,
+                seasonNumber: progress.nextEpisode.seasonNumber,
+              });
+              nextEpisodeIds.push(progress.nextEpisode.id);
+              readyResults.push({
+                mediaItemId: show.mediaItemId,
+                title: localizedTitle,
+                posterUrl: localizedPoster,
+                backdropUrl: localizedBackdrop,
+                watchedRegularEpisodes: progress.watchedRegularEpisodes,
+                totalRegularEpisodes: progress.totalRegularEpisodes,
+                completionPercentage: progress.completionPercentage,
+                nextEpisode: {
+                  id: progress.nextEpisode.id,
+                  seasonNumber: progress.nextEpisode.seasonNumber,
+                  episodeNumber: progress.nextEpisode.episodeNumber,
+                  name: progress.nextEpisode.name,
+                  airDate: progress.nextEpisode.airDate,
+                  stillUrl: progress.nextEpisode.stillUrl,
+                  playbackProgress: null as {
+                    positionSeconds: number;
+                    durationSeconds: number | null;
+                    progressPercent: number;
+                    updatedAt: string;
+                  } | null,
+                },
+              });
+            } else if (progress.upcomingEpisode?.id) {
+              epLocalizationTargets.push({
+                tvEpisodeId: progress.upcomingEpisode.id,
+                mediaItemId: show.mediaItemId,
+                seasonNumber: progress.upcomingEpisode.seasonNumber,
+              });
+              upcomingResults.push({
+                mediaItemId: show.mediaItemId,
+                title: localizedTitle,
+                posterUrl: localizedPoster,
+                backdropUrl: localizedBackdrop,
+                watchedRegularEpisodes: progress.watchedRegularEpisodes,
+                totalRegularEpisodes: progress.totalRegularEpisodes,
+                completionPercentage: progress.completionPercentage,
+                nextEpisode: {
+                  id: progress.upcomingEpisode.id,
+                  seasonNumber: progress.upcomingEpisode.seasonNumber,
+                  episodeNumber: progress.upcomingEpisode.episodeNumber,
+                  name: progress.upcomingEpisode.name,
+                  airDate: progress.upcomingEpisode.airDate,
+                  stillUrl: progress.upcomingEpisode.stillUrl,
+                  playbackProgress: null as {
+                    positionSeconds: number;
+                    durationSeconds: number | null;
+                    progressPercent: number;
+                    updatedAt: string;
+                  } | null,
+                },
+              });
+            }
+          }
+
+          const allNextEpisodeIds = [
+            ...nextEpisodeIds,
+            ...upcomingResults.map((u) => u.nextEpisode.id),
+          ];
+          const [epLocMap, progressRows] = await Promise.all([
+            ensureEpisodesLocalizedFromTmdb(deps.db, deps.tmdb, epLocalizationTargets, locale),
+            allNextEpisodeIds.length > 0
+              ? tx
+                  .select()
+                  .from(userPlaybackProgress)
+                  .where(
+                    and(
+                      eq(userPlaybackProgress.userId, auth.user.id),
+                      inArray(userPlaybackProgress.tvEpisodeId, allNextEpisodeIds),
+                    ),
+                  )
+              : Promise.resolve([]),
+          ]);
+
+          const progressByEpId = new Map(
+            progressRows
+              .filter((r): r is UserPlaybackProgressRow & { tvEpisodeId: string } =>
+                Boolean(r.tvEpisodeId),
+              )
+              .map((r) => [
+                r.tvEpisodeId,
+                {
+                  positionSeconds: r.positionSeconds,
+                  durationSeconds: r.durationSeconds ?? null,
+                  progressPercent: r.progressPercent,
+                  updatedAt: r.updatedAt.toISOString(),
+                },
+              ]),
+          );
+
+          for (const item of readyResults) {
+            const epLoc = epLocMap.get(item.nextEpisode.id);
+            if (epLoc?.name) item.nextEpisode.name = epLoc.name;
+            item.nextEpisode.playbackProgress = progressByEpId.get(item.nextEpisode.id) ?? null;
+          }
+          for (const item of upcomingResults) {
+            const epLoc = epLocMap.get(item.nextEpisode.id);
+            if (epLoc?.name) item.nextEpisode.name = epLoc.name;
+            item.nextEpisode.playbackProgress = progressByEpId.get(item.nextEpisode.id) ?? null;
+          }
+
+          return { items: readyResults, upcoming: upcomingResults, hasMore: hasMoreShows };
+        },
+      );
+
+      return c.json({ items, upcoming, hasMore }, 200);
     });
 
     // ── Exact Playback / Resume Progress (per-user, RLS-isolated) ────────────

@@ -6,6 +6,7 @@ import {
   mediaExternalIds,
   mediaItems,
   type OryvenDatabase,
+  reviews,
   tvEpisodes,
   userGoals,
   userMedia,
@@ -150,6 +151,23 @@ export const restoreBackupSchema = z.object({
       )
       .optional()
       .default([]),
+    reviews: z
+      .array(
+        z.object({
+          mediaType: z.string().optional(),
+          title: z.string().optional(),
+          externalIds: z.array(externalIdRefSchema).optional().default([]),
+          rating: z.number().min(0).max(10).nullable().optional(),
+          body: z.string().nullable().optional(),
+          containsSpoilers: z.boolean().optional().default(false),
+          visibility: z
+            .enum(["private", "friends", "followers", "community"])
+            .optional()
+            .default("community"),
+        }),
+      )
+      .optional()
+      .default([]),
   }),
 });
 
@@ -202,6 +220,7 @@ export function registerExportRoutes(app: OpenAPIHono<AppEnv>, deps: ExportRoute
         goalRows,
         tvIgnoreRows,
         playbackRows,
+        reviewRows,
       ] = await Promise.all([
         tx
           .select({
@@ -290,6 +309,19 @@ export function registerExportRoutes(app: OpenAPIHono<AppEnv>, deps: ExportRoute
           .innerJoin(mediaItems, eq(userPlaybackProgress.mediaItemId, mediaItems.id))
           .leftJoin(tvEpisodes, eq(userPlaybackProgress.tvEpisodeId, tvEpisodes.id))
           .where(eq(userPlaybackProgress.userId, auth.user.id)),
+        tx
+          .select({
+            review: reviews,
+            media: {
+              id: mediaItems.id,
+              mediaType: mediaItems.mediaType,
+              title: mediaItems.title,
+            },
+          })
+          .from(reviews)
+          .innerJoin(mediaItems, eq(reviews.mediaItemId, mediaItems.id))
+          .where(eq(reviews.userId, auth.user.id))
+          .orderBy(desc(reviews.updatedAt)),
       ]);
 
       const referencedMediaIds = Array.from(
@@ -299,6 +331,7 @@ export function registerExportRoutes(app: OpenAPIHono<AppEnv>, deps: ExportRoute
           ...collectionItemRows.map((r) => r.media.id),
           ...tvIgnoreRows.map((r) => r.media.id),
           ...playbackRows.map((r) => r.media.id),
+          ...reviewRows.map((r) => r.media.id),
         ]),
       );
 
@@ -423,6 +456,17 @@ export function registerExportRoutes(app: OpenAPIHono<AppEnv>, deps: ExportRoute
           durationSeconds: r.progress.durationSeconds ?? null,
           progressPercent: r.progress.progressPercent,
         })),
+        reviews: reviewRows.map((r) => ({
+          mediaType: r.media.mediaType,
+          title: r.media.title,
+          externalIds: extIdMap.get(r.media.id) ?? [],
+          rating: r.review.rating !== null ? Number(r.review.rating) : null,
+          body: r.review.body,
+          containsSpoilers: r.review.containsSpoilers,
+          visibility: normalizeRestoreCollectionVisibility(r.review.visibility),
+          createdAt: r.review.createdAt.toISOString(),
+          updatedAt: r.review.updatedAt.toISOString(),
+        })),
       };
     });
 
@@ -504,6 +548,8 @@ export function registerExportRoutes(app: OpenAPIHono<AppEnv>, deps: ExportRoute
       let goalsRestored = 0;
       let tvIgnoresRestored = 0;
       let playbackProgressRestored = 0;
+      let reviewsRestored = 0;
+      let reviewsUnmatched = 0;
 
       for (const entry of backup.library) {
         const mediaItemId = await resolveMediaId(entry.externalIds);
@@ -758,6 +804,30 @@ export function registerExportRoutes(app: OpenAPIHono<AppEnv>, deps: ExportRoute
         }
       }
 
+      for (const rev of backup.reviews) {
+        const mediaItemId = await resolveMediaId(rev.externalIds);
+        if (!mediaItemId) {
+          reviewsUnmatched += 1;
+          continue;
+        }
+        reviewsRestored += 1;
+        if (!dryRun) {
+          await tx
+            .insert(reviews)
+            .values({
+              userId: auth.user.id,
+              mediaItemId,
+              rating: rev.rating !== null && rev.rating !== undefined ? String(rev.rating) : null,
+              body: rev.body ?? null,
+              containsSpoilers: rev.containsSpoilers,
+              visibility: normalizeRestoreCollectionVisibility(rev.visibility),
+            })
+            .onConflictDoNothing({
+              target: [reviews.userId, reviews.mediaItemId],
+            });
+        }
+      }
+
       return {
         dryRun,
         libraryRestored: libraryMatched,
@@ -768,6 +838,8 @@ export function registerExportRoutes(app: OpenAPIHono<AppEnv>, deps: ExportRoute
         goalsRestored,
         tvIgnoresRestored,
         playbackProgressRestored,
+        reviewsRestored,
+        reviewsUnmatched,
       };
     });
 

@@ -6,27 +6,25 @@ Extensibility is a first-class architectural pillar of Oryven. Core provides com
 
 ## 1. Execution Model & Isolation
 
-**Decision: Out-of-process isolated plugin runtime.**
+**Current Execution Model:** Custom plugin route handlers and domain event handlers execute **in-process** inside the `oryven-api` runtime under explicit administrator approval (`ADMIN` / `OWNER`), strict manifest/SDK/version validation, permission checks, and SSRF-protected `ctx.fetch` allowlists. Out-of-process integrations can also run independently and authenticate against `/api/v1/plugins/self/*` using revocable SHA-256 scoped bearer tokens.
 
-Arbitrary plugin code MUST NOT execute inside the `oryven-api` process.
+> **Target Architecture (Future):** Out-of-process isolated plugin runtime (isolated child process or optional Docker container) to provide OS/process-level memory and environment isolation for untrusted third-party plugins.
 
 ```text
 Oryven Core (API + Worker)
-   ├── Transactional Outbox (event_outbox) ──▶ Event Dispatcher
-   ├── Job Queue (job_queue) ──▶ Plugin Job Trigger
-   └── Plugin Host / Manager
-         └── Isolated Plugin Runtime (Subprocess or optional Docker container)
-               └── Calls Oryven via /api/v1 with scoped, revocable token
+   ├── Transactional Outbox / Event Dispatcher ──▶ Plugin Event Handlers (in-process, admin-approved)
+   ├── Custom Route Dispatcher (/api/v1/p/:id/*) ──▶ Plugin Route Handlers (in-process, permission-gated)
+   └── Scoped Token API (/api/v1/plugins/self/*) ◀── External / Out-of-process Plugin Processes
 ```
 
-### Runtime Options Trade-off
+### Runtime Isolation Trade-offs
 
-| Option                                                              | Pros                                                                                    | Cons                                              | Recommendation                              |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------- |
-| **Isolated child process** (Bun/Worker with restricted env & token) | Low memory footprint (~20–40 MB), works on small VPS & NAS without Docker socket access | OS-level isolation weaker than containers         | **Default** for small self-hosted installs  |
-| **Containerized plugin** (optional Docker runtime)                  | Strong filesystem/network/CPU cgroup isolation                                          | Higher overhead, requires container orchestration | **Optional** for untrusted or heavy plugins |
+| Option                                                            | Pros                                                                                 | Cons                                                     | Status                                       |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------- | -------------------------------------------- |
+| **In-process runtime** (admin-approved, permission-gated context) | Zero extra container overhead, works on small VPS & NAS without Docker socket access | Shares API process environment; requires trusted plugins | **Current** (admin-approved trusted plugins) |
+| **Isolated child process / container** (future optional runtime)  | Strong process/filesystem/network/CPU cgroup isolation                               | Higher overhead, requires IPC / orchestration            | **Planned** for untrusted or heavy plugins   |
 
-Plugins have **zero direct PostgreSQL access**. All reads and writes go through authenticated `/api/v1` endpoints subject to explicit scopes, rate limits, and audit logs.
+Plugins have **zero direct PostgreSQL access** through the SDK contract. All mediated data access (`ctx.data`, `ctx.storage`, `ctx.tmdb`) and `/api/v1/plugins/self/*` endpoints enforce explicit approved permissions, per-user RLS scoping, and audit logs. Only install plugins from trusted sources.
 
 ## 2. Plugin Manifest (`@oryven/plugin-sdk`)
 

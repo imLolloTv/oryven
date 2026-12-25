@@ -26,6 +26,8 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
+import { resolveRequestLocale } from "../movies/localization.ts";
+import { renderLocalizedNotificationTitle } from "./inbox.ts";
 
 export interface NotificationsRoutesDeps {
   db: OryvenDatabase;
@@ -95,6 +97,8 @@ export function registerNotificationsRoutes(
   // ── In-App Social & System Notifications Inbox (#210) ──────────────────────
   app.get("/api/v1/notifications/inbox", async (c) => {
     const auth = getAuthContext(c);
+    const requestLocale =
+      c.req.query("locale")?.trim() || auth.user.locale || resolveRequestLocale(c);
     const page = Math.max(1, Number.parseInt(c.req.query("page") ?? "1", 10) || 1);
     const pageSize = Math.min(
       50,
@@ -133,7 +137,13 @@ export function registerNotificationsRoutes(
           type: r.notification.type,
           targetType: r.notification.targetType,
           targetId: r.notification.targetId,
-          title: r.notification.title,
+          title: renderLocalizedNotificationTitle(
+            r.notification.type,
+            r.actor?.username,
+            r.notification.title,
+            requestLocale,
+          ),
+          titleParams: r.actor?.username ? { actor: `@${r.actor.username}` } : {},
           body: r.notification.body,
           linkPath: r.notification.linkPath,
           readAt: r.notification.readAt ? r.notification.readAt.toISOString() : null,

@@ -755,7 +755,7 @@ export function createPluginStorageApi(
   };
 }
 
-function createPluginDataApi(
+export function createPluginDataApi(
   db: OryvenDatabase,
   userId: string | null,
   approvedPermissions: ReadonlySet<string>,

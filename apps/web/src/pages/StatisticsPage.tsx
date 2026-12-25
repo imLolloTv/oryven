@@ -169,7 +169,7 @@ function parseStatisticsYear(raw: string | null): string {
 
 export function StatisticsPage() {
   const { markSessionExpired } = useAuth();
-  const { t, locale } = useI18n();
+  const { t, locale, formatNumber } = useI18n();
   const { notify } = useToast();
   const currentYear = new Date().getFullYear();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -668,7 +668,7 @@ export function StatisticsPage() {
                 </div>
                 <div className="mt-2 text-2xl font-semibold text-ink tabular-nums">
                   {data.counts.averageRating !== null
-                    ? `${data.counts.averageRating.toFixed(1)} / 10`
+                    ? `${formatNumber(data.counts.averageRating, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / 10`
                     : "—"}
                 </div>
                 <p className="mt-1 text-xs text-ink-secondary tabular-nums">
@@ -1060,7 +1060,11 @@ export function StatisticsPage() {
                             {item.title}
                           </Link>
                           <Badge variant="warning" className="shrink-0 tabular-nums">
-                            ★ {item.rating.toFixed(1)}
+                            ★{" "}
+                            {formatNumber(item.rating, {
+                              minimumFractionDigits: 1,
+                              maximumFractionDigits: 1,
+                            })}
                           </Badge>
                         </li>
                       ))}

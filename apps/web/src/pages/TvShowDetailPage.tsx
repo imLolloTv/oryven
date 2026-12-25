@@ -92,7 +92,7 @@ export function TvShowDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
-  const { t, formatApiError } = useI18n();
+  const { t, formatNumber, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<TvShowDetailResponse | null>(null);
@@ -957,7 +957,11 @@ export function TvShowDetailPage() {
               detail?.libraryEntry?.rating !== undefined && (
                 <Badge variant="warning">
                   <Star className="h-3 w-3 fill-ink text-ink" />
-                  {detail.libraryEntry.rating.toFixed(1)} / 10
+                  {formatNumber(detail.libraryEntry.rating, {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}{" "}
+                  / 10
                 </Badge>
               )}
           </>

@@ -28,10 +28,10 @@ const SAMPLE_MANIFEST = {
 
 describe("Plugin GitHub & ZIP installer (#16)", () => {
   it("parses valid GitHub URLs and blocks non-GitHub / SSRF URLs", () => {
-    expect(parseGitHubRepoUrl("https://github.com/imLolloTv/oryven-plugin-sample.git")).toEqual({
-      owner: "imLolloTv",
+    expect(parseGitHubRepoUrl("https://github.com/nloreee/oryven-plugin-sample.git")).toEqual({
+      owner: "nloreee",
       repo: "oryven-plugin-sample",
-      normalizedUrl: "https://github.com/imLolloTv/oryven-plugin-sample",
+      normalizedUrl: "https://github.com/nloreee/oryven-plugin-sample",
     });
 
     expect(() => parseGitHubRepoUrl("http://127.0.0.1:8080/owner/repo")).toThrow(/github\.com/i);
@@ -54,7 +54,7 @@ describe("Plugin GitHub & ZIP installer (#16)", () => {
     }) as typeof fetch;
 
     const result = await fetchGitHubPluginManifest(
-      "https://github.com/imLolloTv/oryven-plugin-sample",
+      "https://github.com/nloreee/oryven-plugin-sample",
       undefined,
       mockFetch,
     );
@@ -62,7 +62,7 @@ describe("Plugin GitHub & ZIP installer (#16)", () => {
     expect(result.manifest.id).toBe("oryven-plugin-sample");
     expect(result.resolvedRef).toBe("main");
     expect(requestedUrls[0]).toBe(
-      "https://raw.githubusercontent.com/imLolloTv/oryven-plugin-sample/main/oryven-plugin.json",
+      "https://raw.githubusercontent.com/nloreee/oryven-plugin-sample/main/oryven-plugin.json",
     );
   });
 

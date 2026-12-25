@@ -682,6 +682,7 @@ export class OryvenApiClient {
     from?: string;
     to?: string;
     compare?: boolean;
+    tz?: string;
   }): Promise<StatisticsOverviewResponse> {
     const params = new URLSearchParams();
     if (query?.year) params.set("year", String(query.year));
@@ -689,6 +690,16 @@ export class OryvenApiClient {
     if (query?.from) params.set("from", query.from);
     if (query?.to) params.set("to", query.to);
     if (query?.compare) params.set("compare", "true");
+    const tz =
+      query?.tz ??
+      (() => {
+        try {
+          return Intl.DateTimeFormat().resolvedOptions().timeZone;
+        } catch {
+          return undefined;
+        }
+      })();
+    if (tz) params.set("tz", tz);
     const qs = params.toString();
     return this.request(`/api/v1/statistics${qs ? `?${qs}` : ""}`);
   }

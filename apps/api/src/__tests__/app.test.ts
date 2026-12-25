@@ -34,6 +34,10 @@ describe("Oryven API Milestone 0", () => {
 
     const resV1 = await app.request("/api/v1/health");
     expect(resV1.status).toBe(200);
+
+    const degradedApp = makeTestApp(false);
+    const resDown = await degradedApp.request("/health");
+    expect(resDown.status).toBe(503);
   });
 
   it("returns 200 on GET /ready when database is up and 503 when database is down", async () => {

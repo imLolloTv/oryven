@@ -658,6 +658,8 @@ export const it: TranslationDictionary = {
     recent: "Recenti",
     remindersTab: "Promemoria",
     releasesTab: "Calendario uscite",
+    releaseCountOne: "1 uscita",
+    releaseCountOther: "{{count}} uscite",
     agendaView: "Agenda",
     monthView: "Mese",
     prevMonth: "Mese precedente",

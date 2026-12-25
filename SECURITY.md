@@ -4,7 +4,7 @@
 
 If you discover a security vulnerability in Oryven (such as authentication bypass, IDOR, multi-user data leakage, secret exposure, or plugin isolation bypass), **do not open a public GitHub issue**.
 
-Please report it privately via **GitHub Security Advisories** (Private Vulnerability Reporting) on [`imLolloTv/oryven`](https://github.com/imLolloTv/oryven/security/advisories/new).
+Please report it privately via **GitHub Security Advisories** (Private Vulnerability Reporting) on [`nloreee/oryven`](https://github.com/nloreee/oryven/security/advisories/new).
 
 Please include:
 

@@ -4,6 +4,7 @@ import type { Logger } from "@oryven/config";
 import {
   authActionTokens,
   type InstanceEmailSettingsRow,
+  installedPlugins,
   instanceEmailSettings,
   instanceState,
   type OryvenDatabase,
@@ -40,14 +41,35 @@ export function parseSupportedLocale(raw?: string | null): EmailTemplateLocale |
   return null;
 }
 
-export async function getInstanceDefaultLocale(db: OryvenDatabase): Promise<EmailTemplateLocale> {
+export async function getInstanceDefaultLocale(db: OryvenDatabase): Promise<string> {
   try {
     const rows = await db
       .select({ defaultLocale: instanceState.defaultLocale })
       .from(instanceState)
       .where(eq(instanceState.id, 1))
       .limit(1);
-    return parseSupportedLocale(rows[0]?.defaultLocale) ?? "en";
+    const raw = rows[0]?.defaultLocale?.trim().toLowerCase();
+    if (!raw) return "en";
+    if (raw === "en" || raw === "it") return raw;
+    if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(raw)) return "en";
+
+    // Allow active plugin language packs as instance default locale (#254)
+    const activePlugins = await db
+      .select({ manifestJson: installedPlugins.manifestJson })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.status, "active"));
+    for (const plugin of activePlugins) {
+      const manifest = plugin.manifestJson as {
+        languagePacks?: Array<{ code?: string }>;
+      } | null;
+      if (
+        Array.isArray(manifest?.languagePacks) &&
+        manifest.languagePacks.some((p) => p.code?.trim().toLowerCase() === raw)
+      ) {
+        return raw;
+      }
+    }
+    return "en";
   } catch {
     return "en";
   }
@@ -61,7 +83,8 @@ export async function resolveEffectiveLocale(
   return (
     parseSupportedLocale(preferred) ??
     parseSupportedLocale(acceptLanguage) ??
-    (await getInstanceDefaultLocale(db))
+    parseSupportedLocale(await getInstanceDefaultLocale(db)) ??
+    "en"
   );
 }
 

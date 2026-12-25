@@ -27,7 +27,28 @@ export function registerHealthRoutes(app: OpenAPIHono<AppEnv>, deps: HealthRoute
     timestamp: new Date().toISOString(),
   });
 
-  app.get("/health", (c) => c.json(buildHealthPayload(), 200));
+  app.get("/health", async (c) => {
+    const dbCheck = await deps.checkDatabase();
+    if (!dbCheck.ok) {
+      return c.json(
+        {
+          status: "degraded" as const,
+          service: "oryven-api",
+          version: deps.version,
+          timestamp: new Date().toISOString(),
+          checks: {
+            database: {
+              status: "down" as const,
+              latencyMs: dbCheck.latencyMs,
+              ...(dbCheck.error ? { error: dbCheck.error } : {}),
+            },
+          },
+        },
+        503,
+      );
+    }
+    return c.json(buildHealthPayload(), 200);
+  });
 
   const readyRoute = createRoute({
     method: "get",
