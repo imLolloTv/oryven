@@ -371,13 +371,14 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       if (blocked.has(row.user.id)) continue;
       const relation = await getRelationContext(deps.db, auth.user.id, row.user.id);
       const profileVis = normalizeVisibility(row.privacy?.profileVisibility ?? "community");
-      if (!canViewSection(profileVis, relation)) continue;
+      if (profileVis === "private" && !relation.isSelf) continue;
+      const canSeeProfile = canViewSection(profileVis, relation);
       items.push({
         id: row.user.id,
         username: row.user.username,
         displayName: row.user.displayName,
         avatarUrl: row.user.avatarUrl,
-        bio: row.privacy?.bio ?? null,
+        bio: canSeeProfile ? (row.privacy?.bio ?? null) : null,
         isFollowing: relation.isFollowing,
         followPending: relation.followPending,
         isFriend: relation.isFriend,
@@ -439,7 +440,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       getPrivacySettings(deps.db, target.id),
     ]);
 
-    if (relation.isBlocked || !canViewSection(privacy.profileVisibility, relation)) {
+    if (relation.isBlocked || (!relation.isSelf && privacy.profileVisibility === "private")) {
       return c.json(
         {
           error: {
@@ -452,10 +453,11 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       );
     }
 
-    const canSeeLibrary = canViewSection(privacy.libraryVisibility, relation);
-    const canSeeActivity = canViewSection(privacy.activityVisibility, relation);
-    const canSeeReviews = canViewSection(privacy.reviewsVisibility, relation);
-    const canSeeLists = canViewSection(privacy.listsVisibility, relation);
+    const canSeeProfile = canViewSection(privacy.profileVisibility, relation);
+    const canSeeLibrary = canSeeProfile && canViewSection(privacy.libraryVisibility, relation);
+    const canSeeActivity = canSeeProfile && canViewSection(privacy.activityVisibility, relation);
+    const canSeeReviews = canSeeProfile && canViewSection(privacy.reviewsVisibility, relation);
+    const canSeeLists = canSeeProfile && canViewSection(privacy.listsVisibility, relation);
 
     const [
       followersRows,
@@ -597,7 +599,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           username: target.username,
           displayName: target.displayName,
           avatarUrl: target.avatarUrl,
-          bio: privacy.bio,
+          bio: canSeeProfile ? privacy.bio : null,
           isFollowing: relation.isFollowing,
           followPending: relation.followPending,
           isFriend: relation.isFriend,
@@ -679,6 +681,12 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       return c.json({ error: { code: "FORBIDDEN", message: "Action blocked between users" } }, 403);
     }
     const privacy = await getPrivacySettings(deps.db, targetId);
+    if (privacy.profileVisibility === "private") {
+      return c.json(
+        { error: { code: "FORBIDDEN", message: "This user's profile is private" } },
+        403,
+      );
+    }
     const status = privacy.requireFollowApproval ? "pending" : "accepted";
     const [row] = await deps.db
       .insert(userFollows)
@@ -731,37 +739,63 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     if (await isBlockedBetween(deps.db, auth.user.id, targetId)) {
       return c.json({ error: { code: "FORBIDDEN", message: "Action blocked between users" } }, 403);
     }
-    // Check if target already sent a request -> accept immediately
-    const [reverse] = await deps.db
-      .select()
-      .from(userFriendships)
-      .where(
-        and(
-          eq(userFriendships.requesterId, targetId),
-          eq(userFriendships.addresseeId, auth.user.id),
-        ),
-      )
-      .limit(1);
-    if (reverse) {
-      await deps.db
-        .update(userFriendships)
-        .set({ status: "accepted", updatedAt: new Date() })
-        .where(eq(userFriendships.id, reverse.id));
-      return c.json({ id: reverse.id, status: "accepted" }, 200);
+    const privacy = await getPrivacySettings(deps.db, targetId);
+    if (privacy.profileVisibility === "private") {
+      return c.json(
+        { error: { code: "FORBIDDEN", message: "This user's profile is private" } },
+        403,
+      );
     }
 
-    const [row] = await deps.db
-      .insert(userFriendships)
-      .values({ requesterId: auth.user.id, addresseeId: targetId, status: "pending" })
-      .onConflictDoUpdate({
-        target: [userFriendships.requesterId, userFriendships.addresseeId],
-        set: {
-          status: sql`CASE WHEN ${userFriendships.status} = 'accepted' THEN 'accepted' ELSE 'pending' END`,
-          updatedAt: new Date(),
-        },
-      })
-      .returning();
-    return c.json({ id: row?.id, status: row?.status ?? "pending" }, 200);
+    const [pairA, pairB] =
+      auth.user.id < targetId ? [auth.user.id, targetId] : [targetId, auth.user.id];
+
+    const result = await deps.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${`friendship:${pairA}:${pairB}`}))`,
+      );
+
+      // Check if target already sent a request -> accept immediately
+      const [reverse] = await tx
+        .select()
+        .from(userFriendships)
+        .where(
+          and(
+            eq(userFriendships.requesterId, targetId),
+            eq(userFriendships.addresseeId, auth.user.id),
+          ),
+        )
+        .limit(1);
+      if (reverse) {
+        await tx
+          .update(userFriendships)
+          .set({ status: "accepted", updatedAt: new Date() })
+          .where(eq(userFriendships.id, reverse.id));
+        await tx
+          .delete(userFriendships)
+          .where(
+            and(
+              eq(userFriendships.requesterId, auth.user.id),
+              eq(userFriendships.addresseeId, targetId),
+            ),
+          );
+        return { id: reverse.id, status: "accepted" as const };
+      }
+
+      const [row] = await tx
+        .insert(userFriendships)
+        .values({ requesterId: auth.user.id, addresseeId: targetId, status: "pending" })
+        .onConflictDoUpdate({
+          target: [userFriendships.requesterId, userFriendships.addresseeId],
+          set: {
+            status: sql`CASE WHEN ${userFriendships.status} = 'accepted' THEN 'accepted' ELSE 'pending' END`,
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
+      return { id: row?.id, status: row?.status ?? "pending" };
+    });
+    return c.json(result, 200);
   });
 
   app.post("/api/v1/community/friendships/:friendshipId/accept", async (c) => {
@@ -1532,29 +1566,45 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
 
     const feedItems: Array<CommunityFeedItem & { _score: number }> = [];
 
-    // 1. Reviews
-    const reviewRows = await deps.db
-      .select({
-        review: reviews,
-        author: {
-          id: users.id,
-          username: users.username,
-          displayName: users.displayName,
-          avatarUrl: users.avatarUrl,
-        },
-        media: {
-          id: mediaItems.id,
-          mediaType: mediaItems.mediaType,
-          title: mediaItems.title,
-          posterUrl: mediaItems.posterUrl,
-        },
-      })
-      .from(reviews)
-      .innerJoin(users, eq(reviews.userId, users.id))
-      .innerJoin(mediaItems, eq(reviews.mediaItemId, mediaItems.id))
-      .where(and(eq(reviews.isHidden, false), eq(users.isActive, true)))
-      .orderBy(desc(reviews.createdAt))
-      .limit(30);
+    // 1. Reviews (filter by allowed authors in SQL before limit when scope=following, #223)
+    const followingAuthorIds =
+      scope === "following"
+        ? Array.from(new Set([auth.user.id, ...followingSet, ...friendSet])).filter(
+            (uid) => !blocked.has(uid) && !muted.has(uid),
+          )
+        : null;
+
+    const reviewRows =
+      followingAuthorIds && followingAuthorIds.length === 0
+        ? []
+        : await deps.db
+            .select({
+              review: reviews,
+              author: {
+                id: users.id,
+                username: users.username,
+                displayName: users.displayName,
+                avatarUrl: users.avatarUrl,
+              },
+              media: {
+                id: mediaItems.id,
+                mediaType: mediaItems.mediaType,
+                title: mediaItems.title,
+                posterUrl: mediaItems.posterUrl,
+              },
+            })
+            .from(reviews)
+            .innerJoin(users, eq(reviews.userId, users.id))
+            .innerJoin(mediaItems, eq(reviews.mediaItemId, mediaItems.id))
+            .where(
+              and(
+                eq(reviews.isHidden, false),
+                eq(users.isActive, true),
+                ...(followingAuthorIds ? [inArray(reviews.userId, followingAuthorIds)] : []),
+              ),
+            )
+            .orderBy(desc(reviews.createdAt))
+            .limit(30);
 
     for (const row of reviewRows) {
       if (!canIncludeAuthor(row.review.userId)) continue;
