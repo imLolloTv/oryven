@@ -705,16 +705,28 @@ export class AuthService {
         return null;
       }
 
-      await tx
-        .update(userSessions)
-        .set({ lastSeenAt: now })
-        .where(eq(userSessions.id, match.session.id));
+      const SESSION_LAST_SEEN_THROTTLE_MS = 5 * 60 * 1000;
+      const throttleThreshold = new Date(now.getTime() - SESSION_LAST_SEEN_THROTTLE_MS);
+      const shouldUpdateLastSeen =
+        !match.session.lastSeenAt || match.session.lastSeenAt < throttleThreshold;
+
+      if (shouldUpdateLastSeen) {
+        await tx
+          .update(userSessions)
+          .set({ lastSeenAt: now })
+          .where(
+            and(
+              eq(userSessions.id, match.session.id),
+              or(isNull(userSessions.lastSeenAt), lt(userSessions.lastSeenAt, throttleThreshold)),
+            ),
+          );
+      }
 
       return {
         user: match.user,
         session: {
           ...match.session,
-          lastSeenAt: now,
+          lastSeenAt: shouldUpdateLastSeen ? now : match.session.lastSeenAt,
         },
       };
     });

@@ -498,4 +498,122 @@ describe("Milestone 5 — Community, Privacy, Strict Reciprocal Block, Polls & M
     });
     expect(bobViewsAlice.status).toBe(404);
   });
+
+  it("handles protected profiles (#215), concurrent cross friend requests (#217), and following feed without global limit starvation (#223)", async () => {
+    const setupToken = await cleanDatabase();
+    const app = buildApp();
+
+    const alice = await loginAs(app, "m5_reg_alice", "alice_reg", setupToken);
+    const bob = await loginAs(app, "m5_reg_bob", "bob_reg");
+    const charlie = await loginAs(app, "m5_reg_charlie", "charlie_reg");
+
+    // #215: followers-only profile is discoverable as a minimal card so follow requests can be sent
+    await app.request("/api/v1/community/privacy", {
+      method: "PATCH",
+      headers: hdrs(bob.cookie),
+      body: JSON.stringify({
+        profileVisibility: "followers",
+        requireFollowApproval: true,
+        bio: "Hidden bio until followed",
+      }),
+    });
+
+    const minimalProfileRes = await app.request("/api/v1/community/profiles/bob_reg", {
+      headers: { cookie: `oryven_session=${alice.cookie}` },
+    });
+    expect(minimalProfileRes.status).toBe(200);
+    const minimalProfile = (await minimalProfileRes.json()) as {
+      member: { bio: string | null };
+      visibleSections: { library: boolean; activity: boolean; reviews: boolean; lists: boolean };
+    };
+    expect(minimalProfile.member.bio).toBeNull();
+    expect(minimalProfile.visibleSections).toEqual({
+      library: false,
+      activity: false,
+      reviews: false,
+      lists: false,
+    });
+
+    // #215: strictly private profile returns 404 and rejects API follow/friend with 403
+    await app.request("/api/v1/community/privacy", {
+      method: "PATCH",
+      headers: hdrs(charlie.cookie),
+      body: JSON.stringify({ profileVisibility: "private" }),
+    });
+    const privateProfileRes = await app.request("/api/v1/community/profiles/charlie_reg", {
+      headers: { cookie: `oryven_session=${alice.cookie}` },
+    });
+    expect(privateProfileRes.status).toBe(404);
+    const privateFollowRes = await app.request(`/api/v1/community/users/${charlie.userId}/follow`, {
+      method: "POST",
+      headers: hdrs(alice.cookie, false),
+    });
+    expect(privateFollowRes.status).toBe(403);
+
+    // #217: simultaneous cross friend requests resolve to one accepted friendship row
+    const [reqAB, reqBA] = await Promise.all([
+      app.request(`/api/v1/community/users/${bob.userId}/friend`, {
+        method: "POST",
+        headers: hdrs(alice.cookie, false),
+      }),
+      app.request(`/api/v1/community/users/${alice.userId}/friend`, {
+        method: "POST",
+        headers: hdrs(bob.cookie, false),
+      }),
+    ]);
+    expect(reqAB.status).toBe(200);
+    expect(reqBA.status).toBe(200);
+    const friendshipRows = await withSystemBypassRls(ownerConn.db, (tx) =>
+      tx.select().from(userFriendships),
+    );
+    expect(friendshipRows).toHaveLength(1);
+    expect(friendshipRows[0]?.status).toBe("accepted");
+
+    // #223: following feed filters by allowed authors before limit(30)
+    const [media] = await withSystemBypassRls(ownerConn.db, (tx) =>
+      tx
+        .insert(mediaItems)
+        .values({ mediaType: "movie", title: "Feed Starvation Test Movie" })
+        .returning({ id: mediaItems.id }),
+    );
+    const mediaId = media?.id ?? "";
+    expect(mediaId).toBeTruthy();
+
+    const bobReviewRes = await app.request("/api/v1/community/reviews", {
+      method: "POST",
+      headers: hdrs(bob.cookie),
+      body: JSON.stringify({
+        mediaItemId: mediaId,
+        rating: 8.5,
+        body: "Bob's older review that must still appear in Alice's following feed",
+        visibility: "community",
+      }),
+    });
+    expect(bobReviewRes.status).toBe(201);
+    const bobReviewId = ((await bobReviewRes.json()) as { id: string }).id;
+
+    // Insert 35 newer reviews from Charlie (not followed by Alice)
+    await withSystemBypassRls(ownerConn.db, async (tx) => {
+      const now = Date.now();
+      for (let i = 0; i < 35; i += 1) {
+        await tx.insert(reviews).values({
+          userId: charlie.userId,
+          mediaItemId: mediaId,
+          body: `Charlie global review ${i}`,
+          visibility: "community",
+          createdAt: new Date(now + (i + 1) * 1000),
+          updatedAt: new Date(now + (i + 1) * 1000),
+        });
+      }
+    });
+
+    const followingFeedRes = await app.request("/api/v1/community/feed?scope=following", {
+      headers: { cookie: `oryven_session=${alice.cookie}` },
+    });
+    expect(followingFeedRes.status).toBe(200);
+    const followingFeed = (await followingFeedRes.json()) as {
+      items: Array<{ targetId: string }>;
+    };
+    expect(followingFeed.items.some((item) => item.targetId === bobReviewId)).toBe(true);
+  });
 });
