@@ -1,4 +1,12 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@oryven/ui";
+import {
+  buttonVariants,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@oryven/ui";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -21,10 +29,20 @@ export function LegalPage() {
   return (
     <main className="oryven-auth-backdrop min-h-dvh px-4 py-10 text-ink">
       <div className="mx-auto max-w-3xl space-y-5">
-        <Link to="/login" className="text-sm text-accent underline underline-offset-4">
-          {t("legal.back")}
-        </Link>
-        <h1 className="text-3xl font-semibold">{t("legal.title")}</h1>
+        <div>
+          <Link
+            to="/login"
+            className={buttonVariants({
+              variant: "secondary",
+              size: "sm",
+              className: "group gap-2",
+            })}
+          >
+            <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />
+            {t("legal.back")}
+          </Link>
+        </div>
+        <h1 className="text-3xl font-semibold tracking-tight">{t("legal.title")}</h1>
         <Card>
           <CardHeader>
             <CardTitle>{t("legal.privacyTitle")}</CardTitle>
