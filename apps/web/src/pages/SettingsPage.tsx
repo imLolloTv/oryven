@@ -42,7 +42,7 @@ import { UsernameField } from "../components/profile/UsernameField.tsx";
 import { AvatarCropDialog } from "../components/settings/AvatarCropDialog.tsx";
 import { PrivacySettingsPanel } from "../components/settings/PrivacySettingsPanel.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
-import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
+import { type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { detectSessionDevice } from "../lib/device.ts";
 
@@ -78,7 +78,7 @@ function isArchivedRevokedKey(item: PersonalApiKeyItem): boolean {
 
 export function SettingsPage() {
   const { user, setUserProfile, markSessionExpired, logoutAll } = useAuth();
-  const { locale, setLocale, t, formatApiError } = useI18n();
+  const { locale, availableLocales, setLocale, t, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1016,7 +1016,7 @@ export function SettingsPage() {
               <CardContent>
                 <fieldset className="flex flex-wrap gap-2 border-0 p-0">
                   <legend className="sr-only">{t("settings.languageLabel")}</legend>
-                  {SUPPORTED_LOCALES.map((entry) => {
+                  {availableLocales.map((entry) => {
                     const selected = locale === entry.code;
                     return (
                       <Button

@@ -216,7 +216,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
 
   app.get("/api/v1/i18n/packs/:code", async (c) => {
     const requestedCode = c.req.param("code").trim().toLowerCase();
-    if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(requestedCode)) {
+    if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(requestedCode) || requestedCode === "en") {
       return c.json({ error: { code: "VALIDATION_ERROR", message: "Invalid locale code" } }, 400);
     }
 
@@ -1447,7 +1447,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     sourceMeta: Record<string, unknown>,
     changelog: PluginChangelogEntry[] = [],
     bundleFiles?: Map<string, Uint8Array>,
-  ): Promise<true | "downgrade" | "missing_assets" | "incompatible_version"> {
+  ): Promise<
+    true | "downgrade" | "missing_assets" | "incompatible_version" | "invalid_language_pack"
+  > {
     if (compareSemverVersions(manifest.sdkVersion, PLUGIN_SDK_VERSION) > 0) {
       return "incompatible_version";
     }
@@ -1457,6 +1459,44 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       compareSemverVersions(currentOryvenVersion, manifest.oryvenVersion.min) < 0
     ) {
       return "incompatible_version";
+    }
+
+    if (manifest.languagePacks && manifest.languagePacks.length > 0) {
+      const hasExecutableCode =
+        Boolean(manifest.eventHandler) ||
+        (manifest.routes?.length ?? 0) > 0 ||
+        (manifest.clientScripts?.length ?? 0) > 0;
+      if (hasExecutableCode) {
+        return "invalid_language_pack";
+      }
+      for (const pack of manifest.languagePacks) {
+        if (pack.code.trim().toLowerCase() === "en") {
+          return "invalid_language_pack";
+        }
+        let rawText: string | null = null;
+        if (bundleFiles) {
+          const bytes = bundleFiles.get(pack.filePath);
+          if (!bytes) return "missing_assets";
+          rawText = new TextDecoder().decode(bytes);
+        } else {
+          const pluginDir = resolve(pluginsRootDir, manifest.id);
+          const packPath = resolve(pluginDir, pack.filePath);
+          if (!packPath.startsWith(`${pluginDir}${sep}`)) return "missing_assets";
+          try {
+            rawText = await readFile(packPath, "utf8");
+          } catch {
+            return "missing_assets";
+          }
+        }
+        try {
+          const parsed = JSON.parse(rawText) as unknown;
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            return "invalid_language_pack";
+          }
+        } catch {
+          return "invalid_language_pack";
+        }
+      }
     }
 
     const [existing] = await deps.db
@@ -1565,7 +1605,12 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
 
   function installError(
     c: Context<AppEnv>,
-    result: true | "downgrade" | "missing_assets" | "incompatible_version",
+    result:
+      | true
+      | "downgrade"
+      | "missing_assets"
+      | "incompatible_version"
+      | "invalid_language_pack",
   ) {
     if (result === "downgrade") {
       return c.json(
@@ -1585,6 +1630,19 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           error: {
             code: "VALIDATION_ERROR",
             message: "Plugin requires a newer Oryven or Plugin SDK version than this instance.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+    if (result === "invalid_language_pack") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message:
+              "Language pack must be data-only, cannot override built-in 'en', and must contain valid JSON dictionaries.",
             requestId: c.get("requestId"),
           },
         },

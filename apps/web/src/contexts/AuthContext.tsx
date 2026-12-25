@@ -73,8 +73,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(meResult.data.user);
           setSession(meResult.data.session);
           setSessionExpired(false);
-          if (meResult.data.user.locale === "en" || meResult.data.user.locale === "it") {
-            setLocale(meResult.data.user.locale as SupportedLocale);
+          if (
+            typeof meResult.data.user.locale === "string" &&
+            /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(meResult.data.user.locale)
+          ) {
+            setLocale(meResult.data.user.locale.toLowerCase() as SupportedLocale);
           }
         } else {
           const err = meResult.err;
