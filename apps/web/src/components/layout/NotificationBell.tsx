@@ -1,5 +1,7 @@
 import { Avatar, Button } from "@oryven/ui";
 import { Bell, CheckCheck, X } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -274,37 +276,50 @@ export function NotificationBell({ variant = "default", onNavigate }: Notificati
         )}
       </button>
 
-      {open &&
-        (isMobileSheet ? (
+      {isMobileSheet
+        ? typeof document !== "undefined" &&
           createPortal(
-            <div
-              className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4"
-              style={{ paddingTop: "max(1rem, env(safe-area-inset-top, 1rem))" }}
-            >
-              <button
-                type="button"
-                aria-label={t("nav.close")}
-                onClick={() => setOpen(false)}
-                className="fixed inset-0 bg-black/60 backdrop-blur-[3px]"
-              />
-              <div
-                className="oryven-glass-panel relative z-10 flex max-h-[82dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border-b-0 shadow-2xl sm:rounded-2xl sm:border-b"
-                style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom, 0px))" }}
-              >
-                <div
-                  className="mx-auto mt-3 mb-1 h-1 w-9 shrink-0 rounded-full bg-ink/[0.18] sm:hidden"
-                  aria-hidden="true"
-                />
-                {panelContent}
-              </div>
-            </div>,
+            <AnimatePresence>
+              {open && (
+                <m.div
+                  key="mobile-notifications-sheet"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.24, ease: [0.19, 1, 0.22, 1] }}
+                  className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4"
+                  style={{ paddingTop: "max(1rem, env(safe-area-inset-top, 1rem))" }}
+                >
+                  <button
+                    type="button"
+                    aria-label={t("nav.close")}
+                    onClick={() => setOpen(false)}
+                    className="fixed inset-0 bg-black/60 backdrop-blur-[3px]"
+                  />
+                  <m.div
+                    initial={{ y: 48, opacity: 0.4 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={{ y: 48, opacity: 0 }}
+                    transition={{ duration: 0.32, ease: [0.19, 1, 0.22, 1] }}
+                    className="oryven-glass-panel relative z-10 flex max-h-[82dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border-b-0 shadow-2xl sm:rounded-2xl sm:border-b"
+                    style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom, 0px))" }}
+                  >
+                    <div
+                      className="mx-auto mt-3 mb-1 h-1 w-9 shrink-0 rounded-full bg-ink/[0.18] sm:hidden"
+                      aria-hidden="true"
+                    />
+                    {panelContent}
+                  </m.div>
+                </m.div>
+              )}
+            </AnimatePresence>,
             document.body,
           )
-        ) : (
-          <div className="absolute right-0 top-10 z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-ink/[0.12] bg-surface-elevated shadow-2xl">
-            {panelContent}
-          </div>
-        ))}
+        : open && (
+            <div className="absolute right-0 top-10 z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-ink/[0.12] bg-surface-elevated shadow-2xl">
+              {panelContent}
+            </div>
+          )}
     </div>
   );
 }
