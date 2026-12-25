@@ -277,14 +277,24 @@ export function NotificationBell({ variant = "default", onNavigate }: Notificati
       {open &&
         (isMobileSheet ? (
           createPortal(
-            <div className="fixed inset-0 z-[60] flex items-end justify-center p-4 sm:items-center">
+            <div
+              className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4"
+              style={{ paddingTop: "max(1rem, env(safe-area-inset-top, 1rem))" }}
+            >
               <button
                 type="button"
                 aria-label={t("nav.close")}
                 onClick={() => setOpen(false)}
-                className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
+                className="fixed inset-0 bg-black/60 backdrop-blur-[3px]"
               />
-              <div className="pb-safe relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-ink/[0.12] bg-surface-elevated shadow-2xl">
+              <div
+                className="oryven-glass-panel relative z-10 flex max-h-[82dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border-b-0 shadow-2xl sm:rounded-2xl sm:border-b"
+                style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom, 0px))" }}
+              >
+                <div
+                  className="mx-auto mt-3 mb-1 h-1 w-9 shrink-0 rounded-full bg-ink/[0.18] sm:hidden"
+                  aria-hidden="true"
+                />
                 {panelContent}
               </div>
             </div>,
