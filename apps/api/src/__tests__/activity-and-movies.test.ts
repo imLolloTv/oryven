@@ -715,13 +715,13 @@ describe("Milestone 2 — TMDB Movies Catalog, Personal Library, Watch History &
       method: "POST",
       headers: sameOriginHeaders(adminCookie),
     });
-    const movie1Id = ((await import1.json()) as { mediaItem: { id: string } }).mediaItem.id;
+    const movie1Id = ((await import1.json()) as { item: { id: string } }).item.id;
 
     const import2 = await app.request("/api/v1/movies/tmdb/329865/import", {
       method: "POST",
       headers: sameOriginHeaders(adminCookie),
     });
-    const movie2Id = ((await import2.json()) as { mediaItem: { id: string } }).mediaItem.id;
+    const movie2Id = ((await import2.json()) as { item: { id: string } }).item.id;
 
     // 10 parallel POST /watches with same idempotencyKey -> zero 500s, 1 DB row
     const key = `idem-${crypto.randomUUID()}`;
@@ -786,7 +786,7 @@ describe("Milestone 2 — TMDB Movies Catalog, Personal Library, Watch History &
       method: "POST",
       headers: sameOriginHeaders(adminCookie),
     });
-    const movieId = ((await import1.json()) as { mediaItem: { id: string } }).mediaItem.id;
+    const movieId = ((await import1.json()) as { item: { id: string } }).item.id;
 
     // Add movie to watchlist first
     const addLibRes = await app.request("/api/v1/library", {
