@@ -88,7 +88,7 @@ export function TvShowDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<TvShowDetailResponse | null>(null);
@@ -187,12 +187,12 @@ export function TvShowDetailPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof OryvenApiError ? err.message : "Failed to load TV show details.");
+        setError(formatApiError(err, t("errors.INTERNAL_ERROR")));
       } finally {
         setLoading(false);
       }
     },
-    [mediaItemId, tmdbId, syncFormFromDetail, markSessionExpired],
+    [mediaItemId, tmdbId, syncFormFromDetail, markSessionExpired, t, formatApiError],
   );
 
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { OryvenApiError } from "@oryven/api-client";
 import {
   createContext,
   type ReactNode,
@@ -52,6 +53,7 @@ interface I18nContextValue {
   formatDate: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => string;
   formatDuration: (totalMinutes: number) => string;
   translateApiError: (code?: string | null, fallback?: string) => string;
+  formatApiError: (err: unknown, fallback?: string) => string;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
@@ -201,6 +203,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [activeDict],
   );
 
+  const formatApiError = useCallback(
+    (err: unknown, fallback?: string) => {
+      if (err instanceof OryvenApiError) {
+        return translateApiError(err.code, fallback ?? err.message);
+      }
+      return fallback ?? translateApiError(null);
+    },
+    [translateApiError],
+  );
+
   const value = useMemo<I18nContextValue>(
     () => ({
       locale,
@@ -210,8 +222,18 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       formatDate,
       formatDuration,
       translateApiError,
+      formatApiError,
     }),
-    [locale, setLocale, t, formatNumber, formatDate, formatDuration, translateApiError],
+    [
+      locale,
+      setLocale,
+      t,
+      formatNumber,
+      formatDate,
+      formatDuration,
+      translateApiError,
+      formatApiError,
+    ],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
@@ -234,6 +256,12 @@ export function useI18n(): I18nContextValue {
       formatDuration: (totalMinutes) => formatLocalizedDuration(totalMinutes, "en"),
       translateApiError: (code, fallback) =>
         (code ? resolveKey(en, `errors.${code}`) : null) ?? fallback ?? en.errors.INTERNAL_ERROR,
+      formatApiError: (err, fallback) => {
+        if (err instanceof OryvenApiError) {
+          return resolveKey(en, `errors.${err.code}`) ?? fallback ?? err.message;
+        }
+        return fallback ?? en.errors.INTERNAL_ERROR;
+      },
     };
   }
   return ctx;

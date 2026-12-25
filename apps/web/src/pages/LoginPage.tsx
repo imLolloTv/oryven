@@ -1,4 +1,3 @@
-import { OryvenApiError } from "@oryven/api-client";
 import {
   Button,
   Card,
@@ -104,7 +103,7 @@ function getAuthStatusBanner(status: string | null): AuthStatusBanner | null {
 export function LoginPage() {
   const { loading, bootstrapStatus, authProviders, user, authError, sessionExpired, refreshAuth } =
     useAuth();
-  const { t, locale } = useI18n();
+  const { t, locale, formatApiError } = useI18n();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -147,13 +146,13 @@ export function LoginPage() {
         navigate(fromPath, { replace: true });
       })
       .catch((err) => {
-        setFormError(err instanceof OryvenApiError ? err.message : t("auth.magicLinkVerifyFailed"));
+        setFormError(formatApiError(err, t("auth.magicLinkVerifyFailed")));
         navigate("/login", { replace: true });
       })
       .finally(() => {
         setVerifyingMagic(false);
       });
-  }, [initialMagicToken, refreshAuth, navigate, fromPath, t]);
+  }, [initialMagicToken, refreshAuth, navigate, fromPath, t, formatApiError]);
 
   if (!loading && bootstrapStatus?.status === "UNINITIALIZED") {
     return <Navigate to="/setup" replace />;
@@ -208,9 +207,7 @@ export function LoginPage() {
       await refreshAuth();
       navigate(fromPath, { replace: true });
     } catch (err) {
-      setFormError(
-        err instanceof OryvenApiError ? err.message : "Unable to sign in with local credentials.",
-      );
+      setFormError(formatApiError(err, t("errors.UNAUTHORIZED")));
       setSubmitting(false);
     }
   };
@@ -241,7 +238,7 @@ export function LoginPage() {
       await refreshAuth();
       navigate(fromPath, { replace: true });
     } catch (err) {
-      setFormError(err instanceof OryvenApiError ? err.message : t("auth.createAccountFailed"));
+      setFormError(formatApiError(err, t("auth.createAccountFailed")));
       setSubmitting(false);
     }
   };

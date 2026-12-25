@@ -67,7 +67,7 @@ export function MovieDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<MovieDetailResponse | null>(null);
@@ -142,12 +142,12 @@ export function MovieDetailPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof OryvenApiError ? err.message : "Failed to load movie details.");
+        setError(formatApiError(err, t("errors.INTERNAL_ERROR")));
       } finally {
         setLoading(false);
       }
     },
-    [mediaItemId, tmdbId, navigate, markSessionExpired, syncFormFromDetail],
+    [mediaItemId, tmdbId, navigate, markSessionExpired, syncFormFromDetail, t, formatApiError],
   );
 
   useEffect(() => {

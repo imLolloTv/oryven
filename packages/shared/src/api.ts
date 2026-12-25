@@ -9,7 +9,10 @@ export const errorCodeSchema = z.enum([
   "FORBIDDEN",
   "NOT_FOUND",
   "CONFLICT",
+  "GONE",
   "RATE_LIMITED",
+  "UPSTREAM_ERROR",
+  "BAD_GATEWAY",
   "INTERNAL_ERROR",
   "SERVICE_UNAVAILABLE",
 ]);

@@ -21,7 +21,7 @@ import { apiClient } from "../lib/api.ts";
 
 export function OnboardingPage() {
   const { loading, bootstrapStatus, user, setUserProfile, markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const navigate = useNavigate();
   const { notify } = useToast();
 
@@ -64,7 +64,7 @@ export function OnboardingPage() {
         markSessionExpired();
         return;
       }
-      setError(err instanceof OryvenApiError ? err.message : t("errors.INTERNAL_ERROR"));
+      setError(formatApiError(err, t("errors.INTERNAL_ERROR")));
     } finally {
       setSubmitting(false);
     }
