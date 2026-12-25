@@ -29,7 +29,7 @@ services:
         max-file: "5"
 
   oryven_migrate:
-    image: ghcr.io/imlollotv/oryven-api:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    image: ghcr.io/nloreee/oryven-api:${ORYVEN_VERSION:-v1.0.0-rc.1}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.api
@@ -53,7 +53,7 @@ services:
         max-file: "5"
 
   oryven_api:
-    image: ghcr.io/imlollotv/oryven-api:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    image: ghcr.io/nloreee/oryven-api:${ORYVEN_VERSION:-v1.0.0-rc.1}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.api
@@ -117,7 +117,7 @@ services:
         max-file: "5"
 
   oryven_worker:
-    image: ghcr.io/imlollotv/oryven-worker:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    image: ghcr.io/nloreee/oryven-worker:${ORYVEN_VERSION:-v1.0.0-rc.1}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.worker
@@ -161,7 +161,7 @@ services:
         max-file: "5"
 
   oryven_web:
-    image: ghcr.io/imlollotv/oryven-web:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    image: ghcr.io/nloreee/oryven-web:${ORYVEN_VERSION:-v1.0.0-rc.1}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.web
