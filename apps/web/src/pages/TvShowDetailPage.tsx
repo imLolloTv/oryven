@@ -17,6 +17,7 @@ import {
   CardHeader,
   CardTitle,
   cn,
+  DatePicker,
   Dialog,
   EmptyState,
   ProgressBar,
@@ -120,6 +121,13 @@ export function TvShowDetailPage() {
   const [loggingEpisodeId, setLoggingEpisodeId] = useState<string | null>(null);
   const [markingSeason, setMarkingSeason] = useState(false);
   const [markingSeries, setMarkingSeries] = useState(false);
+  const [bulkWatchTarget, setBulkWatchTarget] = useState<
+    | { scope: "season"; seasonNumber: number; forceRewatch: boolean }
+    | { scope: "series"; forceRewatch: boolean }
+    | null
+  >(null);
+  const [bulkDateMode, setBulkDateMode] = useState<"now" | "date" | "unknown">("now");
+  const [bulkDateValue, setBulkDateValue] = useState(() => new Date().toISOString().slice(0, 10));
 
   const syncFormFromDetail = useCallback((loaded: TvShowDetailResponse) => {
     if (loaded.libraryEntry) {
@@ -234,6 +242,76 @@ export function TvShowDetailPage() {
           !batch.resources.has("activity") &&
           !batch.resources.has("library")
         ) {
+          let patchedAny = false;
+          let needsSeasonRefresh = false;
+
+          for (const ev of batch.events) {
+            if (ev.type !== "playback.progress") continue;
+            const epId =
+              typeof ev.payload?.tvEpisodeId === "string" ? ev.payload.tvEpisodeId : null;
+            if (!epId) {
+              needsSeasonRefresh = true;
+              continue;
+            }
+            const nextProgress =
+              ev.payload?.cleared === true
+                ? null
+                : typeof ev.payload?.positionSeconds === "number"
+                  ? {
+                      positionSeconds: ev.payload.positionSeconds,
+                      durationSeconds:
+                        typeof ev.payload?.durationSeconds === "number"
+                          ? ev.payload.durationSeconds
+                          : null,
+                      progressPercent:
+                        typeof ev.payload?.progressPercent === "number"
+                          ? ev.payload.progressPercent
+                          : 0,
+                      updatedAt:
+                        typeof ev.payload?.updatedAt === "string"
+                          ? ev.payload.updatedAt
+                          : new Date().toISOString(),
+                    }
+                  : undefined;
+
+            if (nextProgress === undefined) {
+              needsSeasonRefresh = true;
+              continue;
+            }
+
+            patchedAny = true;
+            setSeasonCache((prev) => {
+              let changed = false;
+              const next: Record<number, TvSeasonDetailResponse> = {};
+              for (const [key, season] of Object.entries(prev)) {
+                const sn = Number(key);
+                const hasEp = season.episodes.some((ep) => ep.id === epId);
+                if (!hasEp) {
+                  next[sn] = season;
+                  continue;
+                }
+                changed = true;
+                next[sn] = {
+                  ...season,
+                  episodes: season.episodes.map((ep) =>
+                    ep.id === epId ? { ...ep, playbackProgress: nextProgress } : ep,
+                  ),
+                };
+              }
+              return changed ? next : prev;
+            });
+            setInspectedEpisode((prev) =>
+              prev && prev.id === epId ? { ...prev, playbackProgress: nextProgress } : prev,
+            );
+          }
+
+          if (
+            (needsSeasonRefresh || !patchedAny) &&
+            detail?.item.id &&
+            selectedSeasonNumber !== null
+          ) {
+            void loadSeason(detail.item.id, selectedSeasonNumber, true, true);
+          }
           return;
         }
         void loadShow(true);
@@ -576,13 +654,39 @@ export function TvShowDetailPage() {
     }
   };
 
-  const handleMarkSeasonWatched = async (seasonNumber: number, forceRewatch = false) => {
+  const openBulkWatchModal = (
+    target:
+      | { scope: "season"; seasonNumber: number; forceRewatch: boolean }
+      | { scope: "series"; forceRewatch: boolean },
+  ) => {
+    setBulkDateMode("now");
+    setBulkDateValue(new Date().toISOString().slice(0, 10));
+    setBulkWatchTarget(target);
+  };
+
+  const buildBulkWatchDatePayload = () => {
+    if (bulkDateMode === "unknown") {
+      return { watchedAt: null as null, dateUnknown: true, watchedTimeKnown: false };
+    }
+    if (bulkDateMode === "date") {
+      const iso = new Date(`${bulkDateValue}T12:00:00.000Z`).toISOString();
+      return { watchedAt: iso, dateUnknown: false, watchedTimeKnown: false };
+    }
+    return { watchedAt: new Date().toISOString(), dateUnknown: false, watchedTimeKnown: true };
+  };
+
+  const handleMarkSeasonWatched = async (
+    seasonNumber: number,
+    forceRewatch = false,
+    datePayload?: { watchedAt: string | null; dateUnknown: boolean; watchedTimeKnown: boolean },
+  ) => {
     if (!detail) return;
     setMarkingSeason(true);
     setSeasonError(null);
     try {
       const updatedSeason = await apiClient.markTvSeasonWatched(detail.item.id, seasonNumber, {
         forceRewatch,
+        ...(datePayload ?? {}),
       });
       const refreshedShow = await apiClient.getTvShowDetails(detail.item.id);
       setDetail(refreshedShow);
@@ -611,12 +715,18 @@ export function TvShowDetailPage() {
     }
   };
 
-  const handleMarkSeriesWatched = async (forceRewatch = false) => {
+  const handleMarkSeriesWatched = async (
+    forceRewatch = false,
+    datePayload?: { watchedAt: string | null; dateUnknown: boolean; watchedTimeKnown: boolean },
+  ) => {
     if (!detail) return;
     setMarkingSeries(true);
     setError(null);
     try {
-      const refreshedShow = await apiClient.markTvSeriesWatched(detail.item.id, { forceRewatch });
+      const refreshedShow = await apiClient.markTvSeriesWatched(detail.item.id, {
+        forceRewatch,
+        ...(datePayload ?? {}),
+      });
       setDetail(refreshedShow);
       syncFormFromDetail(refreshedShow);
       setSeasonCache({});
@@ -868,11 +978,13 @@ export function TvShowDetailPage() {
                 variant="secondary"
                 disabled={markingSeries}
                 onClick={() =>
-                  void handleMarkSeriesWatched(
-                    detail.progress.totalRegularEpisodes > 0 &&
+                  openBulkWatchModal({
+                    scope: "series",
+                    forceRewatch:
+                      detail.progress.totalRegularEpisodes > 0 &&
                       detail.progress.watchedRegularEpisodes >=
                         detail.progress.totalRegularEpisodes,
-                  )
+                  })
                 }
               >
                 <CheckCheck className="h-4 w-4" />
@@ -1183,10 +1295,11 @@ export function TvShowDetailPage() {
                                   size="sm"
                                   disabled={markingSeason}
                                   onClick={() =>
-                                    void handleMarkSeasonWatched(
-                                      activeSeason.season.seasonNumber,
-                                      allSeasonWatched,
-                                    )
+                                    openBulkWatchModal({
+                                      scope: "season",
+                                      seasonNumber: activeSeason.season.seasonNumber,
+                                      forceRewatch: allSeasonWatched,
+                                    })
                                   }
                                 >
                                   <CheckCheck className="h-4 w-4" />
@@ -1204,9 +1317,16 @@ export function TvShowDetailPage() {
                       <CardContent className="space-y-4">
                         {/* NEXT UP Spotlight Card for partially watched season */}
                         {(() => {
-                          const nextUnwatched = activeSeason.episodes.find(
-                            (ep) => ep.watchCount === 0,
-                          );
+                          let lastWatchedIdx = -1;
+                          for (let i = activeSeason.episodes.length - 1; i >= 0; i -= 1) {
+                            if ((activeSeason.episodes[i]?.watchCount ?? 0) > 0) {
+                              lastWatchedIdx = i;
+                              break;
+                            }
+                          }
+                          const nextUnwatched = activeSeason.episodes
+                            .slice(lastWatchedIdx + 1)
+                            .find((ep) => ep.watchCount === 0);
                           if (!nextUnwatched || activeSeason.season.watchedEpisodes === 0)
                             return null;
                           const nextCode = formatEpisodeCode(
@@ -1630,6 +1750,82 @@ export function TvShowDetailPage() {
           }}
         />
       )}
+
+      <Dialog
+        open={bulkWatchTarget !== null}
+        onClose={() => {
+          if (!markingSeason && !markingSeries) setBulkWatchTarget(null);
+        }}
+        title={
+          bulkWatchTarget?.scope === "season"
+            ? bulkWatchTarget.forceRewatch
+              ? `Rewatch Season ${bulkWatchTarget.seasonNumber}`
+              : `Mark Season ${bulkWatchTarget.seasonNumber} watched`
+            : bulkWatchTarget?.forceRewatch
+              ? "Rewatch series"
+              : "Mark series watched"
+        }
+        description={t("logModal.when")}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: "now", label: t("logModal.justNow") },
+                { id: "date", label: t("logModal.pickDate") },
+                { id: "unknown", label: t("logModal.dontRemember") },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setBulkDateMode(opt.id)}
+                className={cn(
+                  "rounded-lg border px-3 py-2 text-xs font-medium transition-colors",
+                  bulkDateMode === opt.id
+                    ? "border-accent bg-accent/15 text-ink"
+                    : "border-border bg-surface text-ink-secondary hover:bg-surface-hover hover:text-ink",
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {bulkDateMode === "date" && (
+            <DatePicker value={bulkDateValue} onChange={(val) => setBulkDateValue(val)} />
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={markingSeason || markingSeries}
+              onClick={() => setBulkWatchTarget(null)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              disabled={markingSeason || markingSeries}
+              onClick={async () => {
+                if (!bulkWatchTarget) return;
+                const payload = buildBulkWatchDatePayload();
+                const target = bulkWatchTarget;
+                setBulkWatchTarget(null);
+                if (target.scope === "season") {
+                  await handleMarkSeasonWatched(target.seasonNumber, target.forceRewatch, payload);
+                } else {
+                  await handleMarkSeriesWatched(target.forceRewatch, payload);
+                }
+              }}
+            >
+              <CheckCheck className="h-4 w-4" />
+              {t("common.save")}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
 
       <AddToCollectionDialog
         open={collectionDialogOpen}
