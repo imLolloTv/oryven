@@ -1862,8 +1862,29 @@ test.describe("Oryven Complete UI/UX Flows", () => {
               friendRequestPending: false,
               isMuted: false,
             },
-            stats: { followersCount: 4, followingCount: 3, friendsCount: 2, reviewsCount: 1 },
+            stats: {
+              followersCount: 4,
+              followingCount: 3,
+              friendsCount: 2,
+              reviewsCount: 1,
+              libraryCount: 7,
+              watchesCount: 7,
+            },
             visibleSections: { library: true, activity: true, reviews: true, lists: true },
+            featuredLibrary: [
+              {
+                id: "lib-1",
+                mediaItemId: "media-1",
+                mediaType: "movie",
+                title: "Inception",
+                posterUrl: null,
+                status: "completed",
+                rating: 9.5,
+              },
+            ],
+            recentActivity: [],
+            reviews: [],
+            collections: [],
           },
         });
       }
@@ -1994,9 +2015,10 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     });
 
     await page.goto("/profile");
+    await expect(page).toHaveURL(/\/u\/cinephile$/);
     await expect(page.getByRole("heading", { name: "Ada Cinephile" })).toBeVisible();
     await expect(page.getByText("Sci-fi and cinema enthusiast.")).toBeVisible();
-    await expect(page.getByText("7h")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Edit profile" })).toBeVisible();
     await expect(page.getByText("Inception")).toBeVisible();
 
     await page.goto("/u/bob_cinema");
