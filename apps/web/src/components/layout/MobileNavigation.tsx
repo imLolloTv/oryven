@@ -187,7 +187,28 @@ export function MobileNavigation({
         aria-label="Primary mobile navigation"
         className="bottom-dock-offset pointer-events-none fixed inset-x-0 z-40 flex items-center justify-center gap-2.5 px-4 lg:hidden"
       >
-        <div className="oryven-dock pointer-events-auto grid max-w-[310px] flex-1 grid-cols-3 items-center gap-1 rounded-full p-1.5">
+        <div className="oryven-dock pointer-events-auto relative grid max-w-[310px] flex-1 grid-cols-3 items-center rounded-full p-1.5">
+          {(() => {
+            const activeDockIndex = isHomeActive
+              ? 0
+              : isDiscoverActive
+                ? 1
+                : isLibraryActive
+                  ? 2
+                  : -1;
+            if (activeDockIndex < 0) return null;
+            return (
+              <div aria-hidden="true" className="pointer-events-none absolute inset-1.5">
+                <m.span
+                  initial={false}
+                  animate={{ x: `${activeDockIndex * 100}%` }}
+                  transition={{ type: "spring", stiffness: 240, damping: 24, mass: 0.95 }}
+                  className="block h-full w-1/3 rounded-full bg-accent shadow-[0_2px_12px_rgba(229,160,13,0.34)]"
+                />
+              </div>
+            );
+          })()}
+
           <Link
             to="/"
             aria-current={isHomeActive ? "page" : undefined}
@@ -196,14 +217,6 @@ export function MobileNavigation({
               isHomeActive ? "text-accent-ink" : "text-ink-secondary hover:text-ink",
             )}
           >
-            {isHomeActive && (
-              <m.span
-                layoutId="mobile-dock-active"
-                transition={{ type: "spring", stiffness: 240, damping: 24, mass: 0.95 }}
-                aria-hidden="true"
-                className="absolute inset-0 rounded-full bg-accent shadow-[0_2px_12px_rgba(229,160,13,0.34)]"
-              />
-            )}
             <Home className="relative z-10 h-[17px] w-[17px] shrink-0" />
             <span className="relative z-10 truncate">{t("nav.home")}</span>
           </Link>
@@ -216,14 +229,6 @@ export function MobileNavigation({
               isDiscoverActive ? "text-accent-ink" : "text-ink-secondary hover:text-ink",
             )}
           >
-            {isDiscoverActive && (
-              <m.span
-                layoutId="mobile-dock-active"
-                transition={{ type: "spring", stiffness: 240, damping: 24, mass: 0.95 }}
-                aria-hidden="true"
-                className="absolute inset-0 rounded-full bg-accent shadow-[0_2px_12px_rgba(229,160,13,0.34)]"
-              />
-            )}
             <Compass className="relative z-10 h-[17px] w-[17px] shrink-0" />
             <span className="relative z-10 truncate">{t("nav.discover")}</span>
           </Link>
@@ -236,14 +241,6 @@ export function MobileNavigation({
               isLibraryActive ? "text-accent-ink" : "text-ink-secondary hover:text-ink",
             )}
           >
-            {isLibraryActive && (
-              <m.span
-                layoutId="mobile-dock-active"
-                transition={{ type: "spring", stiffness: 240, damping: 24, mass: 0.95 }}
-                aria-hidden="true"
-                className="absolute inset-0 rounded-full bg-accent shadow-[0_2px_12px_rgba(229,160,13,0.34)]"
-              />
-            )}
             <Library className="relative z-10 h-[17px] w-[17px] shrink-0" />
             <span className="relative z-10 truncate">{t("nav.library")}</span>
           </Link>
