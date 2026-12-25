@@ -428,3 +428,81 @@ html.low-power .stagger-grid > *:nth-child(n) {
 html.low-power .skeleton-shimmer {
   animation: none;
 }
+
+/* Seasonal decorative accents & subtle ambient tints */
+@keyframes oryven-seasonal-twinkle {
+  0%,
+  100% {
+    opacity: 0.96;
+    filter: brightness(1.06);
+  }
+  50% {
+    opacity: 0.52;
+    filter: brightness(0.84);
+  }
+}
+
+@keyframes oryven-seasonal-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+.oryven-seasonal-bulb {
+  animation: oryven-seasonal-twinkle 3s ease-in-out infinite;
+}
+
+.oryven-seasonal-sway {
+  animation: oryven-seasonal-sway 4.8s ease-in-out infinite;
+}
+
+html[data-season="christmas"] body {
+  background-image: radial-gradient(
+    ellipse 70% 240px at 50% 0%,
+    rgba(251, 191, 36, 0.06),
+    rgba(52, 211, 153, 0.03) 45%,
+    transparent 75%
+  );
+}
+
+html[data-season="new_year"] body {
+  background-image: radial-gradient(
+    ellipse 75% 240px at 50% 0%,
+    rgba(251, 191, 36, 0.08),
+    rgba(244, 114, 182, 0.03) 45%,
+    transparent 75%
+  );
+}
+
+html[data-season="halloween"] body {
+  background-image: radial-gradient(
+    ellipse 75% 240px at 50% 0%,
+    rgba(249, 115, 22, 0.07),
+    rgba(139, 92, 246, 0.04) 50%,
+    transparent 75%
+  );
+}
+
+html[data-season="spring"] body {
+  background-image: radial-gradient(
+    ellipse 70% 220px at 85% 0%,
+    rgba(249, 168, 212, 0.07),
+    transparent 70%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oryven-seasonal-bulb,
+  .oryven-seasonal-sway {
+    animation: none;
+  }
+}
+
+html.low-power .oryven-seasonal-bulb,
+html.low-power .oryven-seasonal-sway {
+  animation: none;
+}

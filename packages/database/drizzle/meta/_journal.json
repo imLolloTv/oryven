@@ -288,6 +288,13 @@
       "when": 1798537600000,
       "tag": "0040_user_tv_ignores",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798624000000,
+      "tag": "0041_seasonal_decorations",
+      "breakpoints": true
     }
   ]
 }

@@ -36,6 +36,7 @@ import type { TranslationKey } from "../../i18n/I18nContext.tsx";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 import { useRealtimeRefresh } from "../../realtime/RealtimeContext.tsx";
 import { QuickAddModal } from "../media/QuickAddModal.tsx";
+import { SeasonalBrandAccent } from "../seasonal/SeasonalBrandAccent.tsx";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { MobileNavigation } from "./MobileNavigation.tsx";
 import { NotificationBell } from "./NotificationBell.tsx";
@@ -201,7 +202,10 @@ function OryvenBrand({ collapsed = false }: { collapsed?: boolean }) {
         collapsed && "justify-center",
       )}
     >
-      <img src="/favicon.svg?v=3" alt="" width={28} height={28} className="h-7 w-7 shrink-0" />
+      <span className="relative inline-flex shrink-0">
+        <img src="/favicon.svg?v=3" alt="" width={28} height={28} className="h-7 w-7 shrink-0" />
+        <SeasonalBrandAccent />
+      </span>
       {!collapsed && (
         <span className="text-[15px] font-semibold tracking-tight text-ink">{t("app.name")}</span>
       )}

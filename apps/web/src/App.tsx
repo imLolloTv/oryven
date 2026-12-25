@@ -14,7 +14,9 @@ import {
 import { SectionErrorBoundary } from "./components/common/SectionErrorBoundary.tsx";
 import { AppShell } from "./components/layout/AppShell.tsx";
 import { PluginClientScripts } from "./components/plugins/PluginClientScripts.tsx";
+import { SeasonalDecorationsOverlay } from "./components/seasonal/SeasonalDecorationsOverlay.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
+import { SeasonalProvider } from "./contexts/SeasonalContext.tsx";
 import { RouteDocumentTitle } from "./hooks/useDocumentTitle.ts";
 import { I18nProvider, useI18n } from "./i18n/I18nContext.tsx";
 import { RealtimeProvider } from "./realtime/RealtimeContext.tsx";
@@ -421,11 +423,14 @@ export function App() {
         <RouteDocumentTitle />
         <ToastProvider>
           <AuthProvider>
-            <RealtimeProvider>
-              <AppErrorBoundary>
-                <AppRoutes />
-              </AppErrorBoundary>
-            </RealtimeProvider>
+            <SeasonalProvider>
+              <SeasonalDecorationsOverlay />
+              <RealtimeProvider>
+                <AppErrorBoundary>
+                  <AppRoutes />
+                </AppErrorBoundary>
+              </RealtimeProvider>
+            </SeasonalProvider>
           </AuthProvider>
         </ToastProvider>
       </BrowserRouter>

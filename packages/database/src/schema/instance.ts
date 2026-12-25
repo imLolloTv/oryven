@@ -27,6 +27,7 @@ export const instanceState = pgTable(
     setupTokenHash: varchar("setup_token_hash", { length: 64 }),
     registrationMode: varchar("registration_mode", { length: 32 }),
     defaultLocale: varchar("default_locale", { length: 16 }).default("en").notNull(),
+    seasonalDecorationsEnabled: boolean("seasonal_decorations_enabled").default(true).notNull(),
     initializedAt: timestamp("initialized_at", { withTimezone: true }),
     initializedByUserId: uuid("initialized_by_user_id").references(() => users.id, {
       onDelete: "set null",
