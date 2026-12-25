@@ -32,3 +32,9 @@ Thumbs.db
 storage/
 backups/
 *.sql.gz
+# Graphify local cache & transient state (keep graph.json, GRAPH_REPORT.md, graph.html, manifest.json tracked)
+graphify-out/cache/
+graphify-out/.graphify_*
+graphify-out/.needs_update
+graphify-out/cost.json
+graphify-out/20??-??-??/
