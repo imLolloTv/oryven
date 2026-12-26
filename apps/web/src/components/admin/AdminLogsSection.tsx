@@ -53,7 +53,7 @@ interface AuditLogListResponse {
 }
 
 export function AdminLogsSection() {
-  const { t, locale } = useI18n();
+  const { t, locale, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [items, setItems] = useState<AuditLogItem[]>([]);
@@ -97,11 +97,23 @@ export function AdminLogsSection() {
       setTotalItems(data.pagination.totalItems);
       setTotalPages(Math.max(1, data.pagination.totalPages));
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.logsLoadFailed"), "error");
+      notify(formatApiError(err, t("admin.logsLoadFailed")), "error");
     } finally {
       setLoading(false);
     }
-  }, [page, logType, category, severity, actor, query, fromDate, toDate, notify, t]);
+  }, [
+    page,
+    logType,
+    category,
+    severity,
+    actor,
+    query,
+    fromDate,
+    toDate,
+    notify,
+    t,
+    formatApiError,
+  ]);
 
   useEffect(() => {
     void loadLogs();

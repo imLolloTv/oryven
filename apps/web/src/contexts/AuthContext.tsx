@@ -39,7 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [bootstrapStatus, setBootstrapStatus] = useState<BootstrapStatusResponse | null>(null);
   const [authProviders, setAuthProviders] = useState<AuthProvidersResponse | null>(null);
-  const { setLocale, t } = useI18n();
+  const { setLocale, t, formatApiError } = useI18n();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -110,12 +110,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         }
       } catch (err) {
-        setAuthError(err instanceof Error ? err.message : t("auth.verifyAuthFailed"));
+        setAuthError(formatApiError(err, t("auth.verifyAuthFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [setLocale, t],
+    [setLocale, t, formatApiError],
   );
 
   useEffect(() => {

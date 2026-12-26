@@ -1008,6 +1008,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "ADMIN_USER_NOT_FOUND",
             message: "User not found",
             requestId: c.get("requestId"),
           },
@@ -1021,6 +1022,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "FORBIDDEN" as const,
+            messageCode: "ADMIN_OWNER_PROTECTED",
             message: "The instance OWNER account cannot be demoted, suspended, or rejected",
             requestId: c.get("requestId"),
           },
@@ -1137,6 +1139,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "FORBIDDEN" as const,
+            messageCode: "ADMIN_CANNOT_DELETE_SELF",
             message: "You cannot delete your own account from the admin panel",
             requestId: c.get("requestId"),
           },
@@ -1167,6 +1170,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "ADMIN_USER_NOT_FOUND",
             message: "User not found",
             requestId: c.get("requestId"),
           },
@@ -1179,6 +1183,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "FORBIDDEN" as const,
+            messageCode: "ADMIN_OWNER_PROTECTED",
             message: "The instance OWNER account cannot be deleted",
             requestId: c.get("requestId"),
           },

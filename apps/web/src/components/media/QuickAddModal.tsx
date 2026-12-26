@@ -20,7 +20,7 @@ type QuickAddFilter = "all" | "movie" | "tv_show";
 export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: QuickAddModalProps) {
   const navigate = useNavigate();
   const { notify } = useToast();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
 
   const [query, setQuery] = useState(initialQuery);
   const [filter, setFilter] = useState<QuickAddFilter>("all");
@@ -63,14 +63,14 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
       } catch (err) {
         if (seq !== searchSeqRef.current) return;
         setResults([]);
-        setSearchError(err instanceof Error ? err.message : t("quickAdd.searchFailed"));
+        setSearchError(formatApiError(err, t("quickAdd.searchFailed")));
       } finally {
         if (seq === searchSeqRef.current) {
           setLoading(false);
         }
       }
     },
-    [t],
+    [t, formatApiError],
   );
 
   useEffect(() => {
@@ -107,7 +107,7 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
       notify(t("quickAdd.addedToWatchlistTitleToast", { title: item.title }), "success");
       onAdded?.();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("quickAdd.addTitleFailed"), "error");
+      notify(formatApiError(err, t("quickAdd.addTitleFailed")), "error");
     } finally {
       setBusyKey(null);
     }

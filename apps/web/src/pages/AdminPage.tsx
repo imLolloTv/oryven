@@ -65,7 +65,7 @@ function formatVersionTag(version: string): string {
 export function AdminPage() {
   const { user, authProviders, markSessionExpired, refreshAuth } = useAuth();
   const { instanceEnabled, setInstanceEnabled, previewSeason, setPreviewSeason } = useSeasonal();
-  const { t, availableLocales } = useI18n();
+  const { t, availableLocales, formatApiError } = useI18n();
   const { notify } = useToast();
   const { section } = useParams<{ section?: string }>();
   const [searchParams] = useSearchParams();
@@ -115,11 +115,11 @@ export function AdminPage() {
         markSessionExpired();
         return;
       }
-      setSystemError(err instanceof Error ? err.message : t("errors.SERVICE_UNAVAILABLE"));
+      setSystemError(formatApiError(err, t("errors.SERVICE_UNAVAILABLE")));
     } finally {
       setSystemLoading(false);
     }
-  }, [markSessionExpired, setInstanceEnabled, t]);
+  }, [markSessionExpired, setInstanceEnabled, t, formatApiError]);
 
   useEffect(() => {
     if (activeSection === "system") {

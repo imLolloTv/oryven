@@ -224,7 +224,7 @@ function SafeReleaseNotes({ markdown }: { markdown: string }) {
 }
 
 export function AdminUpdatesSection() {
-  const { t, formatDate } = useI18n();
+  const { t, formatDate, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [status, setStatus] = useState<UpdateStatusResponse | null>(null);
@@ -282,7 +282,7 @@ export function AdminUpdatesSection() {
       );
       await loadStatus();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.updatesCheckFailed"), "error");
+      notify(formatApiError(err, t("admin.updatesCheckFailed")), "error");
     } finally {
       setChecking(false);
     }
@@ -308,7 +308,7 @@ export function AdminUpdatesSection() {
       notify(t("admin.updatesSavedToast"), "success");
       await loadStatus();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.updatesSaveFailed"), "error");
+      notify(formatApiError(err, t("admin.updatesSaveFailed")), "error");
     } finally {
       setSaving(false);
     }
@@ -340,7 +340,7 @@ export function AdminUpdatesSection() {
       notify(body.message ?? t("admin.updatesTriggeredToast"), "success");
       await loadStatus();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.updatesTriggerFailed"), "error");
+      notify(formatApiError(err, t("admin.updatesTriggerFailed")), "error");
     } finally {
       setTriggering(false);
     }

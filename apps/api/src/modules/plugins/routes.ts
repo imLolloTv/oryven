@@ -243,7 +243,17 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
   app.get("/api/v1/i18n/packs/:code", async (c) => {
     const requestedCode = c.req.param("code").trim().toLowerCase();
     if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(requestedCode) || requestedCode === "en") {
-      return c.json({ error: { code: "VALIDATION_ERROR", message: "Invalid locale code" } }, 400);
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            messageCode: "PLUGIN_INVALID_LOCALE_CODE",
+            params: { code: requestedCode },
+            message: "Invalid locale code",
+          },
+        },
+        400,
+      );
     }
 
     const optionalUser = deps.resolveOptionalAuth ? await deps.resolveOptionalAuth(c) : null;
@@ -296,6 +306,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
             {
               error: {
                 code: "VALIDATION_ERROR",
+                messageCode: "PLUGIN_INVALID_LANGUAGE_PACK",
                 message: `Language pack dictionary is invalid: ${validated.reason}`,
               },
             },
@@ -321,7 +332,17 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       }
     }
 
-    return c.json({ error: { code: "NOT_FOUND", message: "Language pack not found" } }, 404);
+    return c.json(
+      {
+        error: {
+          code: "NOT_FOUND",
+          messageCode: "PLUGIN_LANGUAGE_PACK_NOT_FOUND",
+          params: { code: requestedCode },
+          message: "Language pack not found",
+        },
+      },
+      404,
+    );
   });
 
   // ── Optional Plugin Registry Metadata & Host SDK Version ──────────────────

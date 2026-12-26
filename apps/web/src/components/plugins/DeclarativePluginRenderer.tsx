@@ -105,7 +105,7 @@ export function DeclarativePluginRenderer({
   context = {},
 }: DeclarativePluginRendererProps) {
   const { notify } = useToast();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const [configState, setConfigState] = useState<Record<string, unknown>>({});
   const [localState, setLocalState] = useState<Record<string, unknown>>({});
   const [dataState, setDataState] = useState<Record<string, unknown>>({});
@@ -215,7 +215,7 @@ export function DeclarativePluginRenderer({
         }
         notify(action.successMessage ?? t("plugins.configSavedToast"), "success");
       } catch (err) {
-        notify(err instanceof Error ? err.message : t("plugins.configSaveFailed"), "error");
+        notify(formatApiError(err, t("plugins.configSaveFailed")), "error");
       } finally {
         setBusyAction(null);
       }
@@ -253,7 +253,7 @@ export function DeclarativePluginRenderer({
           await loadData();
         }
       } catch (err) {
-        notify(err instanceof Error ? err.message : t("plugins.actionFailed"), "error");
+        notify(formatApiError(err, t("plugins.actionFailed")), "error");
       } finally {
         setBusyAction(null);
       }

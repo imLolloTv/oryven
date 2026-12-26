@@ -52,3 +52,46 @@ export function translateFromDictionaries(
   }
   return interpolateTemplate(template, params);
 }
+
+export interface ApiErrorLike {
+  code?: string | null;
+  messageCode?: string | null;
+  params?: Record<string, string | number> | null;
+  message?: string | null;
+}
+
+/**
+ * Translates a structured API error using `messageCode` + `params` first,
+ * falling back to generic `code`, active language pack -> built-in `it` -> `en`,
+ * and finally `fallback` or `errors.INTERNAL_ERROR`.
+ */
+export function translateApiErrorMessage(
+  error: ApiErrorLike | null | undefined,
+  locale: string,
+  packDictionary?: Record<string, unknown> | null,
+  fallback?: string,
+): string {
+  if (error?.messageCode) {
+    const specific = translateFromDictionaries(
+      `errors.${error.messageCode}`,
+      locale,
+      error.params,
+      packDictionary,
+    );
+    if (specific) return specific;
+  }
+  if (error?.code) {
+    const generic = translateFromDictionaries(
+      `errors.${error.code}`,
+      locale,
+      error.params,
+      packDictionary,
+    );
+    if (generic) return generic;
+  }
+  return (
+    fallback ??
+    translateFromDictionaries("errors.INTERNAL_ERROR", locale, null, packDictionary) ??
+    en.errors.INTERNAL_ERROR
+  );
+}

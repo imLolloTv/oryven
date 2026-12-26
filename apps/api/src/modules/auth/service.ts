@@ -925,24 +925,28 @@ export class AuthService {
     if (!matched || !matched.passwordHash || !passwordOk) {
       throw new HTTPException(401, {
         message: "Invalid username/email or password",
+        cause: { messageCode: "AUTH_INVALID_CREDENTIALS" },
       });
     }
 
     if (!matched.isActive) {
       throw new HTTPException(403, {
         message: "This account has been deactivated",
+        cause: { messageCode: "AUTH_ACCOUNT_DISABLED" },
       });
     }
 
     if (matched.approvalStatus === "pending") {
       throw new HTTPException(403, {
         message: "Your account is pending administrator approval",
+        cause: { messageCode: "AUTH_ACCOUNT_PENDING" },
       });
     }
 
     if (matched.approvalStatus === "rejected") {
       throw new HTTPException(403, {
         message: "Your registration request was not approved",
+        cause: { messageCode: "AUTH_ACCOUNT_DISABLED" },
       });
     }
 
@@ -1013,12 +1017,14 @@ export class AuthService {
         if (consumedRows.length === 0) {
           throw new HTTPException(403, {
             message: "Invalid, expired, or already used invite token",
+            cause: { messageCode: "AUTH_INVITE_INVALID" },
           });
         }
         consumedInvite = true;
       } else if (registrationMode === "invite_only") {
         throw new HTTPException(403, {
           message: "Registration requires a valid invite token on this instance",
+          cause: { messageCode: "AUTH_REGISTRATION_DISABLED" },
         });
       }
 
@@ -1028,7 +1034,10 @@ export class AuthService {
         .where(sql`LOWER(${users.username}) = ${input.username}`)
         .limit(1);
       if (existingUser.length > 0) {
-        throw new HTTPException(409, { message: "Username is already taken" });
+        throw new HTTPException(409, {
+          message: "Username is already taken",
+          cause: { messageCode: "AUTH_USERNAME_TAKEN", params: { username: input.username } },
+        });
       }
 
       if (input.email?.trim()) {
@@ -1039,7 +1048,10 @@ export class AuthService {
           .where(sql`LOWER(${users.email}) = ${normalizedEmail}`)
           .limit(1);
         if (existingEmail.length > 0) {
-          throw new HTTPException(409, { message: "Email address is already in use" });
+          throw new HTTPException(409, {
+            message: "Email address is already in use",
+            cause: { messageCode: "AUTH_EMAIL_TAKEN" },
+          });
         }
       }
 

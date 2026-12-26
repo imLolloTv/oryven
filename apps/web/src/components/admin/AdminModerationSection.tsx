@@ -54,7 +54,7 @@ interface ModerationAppealItem {
 }
 
 export function AdminModerationSection() {
-  const { t, locale } = useI18n();
+  const { t, locale, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [reports, setReports] = useState<ModerationReportItem[]>([]);
@@ -144,7 +144,7 @@ export function AdminModerationSection() {
       setResolveNote("");
       await loadModeration();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.modResolveFailed"), "error");
+      notify(formatApiError(err, t("admin.modResolveFailed")), "error");
     } finally {
       setResolving(false);
     }
@@ -246,7 +246,7 @@ export function AdminModerationSection() {
       notify(t("admin.modAppealResolvedToast", { status: formatAppealStatus(status) }), "success");
       await loadModeration();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.modAppealResolveFailed"), "error");
+      notify(formatApiError(err, t("admin.modAppealResolveFailed")), "error");
     } finally {
       setResolvingAppealId(null);
     }

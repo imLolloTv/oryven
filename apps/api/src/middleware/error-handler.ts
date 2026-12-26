@@ -76,6 +76,19 @@ export function createErrorHandler(logger: Logger, appUrl?: string, db?: OryvenD
       if (retryAfter) {
         c.header("Retry-After", retryAfter);
       }
+      const causeObj =
+        err.cause && typeof err.cause === "object"
+          ? (err.cause as {
+              messageCode?: unknown;
+              params?: Record<string, string | number>;
+            })
+          : null;
+      const messageCode =
+        typeof causeObj?.messageCode === "string" ? causeObj.messageCode : undefined;
+      const params =
+        causeObj?.params && typeof causeObj.params === "object" && !Array.isArray(causeObj.params)
+          ? causeObj.params
+          : undefined;
       const body: ApiErrorResponse = {
         error: {
           code:
@@ -93,6 +106,8 @@ export function createErrorHandler(logger: Logger, appUrl?: string, db?: OryvenD
                         ? "SERVICE_UNAVAILABLE"
                         : "VALIDATION_ERROR",
           message: err.message,
+          ...(messageCode ? { messageCode } : {}),
+          ...(params ? { params } : {}),
           requestId,
         },
       };

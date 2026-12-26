@@ -402,6 +402,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "LIBRARY_MEDIA_NOT_FOUND",
             message: "Catalog item not found",
             requestId: c.get("requestId"),
           },
@@ -415,6 +416,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         {
           error: {
             code: "CONFLICT" as const,
+            messageCode: "LIBRARY_ALREADY_TRACKED",
             message: "Catalog item is already present in your personal library",
             requestId: c.get("requestId"),
           },
@@ -479,6 +481,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "LIBRARY_ENTRY_NOT_FOUND",
             message: "Library entry not found",
             requestId: c.get("requestId"),
           },
@@ -551,6 +554,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "LIBRARY_ENTRY_NOT_FOUND",
             message: "Library entry not found",
             requestId: c.get("requestId"),
           },
@@ -596,6 +600,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "LIBRARY_ENTRY_NOT_FOUND",
             message: "Library entry not found",
             requestId: c.get("requestId"),
           },

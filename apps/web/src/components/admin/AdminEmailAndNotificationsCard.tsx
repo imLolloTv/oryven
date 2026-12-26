@@ -34,7 +34,7 @@ interface AdminEmailSettings {
 
 export function AdminEmailAndNotificationsCard() {
   const { notify } = useToast();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
 
   const [loading, setLoading] = useState(true);
   const [emailCfg, setEmailCfg] = useState<AdminEmailSettings>({
@@ -103,7 +103,7 @@ export function AdminEmailAndNotificationsCard() {
       notify(t("admin.emailSavedToast"), "success");
       await loadAll();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.emailSaveFailed"), "error");
+      notify(formatApiError(err, t("admin.emailSaveFailed")), "error");
     } finally {
       setSavingEmail(false);
     }

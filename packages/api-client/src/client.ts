@@ -93,9 +93,20 @@ function parseApiErrorPayload(body: unknown): ApiErrorResponse["error"] | null {
   if (!err || typeof err !== "object") return null;
   const rec = err as Record<string, unknown>;
   if (typeof rec.code !== "string" || typeof rec.message !== "string") return null;
+  let parsedParams: Record<string, string | number> | undefined;
+  if (rec.params && typeof rec.params === "object" && !Array.isArray(rec.params)) {
+    const entries = Object.entries(rec.params as Record<string, unknown>).filter(
+      ([, v]) => typeof v === "string" || typeof v === "number",
+    ) as Array<[string, string | number]>;
+    if (entries.length > 0) {
+      parsedParams = Object.fromEntries(entries);
+    }
+  }
   return {
     code: rec.code as ErrorCode,
     message: rec.message,
+    messageCode: typeof rec.messageCode === "string" ? rec.messageCode : undefined,
+    params: parsedParams,
     requestId: typeof rec.requestId === "string" ? rec.requestId : undefined,
     details: rec.details,
   };
@@ -104,6 +115,8 @@ function parseApiErrorPayload(body: unknown): ApiErrorResponse["error"] | null {
 export class OryvenApiError extends Error {
   readonly status: number;
   readonly code: ErrorCode;
+  readonly messageCode?: string;
+  readonly params?: Record<string, string | number>;
   readonly requestId?: string;
   readonly details?: unknown;
 
@@ -111,6 +124,8 @@ export class OryvenApiError extends Error {
     status: number;
     code: ErrorCode;
     message: string;
+    messageCode?: string;
+    params?: Record<string, string | number>;
     requestId?: string;
     details?: unknown;
   }) {
@@ -118,6 +133,8 @@ export class OryvenApiError extends Error {
     this.name = "OryvenApiError";
     this.status = options.status;
     this.code = options.code;
+    this.messageCode = options.messageCode;
+    this.params = options.params;
     this.requestId = options.requestId;
     this.details = options.details;
   }
@@ -208,6 +225,8 @@ export class OryvenApiClient {
           status: response.status,
           code: errPayload.code,
           message: errPayload.message,
+          messageCode: errPayload.messageCode,
+          params: errPayload.params,
           requestId: errPayload.requestId,
           details: errPayload.details,
         });

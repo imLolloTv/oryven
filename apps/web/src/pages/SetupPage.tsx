@@ -18,7 +18,7 @@ import { apiClient } from "../lib/api.ts";
 
 export function SetupPage() {
   const { loading, bootstrapStatus, user, authError, refreshAuth } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const navigate = useNavigate();
   const oidcConfigured = bootstrapStatus?.oidcConfigured ?? false;
 
@@ -59,7 +59,7 @@ export function SetupPage() {
         await refreshAuth();
         return;
       }
-      setError(err instanceof OryvenApiError ? err.message : t("setup.oidcBootstrapFailed"));
+      setError(formatApiError(err, t("setup.oidcBootstrapFailed")));
       setSubmitting(false);
     }
   };
@@ -92,7 +92,7 @@ export function SetupPage() {
       if (err instanceof OryvenApiError && err.status === 409) {
         await refreshAuth();
       }
-      setError(err instanceof OryvenApiError ? err.message : t("setup.localBootstrapFailed"));
+      setError(formatApiError(err, t("setup.localBootstrapFailed")));
       setSubmitting(false);
     }
   };
