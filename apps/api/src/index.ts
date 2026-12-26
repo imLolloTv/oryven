@@ -1,9 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { createLogger, parseApiEnv } from "@oryven/config";
-import { createDatabase, instanceState } from "@oryven/database";
-import { eq } from "drizzle-orm";
+import { createDatabase } from "@oryven/database";
 import { createApp } from "./app.ts";
 import { recordAuditLog } from "./modules/audit/service.ts";
 import { ensureInstanceBootstrapState } from "./modules/auth/bootstrap.ts";
@@ -17,10 +13,6 @@ import {
   type RealtimeWsData,
   realtimeWebSocketHandlers,
 } from "./modules/realtime/routes.ts";
-import {
-  buildAnonymousTelemetryPayload,
-  dispatchTelemetryIfEnabled,
-} from "./modules/telemetry/service.ts";
 import { checkForCoreUpdate } from "./modules/updates/service.ts";
 
 const env = parseApiEnv();
@@ -57,9 +49,10 @@ const tmdbAdapter = new TmdbProviderAdapter({
 const app = createApp({
   version: env.APP_VERSION,
   appUrl: env.APP_URL,
+  legalControllerName: env.LEGAL_CONTROLLER_NAME,
+  legalContactEmail: env.LEGAL_CONTACT_EMAIL,
   corsOrigin: env.CORS_ORIGIN,
   publicRegistrationEnabled: env.PUBLIC_REGISTRATION_ENABLED,
-  telemetryEnabled: env.TELEMETRY_ENABLED,
   rateLimitMax: env.RATE_LIMIT_MAX,
   authRateLimitMax: env.AUTH_RATE_LIMIT_MAX,
   rateLimitWindowMs: env.RATE_LIMIT_WINDOW_MS,
@@ -144,55 +137,6 @@ void recordAuditLog(database.db, {
   },
 });
 
-function getOrCreateAnonymousInstanceId(dataDir: string): string {
-  const idPath = join(dataDir, "telemetry-instance-id");
-  try {
-    if (existsSync(idPath)) {
-      const existing = readFileSync(idPath, "utf8").trim();
-      if (existing.length >= 32) return existing;
-    }
-    mkdirSync(dataDir, { recursive: true });
-    const fresh = randomUUID();
-    writeFileSync(idPath, fresh, "utf8");
-    return fresh;
-  } catch {
-    return randomUUID();
-  }
-}
-
-async function emitTelemetryHeartbeat(): Promise<void> {
-  if (!env.TELEMETRY_ENABLED) return;
-  try {
-    const [stateRow] = await database.db
-      .select({ telemetryEnabled: instanceState.telemetryEnabled })
-      .from(instanceState)
-      .where(eq(instanceState.id, 1))
-      .limit(1);
-    if (stateRow && !stateRow.telemetryEnabled) return;
-
-    const payload = buildAnonymousTelemetryPayload({
-      instanceId: getOrCreateAnonymousInstanceId(env.ORYVEN_DATA_DIR),
-      appVersion: env.APP_VERSION,
-      activeMediaTypes: ["movie", "tv_show", "anime"],
-    });
-    await dispatchTelemetryIfEnabled(payload, {
-      enabled: true,
-      endpointOverride: env.TELEMETRY_ENDPOINT,
-    });
-  } catch {
-    // Strictly fail-silent
-  }
-}
-
-const telemetryTimer = setInterval(
-  () => {
-    void emitTelemetryHeartbeat();
-  },
-  24 * 60 * 60 * 1000,
-);
-telemetryTimer.unref?.();
-void emitTelemetryHeartbeat();
-
 const fallbackUpdateHours =
   env.PLUGIN_UPDATE_CHECK_INTERVAL_MINUTES > 0
     ? Math.max(1, Math.round(env.PLUGIN_UPDATE_CHECK_INTERVAL_MINUTES / 60))
@@ -240,7 +184,6 @@ async function shutdown(signal: string): Promise<void> {
     return;
   }
   shuttingDown = true;
-  clearInterval(telemetryTimer);
   clearInterval(pluginUpdatePollTimer);
   clearTimeout(pluginUpdateStartupTimer);
   clearInterval(realtimeHeartbeatTimer);

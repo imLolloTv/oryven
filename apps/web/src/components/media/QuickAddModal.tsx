@@ -20,7 +20,7 @@ type QuickAddFilter = "all" | "movie" | "tv_show";
 export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: QuickAddModalProps) {
   const navigate = useNavigate();
   const { notify } = useToast();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
 
   const [query, setQuery] = useState(initialQuery);
   const [filter, setFilter] = useState<QuickAddFilter>("all");
@@ -40,35 +40,38 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
     }
   }, [open, initialQuery]);
 
-  const runSearch = useCallback(async (q: string, type: QuickAddFilter) => {
-    const seq = ++searchSeqRef.current;
-    const trimmed = q.trim();
-    if (trimmed.length < 2) {
-      setResults([]);
-      setSearchError(null);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setSearchError(null);
-    try {
-      const res = await apiClient.searchDiscover({
-        q: trimmed,
-        type,
-        page: 1,
-      });
-      if (seq !== searchSeqRef.current) return;
-      setResults(res.items.slice(0, 12));
-    } catch (err) {
-      if (seq !== searchSeqRef.current) return;
-      setResults([]);
-      setSearchError(err instanceof Error ? err.message : "Search failed. Please try again.");
-    } finally {
-      if (seq === searchSeqRef.current) {
+  const runSearch = useCallback(
+    async (q: string, type: QuickAddFilter) => {
+      const seq = ++searchSeqRef.current;
+      const trimmed = q.trim();
+      if (trimmed.length < 2) {
+        setResults([]);
+        setSearchError(null);
         setLoading(false);
+        return;
       }
-    }
-  }, []);
+      setLoading(true);
+      setSearchError(null);
+      try {
+        const res = await apiClient.searchDiscover({
+          q: trimmed,
+          type,
+          page: 1,
+        });
+        if (seq !== searchSeqRef.current) return;
+        setResults(res.items.slice(0, 12));
+      } catch (err) {
+        if (seq !== searchSeqRef.current) return;
+        setResults([]);
+        setSearchError(formatApiError(err, t("quickAdd.searchFailed")));
+      } finally {
+        if (seq === searchSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [t, formatApiError],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -101,10 +104,10 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
         ...prev,
         [key]: { id: mediaItemId, mediaType: item.mediaType },
       }));
-      notify(`"${item.title}" added to your watchlist.`, "success");
+      notify(t("quickAdd.addedToWatchlistTitleToast", { title: item.title }), "success");
       onAdded?.();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to add title.", "error");
+      notify(formatApiError(err, t("quickAdd.addTitleFailed")), "error");
     } finally {
       setBusyKey(null);
     }
@@ -154,7 +157,7 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
             <button
               type="button"
               onClick={() => setQuery("")}
-              aria-label="Clear search"
+              aria-label={t("common.clearSearch")}
               className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <X className="h-4 w-4" />
@@ -163,7 +166,7 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
         </div>
 
         <Tabs
-          ariaLabel="Filter quick-add media type"
+          ariaLabel={t("quickAdd.filterMediaTypeAria")}
           value={filter}
           onChange={setFilter}
           items={[
@@ -235,7 +238,9 @@ export function QuickAddModal({ open, onClose, initialQuery = "", onAdded }: Qui
                         </span>
                         {year && <span className="tabular-nums">· {year}</span>}
                         {item.localMediaItemId && !isAdded && (
-                          <span className="text-[11px] text-ink-secondary">· Catalog</span>
+                          <span className="text-[11px] text-ink-secondary">
+                            · {t("detail.catalogBadge")}
+                          </span>
                         )}
                       </div>
                     </div>

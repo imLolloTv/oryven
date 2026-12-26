@@ -1,3 +1,4 @@
+import { OryvenApiError } from "@oryven/api-client";
 import {
   createContext,
   type ReactNode,
@@ -9,25 +10,52 @@ import {
 } from "react";
 import { en, type TranslationDictionary } from "./en.ts";
 
-export type SupportedLocale = "en" | "it";
+export type BuiltinLocale = "en" | "it";
+export type SupportedLocale = BuiltinLocale | (string & {});
 
-export const SUPPORTED_LOCALES: ReadonlyArray<{ code: SupportedLocale; label: string }> = [
-  { code: "en", label: "English" },
-  { code: "it", label: "Italiano" },
+export interface LocaleOption {
+  code: string;
+  label: string;
+  source?: "builtin" | "plugin";
+  reviewed?: boolean;
+  pluginId?: string;
+}
+
+export const SUPPORTED_LOCALES: ReadonlyArray<LocaleOption> = [
+  { code: "en", label: "English", source: "builtin", reviewed: true },
+  { code: "it", label: "Italiano", source: "builtin", reviewed: true },
 ];
 
-const SUPPORTED_LOCALE_SET = new Set<string>(["en", "it"]);
-const loadedDictionaries: Partial<Record<SupportedLocale, TranslationDictionary>> = {
+const SUPPORTED_LOCALE_SET = new Set<string>(SUPPORTED_LOCALES.map((l) => l.code));
+const LOCALE_LOADERS: Record<string, () => Promise<TranslationDictionary>> = {
+  en: async () => en,
+  it: async () => (await import("./it.ts")).it,
+};
+const loadedDictionaries: Record<string, TranslationDictionary> = {
   en,
 };
 
-async function loadLocaleDictionary(locale: SupportedLocale): Promise<TranslationDictionary> {
-  const cached = loadedDictionaries[locale];
+async function loadLocaleDictionary(locale: string): Promise<TranslationDictionary> {
+  const normalized = locale.trim().toLowerCase();
+  const cached = loadedDictionaries[normalized];
   if (cached) return cached;
-  if (locale === "it") {
-    const mod = await import("./it.ts");
-    loadedDictionaries.it = mod.it;
-    return mod.it;
+  const builtinLoader = LOCALE_LOADERS[normalized];
+  if (builtinLoader) {
+    const dict = await builtinLoader();
+    loadedDictionaries[normalized] = dict;
+    return dict;
+  }
+  try {
+    const res = await fetch(`/api/v1/i18n/packs/${encodeURIComponent(normalized)}`);
+    if (res.ok) {
+      const payload = (await res.json()) as { dictionary?: TranslationDictionary };
+      if (payload.dictionary) {
+        loadedDictionaries[normalized] = payload.dictionary;
+        return payload.dictionary;
+      }
+    }
+  } catch {
+    // Graceful fallback to English when pack is unavailable/removed (#254)
   }
   return en;
 }
@@ -46,12 +74,22 @@ export type TranslationParams = Record<string, string | number>;
 
 interface I18nContextValue {
   locale: SupportedLocale;
+  availableLocales: readonly LocaleOption[];
   setLocale: (locale: SupportedLocale) => void;
   t: (key: TranslationKey, params?: TranslationParams) => string;
   formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string;
   formatDate: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => string;
   formatDuration: (totalMinutes: number) => string;
-  translateApiError: (code?: string | null, fallback?: string) => string;
+  formatPlural: (
+    count: number,
+    forms: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string },
+  ) => string;
+  translateApiError: (
+    code?: string | null,
+    fallback?: string,
+    params?: TranslationParams,
+  ) => string;
+  formatApiError: (err: unknown, fallback?: string) => string;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
@@ -76,7 +114,12 @@ function interpolate(template: string, params?: TranslationParams): string {
   );
 }
 
-export function detectBrowserLocale(languages?: readonly string[]): SupportedLocale {
+const LOCALE_CODE_RE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i;
+
+export function detectBrowserLocale(
+  languages?: readonly string[],
+  availableCodes: ReadonlySet<string> = SUPPORTED_LOCALE_SET,
+): SupportedLocale {
   const candidates =
     languages ??
     (typeof navigator !== "undefined"
@@ -87,8 +130,12 @@ export function detectBrowserLocale(languages?: readonly string[]): SupportedLoc
 
   for (const candidate of candidates) {
     if (!candidate) continue;
-    const base = candidate.toLowerCase().split("-")[0];
-    if (base && SUPPORTED_LOCALE_SET.has(base)) {
+    const normalized = candidate.toLowerCase();
+    if (availableCodes.has(normalized)) {
+      return normalized as SupportedLocale;
+    }
+    const base = normalized.split("-")[0];
+    if (base && availableCodes.has(base)) {
       return base as SupportedLocale;
     }
   }
@@ -97,8 +144,8 @@ export function detectBrowserLocale(languages?: readonly string[]): SupportedLoc
 
 function readInitialLocale(): SupportedLocale {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored && SUPPORTED_LOCALE_SET.has(stored)) {
+    const stored = window.localStorage.getItem(STORAGE_KEY)?.trim().toLowerCase();
+    if (stored && LOCALE_CODE_RE.test(stored)) {
       return stored as SupportedLocale;
     }
   } catch {
@@ -123,9 +170,56 @@ export function formatLocalizedDuration(totalMinutes: number, locale: SupportedL
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<SupportedLocale>(readInitialLocale);
+  const [availableLocales, setAvailableLocales] =
+    useState<readonly LocaleOption[]>(SUPPORTED_LOCALES);
   const [activeDict, setActiveDict] = useState<TranslationDictionary>(
     () => loadedDictionaries[readInitialLocale()] ?? en,
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/v1/i18n/packs")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            items?: Array<{
+              code: string;
+              nativeName: string;
+              reviewed: boolean;
+              pluginId: string;
+            }>;
+          } | null,
+        ) => {
+          if (cancelled || !data?.items?.length) return;
+          const seen = new Set(SUPPORTED_LOCALES.map((l) => l.code));
+          const merged: LocaleOption[] = [...SUPPORTED_LOCALES];
+          for (const pack of data.items) {
+            const code = pack.code.toLowerCase();
+            if (seen.has(code)) continue;
+            seen.add(code);
+            merged.push({
+              code,
+              label: pack.reviewed ? pack.nativeName : `${pack.nativeName} (beta)`,
+              source: "plugin",
+              reviewed: pack.reviewed,
+              pluginId: pack.pluginId,
+            });
+          }
+          setAvailableLocales(merged);
+          const mergedCodes = new Set(merged.map((l) => l.code));
+          setLocaleState((current) =>
+            mergedCodes.has(current.toLowerCase())
+              ? current
+              : detectBrowserLocale(undefined, mergedCodes),
+          );
+        },
+      )
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -187,13 +281,22 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [locale],
   );
 
+  const formatPlural = useCallback(
+    (count: number, forms: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string }) => {
+      const rule = new Intl.PluralRules(locale).select(count);
+      const template = forms[rule] ?? forms.other;
+      return template.replace(/\{\{count\}\}/g, new Intl.NumberFormat(locale).format(count));
+    },
+    [locale],
+  );
+
   const translateApiError = useCallback(
-    (code?: string | null, fallback?: string) => {
+    (code?: string | null, fallback?: string, params?: TranslationParams) => {
       if (code) {
         const localized =
           resolveKey(activeDict, `errors.${code}`) ?? resolveKey(en, `errors.${code}`);
         if (localized) {
-          return localized;
+          return interpolate(localized, params);
         }
       }
       return fallback ?? resolveKey(activeDict, "errors.INTERNAL_ERROR") ?? "Error";
@@ -201,17 +304,49 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [activeDict],
   );
 
+  const formatApiError = useCallback(
+    (err: unknown, fallback?: string) => {
+      if (err instanceof OryvenApiError) {
+        if (err.messageCode) {
+          const specific =
+            resolveKey(activeDict, `errors.${err.messageCode}`) ??
+            resolveKey(en, `errors.${err.messageCode}`);
+          if (specific) {
+            return interpolate(specific, err.params);
+          }
+        }
+        return translateApiError(err.code, fallback ?? err.message, err.params);
+      }
+      return fallback ?? translateApiError(null);
+    },
+    [activeDict, translateApiError],
+  );
+
   const value = useMemo<I18nContextValue>(
     () => ({
       locale,
+      availableLocales,
       setLocale,
       t,
       formatNumber,
       formatDate,
       formatDuration,
+      formatPlural,
       translateApiError,
+      formatApiError,
     }),
-    [locale, setLocale, t, formatNumber, formatDate, formatDuration, translateApiError],
+    [
+      locale,
+      availableLocales,
+      setLocale,
+      t,
+      formatNumber,
+      formatDate,
+      formatDuration,
+      formatPlural,
+      translateApiError,
+      formatApiError,
+    ],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
@@ -222,6 +357,7 @@ export function useI18n(): I18nContextValue {
   if (!ctx) {
     return {
       locale: "en",
+      availableLocales: SUPPORTED_LOCALES,
       setLocale: () => {},
       t: (key, params) => interpolate(resolveKey(en, key) ?? key, params),
       formatNumber: (value, options) => new Intl.NumberFormat("en", options).format(value),
@@ -232,8 +368,26 @@ export function useI18n(): I18nContextValue {
           : new Intl.DateTimeFormat("en", options).format(date);
       },
       formatDuration: (totalMinutes) => formatLocalizedDuration(totalMinutes, "en"),
-      translateApiError: (code, fallback) =>
-        (code ? resolveKey(en, `errors.${code}`) : null) ?? fallback ?? en.errors.INTERNAL_ERROR,
+      formatPlural: (count, forms) => {
+        const rule = new Intl.PluralRules("en").select(count);
+        return (forms[rule] ?? forms.other).replace(
+          /\{\{count\}\}/g,
+          new Intl.NumberFormat("en").format(count),
+        );
+      },
+      translateApiError: (code, fallback, params) => {
+        const tmpl = code ? resolveKey(en, `errors.${code}`) : null;
+        return tmpl ? interpolate(tmpl, params) : (fallback ?? en.errors.INTERNAL_ERROR);
+      },
+      formatApiError: (err, fallback) => {
+        if (err instanceof OryvenApiError) {
+          const specific = err.messageCode ? resolveKey(en, `errors.${err.messageCode}`) : null;
+          if (specific) return interpolate(specific, err.params);
+          const generic = resolveKey(en, `errors.${err.code}`);
+          return generic ? interpolate(generic, err.params) : (fallback ?? err.message);
+        }
+        return fallback ?? en.errors.INTERNAL_ERROR;
+      },
     };
   }
   return ctx;

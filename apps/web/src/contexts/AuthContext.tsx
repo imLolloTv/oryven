@@ -39,7 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [bootstrapStatus, setBootstrapStatus] = useState<BootstrapStatusResponse | null>(null);
   const [authProviders, setAuthProviders] = useState<AuthProvidersResponse | null>(null);
-  const { setLocale } = useI18n();
+  const { setLocale, t, formatApiError } = useI18n();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -73,8 +73,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(meResult.data.user);
           setSession(meResult.data.session);
           setSessionExpired(false);
-          if (meResult.data.user.locale === "en" || meResult.data.user.locale === "it") {
-            setLocale(meResult.data.user.locale as SupportedLocale);
+          if (
+            typeof meResult.data.user.locale === "string" &&
+            /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(meResult.data.user.locale)
+          ) {
+            setLocale(meResult.data.user.locale.toLowerCase() as SupportedLocale);
           }
         } else {
           const err = meResult.err;
@@ -93,24 +96,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 ? (navigator.languages?.[0] ?? navigator.language ?? "").toLowerCase().split("-")[0]
                 : "";
             const browserSupported = browserLang === "en" || browserLang === "it";
+            const providerLocale = providers?.defaultLocale?.trim().toLowerCase() ?? "";
+            const providerLocaleValid = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(providerLocale);
             if (
               !hasStored &&
-              !browserSupported &&
-              (providers?.defaultLocale === "en" || providers?.defaultLocale === "it")
+              providerLocaleValid &&
+              (!browserSupported || providerLocale !== "en")
             ) {
-              setLocale(providers.defaultLocale as SupportedLocale);
+              setLocale(providerLocale as SupportedLocale);
             }
           } else {
             throw err;
           }
         }
       } catch (err) {
-        setAuthError(err instanceof Error ? err.message : "Failed to verify authentication state");
+        setAuthError(formatApiError(err, t("auth.verifyAuthFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [setLocale],
+    [setLocale, t, formatApiError],
   );
 
   useEffect(() => {

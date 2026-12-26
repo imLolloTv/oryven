@@ -18,7 +18,7 @@ import { apiClient } from "../lib/api.ts";
 
 export function SetupPage() {
   const { loading, bootstrapStatus, user, authError, refreshAuth } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const navigate = useNavigate();
   const oidcConfigured = bootstrapStatus?.oidcConfigured ?? false;
 
@@ -45,7 +45,7 @@ export function SetupPage() {
     event.preventDefault();
     const trimmed = setupToken.trim();
     if (trimmed.length < 16) {
-      setError("Enter the full one-time setup token (at least 16 characters).");
+      setError(t("setup.tokenTooShort"));
       return;
     }
 
@@ -61,8 +61,10 @@ export function SetupPage() {
       }
       setError(
         err instanceof OryvenApiError
-          ? err.message
-          : "Unable to verify setup token and start OIDC bootstrap.",
+          ? err.messageCode
+            ? formatApiError(err, t("setup.oidcBootstrapFailed"))
+            : err.message
+          : t("setup.oidcBootstrapFailed"),
       );
       setSubmitting(false);
     }
@@ -72,11 +74,11 @@ export function SetupPage() {
     event.preventDefault();
     const trimmed = setupToken.trim();
     if (trimmed.length < 16) {
-      setError("Enter the full one-time setup token (at least 16 characters).");
+      setError(t("setup.tokenTooShort"));
       return;
     }
     if (password.length < 8) {
-      setError("Password must be at least 8 characters long.");
+      setError(t("setup.passwordTooShort"));
       return;
     }
 
@@ -98,8 +100,10 @@ export function SetupPage() {
       }
       setError(
         err instanceof OryvenApiError
-          ? err.message
-          : "Unable to initialize local administrator account.",
+          ? err.messageCode
+            ? formatApiError(err, t("setup.localBootstrapFailed"))
+            : err.message
+          : t("setup.localBootstrapFailed"),
       );
       setSubmitting(false);
     }
@@ -114,7 +118,7 @@ export function SetupPage() {
           </div>
           <div>
             <div className="text-xl font-semibold tracking-tight text-ink">Oryven</div>
-            <div className="text-xs text-ink-secondary">Self-hosted instance setup</div>
+            <div className="text-xs text-ink-secondary">{t("setup.selfHostedSubtitle")}</div>
           </div>
         </div>
 
@@ -123,17 +127,18 @@ export function SetupPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Badge variant="accent">
                 <ShieldCheck className="h-3 w-3" />
-                {bootstrapStatus?.status ?? "Checking state"}
+                {bootstrapStatus?.status === "UNINITIALIZED"
+                  ? t("setup.statusUninitialized")
+                  : bootstrapStatus?.status === "INITIALIZED"
+                    ? t("setup.statusInitialized")
+                    : (bootstrapStatus?.status ?? t("setup.checkingState"))}
               </Badge>
               <Badge variant={oidcConfigured ? "success" : "neutral"}>
-                {oidcConfigured ? "OIDC + Local ready" : "Local password setup"}
+                {oidcConfigured ? t("setup.oidcAndLocalReady") : t("setup.localPasswordSetup")}
               </Badge>
             </div>
-            <CardTitle className="text-xl">Initialize your instance</CardTitle>
-            <CardDescription>
-              Create the first administrator using the one-time setup token generated when Oryven
-              started — with a local password or via OIDC.
-            </CardDescription>
+            <CardTitle className="text-xl">{t("setup.initializeTitle")}</CardTitle>
+            <CardDescription>{t("setup.initializeDesc")}</CardDescription>
           </CardHeader>
 
           <CardContent className="space-y-5">
@@ -149,18 +154,21 @@ export function SetupPage() {
             <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5 text-xs leading-relaxed text-ink-secondary">
               <div className="mb-1.5 flex items-center gap-2 font-medium text-ink">
                 <Terminal className="h-3.5 w-3.5 text-ink" />
-                Where to find your setup token
+                {t("setup.whereToFindToken")}
               </div>
-              Check the <code className="text-ink-subtle">oryven_api</code> startup logs, inspect{" "}
-              <code className="text-ink-subtle">setup-token.txt</code> inside{" "}
-              <code className="text-ink-subtle">ORYVEN_DATA_DIR</code>, or set{" "}
+              {t("setup.whereToFindTokenPrefix")}{" "}
+              <code className="text-ink-subtle">oryven_api</code> {t("setup.whereToFindTokenMid1")}{" "}
+              <code className="text-ink-subtle">setup-token.txt</code>{" "}
+              {t("setup.whereToFindTokenMid2")}{" "}
+              <code className="text-ink-subtle">ORYVEN_DATA_DIR</code>
+              {t("setup.whereToFindTokenMid3")}{" "}
               <code className="text-ink-subtle">ORYVEN_SETUP_TOKEN</code>.
             </div>
 
             {oidcConfigured && (
               <div
                 role="tablist"
-                aria-label="Setup method"
+                aria-label={t("setup.setupMethodAria")}
                 className="grid grid-cols-2 gap-1.5 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-1"
               >
                 <button
@@ -214,7 +222,7 @@ export function SetupPage() {
                     htmlFor="setup-token"
                     className="block text-xs font-medium text-ink-subtle"
                   >
-                    One-time setup token
+                    {t("setup.setupTokenLabel")}
                   </label>
                   <div className="relative">
                     <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -233,9 +241,7 @@ export function SetupPage() {
                 </div>
 
                 <Button type="submit" size="lg" className="w-full" disabled={loading || submitting}>
-                  {submitting
-                    ? "Verifying token & redirecting…"
-                    : "Verify token & sign in via OIDC"}
+                  {submitting ? t("setup.verifyingTokenRedirect") : t("setup.verifyTokenOidc")}
                 </Button>
               </form>
             ) : (
@@ -245,7 +251,7 @@ export function SetupPage() {
                     htmlFor="setup-token"
                     className="block text-xs font-medium text-ink-subtle"
                   >
-                    One-time setup token
+                    {t("setup.setupTokenLabel")}
                   </label>
                   <div className="relative">
                     <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -269,7 +275,7 @@ export function SetupPage() {
                       htmlFor="setup-username"
                       className="block text-xs font-medium text-ink-subtle"
                     >
-                      Admin username
+                      {t("setup.adminUsernameLabel")}
                     </label>
                     <div className="relative">
                       <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -293,7 +299,7 @@ export function SetupPage() {
                       htmlFor="setup-display-name"
                       className="block text-xs font-medium text-ink-subtle"
                     >
-                      Display name (optional)
+                      {t("onboarding.displayNameLabel")}
                     </label>
                     <Input
                       id="setup-display-name"
@@ -311,7 +317,7 @@ export function SetupPage() {
                     htmlFor="setup-email"
                     className="block text-xs font-medium text-ink-subtle"
                   >
-                    Email (optional)
+                    {t("setup.emailOptionalLabel")}
                   </label>
                   <Input
                     id="setup-email"
@@ -329,7 +335,7 @@ export function SetupPage() {
                     htmlFor="setup-password"
                     className="block text-xs font-medium text-ink-subtle"
                   >
-                    Password (min 8 characters)
+                    {t("auth.passwordMin8")}
                   </label>
                   <div className="relative">
                     <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -349,9 +355,7 @@ export function SetupPage() {
                 </div>
 
                 <Button type="submit" size="lg" className="w-full" disabled={loading || submitting}>
-                  {submitting
-                    ? "Creating administrator…"
-                    : "Create administrator & initialize Oryven"}
+                  {submitting ? t("setup.creatingAdmin") : t("setup.createAdminBtn")}
                 </Button>
               </form>
             )}

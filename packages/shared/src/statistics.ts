@@ -65,6 +65,7 @@ export const statisticsQuerySchema = z.object({
     .union([z.boolean(), z.enum(["true", "false", "1", "0"])])
     .transform((v) => v === true || v === "true" || v === "1")
     .optional(),
+  tz: z.string().trim().min(1).max(64).optional(),
 });
 export type StatisticsQuery = z.input<typeof statisticsQuerySchema>;
 
@@ -143,6 +144,15 @@ export const statisticsContributingRecordSchema = z.object({
   episodeNumber: z.number().int().nullable(),
 });
 
+export const statisticsUnknownDateBucketSchema = z.object({
+  watches: z.number().int().nonnegative(),
+  movieWatches: z.number().int().nonnegative(),
+  episodeWatches: z.number().int().nonnegative(),
+  rewatches: z.number().int().nonnegative(),
+  minutes: z.number().int().nonnegative(),
+});
+export type StatisticsUnknownDateBucket = z.infer<typeof statisticsUnknownDateBucketSchema>;
+
 export const statisticsOverviewResponseSchema = z.object({
   year: z.number().int().nullable(),
   period: z
@@ -153,17 +163,20 @@ export const statisticsOverviewResponseSchema = z.object({
     })
     .optional(),
   comparison: statisticsComparisonSchema.nullable().optional(),
+  unknownDate: statisticsUnknownDateBucketSchema.optional(),
   watchTime: z.object({
     totalMinutes: z.number().int().nonnegative(),
     movieMinutes: z.number().int().nonnegative(),
     tvMinutes: z.number().int().nonnegative(),
     missingRuntimeEvents: z.number().int().nonnegative(),
+    unknownDateMinutes: z.number().int().nonnegative().optional(),
   }),
   counts: z.object({
     totalWatches: z.number().int().nonnegative(),
     movieWatches: z.number().int().nonnegative(),
     episodeWatches: z.number().int().nonnegative(),
     rewatches: z.number().int().nonnegative(),
+    unknownDateWatches: z.number().int().nonnegative().optional(),
     uniqueMoviesWatched: z.number().int().nonnegative(),
     uniqueShowsWatched: z.number().int().nonnegative(),
     completedSeasons: z.number().int().nonnegative(),
@@ -240,7 +253,9 @@ export const portableExportResponseSchema = z.object({
         })
         .nullable(),
       watchedAt: z.string().nullable(),
+      watchedTimeKnown: z.boolean().optional(),
       isRewatch: z.boolean(),
+      source: z.string().nullable().optional(),
       notes: z.string().nullable(),
       idempotencyKey: z.string().nullable(),
     }),
@@ -277,5 +292,67 @@ export const portableExportResponseSchema = z.object({
       periodMonth: z.number().int().nullable(),
     }),
   ),
+  tvIgnores: z
+    .array(
+      z.object({
+        mediaType: mediaTypeSchema,
+        title: z.string(),
+        externalIds: z.array(
+          z.object({
+            provider: z.string(),
+            namespace: z.string(),
+            externalId: z.string(),
+          }),
+        ),
+        seasonNumber: z.number().int().nonnegative(),
+        episodeNumber: z.number().int().positive().nullable(),
+      }),
+    )
+    .optional(),
+  playbackProgress: z
+    .array(
+      z.object({
+        mediaType: mediaTypeSchema,
+        title: z.string(),
+        externalIds: z.array(
+          z.object({
+            provider: z.string(),
+            namespace: z.string(),
+            externalId: z.string(),
+          }),
+        ),
+        episode: z
+          .object({
+            seasonNumber: z.number().int().nonnegative(),
+            episodeNumber: z.number().int().positive(),
+          })
+          .nullable(),
+        positionSeconds: z.number().int().nonnegative(),
+        durationSeconds: z.number().int().positive().nullable(),
+        progressPercent: z.number().int().min(0).max(100),
+      }),
+    )
+    .optional(),
+  reviews: z
+    .array(
+      z.object({
+        mediaType: mediaTypeSchema,
+        title: z.string(),
+        externalIds: z.array(
+          z.object({
+            provider: z.string(),
+            namespace: z.string(),
+            externalId: z.string(),
+          }),
+        ),
+        rating: z.number().min(0).max(10).nullable(),
+        body: z.string().nullable(),
+        containsSpoilers: z.boolean(),
+        visibility: z.enum(["private", "friends", "followers", "community"]),
+        createdAt: z.string().datetime(),
+        updatedAt: z.string().datetime(),
+      }),
+    )
+    .optional(),
 });
 export type PortableExportResponse = z.infer<typeof portableExportResponseSchema>;

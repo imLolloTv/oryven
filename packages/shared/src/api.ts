@@ -9,16 +9,24 @@ export const errorCodeSchema = z.enum([
   "FORBIDDEN",
   "NOT_FOUND",
   "CONFLICT",
+  "GONE",
   "RATE_LIMITED",
+  "UPSTREAM_ERROR",
+  "BAD_GATEWAY",
   "INTERNAL_ERROR",
   "SERVICE_UNAVAILABLE",
 ]);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;
 
+export const apiErrorParamsSchema = z.record(z.string(), z.union([z.string(), z.number()]));
+export type ApiErrorParams = z.infer<typeof apiErrorParamsSchema>;
+
 export const apiErrorSchema = z.object({
   error: z.object({
     code: errorCodeSchema,
     message: z.string(),
+    messageCode: z.string().optional(),
+    params: apiErrorParamsSchema.optional(),
     requestId: z.string().optional(),
     details: z.unknown().optional(),
   }),
@@ -71,7 +79,8 @@ export const systemInfoResponseSchema = z.object({
   apiVersion: z.literal(API_VERSION),
   milestone: z.string(),
   publicRegistrationEnabled: z.boolean(),
-  telemetryEnabled: z.boolean(),
+  legalControllerName: z.string().nullable().optional().default(null),
+  legalContactEmail: z.string().email().nullable().optional().default(null),
   pluginSdkVersion: z.string(),
   activeMediaTypes: z.array(z.string()),
   plannedMediaTypes: z.array(z.string()),

@@ -1,12 +1,16 @@
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Logger } from "@oryven/config";
 import {
+  installedPlugins,
   instanceState,
   type OryvenDatabase,
   registrationInvites,
   userApiKeys,
   userSessions,
   users,
+  userTermsAcceptances,
   withSystemBypassRls,
   withUserContext,
 } from "@oryven/database";
@@ -14,6 +18,7 @@ import {
   adminRegistrationSettingsSchema,
   adminUpdateUserSchema,
   apiErrorSchema,
+  CURRENT_TERMS_VERSION,
   changePasswordSchema,
   createdRegistrationInviteResponseSchema,
   createRegistrationInviteSchema,
@@ -39,7 +44,7 @@ import {
   invalidateUserAuthActionTokens,
   isInstanceEmailEnabled,
   parseSupportedLocale,
-  renderLocalizedEmail,
+  renderLocalizedEmailWithPacks,
   resolveEffectiveLocale,
   sendInstanceEmail,
 } from "../email/service.ts";
@@ -59,10 +64,222 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   app.use("/api/v1/admin/users", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/users/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/registration", deps.requireAuth, requireRole("ADMIN"));
-  app.use("/api/v1/admin/telemetry", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/oidc/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/invites/*", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/locale", deps.requireAuth, requireRole("ADMIN"));
+  app.use("/api/v1/admin/seasonal-decorations", deps.requireAuth, requireRole("ADMIN"));
+
+  const LOCALE_CODE_RE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/;
+
+  async function isLocaleAvailable(rawLocale: string): Promise<string | null> {
+    const normalized = rawLocale.trim().toLowerCase();
+    if (!LOCALE_CODE_RE.test(normalized)) return null;
+    if (normalized === "en" || normalized === "it") return normalized;
+    const activePlugins = await deps.db
+      .select({ manifestJson: installedPlugins.manifestJson })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.status, "active"));
+    for (const plugin of activePlugins) {
+      const manifest = plugin.manifestJson as {
+        languagePacks?: Array<{ code?: string }>;
+      } | null;
+      if (
+        Array.isArray(manifest?.languagePacks) &&
+        manifest.languagePacks.some(
+          (pack) => typeof pack?.code === "string" && pack.code.trim().toLowerCase() === normalized,
+        )
+      ) {
+        return normalized;
+      }
+    }
+    return null;
+  }
+
+  const avatarsDir = resolve(process.env.DATA_DIR ?? "/var/lib/oryven", "avatars");
+  const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MiB
+  const AVATAR_MIME_BY_EXT: Record<string, string> = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    webp: "image/webp",
+    gif: "image/gif",
+  };
+
+  function detectAvatarExtension(bytes: Uint8Array): "png" | "jpg" | "webp" | "gif" | null {
+    if (bytes.length < 12) return null;
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+      return "png";
+    }
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+      return "jpg";
+    }
+    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+      return "gif";
+    }
+    if (
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    ) {
+      return "webp";
+    }
+    return null;
+  }
+
+  app.post("/api/v1/users/me/avatar", async (c) => {
+    const auth = getAuthContext(c);
+    const formData = await c.req.formData().catch(() => null);
+    const fileEntry = formData?.get("file");
+    if (!fileEntry || typeof fileEntry === "string") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Missing image file field 'file'",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+    if (fileEntry.size === 0 || fileEntry.size > MAX_AVATAR_BYTES) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Avatar image must be between 1 byte and 2 MiB",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+    const bytes = new Uint8Array(await fileEntry.arrayBuffer());
+    const ext = detectAvatarExtension(bytes);
+    if (!ext) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Unsupported image format. Please upload a PNG, JPEG, WebP, or GIF image.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    await mkdir(avatarsDir, { recursive: true });
+    for (const candidateExt of Object.keys(AVATAR_MIME_BY_EXT)) {
+      if (candidateExt !== ext) {
+        await rm(resolve(avatarsDir, `${auth.user.id}.${candidateExt}`), { force: true }).catch(
+          () => {},
+        );
+      }
+    }
+    await writeFile(resolve(avatarsDir, `${auth.user.id}.${ext}`), bytes);
+
+    const avatarUrl = `/api/v1/users/${encodeURIComponent(auth.user.id)}/avatar?v=${Date.now()}`;
+    await withSystemBypassRls(deps.db, (tx) =>
+      tx.update(users).set({ avatarUrl, updatedAt: new Date() }).where(eq(users.id, auth.user.id)),
+    );
+
+    return c.json({ avatarUrl }, 200);
+  });
+
+  app.delete("/api/v1/users/me/avatar", async (c) => {
+    const auth = getAuthContext(c);
+    for (const candidateExt of Object.keys(AVATAR_MIME_BY_EXT)) {
+      await rm(resolve(avatarsDir, `${auth.user.id}.${candidateExt}`), { force: true }).catch(
+        () => {},
+      );
+    }
+    await withSystemBypassRls(deps.db, (tx) =>
+      tx
+        .update(users)
+        .set({ avatarUrl: null, updatedAt: new Date() })
+        .where(eq(users.id, auth.user.id)),
+    );
+    return c.body(null, 204);
+  });
+
+  app.get("/api/v1/users/:userId/avatar", async (c) => {
+    const userId = c.req.param("userId");
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) {
+      return c.body(null, 404);
+    }
+    for (const [ext, mime] of Object.entries(AVATAR_MIME_BY_EXT)) {
+      try {
+        const data = await readFile(resolve(avatarsDir, `${userId}.${ext}`));
+        return c.body(data, 200, {
+          "content-type": mime,
+          "cache-control": "public, max-age=3600",
+          "x-content-type-options": "nosniff",
+        });
+      } catch {
+        // try next extension
+      }
+    }
+    return c.body(null, 404);
+  });
+
+  app.delete("/api/v1/users/me", async (c) => {
+    const auth = getAuthContext(c);
+    const result = await withSystemBypassRls(deps.db, async (tx) => {
+      const [target] = await tx
+        .select({ id: users.id, username: users.username, role: users.role })
+        .from(users)
+        .where(eq(users.id, auth.user.id))
+        .limit(1);
+      if (!target) return { kind: "missing" as const };
+      if (target.role === "OWNER") return { kind: "owner" as const };
+      if (target.role === "ADMIN") {
+        const activeAdmins = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.role, "ADMIN"), eq(users.isActive, true)))
+          .for("update");
+        if (activeAdmins.length <= 1) return { kind: "last_admin" as const };
+      }
+      await tx.delete(users).where(eq(users.id, auth.user.id));
+      return { kind: "deleted" as const, username: target.username };
+    });
+
+    if (result.kind === "owner" || result.kind === "last_admin") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN" as const,
+            message:
+              result.kind === "owner"
+                ? "The instance owner account cannot be deleted here. Ask another owner to transfer ownership first."
+                : "The last active administrator cannot delete their account.",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+    if (result.kind === "missing") return c.body(null, 404);
+
+    void recordAuditLog(deps.db, {
+      category: "users",
+      action: "user.self_deleted",
+      actorUserId: null,
+      actorUsername: result.username,
+      targetType: "user",
+      targetId: auth.user.id,
+      message: `User ${result.username} deleted their account`,
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+    return c.body(null, 204);
+  });
 
   app.post("/api/v1/admin/oidc/test", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
@@ -207,6 +424,23 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     const auth = getAuthContext(c);
     const input = c.req.valid("json");
 
+    if (
+      (input.confirmUsername && input.termsAcceptedVersion !== CURRENT_TERMS_VERSION) ||
+      (input.termsAcceptedVersion !== undefined &&
+        input.termsAcceptedVersion !== CURRENT_TERMS_VERSION)
+    ) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR" as const,
+            message: "Accept the current terms to continue.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
     if (input.username !== undefined) {
       const conflict = await deps.db
         .select({ id: users.id })
@@ -299,6 +533,24 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       }
     }
 
+    let validatedLocale: string | undefined;
+    if (input.locale !== undefined) {
+      const resolved = await isLocaleAvailable(input.locale);
+      if (!resolved) {
+        return c.json(
+          {
+            error: {
+              code: "VALIDATION_ERROR" as const,
+              message: `Unsupported or uninstalled locale "${input.locale}".`,
+              requestId: c.get("requestId"),
+            },
+          },
+          400,
+        );
+      }
+      validatedLocale = resolved;
+    }
+
     const shouldConfirmUsername = input.username !== undefined || input.confirmUsername === true;
 
     let updated: (typeof users.$inferSelect)[];
@@ -308,12 +560,18 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         .set({
           ...(input.username !== undefined ? { username: input.username } : {}),
           ...(shouldConfirmUsername ? { usernameConfirmed: true } : {}),
+          ...(input.confirmUsername && input.termsAcceptedVersion
+            ? { termsAcceptedVersion: input.termsAcceptedVersion, termsAcceptedAt: new Date() }
+            : {}),
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           ...(normalizedEmail !== undefined && !shouldConfirmEmailChange
             ? { email: normalizedEmail }
             : {}),
           ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
-          ...(input.locale !== undefined ? { locale: input.locale.toLowerCase() } : {}),
+          ...(validatedLocale !== undefined ? { locale: validatedLocale } : {}),
+          ...(input.seasonalDecorationsEnabled !== undefined
+            ? { seasonalDecorationsEnabled: input.seasonalDecorationsEnabled }
+            : {}),
           updatedAt: new Date(),
         })
         .where(eq(users.id, auth.user.id))
@@ -352,6 +610,15 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       );
     }
 
+    if (input.confirmUsername && input.termsAcceptedVersion) {
+      await withUserContext(deps.db, auth.user.id, async (tx) => {
+        await tx
+          .insert(userTermsAcceptances)
+          .values({ userId: auth.user.id, termsVersion: CURRENT_TERMS_VERSION })
+          .onConflictDoNothing();
+      });
+    }
+
     if (shouldConfirmEmailChange && normalizedEmail) {
       const { rawToken } = await createAuthActionToken(
         deps.db,
@@ -370,7 +637,8 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       );
 
       if (deps.logger) {
-        const confirmMail = renderLocalizedEmail(
+        const confirmMail = await renderLocalizedEmailWithPacks(
+          deps.db,
           {
             kind: "email_change_confirm",
             confirmUrl,
@@ -386,7 +654,8 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         }).catch(() => undefined);
 
         if (currentEmailLower) {
-          const noticeMail = renderLocalizedEmail(
+          const noticeMail = await renderLocalizedEmailWithPacks(
+            deps.db,
             {
               kind: "email_change_notice",
               newEmail: normalizedEmail,
@@ -741,6 +1010,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "ADMIN_USER_NOT_FOUND",
             message: "User not found",
             requestId: c.get("requestId"),
           },
@@ -754,6 +1024,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "FORBIDDEN" as const,
+            messageCode: "ADMIN_OWNER_PROTECTED",
             message: "The instance OWNER account cannot be demoted, suspended, or rejected",
             requestId: c.get("requestId"),
           },
@@ -805,7 +1076,8 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     if (input.approvalStatus !== undefined && outcome.user.email && deps.logger && deps.appUrl) {
       const loginUrl = `${deps.appUrl.replace(/\/+$/, "")}/login`;
       const effectiveLocale = await resolveEffectiveLocale(deps.db, outcome.user.locale);
-      const rendered = renderLocalizedEmail(
+      const rendered = await renderLocalizedEmailWithPacks(
+        deps.db,
         { kind: "approval", approved: input.approvalStatus === "approved", loginUrl },
         effectiveLocale,
       );
@@ -870,6 +1142,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "FORBIDDEN" as const,
+            messageCode: "ADMIN_CANNOT_DELETE_SELF",
             message: "You cannot delete your own account from the admin panel",
             requestId: c.get("requestId"),
           },
@@ -900,6 +1173,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "ADMIN_USER_NOT_FOUND",
             message: "User not found",
             requestId: c.get("requestId"),
           },
@@ -912,6 +1186,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "FORBIDDEN" as const,
+            messageCode: "ADMIN_OWNER_PROTECTED",
             message: "The instance OWNER account cannot be deleted",
             requestId: c.get("requestId"),
           },
@@ -1402,44 +1677,6 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     return c.body(null, 204);
   });
 
-  // ── Writable Admin Telemetry Toggle (#24) ──────────────────────────────────
-  app.get("/api/v1/admin/telemetry", async (c) => {
-    const rows = await deps.db
-      .select({ telemetryEnabled: instanceState.telemetryEnabled })
-      .from(instanceState)
-      .where(eq(instanceState.id, 1))
-      .limit(1);
-    return c.json({ telemetryEnabled: rows[0]?.telemetryEnabled ?? true }, 200);
-  });
-
-  app.patch("/api/v1/admin/telemetry", async (c) => {
-    const auth = getAuthContext(c);
-    const body = (await c.req.json()) as { telemetryEnabled?: boolean };
-    if (typeof body.telemetryEnabled !== "boolean") {
-      return c.json(
-        { error: { code: "VALIDATION_ERROR", message: "telemetryEnabled boolean is required" } },
-        400,
-      );
-    }
-    await deps.db
-      .update(instanceState)
-      .set({ telemetryEnabled: body.telemetryEnabled, updatedAt: new Date() })
-      .where(eq(instanceState.id, 1));
-    void recordAuditLog(deps.db, {
-      category: "instance",
-      action: "instance.telemetry_updated",
-      actorUserId: auth.user.id,
-      actorUsername: auth.user.username,
-      targetType: "instance",
-      targetId: "1",
-      message: `${body.telemetryEnabled ? "Enabled" : "Disabled"} anonymous telemetry`,
-      metadata: { telemetryEnabled: body.telemetryEnabled },
-      ipAddress: extractRequestIp(c),
-      requestId: c.get("requestId"),
-    });
-    return c.json({ telemetryEnabled: body.telemetryEnabled }, 200);
-  });
-
   // ── Instance Default Language (fallback for new users & emails) ────────────
   app.get("/api/v1/admin/locale", async (c) => {
     const defaultLocale = await getInstanceDefaultLocale(deps.db);
@@ -1449,13 +1686,17 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
   app.patch("/api/v1/admin/locale", async (c) => {
     const auth = getAuthContext(c);
     const body = (await c.req.json().catch(() => ({}))) as { defaultLocale?: string };
-    const parsed = parseSupportedLocale(body.defaultLocale);
+    const parsed =
+      typeof body.defaultLocale === "string"
+        ? (parseSupportedLocale(body.defaultLocale) ??
+          (await isLocaleAvailable(body.defaultLocale)))
+        : null;
     if (!parsed) {
       return c.json(
         {
           error: {
             code: "VALIDATION_ERROR",
-            message: "defaultLocale must be a supported locale (en or it)",
+            message: "defaultLocale must be an installed or built-in locale (e.g. en, it)",
           },
         },
         400,
@@ -1478,5 +1719,50 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       requestId: c.get("requestId"),
     });
     return c.json({ defaultLocale: parsed }, 200);
+  });
+
+  // ── Instance Seasonal Decorations (master toggle for all users) ───────────
+  app.get("/api/v1/admin/seasonal-decorations", async (c) => {
+    const rows = await deps.db
+      .select({ enabled: instanceState.seasonalDecorationsEnabled })
+      .from(instanceState)
+      .where(eq(instanceState.id, 1))
+      .limit(1);
+    return c.json({ enabled: rows[0]?.enabled ?? true }, 200);
+  });
+
+  app.patch("/api/v1/admin/seasonal-decorations", async (c) => {
+    const auth = getAuthContext(c);
+    const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown };
+    if (typeof body.enabled !== "boolean") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "enabled must be a boolean",
+          },
+        },
+        400,
+      );
+    }
+    const enabled = body.enabled;
+    await deps.db
+      .update(instanceState)
+      .set({ seasonalDecorationsEnabled: enabled, updatedAt: new Date() })
+      .where(eq(instanceState.id, 1));
+    void recordAuditLog(deps.db, {
+      category: "instance",
+      action: "instance.seasonal_decorations_updated",
+      actorUserId: auth.user.id,
+      targetType: "instance_state",
+      targetId: "1",
+      message: enabled
+        ? "Enabled seasonal decorations instance-wide"
+        : "Disabled seasonal decorations instance-wide",
+      metadata: { enabled },
+      ipAddress: extractRequestIp(c),
+      requestId: c.get("requestId"),
+    });
+    return c.json({ enabled }, 200);
   });
 }

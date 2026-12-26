@@ -53,7 +53,7 @@ interface AuditLogListResponse {
 }
 
 export function AdminLogsSection() {
-  const { t, locale } = useI18n();
+  const { t, locale, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [items, setItems] = useState<AuditLogItem[]>([]);
@@ -97,11 +97,23 @@ export function AdminLogsSection() {
       setTotalItems(data.pagination.totalItems);
       setTotalPages(Math.max(1, data.pagination.totalPages));
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.logsLoadFailed"), "error");
+      notify(formatApiError(err, t("admin.logsLoadFailed")), "error");
     } finally {
       setLoading(false);
     }
-  }, [page, logType, category, severity, actor, query, fromDate, toDate, notify, t]);
+  }, [
+    page,
+    logType,
+    category,
+    severity,
+    actor,
+    query,
+    fromDate,
+    toDate,
+    notify,
+    t,
+    formatApiError,
+  ]);
 
   useEffect(() => {
     void loadLogs();
@@ -175,10 +187,10 @@ export function AdminLogsSection() {
               aria-label={t("admin.logsSeverityFilter")}
             >
               <option value="">{t("admin.logsSeverityAll")}</option>
-              <option value="info">Info</option>
-              <option value="warn">Warning</option>
-              <option value="error">Error</option>
-              <option value="critical">Critical</option>
+              <option value="info">{t("admin.logsSeverityInfo")}</option>
+              <option value="warn">{t("admin.logsSeverityWarn")}</option>
+              <option value="error">{t("admin.logsSeverityError")}</option>
+              <option value="critical">{t("admin.logsSeverityCritical")}</option>
             </Select>
 
             <Select
@@ -190,20 +202,20 @@ export function AdminLogsSection() {
               aria-label={t("admin.logsCategoryFilter")}
             >
               <option value="">{t("admin.logsCategoryAll")}</option>
-              <option value="auth">Auth</option>
-              <option value="users">Users</option>
-              <option value="invites">Invites</option>
-              <option value="instance">Instance</option>
-              <option value="email">Email</option>
-              <option value="plugins">Plugins</option>
-              <option value="moderation">Moderation</option>
-              <option value="community">Community</option>
-              <option value="library">Library</option>
-              <option value="activity">Activity</option>
-              <option value="collections">Collections</option>
-              <option value="calendar">Calendar</option>
-              <option value="import">Import / Export</option>
-              <option value="system">System</option>
+              <option value="auth">{t("admin.logsCategoryAuth")}</option>
+              <option value="users">{t("admin.logsCategoryUsers")}</option>
+              <option value="invites">{t("admin.logsCategoryInvites")}</option>
+              <option value="instance">{t("admin.logsCategoryInstance")}</option>
+              <option value="email">{t("admin.logsCategoryEmail")}</option>
+              <option value="plugins">{t("admin.logsCategoryPlugins")}</option>
+              <option value="moderation">{t("admin.logsCategoryModeration")}</option>
+              <option value="community">{t("admin.logsCategoryCommunity")}</option>
+              <option value="library">{t("admin.logsCategoryLibrary")}</option>
+              <option value="activity">{t("admin.logsCategoryActivity")}</option>
+              <option value="collections">{t("admin.logsCategoryCollections")}</option>
+              <option value="calendar">{t("admin.logsCategoryCalendar")}</option>
+              <option value="import">{t("admin.logsCategoryImport")}</option>
+              <option value="system">{t("admin.logsCategorySystem")}</option>
             </Select>
 
             <Input
@@ -266,7 +278,13 @@ export function AdminLogsSection() {
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant={severityBadgeVariant(entry.severity)}>
-                            {entry.severity.toUpperCase()}
+                            {entry.severity === "info"
+                              ? t("admin.logsSeverityInfo")
+                              : entry.severity === "warn"
+                                ? t("admin.logsSeverityWarn")
+                                : entry.severity === "error"
+                                  ? t("admin.logsSeverityError")
+                                  : t("admin.logsSeverityCritical")}
                           </Badge>
                           <Badge variant={entry.logType === "system" ? "accent" : "neutral"}>
                             {entry.logType === "system" ? (
@@ -274,23 +292,35 @@ export function AdminLogsSection() {
                             ) : (
                               <ShieldAlert className="h-3 w-3" />
                             )}
-                            {entry.logType}
+                            {entry.logType === "system"
+                              ? t("admin.logsTypeSystem")
+                              : entry.logType === "audit"
+                                ? t("admin.logsTypeAudit")
+                                : entry.logType}
                           </Badge>
                           <code className="rounded bg-surface px-1.5 py-0.5 text-[11px] font-medium text-ink">
                             {entry.action}
                           </code>
                           {entry.actorUsername && (
                             <span className="text-[11px] text-ink-secondary">
-                              by{" "}
+                              {t("admin.logsByActor")}{" "}
                               <span className="font-medium text-ink">@{entry.actorUsername}</span>
                             </span>
                           )}
                         </div>
                         <p className="text-[12.5px] text-ink">{entry.message}</p>
                         <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-muted tabular-nums">
-                          <span>{new Date(entry.createdAt).toLocaleString()}</span>
-                          {entry.ipAddress && <span>IP: {entry.ipAddress}</span>}
-                          {entry.requestId && <span>Req: {entry.requestId.slice(0, 8)}</span>}
+                          <span>{new Date(entry.createdAt).toLocaleString(locale)}</span>
+                          {entry.ipAddress && (
+                            <span>
+                              {t("admin.logsIpLabel")} {entry.ipAddress}
+                            </span>
+                          )}
+                          {entry.requestId && (
+                            <span>
+                              {t("admin.logsReqLabel")} {entry.requestId.slice(0, 8)}
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -323,7 +353,14 @@ export function AdminLogsSection() {
           )}
 
           {totalPages > 1 && (
-            <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              previousLabel={t("common.previous")}
+              nextLabel={t("common.next")}
+              ariaLabel={t("common.paginationAria")}
+              onPageChange={setPage}
+            />
           )}
         </CardContent>
       </Card>

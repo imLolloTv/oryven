@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   mediaActivity,
+  mediaItemLocalizations,
   mediaItems,
   movieDetails,
   type OryvenDatabase,
@@ -8,23 +9,25 @@ import {
   tvEpisodes,
   type UserMediaRow,
   userMedia,
+  userTvIgnores,
   withUserContext,
 } from "@oryven/database";
 import {
   addLibraryEntrySchema,
   apiErrorSchema,
+  isDateInFuture,
   type LibraryMediaSummary,
   libraryEntrySchema,
   libraryListQuerySchema,
   paginatedLibraryResponseSchema,
   updateLibraryEntrySchema,
 } from "@oryven/shared";
-import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gte, ilike, isNotNull, isNull, or } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
 import { loadMediaLocalizationMap, resolveRequestLocale } from "../movies/localization.ts";
-import { computeUserTvProgress } from "../tv/service.ts";
+import { computeUserTvProgressBatch } from "../tv/service.ts";
 
 function toLibraryEntryDto(
   row: UserMediaRow,
@@ -56,7 +59,11 @@ async function markUnwatchedRegularEpisodesCompleted(
   mediaItemId: string,
 ): Promise<void> {
   const regularEpisodes = await tx
-    .select({ id: tvEpisodes.id })
+    .select({
+      id: tvEpisodes.id,
+      seasonNumber: tvEpisodes.seasonNumber,
+      airDate: tvEpisodes.airDate,
+    })
     .from(tvEpisodes)
     .where(and(eq(tvEpisodes.mediaItemId, mediaItemId), gte(tvEpisodes.seasonNumber, 1)));
 
@@ -64,33 +71,59 @@ async function markUnwatchedRegularEpisodesCompleted(
     return;
   }
 
-  const watchedRows = await tx
-    .select({ tvEpisodeId: mediaActivity.tvEpisodeId })
-    .from(mediaActivity)
-    .where(
-      and(
-        eq(mediaActivity.userId, userId),
-        eq(mediaActivity.mediaItemId, mediaItemId),
-        isNotNull(mediaActivity.tvEpisodeId),
+  const [watchedRows, ignoreRows] = await Promise.all([
+    tx
+      .select({ tvEpisodeId: mediaActivity.tvEpisodeId })
+      .from(mediaActivity)
+      .where(
+        and(
+          eq(mediaActivity.userId, userId),
+          eq(mediaActivity.mediaItemId, mediaItemId),
+          isNotNull(mediaActivity.tvEpisodeId),
+        ),
       ),
-    );
+    tx
+      .select({
+        seasonNumber: userTvIgnores.seasonNumber,
+        tvEpisodeId: userTvIgnores.tvEpisodeId,
+      })
+      .from(userTvIgnores)
+      .where(and(eq(userTvIgnores.userId, userId), eq(userTvIgnores.mediaItemId, mediaItemId))),
+  ]);
 
   const watchedIds = new Set(
     watchedRows.map((row) => row.tvEpisodeId).filter((id): id is string => Boolean(id)),
   );
-  const unwatched = regularEpisodes.filter((ep) => !watchedIds.has(ep.id));
+  const ignoredSeasons = new Set<number>();
+  const ignoredEpisodeIds = new Set<string>();
+  for (const row of ignoreRows) {
+    if (row.tvEpisodeId === null) {
+      ignoredSeasons.add(row.seasonNumber);
+    } else {
+      ignoredEpisodeIds.add(row.tvEpisodeId);
+    }
+  }
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const unwatched = regularEpisodes.filter(
+    (ep) =>
+      !watchedIds.has(ep.id) &&
+      !ignoredSeasons.has(ep.seasonNumber) &&
+      !ignoredEpisodeIds.has(ep.id) &&
+      !isDateInFuture(ep.airDate, todayIso),
+  );
 
   if (unwatched.length === 0) {
     return;
   }
 
-  const now = new Date();
   await tx.insert(mediaActivity).values(
     unwatched.map((ep) => ({
       userId,
       mediaItemId,
       tvEpisodeId: ep.id,
-      watchedAt: now,
+      watchedAt: null,
+      watchedTimeKnown: false,
       isRewatch: false,
       notes: null,
     })),
@@ -154,7 +187,25 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         filters.push(eq(userMedia.inWatchlist, inWatchlist));
       }
       if (q && q.length > 0) {
-        filters.push(ilike(mediaItems.title, `%${q}%`));
+        const pattern = `%${q}%`;
+        const searchCondition = or(
+          ilike(mediaItems.title, pattern),
+          ilike(mediaItems.originalTitle, pattern),
+          exists(
+            tx
+              .select({ one: mediaItemLocalizations.mediaItemId })
+              .from(mediaItemLocalizations)
+              .where(
+                and(
+                  eq(mediaItemLocalizations.mediaItemId, mediaItems.id),
+                  ilike(mediaItemLocalizations.title, pattern),
+                ),
+              ),
+          ),
+        );
+        if (searchCondition) {
+          filters.push(searchCondition);
+        }
       }
       if (unrated === true) {
         filters.push(isNull(userMedia.rating));
@@ -175,12 +226,17 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
               ? [desc(userMedia.createdAt), userMedia.id]
               : [desc(userMedia.updatedAt), userMedia.id];
 
+      const needsMediaJoinForCount = Boolean(
+        mediaType || (q && q.length > 0) || releaseYear !== undefined,
+      );
       const [totalRow, rows] = await Promise.all([
-        tx
-          .select({ value: count() })
-          .from(userMedia)
-          .innerJoin(mediaItems, eq(userMedia.mediaItemId, mediaItems.id))
-          .where(whereClause),
+        needsMediaJoinForCount
+          ? tx
+              .select({ value: count() })
+              .from(userMedia)
+              .innerJoin(mediaItems, eq(userMedia.mediaItemId, mediaItems.id))
+              .where(whereClause)
+          : tx.select({ value: count() }).from(userMedia).where(whereClause),
         tx
           .select({
             entry: userMedia,
@@ -213,29 +269,37 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
       );
 
       const totalItems = Number(totalRow[0]?.value ?? 0);
-      const items = await Promise.all(
-        rows.map(async (row) => {
-          const loc = locMap.get(row.media.id);
-          const localizedMedia = loc
-            ? {
-                ...row.media,
-                title: loc.title,
-                overview: loc.overview ?? row.media.overview,
-                posterUrl: loc.posterUrl ?? row.media.posterUrl,
-                backdropUrl: loc.backdropUrl ?? row.media.backdropUrl,
-              }
-            : row.media;
-          if (row.media.mediaType === "tv_show") {
-            const { progress } = await computeUserTvProgress(tx, auth.user.id, row.media.id);
-            return toLibraryEntryDto(row.entry, localizedMedia, {
-              watchedEpisodes: progress.watchedRegularEpisodes,
-              totalEpisodes: progress.totalRegularEpisodes,
-              completionPercentage: progress.completionPercentage,
-            });
-          }
-          return toLibraryEntryDto(row.entry, localizedMedia, null);
-        }),
-      );
+      const tvShowIds = rows.filter((r) => r.media.mediaType === "tv_show").map((r) => r.media.id);
+      const tvProgressMap = await computeUserTvProgressBatch(tx, auth.user.id, tvShowIds);
+
+      const items = rows.map((row) => {
+        const loc = locMap.get(row.media.id);
+        const localizedMedia = loc
+          ? {
+              ...row.media,
+              title: loc.title,
+              overview: loc.overview ?? row.media.overview,
+              posterUrl: loc.posterUrl ?? row.media.posterUrl,
+              backdropUrl: loc.backdropUrl ?? row.media.backdropUrl,
+            }
+          : row.media;
+        if (row.media.mediaType === "tv_show") {
+          const entry = tvProgressMap.get(row.media.id);
+          const progress = entry?.progress;
+          return toLibraryEntryDto(
+            row.entry,
+            localizedMedia,
+            progress
+              ? {
+                  watchedEpisodes: progress.watchedRegularEpisodes,
+                  totalEpisodes: progress.totalRegularEpisodes,
+                  completionPercentage: progress.completionPercentage,
+                }
+              : { watchedEpisodes: 0, totalEpisodes: 0, completionPercentage: 0 },
+          );
+        }
+        return toLibraryEntryDto(row.entry, localizedMedia, null);
+      });
 
       return {
         items,
@@ -305,18 +369,6 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         return { kind: "catalog_missing" as const };
       }
 
-      const existingEntry = await tx
-        .select({ id: userMedia.id })
-        .from(userMedia)
-        .where(
-          and(eq(userMedia.userId, auth.user.id), eq(userMedia.mediaItemId, input.mediaItemId)),
-        )
-        .limit(1);
-
-      if (existingEntry.length > 0) {
-        return { kind: "duplicate" as const };
-      }
-
       const inserted = await tx
         .insert(userMedia)
         .values({
@@ -328,11 +380,14 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
             input.rating !== undefined && input.rating !== null ? input.rating.toFixed(1) : null,
           notes: input.notes ?? null,
         })
+        .onConflictDoNothing({
+          target: [userMedia.userId, userMedia.mediaItemId],
+        })
         .returning();
 
       const row = inserted[0];
       if (!row) {
-        throw new Error("Failed to insert library entry");
+        return { kind: "duplicate" as const };
       }
 
       if (input.status === "completed") {
@@ -347,6 +402,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "LIBRARY_MEDIA_NOT_FOUND",
             message: "Catalog item not found",
             requestId: c.get("requestId"),
           },
@@ -360,6 +416,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         {
           error: {
             code: "CONFLICT" as const,
+            messageCode: "LIBRARY_ALREADY_TRACKED",
             message: "Catalog item is already present in your personal library",
             requestId: c.get("requestId"),
           },
@@ -424,6 +481,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "LIBRARY_ENTRY_NOT_FOUND",
             message: "Library entry not found",
             requestId: c.get("requestId"),
           },
@@ -496,6 +554,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "LIBRARY_ENTRY_NOT_FOUND",
             message: "Library entry not found",
             requestId: c.get("requestId"),
           },
@@ -541,6 +600,7 @@ export function registerLibraryRoutes(app: OpenAPIHono<AppEnv>, deps: LibraryRou
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "LIBRARY_ENTRY_NOT_FOUND",
             message: "Library entry not found",
             requestId: c.get("requestId"),
           },

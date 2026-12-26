@@ -62,6 +62,7 @@ import { apiClient } from "../lib/api.ts";
 import {
   formatReleaseYear,
   formatRuntime,
+  LIBRARY_STATUS_I18N_KEY,
   LIBRARY_STATUS_OPTIONS,
   mediaDetailPath,
   normalizeDisplayMediaType,
@@ -105,7 +106,7 @@ function parseStatus(raw: string | null): LibraryStatus | "all" {
 
 export function LibraryPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError, formatPlural } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -279,7 +280,7 @@ export function LibraryPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load your library.");
+        setError(formatApiError(err, t("errors.INTERNAL_ERROR")));
       } finally {
         if (seq === fetchSeqRef.current) {
           setLoading(false);
@@ -297,6 +298,8 @@ export function LibraryPage() {
       yearFilter,
       sort,
       markSessionExpired,
+      formatApiError,
+      t,
     ],
   );
 
@@ -395,17 +398,22 @@ export function LibraryPage() {
       notify(msg, "success");
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Update failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     }
   };
 
   const handleQuickRemove = async (entry: LibraryEntry) => {
     try {
       await apiClient.deleteLibraryEntry(entry.id);
-      notify(`Removed "${entry.mediaItem?.title ?? "title"}" from library.`, "info");
+      notify(
+        t("library.removedTitleToast", {
+          title: entry.mediaItem?.title ?? t("library.thisTitle"),
+        }),
+        "info",
+      );
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Remove failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     }
   };
 
@@ -416,11 +424,24 @@ export function LibraryPage() {
       await Promise.all(
         Array.from(selectedIds).map((id) => apiClient.updateLibraryEntry(id, { status })),
       );
-      notify(`Updated ${selectedIds.size} item(s) to "${status.replace("_", " ")}".`, "success");
+      const statusLabel = t(LIBRARY_STATUS_I18N_KEY[status]);
+      notify(
+        formatPlural(selectedIds.size, {
+          one: t("library.batchUpdatedStatusToastOne", {
+            count: selectedIds.size,
+            status: statusLabel,
+          }),
+          other: t("library.batchUpdatedStatusToastOther", {
+            count: selectedIds.size,
+            status: statusLabel,
+          }),
+        }),
+        "success",
+      );
       clearSelection();
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Batch status update failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     } finally {
       setBatchBusy(false);
     }
@@ -436,11 +457,17 @@ export function LibraryPage() {
           apiClient.addCollectionItem(collectionId, { mediaItemId: item.mediaItemId }),
         ),
       );
-      notify(`Added ${targets.length} item(s) to collection.`, "success");
+      notify(
+        formatPlural(targets.length, {
+          one: t("library.batchAddedCollectionToastOne", { count: targets.length }),
+          other: t("library.batchAddedCollectionToastOther", { count: targets.length }),
+        }),
+        "success",
+      );
       setBatchCollectionId("");
       clearSelection();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to add to collection.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     } finally {
       setBatchBusy(false);
     }
@@ -451,11 +478,17 @@ export function LibraryPage() {
     setBatchBusy(true);
     try {
       await Promise.all(Array.from(selectedIds).map((id) => apiClient.deleteLibraryEntry(id)));
-      notify(`Removed ${selectedIds.size} item(s) from library.`, "info");
+      notify(
+        formatPlural(selectedIds.size, {
+          one: t("library.batchRemovedLibraryToastOne", { count: selectedIds.size }),
+          other: t("library.batchRemovedLibraryToastOther", { count: selectedIds.size }),
+        }),
+        "info",
+      );
       clearSelection();
       await fetchLibrary(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Batch removal failed.", "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     } finally {
       setBatchBusy(false);
     }
@@ -467,25 +500,25 @@ export function LibraryPage() {
     return [
       {
         id: "open",
-        label: "Open details",
+        label: t("common.openDetails"),
         icon: <ExternalLink className="h-3.5 w-3.5" />,
         onSelect: () => navigate(href),
       },
       {
         id: "complete",
-        label: "Mark completed",
+        label: t("discover.markCompleted"),
         icon: <CheckCircle2 className="h-3.5 w-3.5" />,
         disabled: entry.status === "completed",
         onSelect: () =>
-          void handleQuickUpdate(entry, { status: "completed" }, "Marked as completed."),
+          void handleQuickUpdate(entry, { status: "completed" }, t("discover.markCompleted")),
       },
       {
         id: "in_progress",
-        label: "Mark in progress",
+        label: t("discover.markInProgress"),
         icon: <PlayCircle className="h-3.5 w-3.5" />,
         disabled: entry.status === "in_progress",
         onSelect: () =>
-          void handleQuickUpdate(entry, { status: "in_progress" }, "Marked as in progress."),
+          void handleQuickUpdate(entry, { status: "in_progress" }, t("discover.markInProgress")),
       },
       {
         id: "dropped",
@@ -517,7 +550,7 @@ export function LibraryPage() {
         separatorBefore: true,
         onSelect: () => {
           void navigator.clipboard.writeText(`${window.location.origin}${href}`);
-          notify("Link copied to clipboard.", "success");
+          notify(t("common.linkCopied"), "success");
         },
       },
       {
@@ -681,7 +714,7 @@ export function LibraryPage() {
               <option value="">{t("library.setStatusPlaceholder")}</option>
               {LIBRARY_STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
-                  {opt.label}
+                  {t(LIBRARY_STATUS_I18N_KEY[opt.value])}
                 </option>
               ))}
             </Select>
@@ -725,14 +758,14 @@ export function LibraryPage() {
       <div className="space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <Tabs
-            ariaLabel="Filter library by status"
+            ariaLabel={t("library.filterStatusAria")}
             items={statusTabs}
             value={statusFilter}
             onChange={(nextStatus) => updateQuery({ status: nextStatus })}
           />
 
           <Tabs
-            ariaLabel="Filter library by media type"
+            ariaLabel={t("library.filterMediaTypeAria")}
             items={mediaTypeTabs}
             value={mediaTypeFilter}
             onChange={(nextType) => updateQuery({ mediaType: nextType })}
@@ -744,7 +777,7 @@ export function LibraryPage() {
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-muted" />
             <Input
               type="search"
-              aria-label="Filter library by title"
+              aria-label={t("library.filterTitleAria")}
               value={searchText}
               onChange={(e) => {
                 setSearchText(e.target.value);
@@ -768,7 +801,7 @@ export function LibraryPage() {
             className="shrink-0 sm:hidden"
           >
             <SlidersHorizontal className="h-4 w-4" />
-            <span>Filters</span>
+            <span>{t("library.filterSortTitle")}</span>
             {(ratingFilter !== "any" || yearFilter.trim() !== "" || watchlistOnly) && (
               <span className="rounded-full bg-canvas/20 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
                 {
@@ -932,7 +965,7 @@ export function LibraryPage() {
             )}
           >
             <Bookmark className={cn("h-4 w-4", watchlistOnly && "fill-current text-ink")} />
-            {watchlistOnly ? "Showing Watchlist only" : "Watchlist only"}
+            {watchlistOnly ? t("library.showingWatchlistOnly") : t("library.watchlistOnly")}
           </button>
 
           <div className="flex items-center justify-between gap-2 pt-2">
@@ -945,10 +978,10 @@ export function LibraryPage() {
                 if (watchlistOnly) updateQuery({ watchlist: false });
               }}
             >
-              Reset all
+              {t("library.resetAllBtn")}
             </Button>
             <Button size="md" onClick={() => setMobileFiltersOpen(false)}>
-              Apply
+              {t("library.applyBtn")}
             </Button>
           </div>
         </div>
@@ -997,7 +1030,7 @@ export function LibraryPage() {
             watchlistOnly ||
             ratingFilter !== "any" ||
             yearFilter
-              ? "Try adjusting your search or clearing active filters."
+              ? t("library.emptyFilteredDesc")
               : t("library.emptyDesc")
           }
           action={
@@ -1020,11 +1053,11 @@ export function LibraryPage() {
                   setSearchParams({}, { replace: true });
                 }}
               >
-                Clear filters
+                {t("common.clearFilters")}
               </Button>
             ) : (
               <Link to="/discover" className={buttonVariants({ size: "sm" })}>
-                Discover titles
+                {t("library.discoverTitlesBtn")}
               </Link>
             )
           }
@@ -1045,7 +1078,12 @@ export function LibraryPage() {
                 : [year, runtime].filter(Boolean).join(" · ") || undefined;
 
             return (
-              <ContextMenu key={entry.id} title={title} items={buildItemContextActions(entry)}>
+              <ContextMenu
+                key={entry.id}
+                title={title}
+                cancelLabel={t("common.cancel")}
+                items={buildItemContextActions(entry)}
+              >
                 <div className="relative">
                   {selectMode && (
                     <button
@@ -1090,7 +1128,11 @@ export function LibraryPage() {
 
             return (
               <li key={entry.id}>
-                <ContextMenu title={title} items={buildItemContextActions(entry)}>
+                <ContextMenu
+                  title={title}
+                  cancelLabel={t("common.cancel")}
+                  items={buildItemContextActions(entry)}
+                >
                   <div className="flex items-center justify-between gap-4 rounded-xl border border-ink/[0.08] bg-surface p-3 transition-colors hover:border-ink/[0.16]">
                     <div className="flex min-w-0 items-center gap-3.5">
                       {selectMode && (
@@ -1135,13 +1177,17 @@ export function LibraryPage() {
                         </Link>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary tabular-nums">
                           <Badge variant="neutral">
-                            {media?.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                            {media?.mediaType === "tv_show"
+                              ? t("common.tvShow")
+                              : t("common.movie")}
                           </Badge>
-                          <Badge variant="accent">{entry.status.replace("_", " ")}</Badge>
+                          <Badge variant="accent">{t(LIBRARY_STATUS_I18N_KEY[entry.status])}</Badge>
                           {formatReleaseYear(media?.releaseDate) && (
                             <span>{formatReleaseYear(media?.releaseDate)}</span>
                           )}
-                          {entry.inWatchlist && <Badge variant="info">Watchlist</Badge>}
+                          {entry.inWatchlist && (
+                            <Badge variant="info">{t("common.watchlist")}</Badge>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1168,18 +1214,18 @@ export function LibraryPage() {
             <thead>
               <tr className="border-b border-ink/[0.09] text-[11px] font-medium tracking-wider text-ink-muted uppercase">
                 {selectMode && <th className="w-10 px-3 py-3" />}
-                <th className="px-4 py-3">Title</th>
-                <th className="px-3 py-3">Type</th>
-                <th className="px-3 py-3">Year</th>
-                <th className="px-3 py-3">Status</th>
-                <th className="px-3 py-3">Rating</th>
-                <th className="px-3 py-3">Watchlist</th>
+                <th className="px-4 py-3">{t("library.colTitle")}</th>
+                <th className="px-3 py-3">{t("library.colType")}</th>
+                <th className="px-3 py-3">{t("library.colYear")}</th>
+                <th className="px-3 py-3">{t("library.colStatus")}</th>
+                <th className="px-3 py-3">{t("library.colRating")}</th>
+                <th className="px-3 py-3">{t("library.colWatchlist")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-ink/[0.06] tabular-nums">
               {filteredItems.map((entry) => {
                 const media = entry.mediaItem;
-                const title = media?.title ?? "Untitled";
+                const title = media?.title ?? t("common.untitled");
                 const selected = selectedIds.has(entry.id);
                 const href = mediaDetailPath(entry.mediaItemId, media?.mediaType);
 
@@ -1190,32 +1236,36 @@ export function LibraryPage() {
                         <Checkbox
                           size="sm"
                           checked={selected}
-                          aria-label={`Select ${title}`}
+                          aria-label={t("library.selectTitleAria", { title })}
                           onChange={() => toggleSelect(entry.id)}
                         />
                       </td>
                     )}
                     <td className="px-4 py-3 font-medium text-ink">
-                      <ContextMenu title={title} items={buildItemContextActions(entry)}>
+                      <ContextMenu
+                        title={title}
+                        cancelLabel={t("common.cancel")}
+                        items={buildItemContextActions(entry)}
+                      >
                         <Link to={href} className="hover:text-accent-hover">
                           {title}
                         </Link>
                       </ContextMenu>
                     </td>
                     <td className="px-3 py-3 text-ink-secondary">
-                      {media?.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                      {media?.mediaType === "tv_show" ? t("common.tvShow") : t("common.movie")}
                     </td>
                     <td className="px-3 py-3 text-ink-secondary">
                       {formatReleaseYear(media?.releaseDate) ?? "—"}
                     </td>
                     <td className="px-3 py-3">
-                      <Badge variant="neutral">{entry.status.replace("_", " ")}</Badge>
+                      <Badge variant="neutral">{t(LIBRARY_STATUS_I18N_KEY[entry.status])}</Badge>
                     </td>
                     <td className="px-3 py-3 font-medium text-ink">
                       {entry.rating !== null ? `★ ${entry.rating}/10` : "—"}
                     </td>
                     <td className="px-3 py-3 text-ink-secondary">
-                      {entry.inWatchlist ? "Yes" : "—"}
+                      {entry.inWatchlist ? t("common.yes") : "—"}
                     </td>
                   </tr>
                 );
@@ -1229,6 +1279,9 @@ export function LibraryPage() {
         <Pagination
           page={data.pagination.page}
           totalPages={data.pagination.totalPages}
+          previousLabel={t("common.previous")}
+          nextLabel={t("common.next")}
+          ariaLabel={t("common.paginationAria")}
           onPageChange={setPage}
         />
       )}
@@ -1267,7 +1320,10 @@ export function LibraryPage() {
           setConfirmBatchRemoveOpen(false);
           await handleBatchRemove();
         }}
-        title={t("library.batchRemoveConfirmTitle", { count: selectedIds.size })}
+        title={formatPlural(selectedIds.size, {
+          one: t("library.batchRemoveConfirmTitleOne", { count: selectedIds.size }),
+          other: t("library.batchRemoveConfirmTitleOther", { count: selectedIds.size }),
+        })}
         description={t("library.batchRemoveConfirmDesc")}
         confirmLabel={t("library.removeSelectedBtn")}
         cancelLabel={t("common.cancel")}

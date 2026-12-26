@@ -37,7 +37,7 @@ export function UsernameField({
 
     if (!normalized) {
       setStatus("invalid");
-      setMessage("Username is required.");
+      setMessage(t("auth.usernameRequired"));
       onValidityChange?.(false);
       return;
     }
@@ -52,14 +52,14 @@ export function UsernameField({
 
     if (currentNorm && normalized === currentNorm) {
       setStatus("unchanged");
-      setMessage("Current username.");
+      setMessage(t("auth.usernameCurrent"));
       onValidityChange?.(true);
       return;
     }
 
     let cancelled = false;
     setStatus("checking");
-    setMessage("Checking availability…");
+    setMessage(t("auth.usernameChecking"));
     onValidityChange?.(false);
 
     const timer = window.setTimeout(async () => {
@@ -68,7 +68,7 @@ export function UsernameField({
         if (cancelled) return;
         if (res.available) {
           setStatus("available");
-          setMessage(`@${res.normalized} is available.`);
+          setMessage(t("auth.usernameAvailable", { username: res.normalized }));
           onValidityChange?.(true);
         } else {
           setStatus("taken");
@@ -78,7 +78,7 @@ export function UsernameField({
       } catch {
         if (cancelled) return;
         setStatus("error");
-        setMessage("Unable to verify availability right now. You can still submit.");
+        setMessage(t("auth.usernameVerifyUnavailable"));
         onValidityChange?.(true);
       }
     }, 300);
@@ -142,9 +142,7 @@ export function UsernameField({
           {message}
         </p>
       )}
-      <p className="text-[11px] text-ink-muted">
-        3–32 characters. Lowercase letters, numbers, underscores, or hyphens.
-      </p>
+      <p className="text-[11px] text-ink-muted">{t("auth.usernameHint")}</p>
     </div>
   );
 }

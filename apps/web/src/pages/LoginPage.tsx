@@ -1,4 +1,3 @@
-import { OryvenApiError } from "@oryven/api-client";
 import {
   Button,
   Card,
@@ -22,16 +21,16 @@ import {
   User,
 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { OidcProviderButton } from "../components/auth/OidcProviderButton.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
-import { useI18n } from "../i18n/I18nContext.tsx";
+import { type TranslationKey, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 interface AuthStatusBanner {
   tone: "pending" | "warning" | "danger";
-  title: string;
-  message: string;
+  titleKey: TranslationKey;
+  messageKey: TranslationKey;
 }
 
 function getAuthStatusBanner(status: string | null): AuthStatusBanner | null {
@@ -39,62 +38,56 @@ function getAuthStatusBanner(status: string | null): AuthStatusBanner | null {
     case "pending_approval":
       return {
         tone: "pending",
-        title: "Account pending administrator approval",
-        message:
-          "Your account request has been received. You will be able to sign in as soon as an administrator approves it.",
+        titleKey: "auth.bannerPendingTitle",
+        messageKey: "auth.bannerPendingMsg",
       };
     case "account_rejected":
       return {
         tone: "danger",
-        title: "Registration request declined",
-        message: "Your registration request was declined by an administrator on this instance.",
+        titleKey: "auth.bannerRejectedTitle",
+        messageKey: "auth.bannerRejectedMsg",
       };
     case "account_disabled":
       return {
         tone: "danger",
-        title: "Account suspended",
-        message:
-          "This account has been deactivated by an administrator. Contact your instance owner for help.",
+        titleKey: "auth.bannerDisabledTitle",
+        messageKey: "auth.bannerDisabledMsg",
       };
     case "invite_required":
       return {
         tone: "warning",
-        title: "Invitation required",
-        message:
-          "Public registration is disabled on this Oryven instance. Ask your administrator for an invite link.",
+        titleKey: "auth.bannerInviteRequiredTitle",
+        messageKey: "auth.bannerInviteRequiredMsg",
       };
     case "invite_invalid":
       return {
         tone: "danger",
-        title: "Invalid or expired invite",
-        message:
-          "This registration invite link is invalid, expired, or has already reached its limit.",
+        titleKey: "auth.bannerInviteInvalidTitle",
+        messageKey: "auth.bannerInviteInvalidMsg",
       };
     case "invalid_state":
       return {
         tone: "warning",
-        title: "Sign-in session expired",
-        message: "Your sign-in flow expired or was already completed. Please try signing in again.",
+        titleKey: "auth.bannerInvalidStateTitle",
+        messageKey: "auth.bannerInvalidStateMsg",
       };
     case "oidc_not_configured":
       return {
         tone: "warning",
-        title: "OIDC sign-in unavailable",
-        message:
-          "Single sign-on is not currently configured on this instance. Sign in with local credentials instead.",
+        titleKey: "auth.bannerOidcNotConfiguredTitle",
+        messageKey: "auth.bannerOidcNotConfiguredMsg",
       };
     case "oidc_insecure_issuer":
       return {
         tone: "danger",
-        title: "OIDC configuration error",
-        message:
-          "The configured OIDC_ISSUER_URL must use HTTPS. Ask your instance administrator to update the issuer URL to an https:// endpoint.",
+        titleKey: "auth.bannerOidcInsecureIssuerTitle",
+        messageKey: "auth.bannerOidcInsecureIssuerMsg",
       };
     case "oidc_error":
       return {
         tone: "danger",
-        title: "Single sign-on failed",
-        message: "The identity provider could not complete sign-in. Please try again.",
+        titleKey: "auth.bannerOidcErrorTitle",
+        messageKey: "auth.bannerOidcErrorMsg",
       };
     default:
       return null;
@@ -104,7 +97,7 @@ function getAuthStatusBanner(status: string | null): AuthStatusBanner | null {
 export function LoginPage() {
   const { loading, bootstrapStatus, authProviders, user, authError, sessionExpired, refreshAuth } =
     useAuth();
-  const { t, locale } = useI18n();
+  const { t, locale, formatApiError } = useI18n();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -147,13 +140,13 @@ export function LoginPage() {
         navigate(fromPath, { replace: true });
       })
       .catch((err) => {
-        setFormError(err instanceof OryvenApiError ? err.message : t("auth.magicLinkVerifyFailed"));
+        setFormError(formatApiError(err, t("auth.magicLinkVerifyFailed")));
         navigate("/login", { replace: true });
       })
       .finally(() => {
         setVerifyingMagic(false);
       });
-  }, [initialMagicToken, refreshAuth, navigate, fromPath, t]);
+  }, [initialMagicToken, refreshAuth, navigate, fromPath, t, formatApiError]);
 
   if (!loading && bootstrapStatus?.status === "UNINITIALIZED") {
     return <Navigate to="/setup" replace />;
@@ -208,9 +201,7 @@ export function LoginPage() {
       await refreshAuth();
       navigate(fromPath, { replace: true });
     } catch (err) {
-      setFormError(
-        err instanceof OryvenApiError ? err.message : "Unable to sign in with local credentials.",
-      );
+      setFormError(formatApiError(err, t("errors.UNAUTHORIZED")));
       setSubmitting(false);
     }
   };
@@ -241,7 +232,7 @@ export function LoginPage() {
       await refreshAuth();
       navigate(fromPath, { replace: true });
     } catch (err) {
-      setFormError(err instanceof OryvenApiError ? err.message : t("auth.createAccountFailed"));
+      setFormError(formatApiError(err, t("auth.createAccountFailed")));
       setSubmitting(false);
     }
   };
@@ -264,7 +255,7 @@ export function LoginPage() {
       setResetEmail("");
       setMode("signin");
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : t("auth.resetRequestFailed"));
+      setFormError(formatApiError(err, t("auth.resetRequestFailed")));
     } finally {
       setSubmitting(false);
     }
@@ -302,7 +293,7 @@ export function LoginPage() {
       setMode("signin");
       navigate("/login", { replace: true });
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : t("auth.resetConfirmFailed"));
+      setFormError(formatApiError(err, t("auth.resetConfirmFailed")));
     } finally {
       setSubmitting(false);
     }
@@ -319,7 +310,7 @@ export function LoginPage() {
       setMagicEmail("");
       setMode("signin");
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : t("auth.magicLinkRequestFailed"));
+      setFormError(formatApiError(err, t("auth.magicLinkRequestFailed")));
     } finally {
       setSubmitting(false);
     }
@@ -364,7 +355,7 @@ export function LoginPage() {
             {sessionExpired && (
               <output className="flex items-start gap-2.5 rounded-xl border border-ink/30 bg-ink/10 p-3.5 text-xs text-ink">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
-                <span>Your session expired or was revoked. Please sign in again.</span>
+                <span>{t("auth.sessionExpiredOrRevoked")}</span>
               </output>
             )}
 
@@ -393,13 +384,15 @@ export function LoginPage() {
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
                   )}
                   <div className="space-y-1">
-                    <p className="font-semibold text-ink">{statusBanner.title}</p>
-                    <p className="text-ink-subtle">{statusBanner.message}</p>
+                    <p className="font-semibold text-ink">{t(statusBanner.titleKey)}</p>
+                    <p className="text-ink-subtle">{t(statusBanner.messageKey)}</p>
                   </div>
                 </div>
                 {requestIdParam && (
                   <div className="flex items-center justify-between gap-2 border-t border-ink/[0.08] pt-2 text-[11px] text-ink-muted">
-                    <span className="truncate font-mono">Ref: {requestIdParam}</span>
+                    <span className="truncate font-mono">
+                      {t("auth.refPrefix")} {requestIdParam}
+                    </span>
                     <button
                       type="button"
                       onClick={() => void handleCopyRequestId()}
@@ -408,12 +401,12 @@ export function LoginPage() {
                       {copiedRequestId ? (
                         <>
                           <Check className="h-3 w-3 text-state-emerald" />
-                          Copied
+                          {t("common.copied")}
                         </>
                       ) : (
                         <>
                           <Copy className="h-3 w-3" />
-                          Copy ID
+                          {t("auth.copyId")}
                         </>
                       )}
                     </button>
@@ -428,7 +421,7 @@ export function LoginPage() {
                 className="flex items-start gap-2.5 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-state-crimson-soft" />
-                <span>Authentication failed: {callbackError}</span>
+                <span>{t("auth.authFailedPrefix", { error: callbackError })}</span>
               </div>
             )}
 
@@ -440,7 +433,7 @@ export function LoginPage() {
                 <p>{authError}</p>
                 <Button variant="secondary" size="sm" onClick={() => void refreshAuth()}>
                   <RefreshCw className="h-3.5 w-3.5" />
-                  Retry connection
+                  {t("auth.retryConnection")}
                 </Button>
               </div>
             )}
@@ -468,7 +461,7 @@ export function LoginPage() {
             {canSignup && (
               <div
                 role="tablist"
-                aria-label="Authentication mode"
+                aria-label={t("auth.authModeAria")}
                 className="grid grid-cols-2 gap-1.5 rounded-xl border border-ink/[0.09] bg-canvas-subtle p-1"
               >
                 <button
@@ -867,6 +860,11 @@ export function LoginPage() {
                     : t("auth.regModeInviteNote")}
               </p>
             )}
+            <p className="pt-2 text-center text-xs text-ink-muted">
+              <Link to="/legal" className="underline underline-offset-4">
+                {t("legal.title")}
+              </Link>
+            </p>
           </CardContent>
         </Card>
       </div>

@@ -92,6 +92,24 @@ function ClockIcon({ className }: { className?: string }) {
   );
 }
 
+export interface DatePickerLabels {
+  clearDate: string;
+  openCalendar: string;
+  datePicker: string;
+  previousMonth: string;
+  nextMonth: string;
+  month: string;
+  year: string;
+  today: string;
+  close: string;
+  clearTime: string;
+  pickTime: string;
+  timePicker: string;
+  hour: string;
+  minute: string;
+  now: string;
+}
+
 export interface DatePickerProps {
   id?: string;
   value: string;
@@ -100,6 +118,7 @@ export interface DatePickerProps {
   max?: string;
   placeholder?: string;
   locale?: string;
+  labels?: Partial<DatePickerLabels>;
   disabled?: boolean;
   clearable?: boolean;
   "aria-label"?: string;
@@ -144,6 +163,7 @@ export function DatePicker({
   max,
   placeholder = "YYYY-MM-DD",
   locale = "en",
+  labels,
   disabled = false,
   clearable = false,
   "aria-label": ariaLabel,
@@ -220,19 +240,32 @@ export function DatePicker({
   }, [open]);
 
   const monthNames = useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(isItalian ? "it-IT" : "en-US", { month: "long" });
+    let fmt: Intl.DateTimeFormat;
+    try {
+      fmt = new Intl.DateTimeFormat(locale, { month: "long" });
+    } catch {
+      fmt = new Intl.DateTimeFormat("en-US", { month: "long" });
+    }
     return Array.from({ length: 12 }, (_, m) => {
       const label = fmt.format(new Date(Date.UTC(2026, m, 1)));
       return label.charAt(0).toUpperCase() + label.slice(1);
     });
-  }, [isItalian]);
+  }, [locale]);
 
   const weekdayLabels = useMemo(() => {
-    const base = isItalian
-      ? ["Lu", "Ma", "Me", "Gi", "Ve", "Sa", "Do"]
-      : ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-    return base;
-  }, [isItalian]);
+    let fmt: Intl.DateTimeFormat;
+    try {
+      fmt = new Intl.DateTimeFormat(locale, { weekday: "short" });
+    } catch {
+      fmt = new Intl.DateTimeFormat("en-US", { weekday: "short" });
+    }
+    // 2026-01-04 is Sunday, 2026-01-05 is Monday
+    const startDay = mondayFirst ? 5 : 4;
+    return Array.from({ length: 7 }, (_, i) => {
+      const raw = fmt.format(new Date(Date.UTC(2026, 0, startDay + i))).replace(/\.$/, "");
+      return raw.charAt(0).toUpperCase() + raw.slice(1, 2);
+    });
+  }, [locale, mondayFirst]);
 
   const yearOptions = useMemo(() => {
     const minY = min && parseIsoDate(min) ? (parseIsoDate(min)?.year ?? 1950) : 1950;
@@ -333,7 +366,7 @@ export function DatePicker({
               setTextValue("");
               onChange("");
             }}
-            aria-label={isItalian ? "Cancella data" : "Clear date"}
+            aria-label={labels?.clearDate ?? (isItalian ? "Cancella data" : "Clear date")}
             className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink"
           >
             <XIcon className="h-3.5 w-3.5" />
@@ -343,7 +376,7 @@ export function DatePicker({
           type="button"
           disabled={disabled}
           onClick={() => setOpen((prev) => !prev)}
-          aria-label={isItalian ? "Apri calendario" : "Open calendar"}
+          aria-label={labels?.openCalendar ?? (isItalian ? "Apri calendario" : "Open calendar")}
           aria-expanded={open}
           className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.08] hover:text-ink disabled:opacity-50"
         >
@@ -357,7 +390,9 @@ export function DatePicker({
           <div
             ref={popoverRef}
             role="dialog"
-            aria-label={ariaLabel ?? (isItalian ? "Selettore data" : "Date picker")}
+            aria-label={
+              ariaLabel ?? labels?.datePicker ?? (isItalian ? "Selettore data" : "Date picker")
+            }
             style={{ top: coords.top, left: coords.left }}
             className="fixed z-[120] w-[292px] rounded-2xl border border-ink/[0.14] bg-surface p-3 shadow-2xl"
           >
@@ -366,7 +401,9 @@ export function DatePicker({
               <button
                 type="button"
                 onClick={() => shiftMonth(-1)}
-                aria-label={isItalian ? "Mese precedente" : "Previous month"}
+                aria-label={
+                  labels?.previousMonth ?? (isItalian ? "Mese precedente" : "Previous month")
+                }
                 className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
               >
                 <ChevronLeftIcon className="h-4 w-4" />
@@ -374,7 +411,7 @@ export function DatePicker({
 
               <div className="flex items-center gap-1">
                 <select
-                  aria-label={isItalian ? "Mese" : "Month"}
+                  aria-label={labels?.month ?? (isItalian ? "Mese" : "Month")}
                   value={viewMonth}
                   onChange={(e) => setViewMonth(Number(e.target.value))}
                   className="rounded-lg border border-ink/[0.1] bg-canvas-subtle px-1.5 py-1 text-xs font-medium text-ink focus:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -386,7 +423,7 @@ export function DatePicker({
                   ))}
                 </select>
                 <select
-                  aria-label={isItalian ? "Anno" : "Year"}
+                  aria-label={labels?.year ?? (isItalian ? "Anno" : "Year")}
                   value={viewYear}
                   onChange={(e) => setViewYear(Number(e.target.value))}
                   className="rounded-lg border border-ink/[0.1] bg-canvas-subtle px-1.5 py-1 text-xs font-medium text-ink focus:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -402,7 +439,7 @@ export function DatePicker({
               <button
                 type="button"
                 onClick={() => shiftMonth(1)}
-                aria-label={isItalian ? "Mese successivo" : "Next month"}
+                aria-label={labels?.nextMonth ?? (isItalian ? "Mese successivo" : "Next month")}
                 className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
               >
                 <ChevronRightIcon className="h-4 w-4" />
@@ -456,14 +493,14 @@ export function DatePicker({
                 onClick={() => selectDate(today)}
                 className="rounded-lg px-2 py-1 text-xs font-medium text-accent transition-colors hover:bg-accent/10 disabled:opacity-40"
               >
-                {isItalian ? "Oggi" : "Today"}
+                {labels?.today ?? (isItalian ? "Oggi" : "Today")}
               </button>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 className="rounded-lg px-2 py-1 text-xs text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink"
               >
-                {isItalian ? "Chiudi" : "Close"}
+                {labels?.close ?? (isItalian ? "Chiudi" : "Close")}
               </button>
             </div>
           </div>,
@@ -479,6 +516,7 @@ export interface TimePickerProps {
   onChange: (hhmm: string) => void;
   placeholder?: string;
   locale?: string;
+  labels?: Partial<DatePickerLabels>;
   disabled?: boolean;
   clearable?: boolean;
   "aria-label"?: string;
@@ -499,6 +537,7 @@ export function TimePicker({
   onChange,
   placeholder = "HH:MM",
   locale = "en",
+  labels,
   disabled = false,
   clearable = true,
   "aria-label": ariaLabel,
@@ -609,7 +648,7 @@ export function TimePicker({
               setTextValue("");
               onChange("");
             }}
-            aria-label={isItalian ? "Cancella ora" : "Clear time"}
+            aria-label={labels?.clearTime ?? (isItalian ? "Cancella ora" : "Clear time")}
             className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink"
           >
             <XIcon className="h-3.5 w-3.5" />
@@ -619,7 +658,7 @@ export function TimePicker({
           type="button"
           disabled={disabled}
           onClick={() => setOpen((prev) => !prev)}
-          aria-label={isItalian ? "Seleziona ora" : "Pick time"}
+          aria-label={labels?.pickTime ?? (isItalian ? "Seleziona ora" : "Pick time")}
           aria-expanded={open}
           className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.08] hover:text-ink disabled:opacity-50"
         >
@@ -633,13 +672,15 @@ export function TimePicker({
           <div
             ref={popoverRef}
             role="dialog"
-            aria-label={ariaLabel ?? (isItalian ? "Selettore orario" : "Time picker")}
+            aria-label={
+              ariaLabel ?? labels?.timePicker ?? (isItalian ? "Selettore orario" : "Time picker")
+            }
             style={{ top: coords.top, left: coords.left }}
             className="fixed z-[120] w-[216px] rounded-2xl border border-ink/[0.14] bg-surface p-3 shadow-2xl"
           >
             <div className="mb-1.5 grid grid-cols-2 gap-2 text-center text-[11px] font-medium text-ink-muted">
-              <span>{isItalian ? "Ore" : "Hour"}</span>
-              <span>{isItalian ? "Min" : "Min"}</span>
+              <span>{labels?.hour ?? (isItalian ? "Ore" : "Hour")}</span>
+              <span>{labels?.minute ?? (isItalian ? "Min" : "Min")}</span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="max-h-44 space-y-0.5 overflow-y-auto pr-1">
@@ -683,14 +724,14 @@ export function TimePicker({
                 onClick={setNow}
                 className="rounded-lg px-2 py-1 text-xs font-medium text-accent transition-colors hover:bg-accent/10"
               >
-                {isItalian ? "Adesso" : "Now"}
+                {labels?.now ?? (isItalian ? "Adesso" : "Now")}
               </button>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 className="rounded-lg px-2 py-1 text-xs text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink"
               >
-                {isItalian ? "Chiudi" : "Close"}
+                {labels?.close ?? (isItalian ? "Chiudi" : "Close")}
               </button>
             </div>
           </div>,
@@ -708,6 +749,7 @@ export interface DateTimePickerProps {
   min?: string;
   max?: string;
   locale?: string;
+  labels?: Partial<DatePickerLabels>;
   disabled?: boolean;
   "aria-label"?: string;
   className?: string;
@@ -724,6 +766,7 @@ export function DateTimePicker({
   min,
   max,
   locale = "en",
+  labels,
   disabled = false,
   "aria-label": ariaLabel,
   className,
@@ -757,6 +800,7 @@ export function DateTimePicker({
         min={min?.slice(0, 10)}
         max={max?.slice(0, 10)}
         locale={locale}
+        labels={labels}
         disabled={disabled}
         aria-label={ariaLabel}
         className="w-40"
@@ -765,6 +809,7 @@ export function DateTimePicker({
         value={safeTime}
         onChange={handleTimeChange}
         locale={locale}
+        labels={labels}
         disabled={disabled}
         clearable={false}
         aria-label={ariaLabel ? `${ariaLabel} (time)` : undefined}

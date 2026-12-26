@@ -54,7 +54,7 @@ interface ModerationAppealItem {
 }
 
 export function AdminModerationSection() {
-  const { t } = useI18n();
+  const { t, locale, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [reports, setReports] = useState<ModerationReportItem[]>([]);
@@ -97,11 +97,11 @@ export function AdminModerationSection() {
       setActions((actionsRes as { items?: ModerationActionItem[] }).items ?? []);
       setAppeals((appealsRes as { items?: ModerationAppealItem[] }).items ?? []);
     } catch {
-      notify("Failed to load moderation queue.", "error");
+      notify(t("admin.modLoadFailed"), "error");
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, typeFilter, notify]);
+  }, [statusFilter, typeFilter, notify, t]);
 
   useEffect(() => {
     void loadModeration();
@@ -137,16 +137,93 @@ export function AdminModerationSection() {
       );
       if (!res.ok) {
         const errBody = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-        throw new Error(errBody.error?.message ?? "Failed to resolve report");
+        throw new Error(errBody.error?.message ?? t("admin.modResolveFailed"));
       }
-      notify("Moderation decision recorded.", "success");
+      notify(t("admin.moderationDecisionRecorded"), "success");
       setSelectedReport(null);
       setResolveNote("");
       await loadModeration();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to resolve report.", "error");
+      notify(formatApiError(err, t("admin.modResolveFailed")), "error");
     } finally {
       setResolving(false);
+    }
+  };
+
+  const formatTargetType = (value: string) => {
+    switch (value) {
+      case "user":
+        return t("admin.modTargetUser");
+      case "review":
+        return t("admin.modTargetReview");
+      case "comment":
+        return t("admin.modTargetComment");
+      case "collection":
+        return t("admin.modTargetCollection");
+      default:
+        return value;
+    }
+  };
+
+  const formatCategory = (value: string) => {
+    switch (value) {
+      case "spam":
+        return t("admin.modCategorySpam");
+      case "harassment":
+        return t("admin.modCategoryHarassment");
+      case "spoilers":
+        return t("admin.modCategorySpoilers");
+      case "inappropriate":
+        return t("admin.modCategoryInappropriate");
+      case "other":
+        return t("admin.modCategoryOther");
+      default:
+        return value.replace("_", " ");
+    }
+  };
+
+  const formatReportStatus = (value: string) => {
+    switch (value) {
+      case "open":
+        return t("admin.modStatusOpen");
+      case "resolved":
+        return t("admin.modStatusResolved");
+      case "dismissed":
+        return t("admin.modStatusDismissed");
+      default:
+        return value;
+    }
+  };
+
+  const formatAppealStatus = (value: string) => {
+    switch (value) {
+      case "open":
+        return t("admin.modAppealStatusOpen");
+      case "upheld":
+        return t("admin.modAppealStatusUpheld");
+      case "overturned":
+        return t("admin.modAppealStatusOverturned");
+      default:
+        return value;
+    }
+  };
+
+  const formatModAction = (value: string) => {
+    switch (value) {
+      case "dismiss":
+        return t("admin.modActionDismiss");
+      case "hide_content":
+        return t("admin.modActionHide");
+      case "restore_content":
+        return t("admin.modActionRestore");
+      case "warn_user":
+        return t("admin.modActionWarn");
+      case "suspend_user":
+        return t("admin.modActionSuspend");
+      case "unsuspend_user":
+        return t("admin.modActionUnsuspend");
+      default:
+        return value.replace("_", " ");
     }
   };
 
@@ -165,11 +242,11 @@ export function AdminModerationSection() {
           }),
         },
       );
-      if (!res.ok) throw new Error("Failed to resolve appeal");
-      notify(`Appeal marked as ${status}.`, "success");
+      if (!res.ok) throw new Error(t("admin.modAppealResolveFailed"));
+      notify(t("admin.modAppealResolvedToast", { status: formatAppealStatus(status) }), "success");
       await loadModeration();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to resolve appeal.", "error");
+      notify(formatApiError(err, t("admin.modAppealResolveFailed")), "error");
     } finally {
       setResolvingAppealId(null);
     }
@@ -208,7 +285,7 @@ export function AdminModerationSection() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t("admin.moderationSearchPlaceholder")}
-                aria-label="Search moderation reports"
+                aria-label={t("admin.modSearchAria")}
                 className="pl-9"
               />
             </div>
@@ -249,30 +326,28 @@ export function AdminModerationSection() {
               <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-ink/[0.08] bg-canvas-subtle text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    <th className="px-4 py-3">Target</th>
-                    <th className="px-4 py-3">Reporter</th>
-                    <th className="px-4 py-3">Category &amp; Reason</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-3">{t("admin.modColTarget")}</th>
+                    <th className="px-4 py-3">{t("admin.modColReporter")}</th>
+                    <th className="px-4 py-3">{t("admin.modColCategoryReason")}</th>
+                    <th className="px-4 py-3">{t("admin.modColStatus")}</th>
+                    <th className="px-4 py-3">{t("admin.modColDate")}</th>
+                    <th className="px-4 py-3 text-right">{t("admin.modColActions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink/[0.06]">
                   {filteredReports.map((rep) => (
                     <tr key={rep.id} className="transition-colors hover:bg-ink/[0.03]">
                       <td className="px-4 py-3">
-                        <Badge variant="neutral">{rep.targetType}</Badge>
+                        <Badge variant="neutral">{formatTargetType(rep.targetType)}</Badge>
                         <div className="mt-1 font-mono text-[11px] text-ink-muted">
                           {rep.targetId.slice(0, 8)}…
                         </div>
                       </td>
                       <td className="px-4 py-3 text-ink-secondary">
-                        {rep.reporterUsername ? `@${rep.reporterUsername}` : "Unknown"}
+                        {rep.reporterUsername ? `@${rep.reporterUsername}` : t("common.unknown")}
                       </td>
                       <td className="max-w-xs px-4 py-3">
-                        <div className="font-medium capitalize text-ink">
-                          {rep.category.replace("_", " ")}
-                        </div>
+                        <div className="font-medium text-ink">{formatCategory(rep.category)}</div>
                         <div className="line-clamp-2 text-[11px] text-ink-secondary">
                           {rep.reason}
                         </div>
@@ -287,11 +362,11 @@ export function AdminModerationSection() {
                                 : "neutral"
                           }
                         >
-                          {rep.status}
+                          {formatReportStatus(rep.status)}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-ink-secondary tabular-nums">
-                        {new Date(rep.createdAt).toLocaleDateString()}
+                        {new Date(rep.createdAt).toLocaleDateString(locale)}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <Button
@@ -306,7 +381,9 @@ export function AdminModerationSection() {
                           }}
                         >
                           <Eye className="h-3.5 w-3.5" />
-                          {rep.status === "open" ? "Review" : "Details"}
+                          {rep.status === "open"
+                            ? t("admin.moderationReview")
+                            : t("admin.modDetailsBtn")}
                         </Button>
                       </td>
                     </tr>
@@ -323,16 +400,13 @@ export function AdminModerationSection() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <ShieldAlert className="h-4 w-4 text-ink-secondary" />
-            Moderation Appeals ({appeals.length})
+            {t("admin.modAppealsTitle", { count: appeals.length })}
           </CardTitle>
-          <CardDescription>
-            Review user appeals linked to previous moderation actions. Overturning a suspension
-            automatically restores the account.
-          </CardDescription>
+          <CardDescription>{t("admin.modAppealsDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           {appeals.length === 0 ? (
-            <p className="text-xs text-ink-muted">No moderation appeals submitted.</p>
+            <p className="text-xs text-ink-muted">{t("admin.modAppealsEmpty")}</p>
           ) : (
             <div className="space-y-3">
               {appeals.map((appeal) => (
@@ -342,7 +416,7 @@ export function AdminModerationSection() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="font-mono text-[11px] text-ink-secondary">
-                      Action ID: {appeal.actionId}
+                      {t("admin.modActionIdLabel")} {appeal.actionId}
                     </div>
                     <Badge
                       variant={
@@ -353,13 +427,13 @@ export function AdminModerationSection() {
                             : "neutral"
                       }
                     >
-                      {appeal.status}
+                      {formatAppealStatus(appeal.status)}
                     </Badge>
                   </div>
                   <p className="text-ink-subtle">{appeal.reason}</p>
                   {appeal.decisionNote && (
                     <p className="text-[11px] text-ink-muted">
-                      Decision note: {appeal.decisionNote}
+                      {t("admin.modDecisionNoteLabel")} {appeal.decisionNote}
                     </p>
                   )}
                   {appeal.status === "open" && (
@@ -379,7 +453,7 @@ export function AdminModerationSection() {
                         disabled={resolvingAppealId === appeal.id}
                         onClick={() => void handleResolveAppeal(appeal.id, "upheld")}
                       >
-                        Uphold decision
+                        {t("admin.modUpholdBtn")}
                       </Button>
                       <Button
                         size="sm"
@@ -388,7 +462,7 @@ export function AdminModerationSection() {
                         onClick={() => void handleResolveAppeal(appeal.id, "overturned")}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Overturn
+                        {t("admin.modOverturnBtn")}
                       </Button>
                     </div>
                   )}
@@ -402,35 +476,37 @@ export function AdminModerationSection() {
       {/* Audit Log Table */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Audit Log ({actions.length})</CardTitle>
-          <CardDescription>Immutable history of moderation decisions.</CardDescription>
+          <CardTitle className="text-base">
+            {t("admin.modAuditLogTitle", { count: actions.length })}
+          </CardTitle>
+          <CardDescription>{t("admin.modAuditLogDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           {actions.length === 0 ? (
-            <p className="text-xs text-ink-muted">No moderation actions recorded yet.</p>
+            <p className="text-xs text-ink-muted">{t("admin.modAuditLogEmpty")}</p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-ink/[0.08]">
               <table className="w-full min-w-[540px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-ink/[0.08] bg-canvas-subtle text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    <th className="px-4 py-2.5">Action</th>
-                    <th className="px-4 py-2.5">Target</th>
-                    <th className="px-4 py-2.5">Reason</th>
-                    <th className="px-4 py-2.5">Date</th>
+                    <th className="px-4 py-2.5">{t("admin.modColAction")}</th>
+                    <th className="px-4 py-2.5">{t("admin.modColTarget")}</th>
+                    <th className="px-4 py-2.5">{t("admin.modColReason")}</th>
+                    <th className="px-4 py-2.5">{t("admin.modColDate")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink/[0.06]">
                   {actions.slice(0, 25).map((act) => (
                     <tr key={act.id}>
                       <td className="px-4 py-2.5">
-                        <Badge variant="neutral">{act.action.replace("_", " ")}</Badge>
+                        <Badge variant="neutral">{formatModAction(act.action)}</Badge>
                       </td>
                       <td className="px-4 py-2.5 font-mono text-[11px] text-ink-secondary">
-                        {act.targetType}:{act.targetId.slice(0, 8)}
+                        {formatTargetType(act.targetType)}:{act.targetId.slice(0, 8)}
                       </td>
                       <td className="px-4 py-2.5 text-ink-subtle">{act.reason ?? "—"}</td>
                       <td className="px-4 py-2.5 text-ink-muted tabular-nums">
-                        {new Date(act.createdAt).toLocaleString()}
+                        {new Date(act.createdAt).toLocaleString(locale)}
                       </td>
                     </tr>
                   ))}
@@ -445,10 +521,17 @@ export function AdminModerationSection() {
       <Dialog
         open={Boolean(selectedReport)}
         onClose={() => setSelectedReport(null)}
-        title={`Report details — ${selectedReport?.targetType ?? ""}`}
+        title={t("admin.modReportDetailsTitle", {
+          targetType: selectedReport ? formatTargetType(selectedReport.targetType) : "",
+        })}
         description={
           selectedReport
-            ? `Reported by ${selectedReport.reporterUsername ? `@${selectedReport.reporterUsername}` : "Unknown"} on ${new Date(selectedReport.createdAt).toLocaleString()}`
+            ? t("admin.modReportedByOn", {
+                reporter: selectedReport.reporterUsername
+                  ? `@${selectedReport.reporterUsername}`
+                  : t("common.unknown"),
+                date: new Date(selectedReport.createdAt).toLocaleString(locale),
+              })
             : undefined
         }
       >
@@ -456,16 +539,16 @@ export function AdminModerationSection() {
           <div className="space-y-4 text-xs">
             <div className="space-y-1.5 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3.5">
               <div className="flex items-center justify-between">
-                <span className="font-semibold capitalize text-ink">
-                  {selectedReport.category.replace("_", " ")}
+                <span className="font-semibold text-ink">
+                  {formatCategory(selectedReport.category)}
                 </span>
                 <Badge variant={selectedReport.status === "open" ? "warning" : "success"}>
-                  {selectedReport.status}
+                  {formatReportStatus(selectedReport.status)}
                 </Badge>
               </div>
               <p className="text-ink-subtle">{selectedReport.reason}</p>
               <div className="font-mono text-[11px] text-ink-muted">
-                Target ID: {selectedReport.targetId}
+                {t("admin.modTargetIdLabel")} {selectedReport.targetId}
               </div>
             </div>
 
@@ -473,7 +556,7 @@ export function AdminModerationSection() {
               <div className="space-y-3">
                 <div className="space-y-1">
                   <label htmlFor="mod-action" className="block font-medium text-ink-subtle">
-                    Moderation action
+                    {t("admin.modActionLabel")}
                   </label>
                   <Select
                     id="mod-action"
@@ -519,17 +602,17 @@ export function AdminModerationSection() {
                     disabled={resolving}
                     onClick={() => void handleResolveReport()}
                   >
-                    {resolving ? "Applying…" : "Apply decision"}
+                    {resolving ? t("admin.modApplying") : t("admin.moderationApplyDecision")}
                   </Button>
                 </div>
               </div>
             ) : (
               <div className="space-y-1 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-3">
                 <div className="font-medium text-ink">
-                  Resolved by{" "}
+                  {t("admin.modResolvedBy")}{" "}
                   {selectedReport.resolvedByUsername
                     ? `@${selectedReport.resolvedByUsername}`
-                    : "Admin"}
+                    : t("admin.modAdminFallback")}
                 </div>
                 {selectedReport.resolutionNote && (
                   <p className="text-ink-secondary">{selectedReport.resolutionNote}</p>

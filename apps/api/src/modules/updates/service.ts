@@ -24,7 +24,7 @@ export interface ParsedSemver {
   prerelease: string | null;
 }
 
-const DEFAULT_UPDATES_REPO = "imLolloTv/oryven";
+const DEFAULT_UPDATES_REPO = "nloreee/oryven";
 
 export function parseSemver(raw: string): ParsedSemver | null {
   const cleaned = raw.trim().replace(/^v/i, "");

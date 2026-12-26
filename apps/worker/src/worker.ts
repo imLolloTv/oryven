@@ -10,6 +10,10 @@ export interface OryvenWorkerOptions {
   handlers: Map<string, JobHandler>;
   logger: Logger;
   baseBackoffMs?: number;
+  /** Optional periodic maintenance hook (e.g. dispatching due media reminders) */
+  onTick?: () => Promise<void>;
+  /** Minimum interval between `onTick` invocations (default 15_000ms) */
+  onTickIntervalMs?: number;
 }
 
 export interface WorkerStatus {
@@ -30,6 +34,7 @@ export class OryvenWorker {
   private readonly inFlightJobs = new Set<Promise<void>>();
   private processedCount = 0;
   private failedCount = 0;
+  private lastOnTickAt = 0;
 
   constructor(private readonly options: OryvenWorkerOptions) {}
 
@@ -107,6 +112,19 @@ export class OryvenWorker {
       return;
     }
     try {
+      if (this.options.onTick) {
+        const now = Date.now();
+        const minInterval = this.options.onTickIntervalMs ?? 15_000;
+        if (now - this.lastOnTickAt >= minInterval) {
+          this.lastOnTickAt = now;
+          try {
+            await this.options.onTick();
+          } catch (hookError) {
+            this.options.logger.error("worker.on_tick_error", { error: hookError });
+          }
+        }
+      }
+
       while (this.running && this.inFlightJobs.size < this.options.concurrency) {
         const job = await this.options.repository.claimNext(this.options.workerId);
         if (!job) {

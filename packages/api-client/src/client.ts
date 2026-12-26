@@ -71,6 +71,7 @@ import type {
   TmdbSearchResponse,
   TmdbTvShowPreview,
   ToggleReactionInput,
+  TvEpisodeIgnoreResponse,
   TvSeasonDetailResponse,
   TvShowDetailResponse,
   UpdateActivityInput,
@@ -92,9 +93,20 @@ function parseApiErrorPayload(body: unknown): ApiErrorResponse["error"] | null {
   if (!err || typeof err !== "object") return null;
   const rec = err as Record<string, unknown>;
   if (typeof rec.code !== "string" || typeof rec.message !== "string") return null;
+  let parsedParams: Record<string, string | number> | undefined;
+  if (rec.params && typeof rec.params === "object" && !Array.isArray(rec.params)) {
+    const entries = Object.entries(rec.params as Record<string, unknown>).filter(
+      ([, v]) => typeof v === "string" || typeof v === "number",
+    ) as Array<[string, string | number]>;
+    if (entries.length > 0) {
+      parsedParams = Object.fromEntries(entries);
+    }
+  }
   return {
     code: rec.code as ErrorCode,
     message: rec.message,
+    messageCode: typeof rec.messageCode === "string" ? rec.messageCode : undefined,
+    params: parsedParams,
     requestId: typeof rec.requestId === "string" ? rec.requestId : undefined,
     details: rec.details,
   };
@@ -103,6 +115,8 @@ function parseApiErrorPayload(body: unknown): ApiErrorResponse["error"] | null {
 export class OryvenApiError extends Error {
   readonly status: number;
   readonly code: ErrorCode;
+  readonly messageCode?: string;
+  readonly params?: Record<string, string | number>;
   readonly requestId?: string;
   readonly details?: unknown;
 
@@ -110,6 +124,8 @@ export class OryvenApiError extends Error {
     status: number;
     code: ErrorCode;
     message: string;
+    messageCode?: string;
+    params?: Record<string, string | number>;
     requestId?: string;
     details?: unknown;
   }) {
@@ -117,6 +133,8 @@ export class OryvenApiError extends Error {
     this.name = "OryvenApiError";
     this.status = options.status;
     this.code = options.code;
+    this.messageCode = options.messageCode;
+    this.params = options.params;
     this.requestId = options.requestId;
     this.details = options.details;
   }
@@ -207,6 +225,8 @@ export class OryvenApiClient {
           status: response.status,
           code: errPayload.code,
           message: errPayload.message,
+          messageCode: errPayload.messageCode,
+          params: errPayload.params,
           requestId: errPayload.requestId,
           details: errPayload.details,
         });
@@ -433,6 +453,34 @@ export class OryvenApiClient {
     });
   }
 
+  async setTvSeasonIgnored(
+    mediaItemId: string,
+    seasonNumber: number,
+    ignored: boolean,
+  ): Promise<TvSeasonDetailResponse> {
+    return this.request(
+      `/api/v1/tv/${encodeURIComponent(mediaItemId)}/seasons/${seasonNumber}/ignore`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ ignored }),
+      },
+    );
+  }
+
+  async setTvEpisodeIgnored(
+    mediaItemId: string,
+    episodeId: string,
+    ignored: boolean,
+  ): Promise<TvEpisodeIgnoreResponse> {
+    return this.request(
+      `/api/v1/tv/${encodeURIComponent(mediaItemId)}/episodes/${encodeURIComponent(episodeId)}/ignore`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ ignored }),
+      },
+    );
+  }
+
   async searchMovies(query: Partial<TmdbSearchQuery> & { q: string }): Promise<TmdbSearchResponse> {
     const params = new URLSearchParams();
     params.set("q", query.q);
@@ -653,6 +701,7 @@ export class OryvenApiClient {
     from?: string;
     to?: string;
     compare?: boolean;
+    tz?: string;
   }): Promise<StatisticsOverviewResponse> {
     const params = new URLSearchParams();
     if (query?.year) params.set("year", String(query.year));
@@ -660,6 +709,16 @@ export class OryvenApiClient {
     if (query?.from) params.set("from", query.from);
     if (query?.to) params.set("to", query.to);
     if (query?.compare) params.set("compare", "true");
+    const tz =
+      query?.tz ??
+      (() => {
+        try {
+          return Intl.DateTimeFormat().resolvedOptions().timeZone;
+        } catch {
+          return undefined;
+        }
+      })();
+    if (tz) params.set("tz", tz);
     const qs = params.toString();
     return this.request(`/api/v1/statistics${qs ? `?${qs}` : ""}`);
   }

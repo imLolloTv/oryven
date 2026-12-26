@@ -25,7 +25,7 @@ export function AddToCollectionDialog({
   onUnauthorized,
 }: AddToCollectionDialogProps) {
   const { notify } = useToast();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,12 +55,12 @@ export function AddToCollectionDialog({
           onUnauthorized();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load collections.");
+        setError(formatApiError(err, t("detail.loadCollectionsFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [onUnauthorized],
+    [onUnauthorized, t, formatApiError],
   );
 
   useEffect(() => {
@@ -78,7 +78,7 @@ export function AddToCollectionDialog({
       resolvedMediaItemIdRef.current = targetId;
       await apiClient.addCollectionItem(collection.id, { mediaItemId: targetId });
       setAddedIds((prev) => ({ ...prev, [collection.id]: true }));
-      notify(`Added to "${collection.name}".`, "success");
+      notify(t("detail.addedToCollectionToast", { name: collection.name }), "success");
       await loadCollections(targetId);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
@@ -87,11 +87,11 @@ export function AddToCollectionDialog({
       }
       if (err instanceof OryvenApiError && err.status === 409) {
         setAddedIds((prev) => ({ ...prev, [collection.id]: true }));
-        notify(`Already in "${collection.name}".`, "info");
+        notify(t("detail.alreadyInCollectionToast", { name: collection.name }), "info");
         await loadCollections();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to add item to collection.";
+      const message = formatApiError(err, t("detail.addToCollectionFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -110,14 +110,14 @@ export function AddToCollectionDialog({
         delete next[collection.id];
         return next;
       });
-      notify(`Removed from "${collection.name}".`, "info");
+      notify(t("detail.removedFromCollectionToast", { name: collection.name }), "info");
       await loadCollections();
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         onUnauthorized();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to remove item from collection.";
+      const message = formatApiError(err, t("detail.removeFromCollectionFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -139,14 +139,14 @@ export function AddToCollectionDialog({
       await apiClient.addCollectionItem(created.id, { mediaItemId: targetId });
       setNewName("");
       setAddedIds((prev) => ({ ...prev, [created.id]: true }));
-      notify(`Created "${created.name}" and added title.`, "success");
+      notify(t("detail.createdCollectionAndAddedToast", { name: created.name }), "success");
       await loadCollections(targetId);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         onUnauthorized();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to create collection.";
+      const message = formatApiError(err, t("detail.createCollectionFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -176,7 +176,7 @@ export function AddToCollectionDialog({
           />
           <Button type="submit" disabled={creating || !newName.trim()} className="shrink-0">
             <Plus className="h-4 w-4" />
-            {creating ? "Creating…" : "Create"}
+            {creating ? t("common.creating") : t("common.create")}
           </Button>
         </form>
 
@@ -187,7 +187,7 @@ export function AddToCollectionDialog({
           </div>
         ) : collections.length === 0 ? (
           <div className="rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4 text-center text-xs text-ink-secondary">
-            You do not have any private collections yet. Create one above to get started.
+            {t("detail.noPrivateCollections")}
           </div>
         ) : (
           <ul className="max-h-64 space-y-2 overflow-y-auto pr-1">
@@ -213,12 +213,14 @@ export function AddToCollectionDialog({
                       {isAdded && (
                         <Badge variant="success" className="gap-1 px-1.5 py-0 text-[10px]">
                           <Check className="h-2.5 w-2.5" />
-                          In collection
+                          {t("detail.inCollection")}
                         </Badge>
                       )}
                     </div>
                     <p className="text-xs text-ink-secondary tabular-nums">
-                      {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
+                      {collection.itemCount === 1
+                        ? t("detail.titleCountOne", { count: collection.itemCount })
+                        : t("detail.titleCountMany", { count: collection.itemCount })}
                     </p>
                   </div>
 
@@ -231,7 +233,7 @@ export function AddToCollectionDialog({
                       onClick={() => void handleRemoveFromCollection(collection)}
                     >
                       <FolderMinus className="h-3.5 w-3.5" />
-                      {isBusy ? "Removing…" : "Remove"}
+                      {isBusy ? t("common.removing") : t("common.remove")}
                     </Button>
                   ) : (
                     <Button
@@ -244,12 +246,12 @@ export function AddToCollectionDialog({
                       {isAdded ? (
                         <>
                           <Check className="h-3.5 w-3.5 text-state-emerald" />
-                          Added
+                          {t("detail.addedBtn")}
                         </>
                       ) : (
                         <>
                           <FolderPlus className="h-3.5 w-3.5" />
-                          {isBusy ? "Adding…" : "Add"}
+                          {isBusy ? t("common.adding") : t("common.add")}
                         </>
                       )}
                     </Button>

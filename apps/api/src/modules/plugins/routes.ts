@@ -5,6 +5,7 @@ import {
   importJobs,
   installedPlugins,
   instanceGithubSettings,
+  instanceState,
   type OryvenDatabase,
   pluginAuditLogs,
   withUserContext,
@@ -13,9 +14,12 @@ import {
   type CoreEventType,
   findUnknownManifestFields,
   PLUGIN_SDK_VERSION,
+  PluginManifestValidationError,
+  resolveLocalizedPluginManifest,
   validateDeclarativePluginUi,
   validatePluginManifest,
 } from "@oryven/plugin-sdk";
+import { validateLanguagePackDictionary } from "@oryven/shared";
 import { and, desc, eq } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -23,6 +27,7 @@ import type { AppEnv } from "../../types.ts";
 import { extractRequestIp, recordAuditLog } from "../audit/service.ts";
 import { constantTimeEqual, generateRandomToken, sha256Hex } from "../auth/crypto.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
+import { resolveRequestLocale } from "../movies/localization.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
 import { type RealtimeEventType, realtimeHub } from "../realtime/hub.ts";
 import {
@@ -120,6 +125,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
   app.use("/api/v1/admin/plugins", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/admin/plugins/*", deps.requireAuth, requireRole("ADMIN"));
   app.use("/api/v1/plugins/ui-extensions", deps.requireAuth);
+  app.use("/api/v1/plugins/client-scripts", deps.requireAuth);
   app.use("/api/v1/plugins/registry", deps.requireAuth);
   app.use("/api/v1/plugins/:pluginId/assets/*", deps.requireAuth);
   app.use("/api/v1/plugins/:pluginId/config", deps.requireAuth);
@@ -160,6 +166,183 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       sessionCookieSecure: deps.sessionCookieSecure,
       sessionTtlSeconds: deps.sessionTtlSeconds,
     });
+  });
+
+  // ── Data-Only Plugin Language Packs (/api/v1/i18n/packs) (#254) ───────────
+  async function getInstanceDefaultLocaleCode(): Promise<string> {
+    try {
+      const [row] = await deps.db
+        .select({ defaultLocale: instanceState.defaultLocale })
+        .from(instanceState)
+        .where(eq(instanceState.id, 1))
+        .limit(1);
+      return row?.defaultLocale?.trim().toLowerCase() || "en";
+    } catch {
+      return "en";
+    }
+  }
+
+  app.get("/api/v1/i18n/packs", async (c) => {
+    const optionalUser = deps.resolveOptionalAuth ? await deps.resolveOptionalAuth(c) : null;
+    const allowedAnonymousCode = optionalUser ? null : await getInstanceDefaultLocaleCode();
+
+    const active = await deps.db
+      .select({
+        id: installedPlugins.id,
+        name: installedPlugins.name,
+        version: installedPlugins.version,
+        manifestJson: installedPlugins.manifestJson,
+      })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.status, "active"));
+
+    const items: Array<{
+      code: string;
+      name: string;
+      nativeName: string;
+      reviewed: boolean;
+      provider: string | null;
+      pluginId?: string;
+      pluginName?: string;
+      pluginVersion?: string;
+    }> = [];
+
+    const seenCodes = new Set<string>();
+    for (const plugin of active) {
+      let manifest: ReturnType<typeof validatePluginManifest>;
+      try {
+        manifest = validatePluginManifest(plugin.manifestJson);
+      } catch {
+        continue;
+      }
+      for (const pack of manifest.languagePacks ?? []) {
+        const code = pack.code.toLowerCase();
+        if (seenCodes.has(code)) continue;
+        if (!optionalUser && code !== allowedAnonymousCode) continue;
+        seenCodes.add(code);
+        items.push({
+          code,
+          name: pack.name,
+          nativeName: pack.nativeName,
+          reviewed: pack.reviewed,
+          provider: pack.provider ?? null,
+          ...(optionalUser
+            ? {
+                pluginId: plugin.id,
+                pluginName: plugin.name,
+                pluginVersion: plugin.version,
+              }
+            : {}),
+        });
+      }
+    }
+
+    return c.json({ items }, 200);
+  });
+
+  app.get("/api/v1/i18n/packs/:code", async (c) => {
+    const requestedCode = c.req.param("code").trim().toLowerCase();
+    if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(requestedCode) || requestedCode === "en") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            messageCode: "PLUGIN_INVALID_LOCALE_CODE",
+            params: { code: requestedCode },
+            message: "Invalid locale code",
+          },
+        },
+        400,
+      );
+    }
+
+    const optionalUser = deps.resolveOptionalAuth ? await deps.resolveOptionalAuth(c) : null;
+    if (!optionalUser) {
+      const instanceDefault = await getInstanceDefaultLocaleCode();
+      if (requestedCode !== instanceDefault) {
+        return c.json(
+          {
+            error: {
+              code: "UNAUTHORIZED",
+              message: "Authentication required to fetch non-default language packs",
+              requestId: c.get("requestId"),
+            },
+          },
+          401,
+        );
+      }
+    }
+
+    const active = await deps.db
+      .select({
+        id: installedPlugins.id,
+        manifestJson: installedPlugins.manifestJson,
+      })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.status, "active"));
+
+    for (const plugin of active) {
+      let manifest: ReturnType<typeof validatePluginManifest>;
+      try {
+        manifest = validatePluginManifest(plugin.manifestJson);
+      } catch {
+        continue;
+      }
+      const match = (manifest.languagePacks ?? []).find(
+        (p) => p.code.toLowerCase() === requestedCode,
+      );
+      if (!match) continue;
+      const pluginDir = resolve(pluginsRootDir, plugin.id);
+      const packPath = resolve(pluginDir, match.filePath);
+      if (!packPath.startsWith(`${pluginDir}${sep}`)) {
+        continue;
+      }
+      try {
+        const raw = await readFile(packPath, "utf8");
+        const parsed = JSON.parse(raw) as unknown;
+        const validated = validateLanguagePackDictionary(parsed);
+        if (!validated.ok) {
+          return c.json(
+            {
+              error: {
+                code: "VALIDATION_ERROR",
+                messageCode: "PLUGIN_INVALID_LANGUAGE_PACK",
+                message: `Language pack dictionary is invalid: ${validated.reason}`,
+              },
+            },
+            400,
+          );
+        }
+        return c.json(
+          {
+            code: requestedCode,
+            name: match.name,
+            nativeName: match.nativeName,
+            reviewed: match.reviewed,
+            ...(optionalUser ? { pluginId: plugin.id } : {}),
+            dictionary: validated.dictionary,
+          },
+          200,
+        );
+      } catch {
+        return c.json(
+          { error: { code: "INTERNAL_ERROR", message: "Failed to read language pack dictionary" } },
+          500,
+        );
+      }
+    }
+
+    return c.json(
+      {
+        error: {
+          code: "NOT_FOUND",
+          messageCode: "PLUGIN_LANGUAGE_PACK_NOT_FOUND",
+          params: { code: requestedCode },
+          message: "Language pack not found",
+        },
+      },
+      404,
+    );
   });
 
   // ── Optional Plugin Registry Metadata & Host SDK Version ──────────────────
@@ -387,12 +570,15 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           "content-type": mime,
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
+          "content-security-policy":
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'self'",
         });
       }
       return c.body(content, 200, {
         "content-type": mime,
         "cache-control": "no-cache",
         "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox",
       });
     } catch {
       return c.json(
@@ -469,6 +655,27 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     const manifest = plugin.manifestJson as {
       uiExtensions?: Array<{ entryPath?: string; adminOnly?: boolean }>;
     };
+    const declaredUiEntries = (manifest.uiExtensions ?? [])
+      .map((ext) => ext.entryPath)
+      .filter((p): p is string => typeof p === "string" && p.length > 0);
+    const isAllowedUiAssetPath =
+      declaredUiEntries.includes(rawRelPath) || /^(?:ui|assets|public|dist)\//.test(rawRelPath);
+    if (
+      !isAllowedUiAssetPath ||
+      rawRelPath.startsWith("server/") ||
+      rawRelPath === "manifest.json"
+    ) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Requested file is not an exposed plugin UI asset",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
     const isAdminOnlyEntry = (manifest.uiExtensions ?? []).some(
       (ext) => ext.adminOnly === true && ext.entryPath === rawRelPath,
     );
@@ -514,12 +721,15 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           "content-type": mime,
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
+          "content-security-policy":
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'self'",
         });
       }
       return c.body(content, 200, {
         "content-type": mime,
         "cache-control": "no-cache",
         "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox",
       });
     } catch {
       return c.json(
@@ -729,9 +939,36 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       userId?: string | null;
       payload?: Record<string, unknown>;
     };
+    const requestedType =
+      typeof body.type === "string" && body.type.trim() ? body.type.trim() : "plugin.event";
+    if (requestedType !== "plugin.event" && !requestedType.startsWith(`plugin.${plugin.id}.`)) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: `Plugins may only emit 'plugin.event' or 'plugin.${plugin.id}.*' events`,
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+    const targetUserId = typeof body.userId === "string" ? body.userId.trim() : "";
+    if (!targetUserId || !plugin.installedByUserId || targetUserId !== plugin.installedByUserId) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Plugins cannot emit global events or target another user via self/events",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
     const ev = realtimeHub.publish({
-      type: (body.type as RealtimeEventType) ?? "plugin.event",
-      userId: typeof body.userId === "string" ? body.userId : null,
+      type: requestedType as RealtimeEventType,
+      userId: targetUserId,
       payload: { ...(body.payload ?? {}), pluginId: plugin.id },
     });
     return c.json({ id: ev.id, seq: ev.seq }, 202);
@@ -792,11 +1029,23 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       .from(installedPlugins)
       .where(eq(installedPlugins.status, "active"));
 
+    const locale = resolveRequestLocale(c);
     const extensions = [];
     for (const plugin of active) {
       if (!plugin.approvedPermissions.includes("ui.register")) continue;
-      const manifest = plugin.manifestJson as { uiExtensions?: Array<Record<string, unknown>> };
-      for (const ext of manifest.uiExtensions ?? []) {
+      let localizedManifest = plugin.manifestJson as {
+        name?: string;
+        uiExtensions?: Array<Record<string, unknown>>;
+      };
+      try {
+        localizedManifest = resolveLocalizedPluginManifest(
+          validatePluginManifest(plugin.manifestJson),
+          locale,
+        ) as unknown as { name?: string; uiExtensions?: Array<Record<string, unknown>> };
+      } catch {
+        // fall back to stored manifest
+      }
+      for (const ext of localizedManifest.uiExtensions ?? []) {
         if (ext.adminOnly === true && !isAdmin) continue;
         let resolvedDeclarativeUi = ext.declarativeUi ?? undefined;
         if (
@@ -1261,25 +1510,42 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       deps.db.select().from(pluginAuditLogs).orderBy(desc(pluginAuditLogs.createdAt)).limit(50),
     ]);
 
+    const locale = resolveRequestLocale(c);
     return c.json(
       {
         availableBuiltins: [],
-        items: plugins.map((p) => ({
-          id: p.id,
-          name: p.name,
-          version: p.version,
-          description: p.description,
-          author: p.author,
-          status: p.status,
-          approvedPermissions: p.approvedPermissions,
-          config: p.configJson,
-          source: readPluginSourceMeta(p.configJson),
-          update: readPluginUpdateMeta(p.configJson),
-          changelog: readPluginChangelog(p.configJson),
-          manifest: p.manifestJson,
-          createdAt: p.createdAt.toISOString(),
-          updatedAt: p.updatedAt.toISOString(),
-        })),
+        items: plugins.map((p) => {
+          let localizedManifest = p.manifestJson;
+          let localizedName = p.name;
+          let localizedDescription = p.description;
+          try {
+            const resolved = resolveLocalizedPluginManifest(
+              validatePluginManifest(p.manifestJson),
+              locale,
+            );
+            localizedManifest = resolved;
+            localizedName = resolved.name;
+            localizedDescription = resolved.description;
+          } catch {
+            // fall back to stored fields
+          }
+          return {
+            id: p.id,
+            name: localizedName,
+            version: p.version,
+            description: localizedDescription,
+            author: p.author,
+            status: p.status,
+            approvedPermissions: p.approvedPermissions,
+            config: readUserPluginConfig(p.manifestJson, p.configJson, { includeSecrets: false }),
+            source: readPluginSourceMeta(p.configJson),
+            update: readPluginUpdateMeta(p.configJson),
+            changelog: readPluginChangelog(p.configJson),
+            manifest: localizedManifest,
+            createdAt: p.createdAt.toISOString(),
+            updatedAt: p.updatedAt.toISOString(),
+          };
+        }),
         auditLogs: logs.map((l) => ({
           id: l.id,
           pluginId: l.pluginId,
@@ -1299,14 +1565,82 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     sourceMeta: Record<string, unknown>,
     changelog: PluginChangelogEntry[] = [],
     bundleFiles?: Map<string, Uint8Array>,
-  ) {
+  ): Promise<
+    | { ok: true; status: "installed" | "active" }
+    | "downgrade"
+    | "missing_assets"
+    | "incompatible_version"
+    | "invalid_language_pack"
+  > {
+    if (compareSemverVersions(manifest.sdkVersion, PLUGIN_SDK_VERSION) > 0) {
+      return "incompatible_version";
+    }
+    const currentOryvenVersion = process.env.ORYVEN_VERSION?.trim() || "1.2.0";
+    if (
+      manifest.oryvenVersion?.min &&
+      compareSemverVersions(currentOryvenVersion, manifest.oryvenVersion.min) < 0
+    ) {
+      return "incompatible_version";
+    }
+    if (
+      manifest.oryvenVersion?.max &&
+      compareSemverVersions(currentOryvenVersion, manifest.oryvenVersion.max) > 0
+    ) {
+      return "incompatible_version";
+    }
+
+    if (manifest.languagePacks && manifest.languagePacks.length > 0) {
+      const hasExecutableCode =
+        Boolean(manifest.eventHandler) ||
+        (manifest.routes?.length ?? 0) > 0 ||
+        (manifest.clientScripts?.length ?? 0) > 0;
+      if (hasExecutableCode) {
+        return "invalid_language_pack";
+      }
+      for (const pack of manifest.languagePacks) {
+        if (pack.code.trim().toLowerCase() === "en") {
+          return "invalid_language_pack";
+        }
+        let rawText: string | null = null;
+        if (bundleFiles) {
+          const bytes = bundleFiles.get(pack.filePath);
+          if (!bytes) return "missing_assets";
+          rawText = new TextDecoder().decode(bytes);
+        } else {
+          const pluginDir = resolve(pluginsRootDir, manifest.id);
+          const packPath = resolve(pluginDir, pack.filePath);
+          if (!packPath.startsWith(`${pluginDir}${sep}`)) return "missing_assets";
+          try {
+            rawText = await readFile(packPath, "utf8");
+          } catch {
+            return "missing_assets";
+          }
+        }
+        try {
+          const parsed = JSON.parse(rawText) as unknown;
+          const validated = validateLanguagePackDictionary(parsed);
+          if (!validated.ok) {
+            return "invalid_language_pack";
+          }
+        } catch {
+          return "invalid_language_pack";
+        }
+      }
+    }
+
     const [existing] = await deps.db
-      .select({ version: installedPlugins.version })
+      .select({
+        version: installedPlugins.version,
+        status: installedPlugins.status,
+        configJson: installedPlugins.configJson,
+        approvedPermissions: installedPlugins.approvedPermissions,
+        tokenHash: installedPlugins.tokenHash,
+      })
       .from(installedPlugins)
       .where(eq(installedPlugins.id, manifest.id))
       .limit(1);
     if (existing && compareSemverVersions(manifest.version, existing.version) < 0) {
-      return false;
+      return "downgrade";
     }
     if (bundleFiles) await writePluginBundleFiles(manifest.id, bundleFiles);
     if (!bundleFiles) {
@@ -1324,12 +1658,35 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           missingAssets.push(relativePath);
         }
       }
-      if (missingAssets.length > 0) return null;
+      if (missingAssets.length > 0) return "missing_assets";
     }
-    const initialConfig: Record<string, unknown> = {
+
+    const preservedUserConfig: Record<string, unknown> = {};
+    if (
+      existing?.configJson &&
+      typeof existing.configJson === "object" &&
+      !Array.isArray(existing.configJson)
+    ) {
+      for (const [k, v] of Object.entries(existing.configJson as Record<string, unknown>)) {
+        if (k === "_source" || k === "_changelog" || k === "_update") continue;
+        preservedUserConfig[k] = v;
+      }
+    }
+
+    const mergedConfig: Record<string, unknown> = {
+      ...preservedUserConfig,
       _source: sourceMeta,
       ...(changelog.length > 0 ? { _changelog: changelog } : {}),
     };
+
+    const existingApproved = new Set(existing?.approvedPermissions ?? []);
+    const allPermissionsStillApproved = manifest.permissions.every((p) => existingApproved.has(p));
+    const nextStatus =
+      existing && existing.status === "active" && allPermissionsStillApproved
+        ? "active"
+        : "installed";
+    const nextTokenHash = nextStatus === "active" ? (existing?.tokenHash ?? null) : null;
+
     await deps.db.transaction(async (tx) => {
       await tx
         .insert(installedPlugins)
@@ -1342,7 +1699,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           status: "installed",
           manifestJson: manifest,
           approvedPermissions: [],
-          configJson: initialConfig,
+          configJson: mergedConfig,
           tokenHash: null,
           installedByUserId: actorUserId,
         })
@@ -1354,9 +1711,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
             description: manifest.description,
             author: manifest.author.name,
             manifestJson: manifest,
-            configJson: initialConfig,
-            status: "installed",
-            tokenHash: null,
+            configJson: mergedConfig,
+            status: nextStatus,
+            tokenHash: nextTokenHash,
             updatedAt: new Date(),
           },
         });
@@ -1372,11 +1729,19 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         },
       });
     });
-    return true;
+    return { ok: true, status: nextStatus };
   }
 
-  function installError(c: Context<AppEnv>, result: boolean | null) {
-    if (result === false) {
+  function installError(
+    c: Context<AppEnv>,
+    result:
+      | true
+      | "downgrade"
+      | "missing_assets"
+      | "incompatible_version"
+      | "invalid_language_pack",
+  ) {
+    if (result === "downgrade") {
       return c.json(
         {
           error: {
@@ -1386,6 +1751,31 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           },
         },
         409,
+      );
+    }
+    if (result === "incompatible_version") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Plugin requires a newer Oryven or Plugin SDK version than this instance.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+    if (result === "invalid_language_pack") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message:
+              "Language pack must be data-only, cannot override built-in 'en', and must contain valid JSON dictionaries.",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
       );
     }
     return c.json(
@@ -1414,6 +1804,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           error: {
             code: "VALIDATION_ERROR",
             message: err instanceof Error ? err.message : "Invalid plugin manifest",
+            ...(err instanceof PluginManifestValidationError
+              ? { details: { issues: err.issues } }
+              : {}),
             requestId: c.get("requestId"),
           },
         },
@@ -1434,14 +1827,14 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       { type: "manifest" },
       extractPluginChangelog(null, manifest),
     );
-    if (!installed) return installError(c, installed);
+    if (typeof installed === "string") return installError(c, installed);
 
     return c.json(
       {
         id: manifest.id,
         name: manifest.name,
         version: manifest.version,
-        status: "installed",
+        status: installed.status,
         requestedPermissions: manifest.permissions,
         warnings,
       },
@@ -1530,6 +1923,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
                 bundleErr instanceof Error
                   ? bundleErr.message
                   : "Failed to fetch plugin from GitHub",
+              ...(bundleErr instanceof PluginManifestValidationError
+                ? { details: { issues: bundleErr.issues } }
+                : {}),
               requestId: c.get("requestId"),
             },
           },
@@ -1563,14 +1959,14 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       changelog,
       fetchedBundle?.files,
     );
-    if (!installed) return installError(c, installed);
+    if (typeof installed === "string") return installError(c, installed);
 
     return c.json(
       {
         id: manifest.id,
         name: manifest.name,
         version: manifest.version,
-        status: "installed",
+        status: installed.status,
         source: sourceMeta,
         requestedPermissions: manifest.permissions,
         warnings,
@@ -1669,6 +2065,17 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
+    const currentOryvenVersion = process.env.ORYVEN_VERSION?.trim() || "1.2.0";
+    if (
+      compareSemverVersions(bundle.manifest.sdkVersion, PLUGIN_SDK_VERSION) > 0 ||
+      (bundle.manifest.oryvenVersion?.min &&
+        compareSemverVersions(currentOryvenVersion, bundle.manifest.oryvenVersion.min) < 0) ||
+      (bundle.manifest.oryvenVersion?.max &&
+        compareSemverVersions(currentOryvenVersion, bundle.manifest.oryvenVersion.max) > 0)
+    ) {
+      return installError(c, "incompatible_version");
+    }
+
     await writePluginBundleFiles(pluginId, bundle.files);
 
     // Preserve active status if no new permissions were requested; otherwise require re-approval
@@ -1738,6 +2145,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     realtimeHub.publish({
       type: "plugin.updated",
       userId: null,
+      adminOnly: true,
       payload: { pluginId, version: bundle.manifest.version, status: nextStatus },
     });
 
@@ -1791,6 +2199,9 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
           error: {
             code: "VALIDATION_ERROR",
             message: err instanceof Error ? err.message : "Invalid plugin ZIP archive",
+            ...(err instanceof PluginManifestValidationError
+              ? { details: { issues: err.issues } }
+              : {}),
             requestId: c.get("requestId"),
           },
         },
@@ -1829,14 +2240,14 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       extractPluginChangelog(files, manifest),
       files,
     );
-    if (!installed) return installError(c, installed);
+    if (typeof installed === "string") return installError(c, installed);
 
     return c.json(
       {
         id: manifest.id,
         name: manifest.name,
         version: manifest.version,
-        status: "installed",
+        status: installed.status,
         source: { type: "zip", filename: fileEntry.name },
         requestedPermissions: manifest.permissions,
         warnings,
@@ -2120,6 +2531,38 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     }
 
     const manifest = validatePluginManifest(plugin.manifestJson);
+
+    // Ensure all local bundled files declared in the manifest exist on disk before activation (#218)
+    const requiredFiles = getRequiredManifestBundleFiles(manifest);
+    if (requiredFiles.length > 0) {
+      const pluginDir = resolve(pluginsRootDir, pluginId);
+      const missingOnDisk: string[] = [];
+      for (const relPath of requiredFiles) {
+        const absPath = resolve(pluginDir, relPath);
+        if (!absPath.startsWith(`${pluginDir}${sep}`)) {
+          missingOnDisk.push(relPath);
+          continue;
+        }
+        try {
+          await access(absPath);
+        } catch {
+          missingOnDisk.push(relPath);
+        }
+      }
+      if (missingOnDisk.length > 0) {
+        return c.json(
+          {
+            error: {
+              code: "VALIDATION_ERROR",
+              message: `Cannot activate plugin "${pluginId}": missing required bundled files on disk (${missingOnDisk.join(", ")}). Reinstall the plugin from a ZIP bundle or GitHub release.`,
+              requestId: c.get("requestId"),
+            },
+          },
+          400,
+        );
+      }
+    }
+
     const approved = new Set(body.approvedPermissions ?? []);
     const missing = manifest.permissions.filter((perm) => !approved.has(perm));
     if (missing.length > 0) {
@@ -2279,8 +2722,31 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
   });
 
   // ── User-Isolated Import Jobs ──────────────────────────────────────────────
+  const ALLOWED_IMPORT_JOB_STATUSES = new Set(["pending", "running", "completed", "failed"]);
+  const MAX_IMPORT_JOB_ITEMS = 100_000;
+
   app.post("/api/v1/imports/jobs", async (c) => {
     const auth = getAuthContext(c);
+    const pluginBearer = await authenticatePluginBearer(c);
+    const isAdmin = auth.user.role === "ADMIN" || auth.user.role === "OWNER";
+    const pluginCanImport =
+      pluginBearer !== null &&
+      (pluginBearer.approvedPermissions.includes("activity.write") ||
+        pluginBearer.approvedPermissions.includes("library.write"));
+
+    if (!isAdmin && !pluginCanImport) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Recording import jobs requires administrator or authorized plugin privileges",
+            requestId: c.get("requestId"),
+          },
+        },
+        403,
+      );
+    }
+
     const body = (await c.req.json().catch(() => ({}))) as {
       source?: string;
       pluginId?: string;
@@ -2300,8 +2766,55 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         : "plugin";
     const status =
       typeof body.status === "string" && body.status.trim()
-        ? body.status.trim().slice(0, 32)
+        ? body.status.trim().toLowerCase()
         : "completed";
+
+    if (!ALLOWED_IMPORT_JOB_STATUSES.has(status)) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid import job status",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const parseCount = (val: unknown, fallback = 0): number | null => {
+      if (val === undefined || val === null) return fallback;
+      if (typeof val !== "number" || !Number.isFinite(val) || !Number.isInteger(val)) return null;
+      if (val < 0 || val > MAX_IMPORT_JOB_ITEMS) return null;
+      return val;
+    };
+
+    const totalItems = parseCount(body.totalItems, 0);
+    const processedItems = parseCount(body.processedItems, totalItems ?? 0);
+    const importedItems = parseCount(body.importedItems, 0);
+    const skippedItems = parseCount(body.skippedItems, 0);
+    const failedItems = parseCount(body.failedItems, 0);
+
+    if (
+      totalItems === null ||
+      processedItems === null ||
+      importedItems === null ||
+      skippedItems === null ||
+      failedItems === null ||
+      processedItems > totalItems ||
+      importedItems + skippedItems + failedItems > totalItems
+    ) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Import job item counts are invalid or inconsistent",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
 
     const created = await withUserContext(deps.db, auth.user.id, async (tx) => {
       const [row] = await tx
@@ -2309,17 +2822,16 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
         .values({
           userId: auth.user.id,
           source,
-          pluginId: typeof body.pluginId === "string" ? body.pluginId.slice(0, 128) : null,
+          pluginId:
+            pluginBearer?.id ??
+            (typeof body.pluginId === "string" ? body.pluginId.slice(0, 128) : null),
           status,
           dryRun: Boolean(body.dryRun),
-          totalItems: Math.max(0, Math.trunc(Number(body.totalItems) || 0)),
-          processedItems: Math.max(
-            0,
-            Math.trunc(Number(body.processedItems ?? body.totalItems) || 0),
-          ),
-          importedItems: Math.max(0, Math.trunc(Number(body.importedItems) || 0)),
-          skippedItems: Math.max(0, Math.trunc(Number(body.skippedItems) || 0)),
-          failedItems: Math.max(0, Math.trunc(Number(body.failedItems) || 0)),
+          totalItems,
+          processedItems,
+          importedItems,
+          skippedItems,
+          failedItems,
           summaryJson: body.summary ?? {},
           completedAt: status === "completed" || status === "failed" ? new Date() : null,
         })

@@ -21,6 +21,7 @@ import {
 import {
   AlertCircle,
   ArrowLeft,
+  Bell,
   Bookmark,
   Clock,
   Film,
@@ -31,6 +32,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { MediaReviewsSection } from "../components/community/MediaReviewsSection.tsx";
 import { AddToCollectionDialog } from "../components/media/AddToCollectionDialog.tsx";
 import { LogActivityModal } from "../components/media/LogActivityModal.tsx";
 import { MediaActivityTab } from "../components/media/MediaActivityTab.tsx";
@@ -41,7 +43,11 @@ import {
   QuickStatusMenu,
 } from "../components/media/PersonalTrackingControls.tsx";
 import { PlaybackProgressControl } from "../components/media/PlaybackProgressControl.tsx";
-import { PluginMediaDetailSections } from "../components/plugins/PluginMediaDetailSections.tsx";
+import { CreateReminderModal } from "../components/notifications/CreateReminderModal.tsx";
+import {
+  PluginMediaDetailActions,
+  PluginMediaDetailSections,
+} from "../components/plugins/PluginMediaDetailSections.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
@@ -51,7 +57,7 @@ import {
   formatReleaseYear,
   formatRuntime,
   LIBRARY_STATUS_BADGE,
-  LIBRARY_STATUS_LABELS,
+  LIBRARY_STATUS_I18N_KEY,
 } from "../lib/media.ts";
 import {
   batchAffectsMediaItem,
@@ -64,7 +70,7 @@ export function MovieDetailPage() {
   const { mediaItemId, tmdbId } = useParams<{ mediaItemId?: string; tmdbId?: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatNumber, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<MovieDetailResponse | null>(null);
@@ -85,6 +91,7 @@ export function MovieDetailPage() {
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [detailTab, setDetailTab] = useState<"overview" | "activity">("overview");
   const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
+  const [reminderModalOpen, setReminderModalOpen] = useState(false);
   const [deletingActivityId, setDeletingActivityId] = useState<string | null>(null);
 
   const syncFormFromDetail = useCallback((loaded: MovieDetailResponse) => {
@@ -132,19 +139,19 @@ export function MovieDetailPage() {
           setRatingValue(null);
           setNotesInput("");
         } else {
-          setError("Missing movie identifier.");
+          setError(t("detail.missingMovieId"));
         }
       } catch (err) {
         if (err instanceof OryvenApiError && err.status === 401) {
           markSessionExpired();
           return;
         }
-        setError(err instanceof OryvenApiError ? err.message : "Failed to load movie details.");
+        setError(formatApiError(err, t("errors.INTERNAL_ERROR")));
       } finally {
         setLoading(false);
       }
     },
-    [mediaItemId, tmdbId, navigate, markSessionExpired, syncFormFromDetail],
+    [mediaItemId, tmdbId, navigate, markSessionExpired, syncFormFromDetail, t, formatApiError],
   );
 
   useEffect(() => {
@@ -262,7 +269,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to update status.";
+      const message = formatApiError(err, t("detail.updateStatusFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -303,7 +310,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to save rating.";
+      const message = formatApiError(err, t("detail.saveRatingFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -338,7 +345,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to save notes.";
+      const message = formatApiError(err, t("detail.saveNotesFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -380,7 +387,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to update watchlist.";
+      const message = formatApiError(err, t("detail.updateWatchlistFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -403,7 +410,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to remove library entry.";
+      const message = formatApiError(err, t("detail.removeLibraryFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -426,7 +433,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Failed to delete watch log.";
+      const message = formatApiError(err, t("detail.deleteWatchLogFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -486,18 +493,20 @@ export function MovieDetailPage() {
           className="inline-flex min-h-9 items-center gap-2 text-xs font-medium text-ink-secondary hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Discover
+          {t("detail.backToDiscover")}
         </Link>
         <Card className="border-state-crimson/35 bg-state-crimson/10">
           <CardHeader>
-            <CardTitle className="text-state-crimson-pale">Unable to load movie</CardTitle>
+            <CardTitle className="text-state-crimson-pale">
+              {t("detail.unableToLoadMovie")}
+            </CardTitle>
             <CardDescription className="text-state-crimson-pale/80">
-              {error ?? "Movie could not be found."}
+              {error ?? t("detail.movieNotFound")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Button variant="secondary" size="sm" onClick={() => void loadMovie()}>
-              Retry
+              {t("common.retry")}
             </Button>
           </CardContent>
         </Card>
@@ -526,7 +535,7 @@ export function MovieDetailPage() {
       <MediaDetailHero
         breadcrumbs={[
           {
-            label: detail?.libraryEntry ? "Library" : "Discover",
+            label: detail?.libraryEntry ? t("nav.library") : t("nav.discover"),
             renderLink: (label) => (
               <Link
                 to={detail?.libraryEntry ? "/library" : "/discover"}
@@ -549,25 +558,34 @@ export function MovieDetailPage() {
         genres={movie.genres}
         creditsLine={
           movie.directors.length > 0
-            ? { label: "Directed by", value: movie.directors.map((d) => d.name).join(", ") }
+            ? {
+                label: t("detail.directedBy"),
+                value: movie.directors.map((d) => d.name).join(", "),
+              }
             : null
         }
         statusSlot={
           <>
             {detail?.libraryEntry && (
               <Badge variant={LIBRARY_STATUS_BADGE[detail.libraryEntry.status]}>
-                {LIBRARY_STATUS_LABELS[detail.libraryEntry.status]}
+                {t(LIBRARY_STATUS_I18N_KEY[detail.libraryEntry.status])}
               </Badge>
             )}
             <Badge variant="neutral">
               <Film className="h-3 w-3 text-ink-secondary" />
-              {watchCount} {watchCount === 1 ? "watch" : "watches"}
+              {watchCount === 1
+                ? t("detail.watchCountOne", { count: watchCount })
+                : t("detail.watchCountMany", { count: watchCount })}
             </Badge>
             {detail?.libraryEntry?.rating !== null &&
               detail?.libraryEntry?.rating !== undefined && (
                 <Badge variant="warning">
                   <Star className="h-3 w-3 fill-state-amber text-state-amber" />
-                  {detail.libraryEntry.rating.toFixed(1)} / 10
+                  {formatNumber(detail.libraryEntry.rating, {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}{" "}
+                  / 10
                 </Badge>
               )}
           </>
@@ -596,6 +614,20 @@ export function MovieDetailPage() {
               <FolderPlus className="h-4 w-4" />
               {t("detail.addToCollection")}
             </Button>
+            <Button variant="secondary" onClick={() => setReminderModalOpen(true)}>
+              <Bell className="h-4 w-4" />
+              {t("reminders.setReminderBtn")}
+            </Button>
+            <PluginMediaDetailActions
+              mediaType="movie"
+              tmdbId={
+                tmdbId ??
+                detail?.item.externalIds.find((e) => e.provider === "tmdb")?.externalId ??
+                null
+              }
+              mediaId={detail?.item.id ?? mediaItemId ?? null}
+              title={movie.title}
+            />
           </>
         }
       />
@@ -604,7 +636,7 @@ export function MovieDetailPage() {
       {detail && (
         <div className="border-b border-ink/[0.08] pb-3">
           <Tabs
-            ariaLabel="Movie detail sections"
+            ariaLabel={t("detail.movieDetailSectionsAria")}
             value={detailTab}
             onChange={setDetailTab}
             items={[
@@ -692,7 +724,9 @@ export function MovieDetailPage() {
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`Delete watch entry from ${formatDisplayDateTime(entry.watchedAt, entry.watchedTimeKnown)}`}
+                          aria-label={t("detail.deleteWatchEntryFromAria", {
+                            date: formatDisplayDateTime(entry.watchedAt, entry.watchedTimeKnown),
+                          })}
                           disabled={deletingActivityId === entry.id}
                           onClick={() => void handleDeleteActivity(entry.id)}
                           className="shrink-0 text-ink-secondary hover:bg-state-crimson/15 hover:text-state-crimson-soft"
@@ -732,6 +766,8 @@ export function MovieDetailPage() {
             mediaId={detail?.item.id ?? mediaItemId ?? null}
             title={movie.title}
           />
+
+          {detail && <MediaReviewsSection mediaItemId={detail.item.id} />}
 
           <MediaExtrasSection
             mediaType="movie"
@@ -817,6 +853,22 @@ export function MovieDetailPage() {
           return targetId;
         }}
         onUnauthorized={markSessionExpired}
+      />
+
+      <CreateReminderModal
+        open={reminderModalOpen}
+        onClose={() => setReminderModalOpen(false)}
+        mediaType="movie"
+        title={movie.title}
+        mediaItemId={detail?.item.id ?? mediaItemId ?? null}
+        ensureLocalMediaItemId={async () => {
+          const targetId = await ensureImportedLocalId();
+          if (tmdbId && !mediaItemId) {
+            skipNextLoadForIdRef.current = targetId;
+            navigate(`/movies/${targetId}`, { replace: true });
+          }
+          return targetId;
+        }}
       />
     </div>
   );

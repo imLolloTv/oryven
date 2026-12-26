@@ -1,6 +1,8 @@
 # Terms of Service (Self-Hosted Software)
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-25_
+
+Oryven is self-hosted software. The instance operator should add their identity and contact details before presenting these terms to users. The software does not sell subscriptions or send marketing messages; payment, refund, renewal, and marketing provisions do not apply.
 
 ---
 
@@ -22,7 +24,7 @@ Each Oryven installation is deployed and governed independently by its operator/
 - Choosing and managing authentication methods (local password authentication and/or OIDC identity providers) and registration policies (`open`, `invite_only`, `approval_required`, `disabled`);
 - Configuring optional external integrations (TMDB API keys and attribution, AniList, SMTP/HTTP email relays, Web Push, notification channels, GitHub integration, and third-party plugins) in compliance with those providers' terms and rate limits;
 - Publishing an instance-specific Privacy Policy and Terms of Service, complying with applicable data-protection laws, and moderating local community content where community features are used;
-- Informing users about, and configuring, telemetry, which is enabled by default (`TELEMETRY_ENABLED=false` to opt out);
+- Informing users about external integrations configured for the instance;
 - Defining retention periods for audit logs and backups, and handling user requests for data access, export, and account deletion.
 
 ---
@@ -48,14 +50,14 @@ Users granted access to an Oryven instance agree not to:
 ## 5. User Content, Ownership & Data Portability
 
 - You retain full ownership of the personal data you record in Oryven (libraries, watch/rewatch history, ratings, notes, collections, goals, and reviews).
-- You may export your library, watch history, ratings, notes, collections, and goals in JSON format via **Settings**. Reviews and other community content are not included; ask your instance operator for them.
-- On shared instances, operators and moderators may moderate community-published content, suspend accounts, or remove accounts in accordance with instance policies and moderation/appeal procedures. Operators are encouraged to provide reasonable notice and allow personal data export prior to non-emergency account removal. Account deletion is performed by an administrator.
+- You may export your library, watch history, ratings, notes, collections, goals, TV ignores, and playback progress in JSON format via **Settings**, and permanently delete your own account at any time from **Settings → Account**. Reviews and other community content are not included in the self-service export; ask your instance operator for them.
+- On shared instances, operators and moderators may moderate community-published content, suspend accounts, or remove accounts in accordance with instance policies and moderation/appeal procedures. Operators are encouraged to provide reasonable notice and allow personal data export prior to non-emergency account removal.
 
 ---
 
 ## 6. Third-Party Services & Plugins
 
-- Oryven optionally connects to third-party metadata providers (such as TMDB and AniList), notification relays, and independent out-of-process plugins.
+- Oryven optionally connects to third-party metadata providers (such as TMDB and AniList), notification relays, and independently installed plugins (approved by the instance administrator).
 - Availability, accuracy, licensing, and terms of use for third-party APIs and plugins are governed exclusively by their respective providers and authors. Oryven maintainers are not responsible for third-party services or community-authored plugins.
 
 ---

@@ -12,6 +12,7 @@ import {
   type UserGoalRow,
   userGoals,
   userMedia,
+  userTvIgnores,
   withUserContext,
 } from "@oryven/database";
 import {
@@ -24,7 +25,7 @@ import {
   statisticsQuerySchema,
   updateGoalSchema,
 } from "@oryven/shared";
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
@@ -33,6 +34,11 @@ import {
   computeMostWatchedRankings,
   computePeriodComparison,
   computeTimeOfDayDistribution,
+  computeUnknownDateBucket,
+  formatDateKeyInTimeZone,
+  formatMonthKeyInTimeZone,
+  partitionActivitiesByWindow,
+  resolveSafeTimeZone,
   resolveStatisticsWindow,
 } from "./analytics.ts";
 
@@ -69,15 +75,10 @@ function resolveActivityMinutes(row: ActivityStatRow): { minutes: number; missin
     : { minutes: 0, missing: true };
 }
 
-function toUtcDayKey(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function toUtcMonthKey(date: Date): string {
-  return date.toISOString().slice(0, 7);
-}
-
-function computeStreaks(dates: Date[]): {
+function computeStreaks(
+  dates: Date[],
+  timeZone = "UTC",
+): {
   currentStreakDays: number;
   longestStreakDays: number;
   activeDays: number;
@@ -87,7 +88,9 @@ function computeStreaks(dates: Date[]): {
     return { currentStreakDays: 0, longestStreakDays: 0, activeDays: 0, lastWatchDate: null };
   }
 
-  const uniqueDays = Array.from(new Set(dates.map(toUtcDayKey))).sort();
+  const uniqueDays = Array.from(
+    new Set(dates.map((d) => formatDateKeyInTimeZone(d, timeZone))),
+  ).sort();
   const dayMs = 86_400_000;
   let longest = 1;
   let running = 1;
@@ -103,8 +106,8 @@ function computeStreaks(dates: Date[]): {
     }
   }
 
-  const todayKey = toUtcDayKey(new Date());
-  const yesterdayKey = toUtcDayKey(new Date(Date.now() - dayMs));
+  const todayKey = formatDateKeyInTimeZone(new Date(), timeZone);
+  const yesterdayKey = formatDateKeyInTimeZone(new Date(Date.now() - dayMs), timeZone);
   const lastDay = uniqueDays[uniqueDays.length - 1] ?? null;
   let currentStreak = 0;
 
@@ -180,7 +183,28 @@ function evaluateGoalProgress(goal: UserGoalRow, activities: ActivityStatRow[]):
 async function fetchUserActivityStatRows(
   tx: Parameters<Parameters<OryvenDatabase["transaction"]>[0]>[0],
   userId: string,
+  bounds?: { from?: Date | null; to?: Date | null },
 ): Promise<ActivityStatRow[]> {
+  const filters = [eq(mediaActivity.userId, userId)];
+  if (bounds?.from && bounds?.to) {
+    const datedOrUnknown = or(
+      isNull(mediaActivity.watchedAt),
+      and(gte(mediaActivity.watchedAt, bounds.from), lte(mediaActivity.watchedAt, bounds.to)),
+    );
+    if (datedOrUnknown) filters.push(datedOrUnknown);
+  } else if (bounds?.from) {
+    const datedOrUnknown = or(
+      isNull(mediaActivity.watchedAt),
+      gte(mediaActivity.watchedAt, bounds.from),
+    );
+    if (datedOrUnknown) filters.push(datedOrUnknown);
+  } else if (bounds?.to) {
+    const datedOrUnknown = or(
+      isNull(mediaActivity.watchedAt),
+      lte(mediaActivity.watchedAt, bounds.to),
+    );
+    if (datedOrUnknown) filters.push(datedOrUnknown);
+  }
   return tx
     .select({
       activityId: mediaActivity.id,
@@ -202,7 +226,7 @@ async function fetchUserActivityStatRows(
     .leftJoin(movieDetails, eq(mediaItems.id, movieDetails.mediaItemId))
     .leftJoin(tvEpisodes, eq(mediaActivity.tvEpisodeId, tvEpisodes.id))
     .leftJoin(tvShowDetails, eq(mediaItems.id, tvShowDetails.mediaItemId))
-    .where(eq(mediaActivity.userId, userId));
+    .where(and(...filters));
 }
 
 /**
@@ -238,12 +262,12 @@ export function registerStatisticsRoutes(
 
   app.openapi(getStatisticsRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { year, range, from, to, compare } = c.req.valid("query");
+    const { year, range, from, to, compare, tz } = c.req.valid("query");
+    const timeZone = resolveSafeTimeZone(tz ?? c.req.header("x-timezone") ?? process.env.TZ);
     const window = resolveStatisticsWindow({ year, range, from, to });
 
     const overview = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const [allActivities, libraryRows, goalRows] = await Promise.all([
-        fetchUserActivityStatRows(tx, auth.user.id),
+      const [libraryRows, goalRows] = await Promise.all([
         tx
           .select({
             mediaItemId: userMedia.mediaItemId,
@@ -264,12 +288,35 @@ export function registerStatisticsRoutes(
       ]);
 
       const { from: winFrom, to: winTo, previousFrom, previousTo } = window;
-      const scopedActivities =
-        winFrom && winTo
-          ? allActivities.filter(
-              (row) => row.watchedAt !== null && row.watchedAt >= winFrom && row.watchedAt <= winTo,
-            )
-          : allActivities;
+      // Push date window bounds into SQL when possible (#224), expanding to cover comparison
+      // period and any active goals so all metrics remain 100% identical.
+      let sqlFrom: Date | null = winFrom ?? null;
+      let sqlTo: Date | null = winTo ?? null;
+      if (sqlFrom && sqlTo) {
+        if (compare && previousFrom && previousTo) {
+          if (previousFrom < sqlFrom) sqlFrom = previousFrom;
+          if (previousTo > sqlTo) sqlTo = previousTo;
+        }
+        for (const goal of goalRows) {
+          if (goal.periodYear === null) {
+            sqlFrom = null;
+            sqlTo = null;
+            break;
+          }
+          const gStart = new Date(Date.UTC(goal.periodYear, 0, 1, 0, 0, 0, 0));
+          const gEnd = new Date(Date.UTC(goal.periodYear, 11, 31, 23, 59, 59, 999));
+          if (gStart < sqlFrom) sqlFrom = gStart;
+          if (gEnd > sqlTo) sqlTo = gEnd;
+        }
+      }
+
+      const allActivities = await fetchUserActivityStatRows(
+        tx,
+        auth.user.id,
+        sqlFrom && sqlTo ? { from: sqlFrom, to: sqlTo } : undefined,
+      );
+      const { scoped: scopedActivities, unknownDate: unknownDateActivities } =
+        partitionActivitiesByWindow(allActivities, window);
 
       const toAnalyticsEvent = (row: ActivityStatRow): AnalyticsActivityEvent => ({
         mediaItemId: row.mediaItemId,
@@ -283,6 +330,9 @@ export function registerStatisticsRoutes(
       });
 
       const scopedAnalyticsEvents = scopedActivities.map(toAnalyticsEvent);
+      const unknownDateBucket = computeUnknownDateBucket(
+        unknownDateActivities.map(toAnalyticsEvent),
+      );
       const comparison =
         compare && previousFrom && previousTo
           ? computePeriodComparison({
@@ -303,6 +353,8 @@ export function registerStatisticsRoutes(
       let movieMinutes = 0;
       let tvMinutes = 0;
       let missingRuntimeEvents = 0;
+      const unknownDateWatches = unknownDateBucket.watches;
+      const unknownDateMinutes = unknownDateBucket.minutes;
       let movieWatches = 0;
       let episodeWatches = 0;
       let rewatches = 0;
@@ -326,7 +378,7 @@ export function registerStatisticsRoutes(
         if (missing) missingRuntimeEvents += 1;
         if (row.isRewatch) rewatches += 1;
 
-        const monthKey = row.watchedAt ? toUtcMonthKey(row.watchedAt) : null;
+        const monthKey = row.watchedAt ? formatMonthKeyInTimeZone(row.watchedAt, timeZone) : null;
         const monthBucket = monthKey
           ? (monthlyMap.get(monthKey) ?? {
               moviesWatched: 0,
@@ -367,25 +419,62 @@ export function registerStatisticsRoutes(
         mediaWatchStats.set(row.mediaItemId, mStat);
       }
 
-      // Compute completed regular seasons (seasonNumber > 0, watched >= episodeCount)
+      // Compute completed regular seasons (seasonNumber > 0, watched >= active episodeCount)
       let completedSeasons = 0;
       const watchedShowIds = Array.from(uniqueShows);
       if (watchedShowIds.length > 0) {
-        const seasons = await tx
-          .select({
-            mediaItemId: tvSeasons.mediaItemId,
-            seasonNumber: tvSeasons.seasonNumber,
-            episodeCount: tvSeasons.episodeCount,
-          })
-          .from(tvSeasons)
-          .where(
-            and(inArray(tvSeasons.mediaItemId, watchedShowIds), gte(tvSeasons.seasonNumber, 1)),
-          );
+        const [seasons, ignoreRows] = await Promise.all([
+          tx
+            .select({
+              mediaItemId: tvSeasons.mediaItemId,
+              seasonNumber: tvSeasons.seasonNumber,
+              episodeCount: tvSeasons.episodeCount,
+            })
+            .from(tvSeasons)
+            .where(
+              and(inArray(tvSeasons.mediaItemId, watchedShowIds), gte(tvSeasons.seasonNumber, 1)),
+            ),
+          tx
+            .select({
+              mediaItemId: userTvIgnores.mediaItemId,
+              seasonNumber: userTvIgnores.seasonNumber,
+              tvEpisodeId: userTvIgnores.tvEpisodeId,
+            })
+            .from(userTvIgnores)
+            .where(
+              and(
+                eq(userTvIgnores.userId, auth.user.id),
+                inArray(userTvIgnores.mediaItemId, watchedShowIds),
+              ),
+            ),
+        ]);
+
+        const ignoredSeasonKeys = new Set<string>();
+        const ignoredEpisodesBySeason = new Map<string, Set<string>>();
+        for (const ig of ignoreRows) {
+          const key = `${ig.mediaItemId}:${ig.seasonNumber}`;
+          if (ig.tvEpisodeId === null) {
+            ignoredSeasonKeys.add(key);
+          } else {
+            const set = ignoredEpisodesBySeason.get(key) ?? new Set<string>();
+            set.add(ig.tvEpisodeId);
+            ignoredEpisodesBySeason.set(key, set);
+          }
+        }
 
         for (const s of seasons) {
-          const watchedCount =
-            watchedEpisodesByShowSeason.get(`${s.mediaItemId}:${s.seasonNumber}`)?.size ?? 0;
-          if (s.episodeCount > 0 && watchedCount >= s.episodeCount) {
+          const key = `${s.mediaItemId}:${s.seasonNumber}`;
+          if (ignoredSeasonKeys.has(key)) continue;
+          const watchedSet = watchedEpisodesByShowSeason.get(key);
+          const watchedCount = watchedSet?.size ?? 0;
+          let ignoredUnwatched = 0;
+          for (const epId of ignoredEpisodesBySeason.get(key) ?? []) {
+            if (!watchedSet?.has(epId)) {
+              ignoredUnwatched += 1;
+            }
+          }
+          const effectiveTotal = Math.max(0, s.episodeCount - ignoredUnwatched);
+          if (effectiveTotal > 0 && watchedCount >= effectiveTotal) {
             completedSeasons += 1;
           }
         }
@@ -474,7 +563,7 @@ export function registerStatisticsRoutes(
       const dailyMap = new Map<string, { watches: number; minutes: number }>();
       for (const row of scopedActivities) {
         if (!row.watchedAt) continue;
-        const dateKey = row.watchedAt.toISOString().slice(0, 10);
+        const dateKey = formatDateKeyInTimeZone(row.watchedAt, timeZone);
         const { minutes } = resolveActivityMinutes(row);
         const existing = dailyMap.get(dateKey) ?? { watches: 0, minutes: 0 };
         existing.watches += 1;
@@ -496,17 +585,20 @@ export function registerStatisticsRoutes(
           to: window.to ? window.to.toISOString().slice(0, 10) : null,
         },
         comparison,
+        unknownDate: unknownDateBucket,
         watchTime: {
           totalMinutes: movieMinutes + tvMinutes,
           movieMinutes,
           tvMinutes,
           missingRuntimeEvents,
+          unknownDateMinutes,
         },
         counts: {
           totalWatches: scopedActivities.length,
           movieWatches,
           episodeWatches,
           rewatches,
+          unknownDateWatches,
           uniqueMoviesWatched: uniqueMovies.size,
           uniqueShowsWatched: uniqueShows.size,
           completedSeasons,
@@ -517,11 +609,12 @@ export function registerStatisticsRoutes(
         },
         streaks: computeStreaks(
           streakSource.map((r) => r.watchedAt).filter((d): d is Date => d !== null),
+          timeZone,
         ),
         topGenres,
         monthlyTimeline,
         dailyActivity,
-        timeOfDay: computeTimeOfDayDistribution(scopedAnalyticsEvents),
+        timeOfDay: computeTimeOfDayDistribution(scopedAnalyticsEvents, timeZone),
         rankings: {
           mostWatchedTitles: computeMostWatchedRankings(scopedAnalyticsEvents, 8),
           topRatedTitles,

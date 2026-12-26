@@ -8,6 +8,7 @@ import {
   Dialog,
   EmptyState,
   Input,
+  Select,
   Skeleton,
   Textarea,
   useToast,
@@ -24,7 +25,7 @@ import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 export function CollectionsPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
 
@@ -35,6 +36,7 @@ export function CollectionsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [visibility, setVisibility] = useState<"private" | "friends" | "community">("private");
   const [creating, setCreating] = useState(false);
 
   const loadCollections = useCallback(
@@ -51,12 +53,12 @@ export function CollectionsPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load collections.");
+        setError(formatApiError(err, t("detail.loadCollectionsFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [markSessionExpired],
+    [markSessionExpired, t, formatApiError],
   );
 
   useEffect(() => {
@@ -78,18 +80,20 @@ export function CollectionsPage() {
       const created = await apiClient.createCollection({
         name: name.trim(),
         description: description.trim() ? description.trim() : null,
+        visibility,
       });
       setName("");
       setDescription("");
+      setVisibility("private");
       setCreateOpen(false);
-      notify(`Created private collection "${created.name}".`, "success");
+      notify(t("collections.createdNamedToast", { name: created.name }), "success");
       await loadCollections(true);
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to create collection.", "error");
+      notify(formatApiError(err, t("detail.createCollectionFailed")), "error");
     } finally {
       setCreating(false);
     }
@@ -143,11 +147,11 @@ export function CollectionsPage() {
             <div className="flex flex-wrap justify-center gap-2.5">
               <Button size="sm" onClick={() => setCreateOpen(true)}>
                 <Plus className="h-4 w-4" />
-                Create collection
+                {t("collections.createCollectionBtn")}
               </Button>
               <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                 <Compass className="h-4 w-4" />
-                Browse Discover
+                {t("collections.browseDiscover")}
               </Link>
             </div>
           }
@@ -260,6 +264,24 @@ export function CollectionsPage() {
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t("collections.descriptionPlaceholder")}
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="collection-visibility"
+              className="block text-xs font-medium text-ink-subtle"
+            >
+              {t("reviewsSection.visibilityLabel")}
+            </label>
+            <Select
+              id="collection-visibility"
+              value={visibility}
+              onChange={(e) => setVisibility(e.target.value as "private" | "friends" | "community")}
+            >
+              <option value="private">{t("common.private")}</option>
+              <option value="friends">{t("profile.friends")}</option>
+              <option value="community">{t("community.title")}</option>
+            </Select>
           </div>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">

@@ -30,6 +30,7 @@ describe("Username normalization and validation rules", () => {
       username: "  Film_Lover ",
       displayName: "Film Lover",
       confirmUsername: true,
+      termsAcceptedVersion: "2026-12-24",
     });
     expect(parsed.username).toBe("film_lover");
     expect(parsed.confirmUsername).toBe(true);

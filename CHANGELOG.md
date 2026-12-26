@@ -2,6 +2,36 @@
 
 All notable changes to Oryven will be documented in this file.
 
+## [1.2.0] — 2026-12-26
+
+Major feature, community, i18n, performance, and UX polish release across Web, API, Worker, and the Plugin Platform.
+
+### Release-Driven Media Reminders & Notifications
+
+- **End-to-End Media Reminders (`0043`–`0045`):** Programmable release-driven reminders for **movies**, **whole TV series**, **specific seasons**, and **individual episodes**, with user-selectable day offsets (on release day, 1/3/7 days before, 1 day after) and custom notification time.
+- **Automatic Worker Scheduler:** Background worker atomically evaluates due movie releases and newly aired TV episodes with delivery deduplication (`media_reminder_deliveries`), dispatching localized in-app bell notifications and external channel jobs (`Discord`, `Telegram`, `Gotify`, `ntfy`, `Apprise`, `Webhook`, `Email SMTP`).
+- **Single Active Reminder per Title:** Enforced via partial unique DB index (`0045_media_reminders_unique_active.sql`), API upsert, and in-modal edit/remove controls.
+  - **Upgrade note:** Migration `0045_media_reminders_unique_active.sql` is forward-only and automatically deduplicates any pre-existing multiple active (`upcoming`) reminders per `(user_id, media_item_id)` by marking older rows `dismissed` before creating the partial unique index. Take a full PostgreSQL backup before upgrading.
+- **In-App Notifications Inbox (`#210`, `0039`, `0042`):** Added per-user RLS-isolated notifications inbox, bell badge, mobile bottom-sheet notifications drawer, and structured `titleParams` persistence localized dynamically on read across built-in dictionaries and active language packs.
+
+### TV Tracking, Statistics & Community
+
+- **Ignore TV Seasons & Episodes (`0040`):** Users can exclude specific seasons or episodes from completion progress, denominators, and Next Up.
+- **Next Up Progression Anchor (`#255`):** Progresses cleanly from the furthest watched regular episode (e.g., `S10E1 → S10E2`), excludes `planned` / `paused` / `dropped` / `completed` shows, and supports `limit` + `hasMore`.
+- **Unknown Watch Date Support (`#252`):** Added unknown watch date option for bulk season/series watch logging and exposed an explicit `unknownDate` bucket in year/range statistics views without attributing unknown-date watches to any year, alongside timezone-aware heatmaps.
+- **Community, Collections & Profiles (`#211`–`#217`, `#223`, `#246`):** Added full reviews UI (write/edit/delete, comments, reactions), follower/following/friends pages, protected profile & concurrent friend-request fixes, community/friends collection visibility & collaborator management, moderation appeals UI, Owner/Admin metallic crest badges, and custom avatar upload with live circular pan/zoom crop.
+
+### Internationalization & Language Packs (`#228`–`#233`, `#254`)
+
+- **Plugin Language Packs:** Data-only language pack plugins validated strictly against the canonical schema, selectable as user or instance default locale, with localized plugin manifests and pack generator script.
+- **Structured API Error Localization & Email Dictionaries:** Added backward-compatible `messageCode` + `params` on API error responses, converted client error handling to `formatApiError`, moved all 8 transactional email templates into shared dictionaries with language-pack resolution, replaced all `(s)` plural strings with `Intl.PluralRules` (`formatPlural`), and added localized `DatePicker`/`TimePicker` `Intl` + `labels` support.
+
+### UX Polish, Seasonal Themes & Performance (`#219`–`#227`, `#234`)
+
+- **Seasonal Decorations (`0041`):** Optional Christmas, New Year, Valentine's, Spring, Summer, Autumn, and Halloween themes with instance/user toggles and live preview.
+- **Context Menus & Navigation Motion:** Added right-click / long-press context menus across Home, Library, Discover, Collections, and History; fixed mobile dock and desktop sidebar active-pill scroll jumps; stabilized global scrollbar gutter (`scrollbar-gutter: stable`); and added directional slide transitions on Calendar month changes.
+- **Performance & Security Hardening:** Added hot-query DB indexes (`0038`), batched TV progress & collection summary queries, SQL-pushed statistics windows, throttled `user_sessions.last_seen_at` writes, enforced `adminOnly` on targeted realtime publishes, and hardened plugin installation validation and out-of-process API contracts.
+
 ## [1.1.0] — 2026-12-21
 
 Major visual identity refresh, targeted realtime updates, performance & accessibility hardening, and plugin platform enhancements.

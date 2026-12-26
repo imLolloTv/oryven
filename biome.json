@@ -13,7 +13,8 @@
       "!**/packages/database/drizzle",
       "!**/bun.lock",
       "!**/playwright-report",
-      "!**/test-results"
+      "!**/test-results",
+      "!**/graphify-out"
     ]
   },
   "assist": { "actions": { "source": { "organizeImports": "on" } } },

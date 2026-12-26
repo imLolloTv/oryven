@@ -14,7 +14,6 @@ function makeTestApp(dbOk = true) {
     appUrl: "http://localhost:8080",
     corsOrigin: "http://localhost:5173",
     publicRegistrationEnabled: false,
-    telemetryEnabled: true,
     rateLimitMax: 100,
     rateLimitWindowMs: 60_000,
     logger,
@@ -35,6 +34,18 @@ describe("Oryven API Milestone 0", () => {
 
     const resV1 = await app.request("/api/v1/health");
     expect(resV1.status).toBe(200);
+
+    const degradedApp = makeTestApp(false);
+    const resDown = await degradedApp.request("/health");
+    expect(resDown.status).toBe(503);
+    const bodyDown = (await resDown.json()) as { status: string };
+    expect(bodyDown.status).toBe("degraded");
+
+    // /api/v1/health is a pure process liveness probe and stays 200 even when DB is down
+    const resV1Down = await degradedApp.request("/api/v1/health");
+    expect(resV1Down.status).toBe(200);
+    const bodyV1Down = (await resV1Down.json()) as { status: string };
+    expect(bodyV1Down.status).toBe("ok");
   });
 
   it("returns 200 on GET /ready when database is up and 503 when database is down", async () => {
@@ -62,12 +73,10 @@ describe("Oryven API Milestone 0", () => {
     expect(sysRes.status).toBe(200);
     const sysBody = (await sysRes.json()) as {
       name: string;
-      telemetryEnabled: boolean;
       activeMediaTypes: string[];
       modules: Array<{ name: string; status: string }>;
     };
     expect(sysBody.name).toBe("Oryven");
-    expect(sysBody.telemetryEnabled).toBe(true);
     expect(sysBody.activeMediaTypes).toEqual(["movie", "tv_show"]);
     expect(sysBody.modules.some((m) => m.name === "health" && m.status === "implemented")).toBe(
       true,

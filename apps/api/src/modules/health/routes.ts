@@ -14,7 +14,8 @@ import { BACKEND_MODULES } from "../registry.ts";
 export interface HealthRouteDeps {
   version: string;
   publicRegistrationEnabled: boolean;
-  telemetryEnabled: boolean;
+  legalControllerName: string | null;
+  legalContactEmail: string | null;
   checkDatabase: () => Promise<{ ok: boolean; latencyMs: number; error?: string }>;
 }
 
@@ -26,7 +27,28 @@ export function registerHealthRoutes(app: OpenAPIHono<AppEnv>, deps: HealthRoute
     timestamp: new Date().toISOString(),
   });
 
-  app.get("/health", (c) => c.json(buildHealthPayload(), 200));
+  app.get("/health", async (c) => {
+    const dbCheck = await deps.checkDatabase();
+    if (!dbCheck.ok) {
+      return c.json(
+        {
+          status: "degraded" as const,
+          service: "oryven-api",
+          version: deps.version,
+          timestamp: new Date().toISOString(),
+          checks: {
+            database: {
+              status: "down" as const,
+              latencyMs: dbCheck.latencyMs,
+              ...(dbCheck.error ? { error: dbCheck.error } : {}),
+            },
+          },
+        },
+        503,
+      );
+    }
+    return c.json(buildHealthPayload(), 200);
+  });
 
   const readyRoute = createRoute({
     method: "get",
@@ -63,14 +85,19 @@ export function registerHealthRoutes(app: OpenAPIHono<AppEnv>, deps: HealthRoute
     return c.json(payload, dbCheck.ok ? 200 : 503);
   });
 
+  // Pure process liveness probe: intentionally does NOT query PostgreSQL so orchestrators
+  // and clients can distinguish a live API process (`200 ok`) from a database outage.
+  // Use `GET /ready` for readiness probes or `GET /health` for DB-aware health checks.
   const v1HealthRoute = createRoute({
     method: "get",
     path: "/api/v1/health",
     tags: ["Operations"],
-    summary: "API v1 liveness check",
+    summary: "API v1 pure process liveness check (does not query PostgreSQL)",
+    description:
+      "Returns 200 OK whenever the API process is alive, regardless of PostgreSQL availability. Use GET /ready for readiness checks or GET /health for DB-aware health status.",
     responses: {
       200: {
-        description: "API is alive",
+        description: "API process is alive",
         content: { "application/json": { schema: healthResponseSchema } },
       },
     },
@@ -103,7 +130,8 @@ export function registerHealthRoutes(app: OpenAPIHono<AppEnv>, deps: HealthRoute
         apiVersion: API_VERSION,
         milestone: "v1.0.0-rc.1 — Release Candidate",
         publicRegistrationEnabled: deps.publicRegistrationEnabled,
-        telemetryEnabled: deps.telemetryEnabled,
+        legalControllerName: deps.legalControllerName,
+        legalContactEmail: deps.legalContactEmail,
         pluginSdkVersion: PLUGIN_SDK_VERSION,
         activeMediaTypes: [...ACTIVE_MEDIA_TYPES],
         plannedMediaTypes,

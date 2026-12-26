@@ -377,7 +377,6 @@ describe("Milestone 3 — TV Shows, Episodic Tracking, Season 0 Rules, Next Up &
       appUrl: "http://localhost:8080",
       corsOrigin: "http://localhost:5173",
       publicRegistrationEnabled: true,
-      telemetryEnabled: true,
       rateLimitMax: 500,
       authRateLimitMax: 50,
       rateLimitWindowMs: 60_000,

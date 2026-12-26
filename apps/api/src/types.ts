@@ -8,9 +8,12 @@ export interface AuthenticatedUser {
   email: string | null;
   avatarUrl: string | null;
   locale?: string;
+  seasonalDecorationsEnabled?: boolean;
   role: UserRole;
   isActive: boolean;
   approvalStatus: string;
+  termsAcceptedVersion?: string | null;
+  termsAcceptedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

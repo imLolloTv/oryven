@@ -1,0 +1,77 @@
+# Dependencies & package caches
+node_modules/
+.pnpm-store/
+.yarn/
+.venv/
+venv/
+__pycache__/
+vendor/
+
+# Build & framework outputs
+dist/
+build/
+out/
+.next/
+.nuxt/
+.svelte-kit/
+.astro/
+.turbo/
+.cache/
+.wrangler/
+coverage/
+
+# Vendored AI agent config & skill packs
+.agent/
+.agents/
+.claude/
+.codex/
+.cursor/
+.opencode/
+.gemini/
+.impeccable/
+
+# Secrets & environment files
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*secret*
+*credentials*
+
+# Lockfiles & minified/generated bundles
+*.lock
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+bun.lock
+bun.lockb
+*.min.js
+*.min.css
+*.map
+
+# Binary & media assets
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.ico
+*.svg
+*.woff
+*.woff2
+*.ttf
+*.eot
+*.mp4
+*.mp3
+*.wav
+*.zip
+*.tar
+*.gz
+*.sqlite
+*.db
+
+# Graphify outputs
+graphify-out/

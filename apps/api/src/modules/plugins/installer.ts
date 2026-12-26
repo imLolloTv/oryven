@@ -2,6 +2,7 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 import {
   findUnknownManifestFields,
   type PluginManifest,
+  type PluginUiNode,
   validatePluginManifest,
 } from "@oryven/plugin-sdk";
 
@@ -105,8 +106,17 @@ export interface GitHubPluginBundleResult {
 
 /**
  * Collects all local bundled file paths declared by a plugin manifest (server route handlers,
- * event handlers, HTML/JSON UI entries, and client scripts).
+ * event handlers, HTML/JSON UI entries, declarative UI icons, and client scripts).
  */
+function collectDeclarativeUiAssets(node: PluginUiNode, required: Set<string>): void {
+  if (node.type === "button" && node.iconPath) {
+    required.add(node.iconPath);
+  }
+  if ("children" in node) {
+    for (const child of node.children) collectDeclarativeUiAssets(child, required);
+  }
+}
+
 export function getRequiredManifestBundleFiles(manifest: PluginManifest): string[] {
   const required = new Set<string>();
   if (manifest.eventHandler) {
@@ -124,6 +134,9 @@ export function getRequiredManifestBundleFiles(manifest: PluginManifest): string
     if (ext.uiSchemaPath) {
       required.add(ext.uiSchemaPath.replace(/^\/+/, ""));
     }
+    if (ext.declarativeUi) {
+      collectDeclarativeUiAssets(ext.declarativeUi.root, required);
+    }
   }
   for (const script of manifest.clientScripts ?? []) {
     if (script.entryPath) {
@@ -131,6 +144,11 @@ export function getRequiredManifestBundleFiles(manifest: PluginManifest): string
     }
     for (const asset of script.publicAssets ?? []) {
       required.add(asset.replace(/^\/+/, ""));
+    }
+  }
+  for (const pack of manifest.languagePacks ?? []) {
+    if (pack.filePath) {
+      required.add(pack.filePath.replace(/^\/+/, ""));
     }
   }
   return Array.from(required);

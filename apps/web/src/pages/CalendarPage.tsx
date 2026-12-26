@@ -20,6 +20,8 @@ import {
   List,
   Tv,
 } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { MediaRemindersPanel } from "../components/notifications/MediaRemindersPanel.tsx";
@@ -56,23 +58,22 @@ function monthRange(year: number, monthIndex: number): { from: string; to: strin
   return { from: toIsoDate(first), to: toIsoDate(last) };
 }
 
-function formatDayHeading(iso: string): string {
+function formatDayHeading(iso: string, locale: string, todayLabel: string): string {
   const today = toIsoDate(new Date());
-  const tomorrow = toIsoDate(new Date(Date.now() + 86_400_000));
-  if (iso === today) return `Today · ${iso}`;
-  if (iso === tomorrow) return `Tomorrow · ${iso}`;
   const d = new Date(`${iso}T12:00:00`);
-  return d.toLocaleDateString("en-US", {
+  const formatted = d.toLocaleDateString(locale, {
     weekday: "short",
     month: "short",
     day: "numeric",
     year: "numeric",
   });
+  if (iso === today) return `${todayLabel} · ${formatted}`;
+  return formatted;
 }
 
 export function CalendarPage() {
   const { markSessionExpired } = useAuth();
-  const { t, locale } = useI18n();
+  const { t, locale, formatNumber, formatPlural, formatApiError } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const now = useMemo(() => new Date(), []);
 
@@ -116,6 +117,8 @@ export function CalendarPage() {
 
   const [items, setItems] = useState<CalendarReleaseItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [monthDirection, setMonthDirection] = useState<1 | -1>(1);
   const [error, setError] = useState<string | null>(null);
 
   const range = useMemo(() => monthRange(cursorYear, cursorMonth), [cursorYear, cursorMonth]);
@@ -134,12 +137,13 @@ export function CalendarPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load release calendar.");
+        setError(formatApiError(err, t("calendar.loadFailed")));
       } finally {
         setLoading(false);
+        setHasLoadedOnce(true);
       }
     },
-    [range, markSessionExpired],
+    [range, markSessionExpired, t, formatApiError],
   );
 
   useEffect(() => {
@@ -154,22 +158,25 @@ export function CalendarPage() {
   );
 
   const shiftMonth = (delta: number) => {
+    setMonthDirection(delta >= 0 ? 1 : -1);
     const d = new Date(cursorYear, cursorMonth + delta, 1);
     updateCalendarParams({ year: d.getFullYear(), month: d.getMonth() });
   };
 
   const resetToday = () => {
     const today = new Date();
+    const targetOrdinal = today.getFullYear() * 12 + today.getMonth();
+    const currentOrdinal = cursorYear * 12 + cursorMonth;
+    setMonthDirection(targetOrdinal >= currentOrdinal ? 1 : -1);
     updateCalendarParams({ year: today.getFullYear(), month: today.getMonth() });
   };
 
-  const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString(
-    locale === "it" ? "it-IT" : "en-US",
-    {
-      month: "long",
-      year: "numeric",
-    },
-  );
+  const monthKey = `${cursorYear}-${cursorMonth}`;
+
+  const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString(locale, {
+    month: "long",
+    year: "numeric",
+  });
 
   const groupedByDate = useMemo(() => {
     const map = new Map<string, CalendarReleaseItem[]>();
@@ -250,9 +257,21 @@ export function CalendarPage() {
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="min-w-[160px] text-center text-sm font-semibold capitalize text-ink">
-            {monthLabel}
-          </span>
+          <div className="relative min-w-[160px] overflow-hidden text-center">
+            <AnimatePresence mode="wait" initial={false} custom={monthDirection}>
+              <m.span
+                key={monthKey}
+                custom={monthDirection}
+                initial={{ opacity: 0, x: monthDirection * 14 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: monthDirection * -14 }}
+                transition={{ duration: 0.18, ease: [0.19, 1, 0.22, 1] }}
+                className="block text-sm font-semibold capitalize text-ink"
+              >
+                {monthLabel}
+              </m.span>
+            </AnimatePresence>
+          </div>
           <Button
             size="sm"
             variant="ghost"
@@ -265,7 +284,10 @@ export function CalendarPage() {
 
         <div className="flex items-center gap-2">
           <Badge variant="neutral">
-            {items.length} {items.length === 1 ? "release" : "releases"}
+            {formatPlural(items.length, {
+              one: t("calendar.releaseCountOne"),
+              other: t("calendar.releaseCountOther", { count: formatNumber(items.length) }),
+            })}
           </Badge>
           <Button size="sm" variant="secondary" onClick={resetToday}>
             {t("calendar.today")}
@@ -285,150 +307,178 @@ export function CalendarPage() {
         </div>
       )}
 
-      {loading ? (
+      {loading && !hasLoadedOnce ? (
         <div className="space-y-3">
           <Skeleton className="h-20 w-full rounded-xl" />
           <Skeleton className="h-20 w-full rounded-xl" />
           <Skeleton className="h-20 w-full rounded-xl" />
         </div>
-      ) : items.length === 0 && view === "agenda" ? (
-        <EmptyState
-          icon={<CalendarIcon className="h-5 w-5" />}
-          title={t("calendar.emptyTitle")}
-          description={t("calendar.emptyDesc")}
-          action={
-            <Link to="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
-              <Compass className="h-3.5 w-3.5" />
-              {t("home.exploreDiscover")}
-            </Link>
-          }
-        />
-      ) : view === "agenda" ? (
-        <div className="space-y-5">
-          {groupedByDate.map(([date, dayItems]) => (
-            <section key={date} className="space-y-2.5">
-              <h2 className="border-b border-ink/[0.08] pb-1.5 text-xs font-semibold tracking-wider text-ink uppercase tabular-nums">
-                {formatDayHeading(date)}
-              </h2>
-              <div className="space-y-2">
-                {dayItems.map((entry) => (
-                  <Link
-                    key={entry.id}
-                    to={mediaDetailPath(entry.mediaItemId, entry.mediaType)}
-                    className="block"
-                  >
-                    <Card className="transition-colors hover:border-ink/40">
-                      <CardContent className="flex items-center justify-between gap-4 pt-4">
-                        <div className="flex min-w-0 items-center gap-3.5">
-                          <div className="h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-canvas-subtle">
-                            {entry.posterUrl && (
-                              <img
-                                src={entry.posterUrl}
-                                alt={entry.title}
-                                loading="lazy"
-                                decoding="async"
-                                className="h-full w-full object-cover"
-                              />
-                            )}
-                          </div>
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="truncate text-sm font-semibold text-ink">
-                                {entry.title}
-                              </span>
-                              {entry.episodeLabel && (
-                                <Badge variant="accent">{entry.episodeLabel}</Badge>
-                              )}
-                            </div>
-                            {entry.episodeTitle && (
-                              <p className="truncate text-xs text-ink-secondary">
-                                {entry.episodeTitle}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-2">
-                          <Badge variant="neutral">
-                            {entry.mediaType === "tv_show" ? (
-                              <>
-                                <Tv className="h-3 w-3" />
-                                Episode
-                              </>
-                            ) : (
-                              <>
-                                <Film className="h-3 w-3" />
-                                Movie
-                              </>
-                            )}
-                          </Badge>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
       ) : (
-        /* Month Grid View */
-        <div className="overflow-x-auto">
-          <div className="min-w-[640px] space-y-1.5">
-            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
-              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
-                <div key={day} className="py-1">
-                  {day}
-                </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-7 gap-1.5">
-              {monthGridCells.map((cell, idx) => (
-                <div
-                  key={cell.iso ?? `blank-${idx}`}
-                  className={cn(
-                    "min-h-[100px] rounded-xl border p-2",
-                    cell.iso
-                      ? cell.iso === todayIso
-                        ? "border-ink/60 bg-ink/10"
-                        : "border-ink/[0.08] bg-canvas-subtle"
-                      : "border-transparent bg-transparent",
-                  )}
-                >
-                  {cell.day !== null && (
-                    <>
-                      <div
-                        className={cn(
-                          "mb-1.5 text-xs font-medium tabular-nums",
-                          cell.iso === todayIso ? "text-ink" : "text-ink-secondary",
-                        )}
-                      >
-                        {cell.day}
-                      </div>
-                      <div className="space-y-1">
-                        {cell.releases.slice(0, 3).map((rel) => (
+        <div className="overflow-x-clip">
+          <AnimatePresence mode="wait" initial={false} custom={monthDirection}>
+            <m.div
+              key={`${monthKey}-${view}`}
+              custom={monthDirection}
+              initial={{ opacity: 0, x: monthDirection * 28 }}
+              animate={{ opacity: loading ? 0.65 : 1, x: 0 }}
+              exit={{ opacity: 0, x: monthDirection * -28 }}
+              transition={{ duration: 0.22, ease: [0.19, 1, 0.22, 1] }}
+            >
+              {items.length === 0 && view === "agenda" ? (
+                <EmptyState
+                  icon={<CalendarIcon className="h-5 w-5" />}
+                  title={t("calendar.emptyTitle")}
+                  description={t("calendar.emptyDesc")}
+                  action={
+                    <Link
+                      to="/discover"
+                      className={buttonVariants({ variant: "secondary", size: "sm" })}
+                    >
+                      <Compass className="h-3.5 w-3.5" />
+                      {t("home.exploreDiscover")}
+                    </Link>
+                  }
+                />
+              ) : view === "agenda" ? (
+                <div className="space-y-5">
+                  {groupedByDate.map(([date, dayItems]) => (
+                    <section key={date} className="space-y-2.5">
+                      <h2 className="border-b border-ink/[0.08] pb-1.5 text-xs font-semibold tracking-wider text-ink uppercase tabular-nums">
+                        {formatDayHeading(date, locale, t("calendar.today"))}
+                      </h2>
+                      <div className="space-y-2">
+                        {dayItems.map((entry) => (
                           <Link
-                            key={rel.id}
-                            to={mediaDetailPath(rel.mediaItemId, rel.mediaType)}
-                            className="block truncate rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[11px] text-ink transition-colors hover:bg-ink/25"
-                            title={`${rel.title}${rel.episodeLabel ? ` ${rel.episodeLabel}` : ""}`}
+                            key={entry.id}
+                            to={mediaDetailPath(entry.mediaItemId, entry.mediaType)}
+                            className="block"
                           >
-                            {rel.episodeLabel ? `${rel.episodeLabel} ` : ""}
-                            {rel.title}
+                            <Card className="transition-colors hover:border-ink/40">
+                              <CardContent className="flex items-center justify-between gap-4 pt-4">
+                                <div className="flex min-w-0 items-center gap-3.5">
+                                  <div className="h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-canvas-subtle">
+                                    {entry.posterUrl && (
+                                      <img
+                                        src={entry.posterUrl}
+                                        alt={entry.title}
+                                        loading="lazy"
+                                        decoding="async"
+                                        className="h-full w-full object-cover"
+                                      />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="truncate text-sm font-semibold text-ink">
+                                        {entry.title}
+                                      </span>
+                                      {entry.episodeLabel && (
+                                        <Badge variant="accent">{entry.episodeLabel}</Badge>
+                                      )}
+                                    </div>
+                                    {entry.episodeTitle && (
+                                      <p className="truncate text-xs text-ink-secondary">
+                                        {entry.episodeTitle}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex shrink-0 items-center gap-2">
+                                  <Badge variant="neutral">
+                                    {entry.mediaType === "tv_show" ? (
+                                      <>
+                                        <Tv className="h-3 w-3" />
+                                        {t("calendar.episodeBadge")}
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Film className="h-3 w-3" />
+                                        {t("common.movie")}
+                                      </>
+                                    )}
+                                  </Badge>
+                                </div>
+                              </CardContent>
+                            </Card>
                           </Link>
                         ))}
-                        {cell.releases.length > 3 && (
-                          <div className="px-1 text-[10px] text-ink-secondary tabular-nums">
-                            +{cell.releases.length - 3} more
-                          </div>
-                        )}
                       </div>
-                    </>
-                  )}
+                    </section>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </div>
+              ) : (
+                /* Month Grid View */
+                <div className="overflow-x-auto">
+                  <div className="min-w-[640px] space-y-1.5">
+                    <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
+                      {[0, 1, 2, 3, 4, 5, 6].map((offset) => {
+                        // 2024-01-01 is a Monday
+                        const label = new Date(Date.UTC(2024, 0, 1 + offset)).toLocaleDateString(
+                          locale,
+                          {
+                            weekday: "short",
+                            timeZone: "UTC",
+                          },
+                        );
+                        return (
+                          <div key={offset} className="py-1">
+                            {label}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {monthGridCells.map((cell, idx) => (
+                        <div
+                          key={cell.iso ?? `blank-${idx}`}
+                          className={cn(
+                            "min-h-[100px] rounded-xl border p-2",
+                            cell.iso
+                              ? cell.iso === todayIso
+                                ? "border-ink/60 bg-ink/10"
+                                : "border-ink/[0.08] bg-canvas-subtle"
+                              : "border-transparent bg-transparent",
+                          )}
+                        >
+                          {cell.day !== null && (
+                            <>
+                              <div
+                                className={cn(
+                                  "mb-1.5 text-xs font-medium tabular-nums",
+                                  cell.iso === todayIso ? "text-ink" : "text-ink-secondary",
+                                )}
+                              >
+                                {cell.day}
+                              </div>
+                              <div className="space-y-1">
+                                {cell.releases.slice(0, 3).map((rel) => (
+                                  <Link
+                                    key={rel.id}
+                                    to={mediaDetailPath(rel.mediaItemId, rel.mediaType)}
+                                    className="block truncate rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[11px] text-ink transition-colors hover:bg-ink/25"
+                                    title={`${rel.title}${rel.episodeLabel ? ` ${rel.episodeLabel}` : ""}`}
+                                  >
+                                    {rel.episodeLabel ? `${rel.episodeLabel} ` : ""}
+                                    {rel.title}
+                                  </Link>
+                                ))}
+                                {cell.releases.length > 3 && (
+                                  <div className="px-1 text-[10px] text-ink-secondary tabular-nums">
+                                    {t("calendar.moreCount", { count: cell.releases.length - 3 })}
+                                  </div>
+                                )}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </m.div>
+          </AnimatePresence>
         </div>
       )}
 

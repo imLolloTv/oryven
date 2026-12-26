@@ -45,7 +45,7 @@ export const pluginUiActionSchema = z.discriminatedUnion("type", [
       .min(1)
       .max(2048)
       .refine(
-        (u) => u.startsWith("/") || u.startsWith("https://"),
+        (u) => (u.startsWith("/") && !u.startsWith("//")) || u.startsWith("https://"),
         "Link href must be an internal relative path or https:// URL",
       ),
     external: z.boolean().default(false),
@@ -59,6 +59,13 @@ const safeBindKeySchema = z
   .min(1)
   .max(96)
   .regex(/^(config|state)\.[A-Za-z0-9_.-]+$/, "Binding must start with 'config.' or 'state.'");
+
+const safePluginAssetPathSchema = z
+  .string()
+  .min(1)
+  .max(256)
+  .regex(/^[A-Za-z0-9._/-]+$/)
+  .refine((path) => !path.includes("..") && !path.startsWith("/"), "Asset path must be relative");
 
 export const pluginUiNodeSchema: z.ZodType<PluginUiNode> = z.lazy(() =>
   z.discriminatedUnion("type", [
@@ -131,6 +138,8 @@ export const pluginUiNodeSchema: z.ZodType<PluginUiNode> = z.lazy(() =>
       type: z.literal("button"),
       label: z.string().min(1).max(64),
       variant: z.enum(["primary", "secondary", "ghost", "danger"]).default("primary"),
+      /** Optional decorative icon bundled with the plugin (e.g. "ui/logo.svg"). */
+      iconPath: safePluginAssetPathSchema.optional(),
       action: pluginUiActionSchema,
     }),
     z.object({
@@ -277,6 +286,7 @@ export type PluginUiNode =
       type: "button";
       label: string;
       variant?: "primary" | "secondary" | "ghost" | "danger";
+      iconPath?: string;
       action: PluginUiAction;
     }
   | {

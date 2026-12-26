@@ -1,4 +1,4 @@
-import { isAdminRole } from "@oryven/shared";
+import { CURRENT_TERMS_VERSION, isAdminRole } from "@oryven/shared";
 import { buttonVariants, EmptyState, Skeleton, ToastProvider } from "@oryven/ui";
 import { Compass } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
@@ -14,7 +14,9 @@ import {
 import { SectionErrorBoundary } from "./components/common/SectionErrorBoundary.tsx";
 import { AppShell } from "./components/layout/AppShell.tsx";
 import { PluginClientScripts } from "./components/plugins/PluginClientScripts.tsx";
+import { SeasonalDecorationsOverlay } from "./components/seasonal/SeasonalDecorationsOverlay.tsx";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
+import { SeasonalProvider } from "./contexts/SeasonalContext.tsx";
 import { RouteDocumentTitle } from "./hooks/useDocumentTitle.ts";
 import { I18nProvider, useI18n } from "./i18n/I18nContext.tsx";
 import { RealtimeProvider } from "./realtime/RealtimeContext.tsx";
@@ -46,6 +48,9 @@ const LibraryPage = lazy(() =>
 const LoginPage = lazy(() =>
   import("./pages/LoginPage.tsx").then((m) => ({ default: m.LoginPage })),
 );
+const LegalPage = lazy(() =>
+  import("./pages/LegalPage.tsx").then((m) => ({ default: m.LegalPage })),
+);
 const MovieDetailPage = lazy(() =>
   import("./pages/MovieDetailPage.tsx").then((m) => ({ default: m.MovieDetailPage })),
 );
@@ -60,9 +65,6 @@ const PluginExtensionPage = lazy(() =>
 );
 const PluginsImportPage = lazy(() =>
   import("./pages/PluginsImportPage.tsx").then((m) => ({ default: m.PluginsImportPage })),
-);
-const ProfilePage = lazy(() =>
-  import("./pages/ProfilePage.tsx").then((m) => ({ default: m.ProfilePage })),
 );
 const PublicProfilePage = lazy(() =>
   import("./pages/PublicProfilePage.tsx").then((m) => ({ default: m.PublicProfilePage })),
@@ -120,6 +122,9 @@ function ProtectedShell({ children }: { children: ReactNode }) {
   if (!user.usernameConfirmed) {
     return <Navigate to="/onboarding" replace />;
   }
+  if (user.termsAcceptedVersion !== CURRENT_TERMS_VERSION) {
+    return <Navigate to="/onboarding" replace />;
+  }
 
   const handleLogout = () => {
     navigate("/login", { replace: true });
@@ -153,6 +158,14 @@ function AdminShell({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+function SelfProfileRedirect() {
+  const { user } = useAuth();
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return <Navigate to={`/u/${encodeURIComponent(user.username)}`} replace />;
+}
+
 function NotFoundView() {
   const { t } = useI18n();
   return (
@@ -170,17 +183,19 @@ function NotFoundView() {
 }
 
 function AppRoutes() {
+  const { t } = useI18n();
   return (
     <Suspense
       fallback={
         <div className="flex min-h-dvh items-center justify-center bg-canvas text-sm text-ink-secondary">
-          Loading Oryven…
+          {t("app.loading")}
         </div>
       }
     >
       <Routes>
         <Route path="/setup" element={<SetupPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/legal" element={<LegalPage />} />
         <Route path="/error" element={<StatusErrorPage />} />
         <Route path="/onboarding" element={<OnboardingPage />} />
 
@@ -300,7 +315,7 @@ function AppRoutes() {
           path="/profile"
           element={
             <ProtectedShell>
-              <ProfilePage />
+              <SelfProfileRedirect />
             </ProtectedShell>
           }
         />
@@ -387,23 +402,35 @@ function ScrollToTop() {
   return null;
 }
 
+function AppErrorBoundary({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <SectionErrorBoundary
+      title={t("errorBoundary.pageTitle")}
+      description={t("errorBoundary.pageDescription")}
+    >
+      {children}
+    </SectionErrorBoundary>
+  );
+}
+
 export function App() {
   return (
     <I18nProvider>
       <BrowserRouter>
-        <PluginClientScripts />
         <ScrollToTop />
         <RouteDocumentTitle />
         <ToastProvider>
           <AuthProvider>
-            <RealtimeProvider>
-              <SectionErrorBoundary
-                title="Unable to render page"
-                description="An unexpected error occurred. Try reloading or returning to Home."
-              >
-                <AppRoutes />
-              </SectionErrorBoundary>
-            </RealtimeProvider>
+            <PluginClientScripts />
+            <SeasonalProvider>
+              <SeasonalDecorationsOverlay />
+              <RealtimeProvider>
+                <AppErrorBoundary>
+                  <AppRoutes />
+                </AppErrorBoundary>
+              </RealtimeProvider>
+            </SeasonalProvider>
           </AuthProvider>
         </ToastProvider>
       </BrowserRouter>

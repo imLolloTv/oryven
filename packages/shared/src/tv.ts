@@ -27,6 +27,8 @@ export const tvSeasonSummarySchema = z.object({
   episodeCount: z.number().int().nonnegative(),
   synced: z.boolean(),
   watchedEpisodes: z.number().int().nonnegative(),
+  ignored: z.boolean().optional(),
+  ignoredEpisodes: z.number().int().nonnegative().optional(),
 });
 export type TvSeasonSummary = z.infer<typeof tvSeasonSummarySchema>;
 
@@ -43,6 +45,7 @@ export const tvEpisodeSchema = z.object({
   watchCount: z.number().int().nonnegative(),
   lastWatchedAt: z.string().nullable(),
   playbackProgress: playbackProgressSummarySchema.nullable().optional(),
+  ignored: z.boolean().optional(),
 });
 export type TvEpisode = z.infer<typeof tvEpisodeSchema>;
 
@@ -89,14 +92,33 @@ export type TvSeasonDetailResponse = z.infer<typeof tvSeasonDetailResponseSchema
 
 export const markSeasonWatchedInputSchema = z
   .object({
-    watchedAt: z
-      .string()
-      .datetime({ offset: true })
-      .nullable()
-      .optional()
-      .transform((value) => (value === undefined ? new Date().toISOString() : value)),
+    watchedAt: z.string().datetime({ offset: true }).nullable().optional(),
+    dateUnknown: z.boolean().optional(),
+    watchedTimeKnown: z.boolean().optional(),
     forceRewatch: z.boolean().default(false),
     notes: z.string().max(10_000).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .transform((input) => {
+    const isUnknown = input.dateUnknown === true || input.watchedAt === null;
+    return {
+      ...input,
+      dateUnknown: isUnknown,
+      watchedAt: isUnknown ? null : (input.watchedAt ?? new Date().toISOString()),
+      watchedTimeKnown: isUnknown ? false : (input.watchedTimeKnown ?? true),
+    };
+  });
 export type MarkSeasonWatchedInput = z.infer<typeof markSeasonWatchedInputSchema>;
+
+export const setTvIgnoreInputSchema = z.object({
+  ignored: z.boolean(),
+});
+export type SetTvIgnoreInput = z.infer<typeof setTvIgnoreInputSchema>;
+
+export const tvEpisodeIgnoreResponseSchema = z.object({
+  mediaItemId: z.string().uuid(),
+  episodeId: z.string().uuid(),
+  seasonNumber: z.number().int().nonnegative(),
+  ignored: z.boolean(),
+});
+export type TvEpisodeIgnoreResponse = z.infer<typeof tvEpisodeIgnoreResponseSchema>;

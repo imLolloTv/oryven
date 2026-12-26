@@ -20,6 +20,7 @@ export {
 } from "./components/context-menu.tsx";
 export {
   DatePicker,
+  type DatePickerLabels,
   type DatePickerProps,
   DateTimePicker,
   type DateTimePickerProps,

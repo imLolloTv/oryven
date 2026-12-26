@@ -126,6 +126,9 @@
     background-color: var(--oryven-bg);
     color: var(--oryven-text);
     scroll-behavior: smooth;
+    overflow-x: clip;
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -139,7 +142,7 @@
     background-color: var(--oryven-bg);
     color: var(--oryven-text);
     min-height: 100dvh;
-    overflow-x: hidden;
+    overflow-x: clip;
     caret-color: var(--oryven-accent-hover);
   }
 
@@ -373,11 +376,6 @@
   border-color: var(--oryven-border);
 }
 
-.media-card-cv {
-  content-visibility: auto;
-  contain-intrinsic-size: 180px 320px;
-}
-
 .shelf-scroll {
   scrollbar-width: none;
 }
@@ -391,6 +389,10 @@
 
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
+}
+
+.top-safe {
+  top: env(safe-area-inset-top, 0px);
 }
 
 .bottom-dock-offset {
@@ -432,4 +434,185 @@ html.low-power .stagger-grid > *:nth-child(n) {
 }
 html.low-power .skeleton-shimmer {
   animation: none;
+}
+
+/* Seasonal decorative accents & subtle ambient tints */
+@keyframes oryven-seasonal-twinkle {
+  0%,
+  100% {
+    opacity: 0.96;
+    filter: brightness(1.06);
+  }
+  50% {
+    opacity: 0.52;
+    filter: brightness(0.84);
+  }
+}
+
+@keyframes oryven-seasonal-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+.oryven-seasonal-bulb {
+  animation: oryven-seasonal-twinkle 3s ease-in-out infinite;
+}
+
+.oryven-seasonal-sway {
+  animation: oryven-seasonal-sway 4.8s ease-in-out infinite;
+}
+
+html[data-season="christmas"] body {
+  background-image: radial-gradient(
+    ellipse 70% 240px at 50% 0%,
+    rgba(251, 191, 36, 0.06),
+    rgba(52, 211, 153, 0.03) 45%,
+    transparent 75%
+  );
+}
+
+html[data-season="new_year"] body {
+  background-image: radial-gradient(
+    ellipse 75% 240px at 50% 0%,
+    rgba(251, 191, 36, 0.08),
+    rgba(244, 114, 182, 0.03) 45%,
+    transparent 75%
+  );
+}
+
+html[data-season="halloween"] body {
+  background-image: radial-gradient(
+    ellipse 75% 240px at 50% 0%,
+    rgba(249, 115, 22, 0.07),
+    rgba(139, 92, 246, 0.04) 50%,
+    transparent 75%
+  );
+}
+
+html[data-season="spring"] body {
+  background-image: radial-gradient(
+    ellipse 70% 220px at 85% 0%,
+    rgba(249, 168, 212, 0.07),
+    transparent 70%
+  );
+}
+
+html[data-season="valentines"] body {
+  background-image: radial-gradient(
+    ellipse 75% 240px at 50% 0%,
+    rgba(244, 63, 94, 0.08),
+    rgba(251, 113, 133, 0.03) 48%,
+    transparent 75%
+  );
+}
+
+html[data-season="summer"] body {
+  background-image: radial-gradient(
+    ellipse 70% 260px at 88% 0%,
+    rgba(251, 191, 36, 0.09),
+    rgba(245, 158, 11, 0.03) 50%,
+    transparent 75%
+  );
+}
+
+html[data-season="autumn"] body {
+  background-image: radial-gradient(
+    ellipse 75% 240px at 75% 0%,
+    rgba(234, 88, 12, 0.08),
+    rgba(217, 119, 6, 0.03) 48%,
+    transparent 75%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oryven-seasonal-bulb,
+  .oryven-seasonal-sway {
+    animation: none;
+  }
+}
+
+html.low-power .oryven-seasonal-bulb,
+html.low-power .oryven-seasonal-sway {
+  animation: none;
+}
+
+/* Public profile Owner / Admin metallic crest pill */
+@keyframes oryven-role-sheen {
+  0%,
+  72% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  78% {
+    opacity: 1;
+  }
+  96%,
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.role-pill {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.role-pill::after {
+  content: "";
+  position: absolute;
+  inset: -40% auto -40% -25%;
+  width: 42%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 250, 235, 0.34) 50%,
+    transparent 100%
+  );
+  animation: oryven-role-sheen 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.role-pill-owner {
+  background: linear-gradient(
+    135deg,
+    rgba(229, 160, 13, 0.24) 0%,
+    rgba(245, 199, 93, 0.13) 50%,
+    rgba(180, 112, 8, 0.24) 100%
+  );
+  border: 1px solid rgba(242, 182, 50, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.28),
+    0 0 18px -4px rgba(229, 160, 13, 0.42);
+}
+
+.role-pill-admin {
+  background: linear-gradient(
+    135deg,
+    rgba(123, 167, 217, 0.22) 0%,
+    rgba(169, 199, 234, 0.11) 50%,
+    rgba(76, 118, 176, 0.22) 100%
+  );
+  border: 1px solid rgba(169, 199, 234, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(220, 238, 255, 0.24),
+    0 0 16px -4px rgba(123, 167, 217, 0.38);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .role-pill::after {
+    animation: none;
+    display: none;
+  }
+}
+
+html.low-power .role-pill::after {
+  animation: none;
+  display: none;
 }

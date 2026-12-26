@@ -83,9 +83,12 @@ export function toUserProfileDto(user: AuthenticatedUser) {
     email: user.email,
     avatarUrl: user.avatarUrl,
     locale: user.locale ?? "en",
+    seasonalDecorationsEnabled: user.seasonalDecorationsEnabled ?? true,
     role: user.role,
     isActive: user.isActive,
     approvalStatus,
+    termsAcceptedVersion: user.termsAcceptedVersion ?? null,
+    termsAcceptedAt: user.termsAcceptedAt?.toISOString() ?? null,
     hasPassword: Boolean((user as { passwordHash?: string | null }).passwordHash),
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
@@ -93,11 +96,11 @@ export function toUserProfileDto(user: AuthenticatedUser) {
 }
 
 import type { Logger } from "@oryven/config";
-import { instanceEmailSettings, type OryvenDatabase } from "@oryven/database";
+import { instanceEmailSettings, instanceState, type OryvenDatabase } from "@oryven/database";
 import { eq } from "drizzle-orm";
 import {
   getInstanceDefaultLocale,
-  renderLocalizedEmail,
+  renderLocalizedEmailWithPacks,
   resolveEffectiveLocale,
   sendInstanceEmail,
 } from "../email/service.ts";
@@ -233,7 +236,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
   });
 
   app.openapi(providersRoute, async (c) => {
-    const [registrationMode, defaultLocale, emailRow] = await Promise.all([
+    const [registrationMode, defaultLocale, emailRow, instanceRow] = await Promise.all([
       deps.authService.getEffectiveRegistrationMode(),
       deps.db ? getInstanceDefaultLocale(deps.db) : Promise.resolve("en" as const),
       deps.db
@@ -244,6 +247,17 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
             })
             .from(instanceEmailSettings)
             .where(eq(instanceEmailSettings.id, 1))
+            .limit(1)
+            .then((rows) => rows[0] ?? null)
+            .catch(() => null)
+        : Promise.resolve(null),
+      deps.db
+        ? deps.db
+            .select({
+              seasonalDecorationsEnabled: instanceState.seasonalDecorationsEnabled,
+            })
+            .from(instanceState)
+            .where(eq(instanceState.id, 1))
             .limit(1)
             .then((rows) => rows[0] ?? null)
             .catch(() => null)
@@ -260,6 +274,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
         publicRegistrationEnabled: registrationMode === "open",
         registrationMode,
         defaultLocale,
+        seasonalDecorationsEnabled: instanceRow?.seasonalDecorationsEnabled ?? true,
         loginPath: "/api/v1/auth/login",
       },
       200,
@@ -379,7 +394,8 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
 
     if (!result.pendingApproval && result.user.email && deps.db && deps.logger) {
       const effectiveLocale = await resolveEffectiveLocale(deps.db, result.user.locale);
-      const rendered = renderLocalizedEmail(
+      const rendered = await renderLocalizedEmailWithPacks(
+        deps.db,
         { kind: "welcome", username: result.user.username, appUrl: deps.appUrl },
         effectiveLocale,
       );

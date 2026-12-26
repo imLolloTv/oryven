@@ -28,7 +28,7 @@ export function ReportDialog({
   targetLabel,
 }: ReportDialogProps) {
   const { notify } = useToast();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const [category, setCategory] = useState<ModerationCategory>("spam");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -52,7 +52,7 @@ export function ReportDialog({
       setCategory("spam");
       onClose();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("report.submitFailed"), "error");
+      notify(formatApiError(err, t("report.submitFailed")), "error");
     } finally {
       setSubmitting(false);
     }

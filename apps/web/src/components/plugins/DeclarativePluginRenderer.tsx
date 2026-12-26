@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useI18n } from "../../i18n/I18nContext.tsx";
 
 export interface DeclarativePluginRendererProps {
   pluginId: string;
@@ -65,6 +66,19 @@ function interpolateTemplate(
   });
 }
 
+function hasMissingConfigBinding(template: string, config: Record<string, unknown>): boolean {
+  const bindings = template.matchAll(/\{\{\s*(config\.[A-Za-z0-9_.-]+)\s*\}\}/g);
+  for (const match of bindings) {
+    const binding = match[1];
+    if (!binding) continue;
+    const value = getByPath({ config }, binding);
+    if (value === undefined || value === null || (typeof value === "string" && !value.trim())) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function resolveRoutePath(
   pluginId: string,
   rawPath: string,
@@ -91,6 +105,7 @@ export function DeclarativePluginRenderer({
   context = {},
 }: DeclarativePluginRendererProps) {
   const { notify } = useToast();
+  const { t, formatApiError } = useI18n();
   const [configState, setConfigState] = useState<Record<string, unknown>>({});
   const [localState, setLocalState] = useState<Record<string, unknown>>({});
   const [dataState, setDataState] = useState<Record<string, unknown>>({});
@@ -170,6 +185,14 @@ export function DeclarativePluginRenderer({
     }
 
     if (action.type === "link") {
+      if (loading) {
+        notify(t("plugins.linkConfigurationLoading"), "info");
+        return;
+      }
+      if (hasMissingConfigBinding(action.href, configState)) {
+        notify(t("plugins.linkConfigurationMissing"), "error");
+        return;
+      }
       const href = interpolateTemplate(action.href, scope);
       if (href.startsWith("https://")) {
         window.open(href, "_blank", "noopener,noreferrer");
@@ -188,11 +211,11 @@ export function DeclarativePluginRenderer({
         });
         const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
         if (!res.ok) {
-          throw new Error(body.error?.message ?? "Failed to save plugin configuration");
+          throw new Error(body.error?.message ?? t("plugins.configSaveFailed"));
         }
-        notify(action.successMessage ?? "Configuration saved", "success");
+        notify(action.successMessage ?? t("plugins.configSavedToast"), "success");
       } catch (err) {
-        notify(err instanceof Error ? err.message : "Failed to save configuration", "error");
+        notify(formatApiError(err, t("plugins.configSaveFailed")), "error");
       } finally {
         setBusyAction(null);
       }
@@ -225,12 +248,12 @@ export function DeclarativePluginRenderer({
         if (!res.ok) {
           throw new Error(body.error?.message ?? `Plugin action failed (HTTP ${res.status})`);
         }
-        notify(action.successMessage ?? body.message ?? "Done", "success");
+        notify(action.successMessage ?? body.message ?? t("plugins.actionDone"), "success");
         if (action.refreshData) {
           await loadData();
         }
       } catch (err) {
-        notify(err instanceof Error ? err.message : "Plugin action failed", "error");
+        notify(formatApiError(err, t("plugins.actionFailed")), "error");
       } finally {
         setBusyAction(null);
       }
@@ -434,7 +457,7 @@ export function DeclarativePluginRenderer({
                   ) : (
                     <Copy aria-hidden="true" className="h-3.5 w-3.5" />
                   )}
-                  {isCopied ? "Copied" : "Copy"}
+                  {isCopied ? t("common.copied") : t("common.copy")}
                 </Button>
               )}
             </div>
@@ -459,6 +482,14 @@ export function DeclarativePluginRenderer({
       case "button": {
         const label = interpolateTemplate(node.label, scope);
         const isBusy = busyAction === keyPath;
+        const icon = node.iconPath ? (
+          <img
+            src={`/api/v1/plugins/${encodeURIComponent(pluginId)}/assets/${node.iconPath}`}
+            alt=""
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 object-contain"
+          />
+        ) : null;
         if (
           node.action.type === "link" &&
           !node.action.external &&
@@ -467,6 +498,7 @@ export function DeclarativePluginRenderer({
           return (
             <Link key={keyPath} to={interpolateTemplate(node.action.href, scope)}>
               <Button type="button" size="sm" variant={node.variant ?? "primary"}>
+                {icon}
                 {label}
               </Button>
             </Link>
@@ -482,6 +514,7 @@ export function DeclarativePluginRenderer({
             onClick={() => void executeAction(node.action, keyPath)}
           >
             {isBusy && <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />}
+            {icon}
             {node.action.type === "link" && (
               <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
             )}
@@ -606,7 +639,7 @@ export function DeclarativePluginRenderer({
         if (items.length === 0) {
           return (
             <p key={keyPath} className="text-xs text-ink-muted">
-              {node.emptyText ?? "No items."}
+              {node.emptyText ?? t("plugins.emptyItemsFallback")}
             </p>
           );
         }
@@ -648,7 +681,7 @@ export function DeclarativePluginRenderer({
         if (items.length === 0) {
           return (
             <p key={keyPath} className="text-xs text-ink-muted">
-              {node.emptyText ?? "No rows."}
+              {node.emptyText ?? t("plugins.emptyRowsFallback")}
             </p>
           );
         }

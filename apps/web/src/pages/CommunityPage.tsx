@@ -56,7 +56,7 @@ type CommunityTab = "feed" | "members";
 
 export function CommunityPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatNumber, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [activeTab, setActiveTab] = useState<CommunityTab>("feed");
@@ -131,11 +131,11 @@ export function CommunityPage() {
         markSessionExpired();
         return;
       }
-      setError(err instanceof Error ? err.message : "Failed to load community data.");
+      setError(formatApiError(err, t("community.loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [activeTab, feedMode, feedScope, memberQuery, markSessionExpired]);
+  }, [activeTab, feedMode, feedScope, memberQuery, markSessionExpired, t, formatApiError]);
 
   useEffect(() => {
     void loadData();
@@ -168,9 +168,9 @@ export function CommunityPage() {
       setCommentDraft("");
       const res = await apiClient.listComments("review", item.targetId);
       setCommentsByTarget((prev) => ({ ...prev, [item.targetId]: res.items }));
-      notify("Comment posted.", "success");
+      notify(t("community.commentPostedToast"), "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to post comment.", "error");
+      notify(formatApiError(err, t("community.commentPostFailed")), "error");
     }
   };
 
@@ -189,12 +189,12 @@ export function CommunityPage() {
           className={buttonVariants({ variant: "secondary", size: "sm" })}
         >
           <Shield className="h-3.5 w-3.5" />
-          Privacy settings
+          {t("community.privacySettings")}
         </Link>
       </header>
 
       <Tabs
-        ariaLabel="Community sections"
+        ariaLabel={t("community.sectionsAria")}
         value={activeTab}
         onChange={setActiveTab}
         items={[
@@ -226,7 +226,7 @@ export function CommunityPage() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
             <Select
-              aria-label="Feed ordering"
+              aria-label={t("community.feedOrderingAria")}
               value={feedMode}
               onChange={(e) => setFeedMode(e.target.value as "chronological" | "ranked")}
               className="w-48"
@@ -315,7 +315,10 @@ export function CommunityPage() {
                           {item.rating !== null && (
                             <Badge variant="warning">
                               <Star className="h-3 w-3 fill-current" />
-                              {item.rating.toFixed(1)}
+                              {formatNumber(item.rating, {
+                                minimumFractionDigits: 1,
+                                maximumFractionDigits: 1,
+                              })}
                             </Badge>
                           )}
                         </div>
@@ -347,15 +350,17 @@ export function CommunityPage() {
                           <div className="flex flex-wrap items-center gap-1.5">
                             {item.mediaItem && (
                               <Badge variant="neutral">
-                                {item.mediaItem.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                                {item.mediaItem.mediaType === "tv_show"
+                                  ? t("common.tvShow")
+                                  : t("common.movie")}
                               </Badge>
                             )}
                             <span className="text-xs font-medium text-ink-secondary">
                               {isAutoActivity
                                 ? item.title.startsWith("Rewatched")
-                                  ? "Rewatched"
-                                  : "Watched"
-                                : "Reviewed"}
+                                  ? t("profile.rewatchedLabel")
+                                  : t("common.watched")
+                                : t("community.reviewedLabel")}
                             </span>
                           </div>
                           <div className="text-sm font-semibold text-ink">
@@ -382,7 +387,9 @@ export function CommunityPage() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              aria-label={`Like review (${item.reactionCount})`}
+                              aria-label={t("community.likeReviewAria", {
+                                count: item.reactionCount,
+                              })}
                               onClick={() =>
                                 void apiClient
                                   .toggleReaction({
@@ -391,7 +398,7 @@ export function CommunityPage() {
                                     reaction: "like",
                                   })
                                   .then(() => loadData())
-                                  .catch(() => notify("Failed to update reaction.", "error"))
+                                  .catch(() => notify(t("community.reactionFailed"), "error"))
                               }
                             >
                               <Heart aria-hidden="true" className="h-3.5 w-3.5" />
@@ -400,7 +407,9 @@ export function CommunityPage() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              aria-label={`Toggle comments (${item.commentCount})`}
+                              aria-label={t("community.toggleCommentsAria", {
+                                count: item.commentCount,
+                              })}
                               onClick={() => void handleToggleComments(item)}
                             >
                               <MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />
@@ -410,7 +419,7 @@ export function CommunityPage() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            aria-label="Report item"
+                            aria-label={t("community.reportItemAria")}
                             onClick={() =>
                               setReportTarget({
                                 targetType: "review",
@@ -449,7 +458,7 @@ export function CommunityPage() {
                             <Button
                               type="submit"
                               size="sm"
-                              aria-label="Post comment"
+                              aria-label={t("community.postCommentAria")}
                               disabled={!commentDraft.trim()}
                             >
                               <Send aria-hidden="true" className="h-3.5 w-3.5" />
@@ -485,10 +494,8 @@ export function CommunityPage() {
           {(requests.followRequests.length > 0 || requests.friendRequests.length > 0) && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Pending Requests</CardTitle>
-                <CardDescription>
-                  Approve incoming follower requests or accept friend invitations.
-                </CardDescription>
+                <CardTitle className="text-base">{t("community.pendingRequestsTitle")}</CardTitle>
+                <CardDescription>{t("community.pendingRequestsDesc")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 {requests.followRequests.map((req) => (
@@ -504,7 +511,9 @@ export function CommunityPage() {
                       />
                       <div>
                         <span className="font-medium text-ink">@{req.username}</span>{" "}
-                        <span className="text-ink-secondary">wants to follow you</span>
+                        <span className="text-ink-secondary">
+                          {t("community.wantsToFollowYou")}
+                        </span>
                       </div>
                     </div>
                     <Button
@@ -517,12 +526,15 @@ export function CommunityPage() {
                             credentials: "include",
                           },
                         ).then(() => {
-                          notify(`Approved follower @${req.username}.`, "success");
+                          notify(
+                            t("community.approvedFollowerToast", { username: req.username }),
+                            "success",
+                          );
                           return loadData();
                         })
                       }
                     >
-                      Approve
+                      {t("community.approveBtn")}
                     </Button>
                   </div>
                 ))}
@@ -539,7 +551,9 @@ export function CommunityPage() {
                       />
                       <div>
                         <span className="font-medium text-ink">@{req.username}</span>{" "}
-                        <span className="text-ink-secondary">sent a friend request</span>
+                        <span className="text-ink-secondary">
+                          {t("community.sentFriendRequest")}
+                        </span>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -550,12 +564,15 @@ export function CommunityPage() {
                             `/api/v1/community/friendships/${encodeURIComponent(req.id)}/accept`,
                             { method: "POST", credentials: "include" },
                           ).then(() => {
-                            notify(`You are now friends with @${req.username}.`, "success");
+                            notify(
+                              t("community.nowFriendsToast", { username: req.username }),
+                              "success",
+                            );
                             return loadData();
                           })
                         }
                       >
-                        Accept
+                        {t("community.acceptBtn")}
                       </Button>
                       <Button
                         size="sm"
@@ -570,7 +587,7 @@ export function CommunityPage() {
                           ).then(() => loadData())
                         }
                       >
-                        Decline
+                        {t("community.declineBtn")}
                       </Button>
                     </div>
                   </div>
@@ -585,8 +602,8 @@ export function CommunityPage() {
             <EmptyState
               compact
               icon={<Users className="h-5 w-5" />}
-              title="No matching members"
-              description="Only non-blocked members with visible profiles appear here."
+              title={t("community.noMatchingMembersTitle")}
+              description={t("community.noMatchingMembersDesc")}
             />
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
@@ -627,12 +644,14 @@ export function CommunityPage() {
                         {member.isFollowing ? (
                           <>
                             <UserCheck className="h-3.5 w-3.5" />
-                            Following
+                            {t("profile.followingBtn")}
                           </>
                         ) : (
                           <>
                             <UserPlus className="h-3.5 w-3.5" />
-                            {member.followPending ? "Requested" : "Follow"}
+                            {member.followPending
+                              ? t("profile.requestedBtn")
+                              : t("profile.followBtn")}
                           </>
                         )}
                       </Button>
@@ -644,7 +663,9 @@ export function CommunityPage() {
                             variant="ghost"
                             aria-haspopup="menu"
                             aria-expanded={open}
-                            aria-label={`More actions for ${member.username}`}
+                            aria-label={t("community.moreActionsForAria", {
+                              username: member.username,
+                            })}
                             onClick={toggle}
                           >
                             <MoreHorizontal className="h-4 w-4" />
@@ -654,9 +675,7 @@ export function CommunityPage() {
                         {(close) => (
                           <>
                             <div className="px-3 py-1.5 text-[11px] text-ink-secondary">
-                              {member.isMuted
-                                ? "Muted — posts hidden from your feed."
-                                : "Mute hides posts from your feed without blocking."}
+                              {member.isMuted ? t("community.mutedHint") : t("community.muteHint")}
                             </div>
                             <DropdownItem
                               icon={
@@ -675,8 +694,8 @@ export function CommunityPage() {
                                 ).then(() => {
                                   notify(
                                     member.isMuted
-                                      ? `Unmuted @${member.username}.`
-                                      : `Muted @${member.username}. Their posts are hidden from your feed.`,
+                                      ? t("community.unmutedToast", { username: member.username })
+                                      : t("community.mutedToast", { username: member.username }),
                                     "info",
                                   );
                                   return loadData();
@@ -684,8 +703,8 @@ export function CommunityPage() {
                               }}
                             >
                               {member.isMuted
-                                ? `Unmute @${member.username}`
-                                : `Mute @${member.username}`}
+                                ? t("community.unmuteUserAction", { username: member.username })
+                                : t("community.muteUserAction", { username: member.username })}
                             </DropdownItem>
                             <DropdownSeparator />
                             <DropdownItem
@@ -697,15 +716,15 @@ export function CommunityPage() {
                                   .blockUser(member.id)
                                   .then(() => {
                                     notify(
-                                      `Blocked @${member.username}. You can unblock them in Settings → Privacy.`,
+                                      t("community.blockedToast", { username: member.username }),
                                       "info",
                                     );
                                     return loadData();
                                   })
-                                  .catch(() => notify("Failed to block user.", "error"));
+                                  .catch(() => notify(t("community.blockFailed"), "error"));
                               }}
                             >
-                              Block @{member.username}
+                              {t("community.blockUserAction", { username: member.username })}
                             </DropdownItem>
                           </>
                         )}

@@ -23,16 +23,30 @@ export function MediaRemindersPanel() {
   const { t, locale } = useI18n();
   const [bucket, setBucket] = useState<ReminderBucket>("upcoming");
   const [reminders, setReminders] = useState<MediaReminderDto[]>([]);
+  const [hasUnscheduledLegacy, setHasUnscheduledLegacy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [scheduleInputs, setScheduleInputs] = useState<Record<string, string>>({});
 
   const loadReminders = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/reminders?bucket=${bucket}`, { credentials: "include" });
+      const [res, legacyRes] = await Promise.all([
+        fetch(`/api/v1/reminders?bucket=${bucket}`, { credentials: "include" }),
+        bucket === "needs_scheduling"
+          ? Promise.resolve(null)
+          : fetch("/api/v1/reminders?bucket=needs_scheduling", { credentials: "include" }),
+      ]);
       if (res.ok) {
         const data = (await res.json()) as { items?: MediaReminderDto[] };
-        setReminders(data.items ?? []);
+        const items = data.items ?? [];
+        setReminders(items);
+        if (bucket === "needs_scheduling") {
+          setHasUnscheduledLegacy(items.length > 0);
+        }
+      }
+      if (legacyRes?.ok) {
+        const legacyData = (await legacyRes.json()) as { items?: MediaReminderDto[] };
+        setHasUnscheduledLegacy((legacyData.items ?? []).length > 0);
       }
     } finally {
       setLoading(false);
@@ -106,7 +120,9 @@ export function MediaRemindersPanel() {
             {(
               [
                 { id: "upcoming", label: t("reminders.tabUpcoming") },
-                { id: "needs_scheduling", label: t("reminders.tabNeedsScheduling") },
+                ...(hasUnscheduledLegacy || bucket === "needs_scheduling"
+                  ? [{ id: "needs_scheduling" as const, label: t("reminders.tabNeedsScheduling") }]
+                  : []),
                 { id: "history", label: t("reminders.tabHistory") },
               ] as const
             ).map((tab) => (
@@ -157,6 +173,21 @@ export function MediaRemindersPanel() {
                     >
                       {rem.mediaItem.title}
                     </Link>
+                    {rem.scope === "episode" && rem.episode && (
+                      <Badge variant="neutral">
+                        S{String(rem.episode.seasonNumber).padStart(2, "0")}E
+                        {String(rem.episode.episodeNumber).padStart(2, "0")}
+                        {rem.episode.name ? ` · ${rem.episode.name}` : ""}
+                      </Badge>
+                    )}
+                    {rem.scope === "season" && rem.seasonNumber !== null && (
+                      <Badge variant="neutral">
+                        {t("reminders.scopeSeasonLabel", { season: rem.seasonNumber })}
+                      </Badge>
+                    )}
+                    {rem.scope === "media" && rem.mediaItem.mediaType === "tv_show" && (
+                      <Badge variant="neutral">{t("reminders.scopeWholeSeriesBadge")}</Badge>
+                    )}
                     <Badge
                       variant={
                         rem.status === "upcoming"
@@ -174,10 +205,25 @@ export function MediaRemindersPanel() {
                     </Badge>
                   </div>
                   {rem.note && <p className="text-ink-subtle">{rem.note}</p>}
+                  <p className="text-ink-muted tabular-nums">
+                    {t("reminders.triggerSummary", {
+                      offset:
+                        rem.offsetDays === -1
+                          ? t("reminders.offsetDayBefore")
+                          : rem.offsetDays === -3
+                            ? t("reminders.offsetThreeDaysBefore")
+                            : rem.offsetDays === -7
+                              ? t("reminders.offsetWeekBefore")
+                              : rem.offsetDays === 1
+                                ? t("reminders.offsetDayAfter")
+                                : t("reminders.offsetOnRelease"),
+                      time: rem.notifyTime ?? "09:00",
+                    })}
+                  </p>
                   {rem.remindAt && (
                     <p className="text-ink-muted tabular-nums">
                       {t("reminders.scheduledAt", {
-                        date: new Date(rem.remindAt).toLocaleString(),
+                        date: new Date(rem.remindAt).toLocaleString(locale),
                       })}
                     </p>
                   )}

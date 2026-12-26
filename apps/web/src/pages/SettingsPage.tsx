@@ -1,6 +1,7 @@
 import { OryvenApiError } from "@oryven/api-client";
 import { normalizeUsername, type SessionInfo } from "@oryven/shared";
 import {
+  Avatar,
   Badge,
   Button,
   Card,
@@ -29,6 +30,7 @@ import {
   Plus,
   Shield,
   Smartphone,
+  Sparkles,
   Tablet,
   Trash2,
   User,
@@ -38,9 +40,11 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom";
 import { NotificationChannelsPanel } from "../components/notifications/NotificationChannelsPanel.tsx";
 import { UsernameField } from "../components/profile/UsernameField.tsx";
+import { AvatarCropDialog } from "../components/settings/AvatarCropDialog.tsx";
 import { PrivacySettingsPanel } from "../components/settings/PrivacySettingsPanel.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
-import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
+import { useSeasonal } from "../contexts/SeasonalContext.tsx";
+import { type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 import { detectSessionDevice } from "../lib/device.ts";
 
@@ -76,8 +80,10 @@ function isArchivedRevokedKey(item: PersonalApiKeyItem): boolean {
 
 export function SettingsPage() {
   const { user, setUserProfile, markSessionExpired, logoutAll } = useAuth();
-  const { locale, setLocale, t } = useI18n();
+  const { instanceEnabled } = useSeasonal();
+  const { locale, availableLocales, setLocale, t, formatApiError, formatPlural } = useI18n();
   const { notify } = useToast();
+  const [savingSeasonal, setSavingSeasonal] = useState(false);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTabParam = searchParams.get("tab");
@@ -105,6 +111,9 @@ export function SettingsPage() {
   const [confirmingEmail, setConfirmingEmail] = useState(false);
   const emailConfirmRef = useRef(false);
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -117,6 +126,9 @@ export function SettingsPage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSaved, setPasswordSaved] = useState(false);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
 
   // Sessions state
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
@@ -186,13 +198,13 @@ export function SettingsPage() {
         }),
       });
       if (!res.ok) {
-        notify("Failed to create API key.", "error");
+        notify(t("settings.apiKeyCreateFailed"), "error");
         return;
       }
       const data = (await res.json()) as { token: string };
       setLatestCreatedToken(data.token);
       setNewKeyName("");
-      notify("Personal API key created. Copy it now — it won't be shown again.", "success");
+      notify(t("settings.apiKeyCreatedToast"), "success");
       await loadApiKeys();
     } finally {
       setCreatingKey(false);
@@ -228,8 +240,7 @@ export function SettingsPage() {
         notify(t("settings.emailConfirmedToast", { email: res.email }), "success");
       })
       .catch((err) => {
-        const message =
-          err instanceof OryvenApiError ? err.message : t("settings.emailConfirmFailed");
+        const message = formatApiError(err, t("settings.emailConfirmFailed"));
         setProfileError(message);
         notify(message, "error");
       })
@@ -237,7 +248,7 @@ export function SettingsPage() {
         setConfirmingEmail(false);
         setSearchParams({}, { replace: true });
       });
-  }, [searchParams, setSearchParams, user, setUserProfile, notify, t]);
+  }, [searchParams, setSearchParams, user, setUserProfile, notify, t, formatApiError]);
 
   useEffect(() => {
     setUsername(user?.username ?? "");
@@ -257,11 +268,11 @@ export function SettingsPage() {
         markSessionExpired();
         return;
       }
-      setSessionsError(err instanceof Error ? err.message : "Failed to load active sessions.");
+      setSessionsError(formatApiError(err, t("settings.sessionsLoadFailed")));
     } finally {
       setLoadingSessions(false);
     }
-  }, [markSessionExpired]);
+  }, [markSessionExpired, t, formatApiError]);
 
   useEffect(() => {
     void loadSessions();
@@ -270,6 +281,7 @@ export function SettingsPage() {
   const isEmailChanged =
     email.trim().toLowerCase() !== (user?.email ?? "").trim().toLowerCase() &&
     email.trim().length > 0;
+  const isUploadedAvatar = avatarUrl.startsWith("/api/v1/users/");
 
   const handleSaveProfile = async (event: FormEvent) => {
     event.preventDefault();
@@ -288,7 +300,7 @@ export function SettingsPage() {
         ...(isEmailChanged && emailCurrentPassword
           ? { currentPassword: emailCurrentPassword }
           : {}),
-        avatarUrl: avatarUrl.trim() ? avatarUrl.trim() : null,
+        ...(isUploadedAvatar ? {} : { avatarUrl: avatarUrl.trim() ? avatarUrl.trim() : null }),
       });
       setUserProfile(updated);
       setProfileSaved(true);
@@ -299,14 +311,14 @@ export function SettingsPage() {
         notify(t("settings.emailPendingToast", { email: updated.pendingEmail }), "info");
       } else {
         setPendingEmail(null);
-        notify("Profile saved.", "success");
+        notify(t("settings.profileSavedToast"), "success");
       }
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401 && !isEmailChanged) {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : "Unable to update profile.";
+      const message = formatApiError(err, t("settings.profileUpdateFailed"));
       setProfileError(message);
       notify(message, "error");
     } finally {
@@ -348,8 +360,7 @@ export function SettingsPage() {
         void loadSessions();
       }
     } catch (err) {
-      const message =
-        err instanceof OryvenApiError ? err.message : t("settings.passwordUpdateFailed");
+      const message = formatApiError(err, t("settings.passwordUpdateFailed"));
       setPasswordError(message);
       notify(message, "error");
     } finally {
@@ -368,13 +379,13 @@ export function SettingsPage() {
         return;
       }
       setSessions((prev) => prev.filter((item) => item.id !== sessionId));
-      notify("Session revoked.", "info");
+      notify(t("settings.sessionRevokedToast"), "info");
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      setSessionsError(err instanceof Error ? err.message : "Failed to revoke session.");
+      setSessionsError(formatApiError(err, t("settings.sessionRevokeFailed")));
     } finally {
       setRevokingId(null);
     }
@@ -385,8 +396,32 @@ export function SettingsPage() {
     try {
       await logoutAll();
     } catch (err) {
-      setSessionsError(err instanceof Error ? err.message : "Failed to revoke all sessions.");
+      setSessionsError(formatApiError(err, t("settings.sessionsRevokeAllFailed")));
       setLoggingOutAll(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeletingAccount(true);
+    setDeleteAccountError(null);
+    try {
+      const response = await fetch("/api/v1/users/me", {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setDeleteAccountError(body?.error?.message ?? t("settings.deleteAccountFailed"));
+        return;
+      }
+      window.location.assign("/login");
+    } catch {
+      setDeleteAccountError(t("settings.deleteAccountFailed"));
+    } finally {
+      setDeletingAccount(false);
+      setDeleteAccountOpen(false);
     }
   };
 
@@ -401,13 +436,13 @@ export function SettingsPage() {
       anchor.download = `oryven-export-${user?.username ?? "personal"}.json`;
       anchor.click();
       URL.revokeObjectURL(url);
-      notify("Personal data export downloaded.", "success");
+      notify(t("settings.exportDownloadedToast"), "success");
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to export personal data.", "error");
+      notify(formatApiError(err, t("settings.exportFailed")), "error");
     } finally {
       setExportingData(false);
     }
@@ -425,7 +460,7 @@ export function SettingsPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ dryRun: true, backup: parsed }),
       });
-      if (!res.ok) throw new Error("Invalid Oryven portable backup JSON file.");
+      if (!res.ok) throw new Error(t("settings.backupInvalidFile"));
       const summary = (await res.json()) as {
         libraryRestored: number;
         libraryUnmatched: number;
@@ -439,7 +474,7 @@ export function SettingsPage() {
       });
     } catch (err) {
       setRestorePreview(null);
-      notify(err instanceof Error ? err.message : "Failed to inspect backup file.", "error");
+      notify(formatApiError(err, t("settings.backupInspectFailed")), "error");
     } finally {
       setRestoringData(false);
     }
@@ -455,19 +490,23 @@ export function SettingsPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ dryRun: false, backup: restorePreview.rawBackup }),
       });
-      if (!res.ok) throw new Error("Failed to restore backup.");
+      if (!res.ok) throw new Error(t("settings.backupRestoreFailed"));
       const summary = (await res.json()) as {
         libraryRestored: number;
         collectionsRestored: number;
         goalsRestored: number;
       };
       notify(
-        `Backup restored: ${summary.libraryRestored} library items, ${summary.collectionsRestored} collections, ${summary.goalsRestored} goals.`,
+        t("settings.backupRestoredToast", {
+          library: summary.libraryRestored,
+          collections: summary.collectionsRestored,
+          goals: summary.goalsRestored,
+        }),
         "success",
       );
       setRestorePreview(null);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to restore backup.", "error");
+      notify(formatApiError(err, t("settings.backupRestoreFailed")), "error");
     } finally {
       setRestoringData(false);
     }
@@ -584,41 +623,185 @@ export function SettingsPage() {
               </CardHeader>
 
               <CardContent>
-                <form onSubmit={(e) => void handleSaveProfile(e)} className="space-y-5">
-                  <UsernameField
-                    id="settings-username"
-                    value={username}
-                    currentUsername={user?.username}
-                    onChange={(next) => {
-                      setUsername(next);
-                      setProfileSaved(false);
-                    }}
-                    onValidityChange={setUsernameValid}
-                    disabled={savingProfile}
-                  />
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="profile-display-name"
-                        className="block text-xs font-medium text-ink-subtle"
-                      >
-                        {t("settings.displayNameLabel")}
-                      </label>
-                      <Input
-                        id="profile-display-name"
-                        type="text"
-                        maxLength={128}
-                        value={displayName}
+                <form onSubmit={(e) => void handleSaveProfile(e)} className="space-y-6">
+                  {/* Profile Picture & Identity Summary */}
+                  <div className="space-y-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle p-4">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center gap-4">
+                        <Avatar
+                          src={avatarUrl || undefined}
+                          name={displayName || user?.username || "User"}
+                          size="xl"
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="text-sm font-semibold text-ink">
+                            {t("settings.avatarSectionTitle")}
+                          </div>
+                          <p className="text-xs text-ink-muted">
+                            {t("settings.avatarSectionHint")}
+                          </p>
+                        </div>
+                      </div>
+                      <input
+                        ref={avatarFileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        className="sr-only"
+                        disabled={uploadingAvatar}
                         onChange={(e) => {
-                          setDisplayName(e.target.value);
-                          setProfileSaved(false);
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          setPendingAvatarFile(file);
                         }}
-                        placeholder={t("onboarding.displayNamePlaceholder")}
                       />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={uploadingAvatar}
+                          onClick={() => avatarFileInputRef.current?.click()}
+                        >
+                          {uploadingAvatar ? t("common.saving") : t("settings.avatarUploadBtn")}
+                        </Button>
+                        {avatarUrl && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={uploadingAvatar}
+                            onClick={async () => {
+                              setUploadingAvatar(true);
+                              try {
+                                await fetch("/api/v1/users/me/avatar", {
+                                  method: "DELETE",
+                                  credentials: "include",
+                                });
+                                setAvatarUrl("");
+                                if (user) {
+                                  setUserProfile({ ...user, avatarUrl: null });
+                                }
+                                notify(t("settings.avatarRemovedToast"), "info");
+                              } finally {
+                                setUploadingAvatar(false);
+                              }
+                            }}
+                          >
+                            {t("common.remove")}
+                          </Button>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="space-y-1.5">
+                    {!isUploadedAvatar && (
+                      <div className="space-y-1.5 border-t border-ink/[0.08] pt-3">
+                        <label
+                          htmlFor="profile-avatar-url"
+                          className="block text-xs font-medium text-ink-subtle"
+                        >
+                          {t("settings.avatarUrlLabel")}
+                        </label>
+                        <Input
+                          id="profile-avatar-url"
+                          type="url"
+                          maxLength={2048}
+                          value={avatarUrl}
+                          onChange={(e) => {
+                            setAvatarUrl(e.target.value);
+                            setProfileSaved(false);
+                          }}
+                          placeholder="https://…"
+                        />
+                      </div>
+                    )}
+
+                    <AvatarCropDialog
+                      open={pendingAvatarFile !== null}
+                      file={pendingAvatarFile}
+                      uploading={uploadingAvatar}
+                      onClose={() => setPendingAvatarFile(null)}
+                      onConfirm={async (croppedBlob) => {
+                        setUploadingAvatar(true);
+                        try {
+                          const fd = new FormData();
+                          const ext = croppedBlob.type === "image/png" ? "png" : "webp";
+                          fd.append("file", croppedBlob, `avatar.${ext}`);
+                          const res = await fetch("/api/v1/users/me/avatar", {
+                            method: "POST",
+                            credentials: "include",
+                            body: fd,
+                          });
+                          if (!res.ok) {
+                            const errBody = (await res.json().catch(() => null)) as {
+                              error?: { message?: string };
+                            } | null;
+                            throw new Error(
+                              errBody?.error?.message ?? t("settings.avatarUploadFailed"),
+                            );
+                          }
+                          const data = (await res.json()) as { avatarUrl: string };
+                          setAvatarUrl(data.avatarUrl);
+                          if (user) {
+                            setUserProfile({ ...user, avatarUrl: data.avatarUrl });
+                          }
+                          setPendingAvatarFile(null);
+                          notify(t("settings.avatarUpdatedToast"), "success");
+                        } catch (err) {
+                          notify(formatApiError(err, t("settings.avatarUploadFailed")), "error");
+                        } finally {
+                          setUploadingAvatar(false);
+                        }
+                      }}
+                    />
+                  </div>
+
+                  {/* Public Identity Section */}
+                  <div className="space-y-4">
+                    <h3 className="text-xs font-semibold tracking-wider text-ink-muted uppercase">
+                      {t("settings.identitySectionTitle")}
+                    </h3>
+                    <div className="grid items-start gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="profile-display-name"
+                          className="block text-xs font-medium text-ink-subtle"
+                        >
+                          {t("settings.displayNameLabel")}
+                        </label>
+                        <Input
+                          id="profile-display-name"
+                          type="text"
+                          maxLength={128}
+                          value={displayName}
+                          onChange={(e) => {
+                            setDisplayName(e.target.value);
+                            setProfileSaved(false);
+                          }}
+                          placeholder={t("onboarding.displayNamePlaceholder")}
+                        />
+                      </div>
+
+                      <UsernameField
+                        id="settings-username"
+                        value={username}
+                        currentUsername={user?.username}
+                        onChange={(next) => {
+                          setUsername(next);
+                          setProfileSaved(false);
+                        }}
+                        onValidityChange={setUsernameValid}
+                        disabled={savingProfile}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Email & Recovery Section */}
+                  <div className="space-y-3 border-t border-ink/[0.08] pt-5">
+                    <h3 className="text-xs font-semibold tracking-wider text-ink-muted uppercase">
+                      {t("settings.contactSectionTitle")}
+                    </h3>
+                    <div className="max-w-lg space-y-1.5">
                       <label
                         htmlFor="profile-email"
                         className="block text-xs font-medium text-ink-subtle"
@@ -673,26 +856,6 @@ export function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="profile-avatar-url"
-                      className="block text-xs font-medium text-ink-subtle"
-                    >
-                      {t("settings.avatarUrlLabel")}
-                    </label>
-                    <Input
-                      id="profile-avatar-url"
-                      type="url"
-                      maxLength={2048}
-                      value={avatarUrl}
-                      onChange={(e) => {
-                        setAvatarUrl(e.target.value);
-                        setProfileSaved(false);
-                      }}
-                      placeholder="https://…"
-                    />
-                  </div>
-
                   {profileError && (
                     <div
                       role="alert"
@@ -703,16 +866,18 @@ export function SettingsPage() {
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink/[0.08] pt-4">
+                    <div>
+                      {profileSaved && (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
+                          <Check className="h-3.5 w-3.5" />
+                          {t("settings.saved")}
+                        </span>
+                      )}
+                    </div>
                     <Button type="submit" disabled={savingProfile || !usernameValid}>
                       {savingProfile ? t("common.saving") : t("settings.saveProfile")}
                     </Button>
-                    {profileSaved && (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-state-emerald">
-                        <Check className="h-3.5 w-3.5" />
-                        {t("settings.saved")}
-                      </span>
-                    )}
                   </div>
                 </form>
               </CardContent>
@@ -850,6 +1015,28 @@ export function SettingsPage() {
           )}
 
           {activeTab === "account" && (
+            <Card className="border-state-crimson/30">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-state-crimson-pale">
+                  <Trash2 className="h-4 w-4" />
+                  {t("settings.deleteAccountTitle")}
+                </CardTitle>
+                <CardDescription>{t("settings.deleteAccountDesc")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {deleteAccountError && (
+                  <p role="alert" className="text-sm text-state-crimson-pale">
+                    {deleteAccountError}
+                  </p>
+                )}
+                <Button type="button" variant="danger" onClick={() => setDeleteAccountOpen(true)}>
+                  {t("settings.deleteAccountBtn")}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "account" && (
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -861,7 +1048,7 @@ export function SettingsPage() {
               <CardContent>
                 <fieldset className="flex flex-wrap gap-2 border-0 p-0">
                   <legend className="sr-only">{t("settings.languageLabel")}</legend>
-                  {SUPPORTED_LOCALES.map((entry) => {
+                  {availableLocales.map((entry) => {
                     const selected = locale === entry.code;
                     return (
                       <Button
@@ -888,6 +1075,52 @@ export function SettingsPage() {
                     );
                   })}
                 </fieldset>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "account" && instanceEnabled && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-accent" />
+                  {t("settings.seasonalTitle")}
+                </CardTitle>
+                <CardDescription>{t("settings.seasonalDesc")}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <label
+                  htmlFor="settings-seasonal-decorations"
+                  className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-sm"
+                >
+                  <span className="font-medium text-ink">{t("settings.seasonalToggleLabel")}</span>
+                  <Checkbox
+                    id="settings-seasonal-decorations"
+                    checked={user?.seasonalDecorationsEnabled !== false}
+                    disabled={savingSeasonal}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setSavingSeasonal(true);
+                      void apiClient
+                        .updateMyProfile({ seasonalDecorationsEnabled: next })
+                        .then((updated) => {
+                          setUserProfile(updated);
+                          notify(
+                            next
+                              ? t("settings.seasonalEnabledToast")
+                              : t("settings.seasonalDisabledToast"),
+                            "success",
+                          );
+                        })
+                        .catch(() => {
+                          notify(t("settings.seasonalFailedToast"), "error");
+                        })
+                        .finally(() => {
+                          setSavingSeasonal(false);
+                        });
+                    }}
+                  />
+                </label>
               </CardContent>
             </Card>
           )}
@@ -1028,8 +1261,10 @@ export function SettingsPage() {
                             </div>
                             <div className="text-xs text-ink-secondary tabular-nums">
                               {item.ipAddress ? `IP ${item.ipAddress} · ` : ""}
-                              Last active {new Date(item.lastSeenAt).toLocaleString()} · Expires{" "}
-                              {new Date(item.expiresAt).toLocaleDateString()}
+                              {t("settings.sessionLastActiveExpires", {
+                                lastSeen: new Date(item.lastSeenAt).toLocaleString(locale),
+                                expires: new Date(item.expiresAt).toLocaleDateString(locale),
+                              })}
                             </div>
                             {item.userAgent && device.label !== item.userAgent && (
                               <div className="truncate text-[11px] text-ink-muted">
@@ -1169,17 +1404,19 @@ export function SettingsPage() {
                                     </div>
                                     <div className="text-[11px] text-ink-muted tabular-nums">
                                       {t("settings.apiKeyCreatedOn", {
-                                        date: new Date(item.createdAt).toLocaleDateString(),
+                                        date: new Date(item.createdAt).toLocaleDateString(locale),
                                       })}
                                       {" · "}
                                       {item.lastUsedAt
                                         ? t("settings.apiKeyLastUsed", {
-                                            date: new Date(item.lastUsedAt).toLocaleString(),
+                                            date: new Date(item.lastUsedAt).toLocaleString(locale),
                                           })
                                         : t("settings.apiKeyNeverUsed")}
                                       {item.revokedAt
                                         ? ` · ${t("settings.apiKeyRevokedOn", {
-                                            date: new Date(item.revokedAt).toLocaleDateString(),
+                                            date: new Date(item.revokedAt).toLocaleDateString(
+                                              locale,
+                                            ),
                                           })}`
                                         : ""}
                                     </div>
@@ -1212,8 +1449,13 @@ export function SettingsPage() {
                               >
                                 {showArchivedRevokedKeys
                                   ? t("settings.apiKeyHideOlderRevoked")
-                                  : t("settings.apiKeyShowOlderRevoked", {
-                                      count: archivedRevoked.length,
+                                  : formatPlural(archivedRevoked.length, {
+                                      one: t("settings.apiKeyShowOlderRevokedOne", {
+                                        count: archivedRevoked.length,
+                                      }),
+                                      other: t("settings.apiKeyShowOlderRevokedOther", {
+                                        count: archivedRevoked.length,
+                                      }),
                                     })}
                               </Button>
                             </div>
@@ -1261,6 +1503,7 @@ export function SettingsPage() {
         title={t("settings.revokeAllConfirmTitle")}
         description={t("settings.revokeAllConfirmDesc")}
         confirmLabel={t("settings.revokeAllSessions")}
+        cancelLabel={t("common.cancel")}
         busy={loggingOutAll}
       />
 
@@ -1280,6 +1523,17 @@ export function SettingsPage() {
         }
         description={t("settings.revokeKeyConfirmDesc")}
         confirmLabel={t("settings.revokeKeyConfirmBtn")}
+        cancelLabel={t("common.cancel")}
+      />
+      <ConfirmDialog
+        open={deleteAccountOpen}
+        onClose={() => setDeleteAccountOpen(false)}
+        onConfirm={handleDeleteAccount}
+        title={t("settings.deleteAccountConfirmTitle")}
+        description={t("settings.deleteAccountConfirmDesc")}
+        confirmLabel={t("settings.deleteAccountBtn")}
+        cancelLabel={t("common.cancel")}
+        busy={deletingAccount}
       />
     </div>
   );

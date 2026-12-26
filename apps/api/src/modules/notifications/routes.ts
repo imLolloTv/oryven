@@ -8,22 +8,29 @@ import {
   type NotificationChannelRow,
   notificationChannels,
   type OryvenDatabase,
+  tvEpisodes,
   userNotificationPreferences,
+  userNotifications,
   userPushSubscriptions,
+  users,
   withUserContext,
 } from "@oryven/database";
 import {
   createMediaReminderSchema,
   createNotificationChannelSchema,
   type NotificationProvider,
+  type ReminderScope,
   type ReminderStatus,
   updateMediaReminderSchema,
   updateNotificationChannelSchema,
 } from "@oryven/shared";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
+import { resolveRequestLocale } from "../movies/localization.ts";
+import { loadActiveLanguagePackDictionary } from "../plugins/language-packs.ts";
+import { renderLocalizedNotificationTitle } from "./inbox.ts";
 
 export interface NotificationsRoutesDeps {
   db: OryvenDatabase;
@@ -31,6 +38,12 @@ export interface NotificationsRoutesDeps {
 }
 
 const SECRET_KEY_RE = /secret|token|password|auth|webhook/i;
+
+function isPgUniqueViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const rec = err as { code?: unknown; cause?: { code?: unknown } };
+  return rec.code === "23505" || rec.cause?.code === "23505";
+}
 
 function maskChannelConfig(config: Record<string, unknown>): Record<string, string> {
   const preview: Record<string, string> = {};
@@ -62,17 +75,38 @@ function toChannelDto(row: NotificationChannelRow) {
 
 function toReminderDto(
   row: MediaReminderRow,
-  media: { id: string; title: string; mediaType: string; posterUrl: string | null },
+  media: {
+    id: string;
+    title: string;
+    mediaType: string;
+    posterUrl: string | null;
+    releaseDate?: string | null;
+  },
+  episode?: {
+    id: string;
+    seasonNumber: number;
+    episodeNumber: number;
+    name: string;
+    airDate: string | null;
+  } | null,
 ) {
   return {
     id: row.id,
     mediaItemId: row.mediaItemId,
+    scope: (row.scope === "season" || row.scope === "episode"
+      ? row.scope
+      : "media") as ReminderScope,
+    seasonNumber: row.seasonNumber ?? null,
+    tvEpisodeId: row.tvEpisodeId ?? null,
     channelId: row.channelId,
+    offsetDays: row.offsetDays ?? 0,
+    notifyTime: row.notifyTime ?? "09:00",
     remindAt: row.remindAt ? row.remindAt.toISOString() : null,
     status: row.status as ReminderStatus,
     note: row.note,
     sentAt: row.sentAt ? row.sentAt.toISOString() : null,
     mediaItem: media,
+    episode: episode?.id ? episode : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -89,6 +123,129 @@ export function registerNotificationsRoutes(
   app.use("/api/v1/notifications/*", deps.requireAuth);
   app.use("/api/v1/reminders", deps.requireAuth);
   app.use("/api/v1/reminders/*", deps.requireAuth);
+
+  // ── In-App Social & System Notifications Inbox (#210) ──────────────────────
+  app.get("/api/v1/notifications/inbox", async (c) => {
+    const auth = getAuthContext(c);
+    const requestLocale =
+      c.req.query("locale")?.trim() || auth.user.locale || resolveRequestLocale(c);
+    const packDictionary = await loadActiveLanguagePackDictionary(deps.db, requestLocale);
+    const page = Math.max(1, Number.parseInt(c.req.query("page") ?? "1", 10) || 1);
+    const pageSize = Math.min(
+      50,
+      Math.max(1, Number.parseInt(c.req.query("pageSize") ?? "25", 10) || 25),
+    );
+    const offset = (page - 1) * pageSize;
+
+    const result = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [rows, unreadRows] = await Promise.all([
+        tx
+          .select({
+            notification: userNotifications,
+            actor: {
+              id: users.id,
+              username: users.username,
+              displayName: users.displayName,
+              avatarUrl: users.avatarUrl,
+            },
+          })
+          .from(userNotifications)
+          .leftJoin(users, eq(userNotifications.actorId, users.id))
+          .where(eq(userNotifications.userId, auth.user.id))
+          .orderBy(desc(userNotifications.createdAt))
+          .limit(pageSize + 1)
+          .offset(offset),
+        tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(userNotifications)
+          .where(and(eq(userNotifications.userId, auth.user.id), isNull(userNotifications.readAt))),
+      ]);
+      const hasMore = rows.length > pageSize;
+      const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+      return {
+        items: pageRows.map((r) => {
+          const storedParams = r.notification.titleParams;
+          const effectiveParams: Record<string, string | number> | null =
+            storedParams !== null && storedParams !== undefined
+              ? {
+                  ...storedParams,
+                  ...(storedParams.actor === undefined && r.actor?.username
+                    ? { actor: `@${r.actor.username}` }
+                    : {}),
+                }
+              : r.actor?.username
+                ? { actor: `@${r.actor.username}` }
+                : null;
+          return {
+            id: r.notification.id,
+            type: r.notification.type,
+            targetType: r.notification.targetType,
+            targetId: r.notification.targetId,
+            title: renderLocalizedNotificationTitle(
+              r.notification.type,
+              effectiveParams,
+              r.notification.title,
+              requestLocale,
+              packDictionary,
+            ),
+            titleParams: effectiveParams ?? {},
+            body: r.notification.body,
+            linkPath: r.notification.linkPath,
+            readAt: r.notification.readAt ? r.notification.readAt.toISOString() : null,
+            createdAt: r.notification.createdAt.toISOString(),
+            actor: r.actor?.id ? r.actor : null,
+          };
+        }),
+        unreadCount: Number(unreadRows[0]?.count ?? 0),
+        page,
+        pageSize,
+        hasMore,
+      };
+    });
+
+    return c.json(result, 200);
+  });
+
+  app.get("/api/v1/notifications/unread-count", async (c) => {
+    const auth = getAuthContext(c);
+    const unreadCount = await withUserContext(deps.db, auth.user.id, async (tx) => {
+      const [row] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(userNotifications)
+        .where(and(eq(userNotifications.userId, auth.user.id), isNull(userNotifications.readAt)));
+      return Number(row?.count ?? 0);
+    });
+    return c.json({ unreadCount }, 200);
+  });
+
+  app.post("/api/v1/notifications/read-all", async (c) => {
+    const auth = getAuthContext(c);
+    await withUserContext(deps.db, auth.user.id, async (tx) => {
+      await tx
+        .update(userNotifications)
+        .set({ readAt: new Date() })
+        .where(and(eq(userNotifications.userId, auth.user.id), isNull(userNotifications.readAt)));
+    });
+    return c.json({ ok: true }, 200);
+  });
+
+  app.post("/api/v1/notifications/:notificationId/read", async (c) => {
+    const auth = getAuthContext(c);
+    const notificationId = c.req.param("notificationId");
+    const updated = await withUserContext(deps.db, auth.user.id, async (tx) =>
+      tx
+        .update(userNotifications)
+        .set({ readAt: new Date() })
+        .where(
+          and(eq(userNotifications.id, notificationId), eq(userNotifications.userId, auth.user.id)),
+        )
+        .returning({ id: userNotifications.id }),
+    );
+    if (updated.length === 0) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Notification not found" } }, 404);
+    }
+    return c.json({ ok: true }, 200);
+  });
 
   // ── Notification Channels ──────────────────────────────────────────────────
   app.get("/api/v1/notifications/channels", async (c) => {
@@ -350,10 +507,19 @@ export function registerNotificationsRoutes(
             title: mediaItems.title,
             mediaType: mediaItems.mediaType,
             posterUrl: mediaItems.posterUrl,
+            releaseDate: mediaItems.releaseDate,
+          },
+          episode: {
+            id: tvEpisodes.id,
+            seasonNumber: tvEpisodes.seasonNumber,
+            episodeNumber: tvEpisodes.episodeNumber,
+            name: tvEpisodes.name,
+            airDate: tvEpisodes.airDate,
           },
         })
         .from(mediaReminders)
         .innerJoin(mediaItems, eq(mediaReminders.mediaItemId, mediaItems.id))
+        .leftJoin(tvEpisodes, eq(mediaReminders.tvEpisodeId, tvEpisodes.id))
         .where(and(...filters))
         .orderBy(asc(mediaReminders.remindAt), desc(mediaReminders.createdAt));
 
@@ -366,7 +532,7 @@ export function registerNotificationsRoutes(
         return true;
       });
 
-      return filtered.map((entry) => toReminderDto(entry.reminder, entry.media));
+      return filtered.map((entry) => toReminderDto(entry.reminder, entry.media, entry.episode));
     });
 
     return c.json({ items }, 200);
@@ -390,40 +556,216 @@ export function registerNotificationsRoutes(
     }
 
     const remindAtDate = parsed.data.remindAt ? new Date(parsed.data.remindAt) : null;
-    const initialStatus: ReminderStatus = remindAtDate ? "upcoming" : "needs_scheduling";
+    const initialStatus: ReminderStatus = "upcoming";
+    const requestedScope: ReminderScope = parsed.data.scope ?? "media";
+    const offsetDays = parsed.data.offsetDays ?? 0;
+    const notifyTime = parsed.data.notifyTime ?? "09:00";
 
-    const created = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const [media] = await tx
-        .select({
-          id: mediaItems.id,
-          title: mediaItems.title,
-          mediaType: mediaItems.mediaType,
-          posterUrl: mediaItems.posterUrl,
-        })
-        .from(mediaItems)
-        .where(eq(mediaItems.id, parsed.data.mediaItemId))
-        .limit(1);
+    let outcome:
+      | { kind: "media_not_found" }
+      | { kind: "channel_not_found" }
+      | { kind: "invalid_scope"; message: string }
+      | { kind: "conflict" }
+      | { kind: "created" | "updated"; dto: ReturnType<typeof toReminderDto> };
 
-      if (!media) {
-        return null;
+    try {
+      outcome = await withUserContext(deps.db, auth.user.id, async (tx) => {
+        const [media] = await tx
+          .select({
+            id: mediaItems.id,
+            title: mediaItems.title,
+            mediaType: mediaItems.mediaType,
+            posterUrl: mediaItems.posterUrl,
+            releaseDate: mediaItems.releaseDate,
+          })
+          .from(mediaItems)
+          .where(eq(mediaItems.id, parsed.data.mediaItemId))
+          .limit(1);
+
+        if (!media) {
+          return { kind: "media_not_found" as const };
+        }
+
+        if (parsed.data.channelId) {
+          const [ownedChannel] = await tx
+            .select({ id: notificationChannels.id })
+            .from(notificationChannels)
+            .where(
+              and(
+                eq(notificationChannels.id, parsed.data.channelId),
+                eq(notificationChannels.userId, auth.user.id),
+              ),
+            )
+            .limit(1);
+          if (!ownedChannel) {
+            return { kind: "channel_not_found" as const };
+          }
+        }
+
+        if (requestedScope !== "media" && media.mediaType !== "tv_show") {
+          return {
+            kind: "invalid_scope" as const,
+            message: "Season and episode reminders are only supported for TV shows",
+          };
+        }
+
+        let resolvedSeasonNumber: number | null = null;
+        let resolvedEpisodeId: string | null = null;
+        let episodeMeta: {
+          id: string;
+          seasonNumber: number;
+          episodeNumber: number;
+          name: string;
+          airDate: string | null;
+        } | null = null;
+
+        if (requestedScope === "season") {
+          if (parsed.data.seasonNumber === undefined || parsed.data.seasonNumber === null) {
+            return {
+              kind: "invalid_scope" as const,
+              message: "seasonNumber is required for season reminders",
+            };
+          }
+          resolvedSeasonNumber = parsed.data.seasonNumber;
+        } else if (requestedScope === "episode") {
+          if (!parsed.data.tvEpisodeId) {
+            return {
+              kind: "invalid_scope" as const,
+              message: "tvEpisodeId is required for episode reminders",
+            };
+          }
+          const [ep] = await tx
+            .select({
+              id: tvEpisodes.id,
+              seasonNumber: tvEpisodes.seasonNumber,
+              episodeNumber: tvEpisodes.episodeNumber,
+              name: tvEpisodes.name,
+              airDate: tvEpisodes.airDate,
+            })
+            .from(tvEpisodes)
+            .where(
+              and(eq(tvEpisodes.id, parsed.data.tvEpisodeId), eq(tvEpisodes.mediaItemId, media.id)),
+            )
+            .limit(1);
+          if (!ep) {
+            return {
+              kind: "invalid_scope" as const,
+              message: "Episode not found for this TV show",
+            };
+          }
+          resolvedEpisodeId = ep.id;
+          resolvedSeasonNumber = ep.seasonNumber;
+          episodeMeta = ep;
+        }
+
+        const [existingActive] = await tx
+          .select({ id: mediaReminders.id })
+          .from(mediaReminders)
+          .where(
+            and(
+              eq(mediaReminders.userId, auth.user.id),
+              eq(mediaReminders.mediaItemId, parsed.data.mediaItemId),
+              inArray(mediaReminders.status, ["upcoming", "needs_scheduling"]),
+            ),
+          )
+          .limit(1);
+
+        const [row] = existingActive
+          ? await tx
+              .update(mediaReminders)
+              .set({
+                scope: requestedScope,
+                seasonNumber: resolvedSeasonNumber,
+                tvEpisodeId: resolvedEpisodeId,
+                channelId: parsed.data.channelId ?? null,
+                offsetDays,
+                notifyTime,
+                remindAt: remindAtDate,
+                status: initialStatus,
+                note: parsed.data.note ?? null,
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(mediaReminders.id, existingActive.id),
+                  eq(mediaReminders.userId, auth.user.id),
+                ),
+              )
+              .returning()
+          : await tx
+              .insert(mediaReminders)
+              .values({
+                userId: auth.user.id,
+                mediaItemId: parsed.data.mediaItemId,
+                scope: requestedScope,
+                seasonNumber: resolvedSeasonNumber,
+                tvEpisodeId: resolvedEpisodeId,
+                channelId: parsed.data.channelId ?? null,
+                offsetDays,
+                notifyTime,
+                remindAt: remindAtDate,
+                status: initialStatus,
+                note: parsed.data.note ?? null,
+              })
+              .returning();
+
+        return row
+          ? {
+              kind: existingActive ? ("updated" as const) : ("created" as const),
+              dto: toReminderDto(row, media, episodeMeta),
+            }
+          : { kind: "media_not_found" as const };
+      });
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        outcome = { kind: "conflict" };
+      } else {
+        throw err;
       }
+    }
 
-      const [row] = await tx
-        .insert(mediaReminders)
-        .values({
-          userId: auth.user.id,
-          mediaItemId: parsed.data.mediaItemId,
-          channelId: parsed.data.channelId ?? null,
-          remindAt: remindAtDate,
-          status: initialStatus,
-          note: parsed.data.note ?? null,
-        })
-        .returning();
+    if (outcome.kind === "invalid_scope") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: outcome.message,
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
 
-      return row ? toReminderDto(row, media) : null;
-    });
+    if (outcome.kind === "channel_not_found") {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            messageCode: "REMINDER_CHANNEL_NOT_FOUND",
+            message: "Notification channel not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
 
-    if (!created) {
+    if (outcome.kind === "conflict") {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT",
+            messageCode: "REMINDER_ALREADY_ACTIVE",
+            message: "An active reminder already exists for this title",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
+      );
+    }
+
+    if (outcome.kind === "media_not_found") {
       return c.json(
         {
           error: {
@@ -436,7 +778,7 @@ export function registerNotificationsRoutes(
       );
     }
 
-    return c.json(created, 201);
+    return c.json(outcome.dto, outcome.kind === "updated" ? 200 : 201);
   });
 
   app.patch("/api/v1/reminders/:reminderId", async (c) => {
@@ -469,52 +811,129 @@ export function registerNotificationsRoutes(
       );
     }
 
-    const updated = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const nextRemindAt =
-        parsed.data.remindAt === undefined
-          ? undefined
-          : parsed.data.remindAt
-            ? new Date(parsed.data.remindAt)
-            : null;
-      const inferredStatus =
-        parsed.data.status !== undefined
-          ? parsed.data.status
-          : nextRemindAt !== undefined
-            ? nextRemindAt
-              ? "upcoming"
-              : "needs_scheduling"
-            : undefined;
+    let patchOutcome:
+      | { kind: "ok"; dto: ReturnType<typeof toReminderDto> }
+      | { kind: "not_found" }
+      | { kind: "channel_not_found" }
+      | { kind: "conflict" };
 
-      const [row] = await tx
-        .update(mediaReminders)
-        .set({
-          ...(parsed.data.channelId !== undefined ? { channelId: parsed.data.channelId } : {}),
-          ...(nextRemindAt !== undefined ? { remindAt: nextRemindAt } : {}),
-          ...(inferredStatus !== undefined ? { status: inferredStatus } : {}),
-          ...(inferredStatus === "sent" ? { sentAt: new Date() } : {}),
-          ...(parsed.data.note !== undefined ? { note: parsed.data.note } : {}),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(mediaReminders.id, reminderId), eq(mediaReminders.userId, auth.user.id)))
-        .returning();
+    try {
+      patchOutcome = await withUserContext(deps.db, auth.user.id, async (tx) => {
+        if (parsed.data.channelId) {
+          const [ownedChannel] = await tx
+            .select({ id: notificationChannels.id })
+            .from(notificationChannels)
+            .where(
+              and(
+                eq(notificationChannels.id, parsed.data.channelId),
+                eq(notificationChannels.userId, auth.user.id),
+              ),
+            )
+            .limit(1);
+          if (!ownedChannel) {
+            return { kind: "channel_not_found" as const };
+          }
+        }
 
-      if (!row) return null;
+        const nextRemindAt =
+          parsed.data.remindAt === undefined
+            ? undefined
+            : parsed.data.remindAt
+              ? new Date(parsed.data.remindAt)
+              : null;
+        const inferredStatus =
+          parsed.data.status !== undefined
+            ? parsed.data.status
+            : nextRemindAt !== undefined
+              ? nextRemindAt
+                ? "upcoming"
+                : "needs_scheduling"
+              : undefined;
 
-      const [media] = await tx
-        .select({
-          id: mediaItems.id,
-          title: mediaItems.title,
-          mediaType: mediaItems.mediaType,
-          posterUrl: mediaItems.posterUrl,
-        })
-        .from(mediaItems)
-        .where(eq(mediaItems.id, row.mediaItemId))
-        .limit(1);
+        const [row] = await tx
+          .update(mediaReminders)
+          .set({
+            ...(parsed.data.channelId !== undefined ? { channelId: parsed.data.channelId } : {}),
+            ...(parsed.data.offsetDays !== undefined ? { offsetDays: parsed.data.offsetDays } : {}),
+            ...(parsed.data.notifyTime !== undefined ? { notifyTime: parsed.data.notifyTime } : {}),
+            ...(nextRemindAt !== undefined ? { remindAt: nextRemindAt } : {}),
+            ...(inferredStatus !== undefined ? { status: inferredStatus } : {}),
+            ...(inferredStatus === "sent" ? { sentAt: new Date() } : {}),
+            ...(parsed.data.note !== undefined ? { note: parsed.data.note } : {}),
+            updatedAt: new Date(),
+          })
+          .where(and(eq(mediaReminders.id, reminderId), eq(mediaReminders.userId, auth.user.id)))
+          .returning();
 
-      return media ? toReminderDto(row, media) : null;
-    });
+        if (!row) return { kind: "not_found" as const };
 
-    if (!updated) {
+        const [media] = await tx
+          .select({
+            id: mediaItems.id,
+            title: mediaItems.title,
+            mediaType: mediaItems.mediaType,
+            posterUrl: mediaItems.posterUrl,
+            releaseDate: mediaItems.releaseDate,
+          })
+          .from(mediaItems)
+          .where(eq(mediaItems.id, row.mediaItemId))
+          .limit(1);
+
+        const [episode] = row.tvEpisodeId
+          ? await tx
+              .select({
+                id: tvEpisodes.id,
+                seasonNumber: tvEpisodes.seasonNumber,
+                episodeNumber: tvEpisodes.episodeNumber,
+                name: tvEpisodes.name,
+                airDate: tvEpisodes.airDate,
+              })
+              .from(tvEpisodes)
+              .where(eq(tvEpisodes.id, row.tvEpisodeId))
+              .limit(1)
+          : [null];
+
+        return media
+          ? { kind: "ok" as const, dto: toReminderDto(row, media, episode) }
+          : { kind: "not_found" as const };
+      });
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        patchOutcome = { kind: "conflict" };
+      } else {
+        throw err;
+      }
+    }
+
+    if (patchOutcome.kind === "channel_not_found") {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            messageCode: "REMINDER_CHANNEL_NOT_FOUND",
+            message: "Notification channel not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    if (patchOutcome.kind === "conflict") {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT",
+            messageCode: "REMINDER_ALREADY_ACTIVE",
+            message: "An active reminder already exists for this title",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
+      );
+    }
+
+    if (patchOutcome.kind === "not_found") {
       return c.json(
         {
           error: {
@@ -527,7 +946,7 @@ export function registerNotificationsRoutes(
       );
     }
 
-    return c.json(updated, 200);
+    return c.json(patchOutcome.dto, 200);
   });
 
   app.delete("/api/v1/reminders/:reminderId", async (c) => {

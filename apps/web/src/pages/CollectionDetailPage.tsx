@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
   ConfirmDialog,
+  ContextMenu,
   Dialog,
   EmptyState,
   Input,
@@ -25,6 +26,8 @@ import {
   ArrowDown,
   ArrowUp,
   Compass,
+  Copy,
+  ExternalLink,
   Film,
   Lock,
   Pencil,
@@ -46,7 +49,7 @@ export function CollectionDetailPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<CollectionDetailResponse | null>(null);
@@ -57,6 +60,9 @@ export function CollectionDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editVisibility, setEditVisibility] = useState<"private" | "friends" | "community">(
+    "private",
+  );
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingCollection, setDeletingCollection] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -102,7 +108,7 @@ export function CollectionDetailPage() {
   const loadCollection = useCallback(
     async (silent = false) => {
       if (!collectionId) {
-        setError("Missing collection ID.");
+        setError(t("collections.missingIdError"));
         setLoading(false);
         return;
       }
@@ -115,17 +121,19 @@ export function CollectionDetailPage() {
         setDetail(response);
         setEditName(response.collection.name);
         setEditDescription(response.collection.description ?? "");
+        const vis = response.collection.visibility;
+        setEditVisibility(vis === "community" || vis === "friends" ? vis : "private");
       } catch (err) {
         if (err instanceof OryvenApiError && err.status === 401) {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : "Failed to load collection.");
+        setError(formatApiError(err, t("collections.loadCollectionFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [collectionId, markSessionExpired],
+    [collectionId, markSessionExpired, t, formatApiError],
   );
 
   useEffect(() => {
@@ -152,11 +160,11 @@ export function CollectionDetailPage() {
       );
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-        notify(json.error?.message ?? "Could not add collaborator.", "error");
+        notify(json.error?.message ?? t("collections.collaboratorAddFailed"), "error");
         return;
       }
       setCollabUsername("");
-      notify("Collaborator added.", "success");
+      notify(t("collections.collaboratorAddedToast"), "success");
       await loadCollaborators();
     } finally {
       setAddingCollab(false);
@@ -170,7 +178,7 @@ export function CollectionDetailPage() {
       { method: "DELETE", credentials: "include" },
     );
     if (res.ok) {
-      notify("Collaborator removed.", "info");
+      notify(t("collections.collaboratorRemovedToast"), "info");
       await loadCollaborators();
     }
   };
@@ -183,16 +191,17 @@ export function CollectionDetailPage() {
       await apiClient.updateCollection(collectionId, {
         name: editName.trim(),
         description: editDescription.trim() ? editDescription.trim() : null,
+        visibility: editVisibility,
       });
       setEditOpen(false);
-      notify("Collection updated.", "success");
+      notify(t("collections.updatedToast"), "success");
       await loadCollection();
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to update collection.", "error");
+      notify(formatApiError(err, t("collections.updateFailed")), "error");
     } finally {
       setSavingEdit(false);
     }
@@ -203,14 +212,14 @@ export function CollectionDetailPage() {
     setDeletingCollection(true);
     try {
       await apiClient.deleteCollection(collectionId);
-      notify("Collection deleted.", "info");
+      notify(t("collections.deletedToast"), "info");
       navigate("/collections", { replace: true });
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to delete collection.", "error");
+      notify(formatApiError(err, t("collections.deleteFailed")), "error");
     } finally {
       setDeletingCollection(false);
     }
@@ -237,7 +246,7 @@ export function CollectionDetailPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to reorder items.", "error");
+      notify(formatApiError(err, t("collections.reorderFailed")), "error");
     } finally {
       setReordering(false);
     }
@@ -248,14 +257,14 @@ export function CollectionDetailPage() {
     setRemovingItemId(itemId);
     try {
       await apiClient.removeCollectionItem(collectionId, itemId);
-      notify("Item removed from collection.", "info");
+      notify(t("collections.itemRemovedToast"), "info");
       await loadCollection();
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : "Failed to remove item.", "error");
+      notify(formatApiError(err, t("collections.itemRemoveFailed")), "error");
     } finally {
       setRemovingItemId(null);
     }
@@ -276,7 +285,7 @@ export function CollectionDetailPage() {
         <CardContent className="space-y-3 pt-5">
           <div className="flex items-center gap-2 text-sm text-state-crimson-pale">
             <AlertCircle className="h-4 w-4 text-state-crimson-soft" />
-            <span>{error ?? "Collection not found."}</span>
+            <span>{error ?? t("collections.notFound")}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" onClick={() => void loadCollection()}>
@@ -292,6 +301,26 @@ export function CollectionDetailPage() {
   }
 
   const { collection, items } = detail;
+  const isOwner = !collection.collaboratorRole || collection.collaboratorRole === "owner";
+  const canEdit = isOwner || collection.collaboratorRole === "editor";
+  const visibilityLabel =
+    collection.visibility === "community"
+      ? t("community.title")
+      : collection.visibility === "friends"
+        ? t("profile.friends")
+        : t("common.private");
+
+  const handleLeaveCollection = async () => {
+    if (!collectionId) return;
+    const res = await fetch(
+      `/api/v1/collections/${encodeURIComponent(collectionId)}/collaborators/self`,
+      { method: "DELETE", credentials: "include" },
+    );
+    if (res.ok) {
+      notify(t("collections.leftCollectionToast"), "info");
+      navigate("/collections", { replace: true });
+    }
+  };
 
   return (
     <div className="space-y-7">
@@ -318,31 +347,42 @@ export function CollectionDetailPage() {
               </h1>
               <Badge variant="neutral">
                 <Lock className="h-3 w-3" />
-                {t("common.private")}
+                {visibilityLabel}
               </Badge>
             </div>
             {collection.description && (
               <p className="max-w-2xl text-sm text-ink-secondary">{collection.description}</p>
             )}
             <p className="text-xs text-ink-muted tabular-nums">
-              {collection.itemCount} {collection.itemCount === 1 ? "title" : "titles"}
+              {collection.itemCount === 1
+                ? t("detail.titleCountOne", { count: collection.itemCount })
+                : t("detail.titleCountMany", { count: collection.itemCount })}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
-              <Pencil className="h-3.5 w-3.5" />
-              Edit details
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              disabled={deletingCollection}
-              onClick={() => setConfirmDeleteOpen(true)}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {deletingCollection ? "Deleting…" : "Delete"}
-            </Button>
+            {canEdit && (
+              <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
+                <Pencil className="h-3.5 w-3.5" />
+                {t("collections.editDetailsBtn")}
+              </Button>
+            )}
+            {isOwner && (
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={deletingCollection}
+                onClick={() => setConfirmDeleteOpen(true)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {deletingCollection ? t("common.deleting") : t("common.delete")}
+              </Button>
+            )}
+            {!isOwner && collaborators.length > 0 && (
+              <Button variant="secondary" size="sm" onClick={() => void handleLeaveCollection()}>
+                {t("collections.leaveCollectionBtn")}
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -365,82 +405,125 @@ export function CollectionDetailPage() {
             const detailPath = mediaDetailPath(item.mediaItem.id, item.mediaItem.mediaType);
             const year = formatReleaseYear(item.mediaItem.releaseDate);
             return (
-              <li
-                key={item.id}
-                className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-surface p-3.5 sm:flex-row sm:items-center sm:p-4"
-              >
-                <div className="flex items-center gap-3.5">
-                  <span className="w-7 shrink-0 text-center text-xs font-semibold text-ink-muted tabular-nums">
-                    #{index + 1}
-                  </span>
-                  <Link
-                    to={detailPath}
-                    className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
-                  >
-                    <MediaPoster
-                      src={item.mediaItem.posterUrl}
-                      alt={item.mediaItem.title}
-                      mediaType={normalizeDisplayMediaType(item.mediaItem.mediaType)}
-                      size="compact"
-                    />
-                  </Link>
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
+              <li key={item.id}>
+                <ContextMenu
+                  title={item.mediaItem.title}
+                  items={[
+                    {
+                      id: "open",
+                      label: t("common.openDetails"),
+                      icon: <ExternalLink className="h-3.5 w-3.5" />,
+                      onSelect: () => navigate(detailPath),
+                    },
+                    {
+                      id: "copy-link",
+                      label: t("common.copyLink"),
+                      icon: <Copy className="h-3.5 w-3.5" />,
+                      onSelect: () => {
+                        void navigator.clipboard?.writeText(
+                          `${window.location.origin}${detailPath}`,
+                        );
+                        notify(t("common.linkCopied"), "info");
+                      },
+                    },
+                    ...(canEdit
+                      ? [
+                          {
+                            id: "remove",
+                            label: t("common.remove"),
+                            icon: <Trash2 className="h-3.5 w-3.5" />,
+                            danger: true,
+                            onSelect: () => void handleRemoveItem(item.id),
+                          },
+                        ]
+                      : []),
+                  ]}
+                >
+                  <div className="flex flex-col justify-between gap-4 rounded-xl border border-ink/[0.08] bg-surface p-3.5 sm:flex-row sm:items-center sm:p-4">
+                    <div className="flex items-center gap-3.5">
+                      <span className="w-7 shrink-0 text-center text-xs font-semibold text-ink-muted tabular-nums">
+                        #{index + 1}
+                      </span>
                       <Link
                         to={detailPath}
-                        className="text-sm font-semibold text-ink hover:text-accent-hover sm:text-base"
+                        className="w-12 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
                       >
-                        {item.mediaItem.title}
+                        <MediaPoster
+                          src={item.mediaItem.posterUrl}
+                          alt={item.mediaItem.title}
+                          mediaType={normalizeDisplayMediaType(item.mediaItem.mediaType)}
+                          size="compact"
+                        />
                       </Link>
-                      <Badge variant={item.mediaItem.mediaType === "tv_show" ? "info" : "neutral"}>
-                        {item.mediaItem.mediaType === "tv_show" ? (
-                          <>
-                            <Tv className="h-3 w-3" />
-                            TV Series
-                          </>
-                        ) : (
-                          <>
-                            <Film className="h-3 w-3" />
-                            Movie
-                          </>
-                        )}
-                      </Badge>
-                      {year && <span className="text-xs text-ink-muted tabular-nums">{year}</span>}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            to={detailPath}
+                            className="text-sm font-semibold text-ink hover:text-accent-hover sm:text-base"
+                          >
+                            {item.mediaItem.title}
+                          </Link>
+                          <Badge
+                            variant={item.mediaItem.mediaType === "tv_show" ? "info" : "neutral"}
+                          >
+                            {item.mediaItem.mediaType === "tv_show" ? (
+                              <>
+                                <Tv className="h-3 w-3" />
+                                {t("detail.tvSeriesBadge")}
+                              </>
+                            ) : (
+                              <>
+                                <Film className="h-3 w-3" />
+                                {t("common.movie")}
+                              </>
+                            )}
+                          </Badge>
+                          {year && (
+                            <span className="text-xs text-ink-muted tabular-nums">{year}</span>
+                          )}
+                        </div>
+                        {item.notes && <p className="text-xs text-ink-secondary">{item.notes}</p>}
+                      </div>
                     </div>
-                    {item.notes && <p className="text-xs text-ink-secondary">{item.notes}</p>}
-                  </div>
-                </div>
 
-                <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={reordering || index === 0}
-                    aria-label={`Move ${item.mediaItem.title} up`}
-                    onClick={() => void handleMoveItem(index, -1)}
-                  >
-                    <ArrowUp className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={reordering || index === items.length - 1}
-                    aria-label={`Move ${item.mediaItem.title} down`}
-                    onClick={() => void handleMoveItem(index, 1)}
-                  >
-                    <ArrowDown className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    disabled={removingItemId === item.id}
-                    aria-label={`Remove ${item.mediaItem.title} from collection`}
-                    onClick={() => void handleRemoveItem(item.id)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Remove
-                  </Button>
-                </div>
+                    <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={reordering || index === 0}
+                        aria-label={t("collections.moveItemUpAria", {
+                          title: item.mediaItem.title,
+                        })}
+                        onClick={() => void handleMoveItem(index, -1)}
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={reordering || index === items.length - 1}
+                        aria-label={t("collections.moveItemDownAria", {
+                          title: item.mediaItem.title,
+                        })}
+                        onClick={() => void handleMoveItem(index, 1)}
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={removingItemId === item.id}
+                        aria-label={t("collections.removeItemAria", {
+                          title: item.mediaItem.title,
+                        })}
+                        onClick={() => void handleRemoveItem(item.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {t("common.remove")}
+                      </Button>
+                    </div>
+                  </div>
+                </ContextMenu>
               </li>
             );
           })}
@@ -451,11 +534,9 @@ export function CollectionDetailPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Users className="h-4 w-4 text-ink" />
-            Collaborators
+            {t("collections.collaborators")}
           </CardTitle>
-          <CardDescription>
-            Invite instance members as editors or viewers on this collection.
-          </CardDescription>
+          <CardDescription>{t("collections.collaboratorsDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <form
@@ -465,22 +546,22 @@ export function CollectionDetailPage() {
             <Input
               value={collabUsername}
               onChange={(e) => setCollabUsername(e.target.value)}
-              placeholder="@username"
-              aria-label="Collaborator username"
+              placeholder={`@${t("auth.usernamePlaceholder")}`}
+              aria-label={t("collections.collaboratorUsernameAria")}
               maxLength={64}
             />
             <Select
-              aria-label="Collaborator role"
+              aria-label={t("collections.collaboratorRoleAria")}
               value={collabRole}
               onChange={(e) => setCollabRole(e.target.value as "editor" | "viewer")}
               className="sm:w-36"
             >
-              <option value="editor">Editor</option>
-              <option value="viewer">Viewer</option>
+              <option value="editor">{t("collections.roleEditor")}</option>
+              <option value="viewer">{t("collections.roleViewer")}</option>
             </Select>
             <Button type="submit" disabled={addingCollab || !collabUsername.trim()}>
               <UserPlus className="h-4 w-4" />
-              {addingCollab ? "Adding…" : "Add"}
+              {addingCollab ? t("common.adding") : t("common.add")}
             </Button>
           </form>
 
@@ -503,7 +584,15 @@ export function CollectionDetailPage() {
                       </div>
                       <div className="truncate text-ink-secondary">@{collab.username}</div>
                     </div>
-                    <Badge variant="neutral">{collab.role}</Badge>
+                    <Badge variant="neutral">
+                      {collab.role === "editor"
+                        ? t("collections.roleEditor")
+                        : collab.role === "viewer"
+                          ? t("collections.roleViewer")
+                          : collab.role === "owner"
+                            ? t("collections.roleOwner")
+                            : collab.role}
+                    </Badge>
                   </div>
                   <Button
                     size="sm"
@@ -511,7 +600,7 @@ export function CollectionDetailPage() {
                     onClick={() => void handleRemoveCollaborator(collab.userId)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Remove
+                    {t("common.remove")}
                   </Button>
                 </li>
               ))}
@@ -551,6 +640,23 @@ export function CollectionDetailPage() {
               value={editDescription}
               onChange={(e) => setEditDescription(e.target.value)}
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="edit-coll-vis" className="block text-xs font-medium text-ink-subtle">
+              {t("reviewsSection.visibilityLabel")}
+            </label>
+            <Select
+              id="edit-coll-vis"
+              value={editVisibility}
+              onChange={(e) =>
+                setEditVisibility(e.target.value as "private" | "friends" | "community")
+              }
+            >
+              <option value="private">{t("common.private")}</option>
+              <option value="friends">{t("profile.friends")}</option>
+              <option value="community">{t("community.title")}</option>
+            </Select>
           </div>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">

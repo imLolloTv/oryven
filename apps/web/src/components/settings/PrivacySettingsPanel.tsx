@@ -1,6 +1,7 @@
 import { OryvenApiError } from "@oryven/api-client";
 import type { CommunitySafetyResponse, PrivacySettings, SectionVisibility } from "@oryven/shared";
 import {
+  Badge,
   Button,
   Card,
   CardContent,
@@ -57,7 +58,7 @@ const SECTION_FIELDS = [
 
 export function PrivacySettingsPanel() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -71,6 +72,49 @@ export function PrivacySettingsPanel() {
   const [appealActionId, setAppealActionId] = useState("");
   const [appealReason, setAppealReason] = useState("");
   const [submittingAppeal, setSubmittingAppeal] = useState(false);
+  const [myActions, setMyActions] = useState<
+    Array<{
+      id: string;
+      actionType: string;
+      targetType: string;
+      reason: string;
+      createdAt: string;
+      appeal: { id: string; status: string; resolutionNotes: string | null } | null;
+    }>
+  >([]);
+  const [myReports, setMyReports] = useState<
+    Array<{
+      id: string;
+      targetType: string;
+      reason: string;
+      status: string;
+      resolutionNotes: string | null;
+      createdAt: string;
+    }>
+  >([]);
+
+  const loadModerationSelfService = useCallback(async () => {
+    try {
+      const [actionsRes, reportsRes] = await Promise.all([
+        fetch("/api/v1/moderation/my-actions", { credentials: "include" }),
+        fetch("/api/v1/moderation/my-reports", { credentials: "include" }),
+      ]);
+      if (actionsRes.ok) {
+        const data = (await actionsRes.json()) as { items?: typeof myActions };
+        setMyActions(data.items ?? []);
+      }
+      if (reportsRes.ok) {
+        const data = (await reportsRes.json()) as { items?: typeof myReports };
+        setMyReports(data.items ?? []);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadModerationSelfService();
+  }, [loadModerationSelfService]);
 
   const loadPrivacy = useCallback(async () => {
     setLoading(true);
@@ -86,11 +130,11 @@ export function PrivacySettingsPanel() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("privacy.loadFailed"), "error");
+      notify(formatApiError(err, t("privacy.loadFailed")), "error");
     } finally {
       setLoading(false);
     }
-  }, [markSessionExpired, notify, t]);
+  }, [markSessionExpired, notify, t, formatApiError]);
 
   useEffect(() => {
     void loadPrivacy();
@@ -114,7 +158,7 @@ export function PrivacySettingsPanel() {
       setPrivacy(updated);
       notify(t("privacy.savedToast"), "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("privacy.saveFailed"), "error");
+      notify(formatApiError(err, t("privacy.saveFailed")), "error");
     } finally {
       setSaving(false);
     }
@@ -141,8 +185,9 @@ export function PrivacySettingsPanel() {
       setAppealActionId("");
       setAppealReason("");
       notify(t("privacy.appealSubmittedToast"), "success");
+      void loadModerationSelfService();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("privacy.appealFailed"), "error");
+      notify(formatApiError(err, t("privacy.appealFailed")), "error");
     } finally {
       setSubmittingAppeal(false);
     }
@@ -361,7 +406,104 @@ export function PrivacySettingsPanel() {
           </CardTitle>
           <CardDescription>{t("privacy.appealDesc")}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          {myActions.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                {t("privacy.moderationActionsHeading")}
+              </p>
+              {myActions.map((act) => (
+                <div
+                  key={act.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-elevated/50 px-3 py-2 text-xs"
+                >
+                  <div>
+                    <span className="font-medium text-ink">
+                      {act.actionType === "dismiss"
+                        ? t("admin.modActionDismiss")
+                        : act.actionType === "hide_content"
+                          ? t("admin.modActionHide")
+                          : act.actionType === "restore_content"
+                            ? t("admin.modActionRestore")
+                            : act.actionType === "warn_user"
+                              ? t("admin.modActionWarn")
+                              : act.actionType === "suspend_user"
+                                ? t("admin.modActionSuspend")
+                                : act.actionType === "unsuspend_user"
+                                  ? t("admin.modActionUnsuspend")
+                                  : act.actionType.replace("_", " ")}
+                    </span>
+                    <span className="text-ink-muted"> · {act.reason}</span>
+                  </div>
+                  {act.appeal ? (
+                    <Badge variant="neutral">
+                      {t("privacy.appealStatusBadge", {
+                        status:
+                          act.appeal.status === "open"
+                            ? t("admin.modAppealStatusOpen")
+                            : act.appeal.status === "upheld"
+                              ? t("admin.modAppealStatusUpheld")
+                              : act.appeal.status === "overturned"
+                                ? t("admin.modAppealStatusOverturned")
+                                : act.appeal.status,
+                      })}
+                    </Badge>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setAppealActionId(act.id)}
+                    >
+                      {t("privacy.appealThisActionBtn")}
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {myReports.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                {t("privacy.submittedReportsHeading")}
+              </p>
+              {myReports.map((rep) => (
+                <div
+                  key={rep.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-elevated/40 px-3 py-2 text-xs"
+                >
+                  <div>
+                    <span className="font-medium text-ink">
+                      {rep.targetType === "user"
+                        ? t("admin.modTargetUser")
+                        : rep.targetType === "review"
+                          ? t("admin.modTargetReview")
+                          : rep.targetType === "comment"
+                            ? t("admin.modTargetComment")
+                            : rep.targetType === "collection"
+                              ? t("admin.modTargetCollection")
+                              : rep.targetType}
+                    </span>
+                    <span className="text-ink-muted"> · {rep.reason}</span>
+                    {rep.resolutionNotes && (
+                      <span className="text-ink-secondary"> — {rep.resolutionNotes}</span>
+                    )}
+                  </div>
+                  <Badge variant="neutral">
+                    {rep.status === "open"
+                      ? t("admin.modStatusOpen")
+                      : rep.status === "resolved"
+                        ? t("admin.modStatusResolved")
+                        : rep.status === "dismissed"
+                          ? t("admin.modStatusDismissed")
+                          : rep.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+
           <form onSubmit={(e) => void handleSubmitAppeal(e)} className="space-y-3">
             <Input
               value={appealActionId}

@@ -10,6 +10,7 @@ export interface PluginUiExtensionItem {
   id: string;
   point:
     | "settings.page"
+    | "media.detail.actions"
     | "media.detail.section"
     | "dashboard.widget"
     | "media.context.action"

@@ -265,7 +265,7 @@ export function CompactPersonalControls({
   onSaveNotes,
   contextualSlot,
 }: CompactPersonalControlsProps) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const [notesOpen, setNotesOpen] = useState(false);
   const [draftNotes, setDraftNotes] = useState(notes);
   const [savingNotes, setSavingNotes] = useState(false);
@@ -306,7 +306,9 @@ export function CompactPersonalControls({
           />
           <span>{t("detail.yourRating")}</span>
           {rating !== null && (
-            <span className="font-semibold text-ink tabular-nums">{rating.toFixed(1)} / 10</span>
+            <span className="font-semibold text-ink tabular-nums">
+              {formatNumber(rating, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / 10
+            </span>
           )}
         </div>
 

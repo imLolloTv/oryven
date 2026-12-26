@@ -3,11 +3,13 @@ import type { ReadinessResponse, SystemInfoResponse } from "@oryven/shared";
 import {
   Badge,
   Button,
+  buttonVariants,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   Select,
   Tabs,
   useToast,
@@ -15,6 +17,7 @@ import {
 import {
   Activity,
   Database,
+  ExternalLink,
   Flag,
   Puzzle,
   RefreshCw,
@@ -34,8 +37,10 @@ import { AdminUpdatesSection } from "../components/admin/AdminUpdatesSection.tsx
 import { AdminUsersSection } from "../components/admin/AdminUsersSection.tsx";
 import { OidcSetupWizard } from "../components/admin/OidcSetupWizard.tsx";
 import { SectionErrorBoundary } from "../components/common/SectionErrorBoundary.tsx";
+import type { PreviewableSeason } from "../components/seasonal/season.ts";
 import { useAuth } from "../contexts/AuthContext.tsx";
-import { SUPPORTED_LOCALES, type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
+import { useSeasonal } from "../contexts/SeasonalContext.tsx";
+import { type SupportedLocale, useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
 
 type AdminSection = "system" | "users" | "plugins" | "moderation" | "logs";
@@ -58,8 +63,9 @@ function formatVersionTag(version: string): string {
 }
 
 export function AdminPage() {
-  const { user, authProviders, markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { user, authProviders, markSessionExpired, refreshAuth } = useAuth();
+  const { instanceEnabled, setInstanceEnabled, previewSeason, setPreviewSeason } = useSeasonal();
+  const { t, availableLocales, formatApiError } = useI18n();
   const { notify } = useToast();
   const { section } = useParams<{ section?: string }>();
   const [searchParams] = useSearchParams();
@@ -71,10 +77,9 @@ export function AdminPage() {
   const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
   const [systemLoading, setSystemLoading] = useState(false);
   const [systemError, setSystemError] = useState<string | null>(null);
-  const [telemetryEnabled, setTelemetryEnabled] = useState(true);
-  const [savingTelemetry, setSavingTelemetry] = useState(false);
   const [defaultLocale, setDefaultLocale] = useState<SupportedLocale>("en");
   const [savingDefaultLocale, setSavingDefaultLocale] = useState(false);
+  const [savingSeasonal, setSavingSeasonal] = useState(false);
 
   const handleSectionChange = (next: AdminSection) => {
     navigate(`/admin/${next}`);
@@ -84,62 +89,43 @@ export function AdminPage() {
     setSystemLoading(true);
     setSystemError(null);
     try {
-      const [sys, ready, telRes, localeRes] = await Promise.all([
+      const [sys, ready, localeRes, seasonalRes] = await Promise.all([
         apiClient.getSystemInfo(),
         apiClient.getReadiness().catch(() => null),
-        fetch("/api/v1/admin/telemetry", { credentials: "include" })
-          .then((r) => (r.ok ? (r.json() as Promise<{ telemetryEnabled: boolean }>) : null))
-          .catch(() => null),
         fetch("/api/v1/admin/locale", { credentials: "include" })
           .then((r) => (r.ok ? (r.json() as Promise<{ defaultLocale: SupportedLocale }>) : null))
+          .catch(() => null),
+        fetch("/api/v1/admin/seasonal-decorations", { credentials: "include" })
+          .then((r) => (r.ok ? (r.json() as Promise<{ enabled: boolean }>) : null))
           .catch(() => null),
       ]);
       setSystemInfo(sys);
       setReadiness(ready);
-      if (telRes) setTelemetryEnabled(telRes.telemetryEnabled);
-      if (localeRes?.defaultLocale === "en" || localeRes?.defaultLocale === "it") {
-        setDefaultLocale(localeRes.defaultLocale);
+      if (
+        typeof localeRes?.defaultLocale === "string" &&
+        /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(localeRes.defaultLocale.trim())
+      ) {
+        setDefaultLocale(localeRes.defaultLocale.trim().toLowerCase() as SupportedLocale);
+      }
+      if (typeof seasonalRes?.enabled === "boolean") {
+        setInstanceEnabled(seasonalRes.enabled);
       }
     } catch (err) {
       if (err instanceof OryvenApiError && err.status === 401) {
         markSessionExpired();
         return;
       }
-      setSystemError(err instanceof Error ? err.message : t("errors.SERVICE_UNAVAILABLE"));
+      setSystemError(formatApiError(err, t("errors.SERVICE_UNAVAILABLE")));
     } finally {
       setSystemLoading(false);
     }
-  }, [markSessionExpired, t]);
+  }, [markSessionExpired, setInstanceEnabled, t, formatApiError]);
 
   useEffect(() => {
     if (activeSection === "system") {
       void loadSystemDiagnostics();
     }
   }, [activeSection, loadSystemDiagnostics]);
-
-  const handleToggleTelemetry = async () => {
-    const next = !telemetryEnabled;
-    setSavingTelemetry(true);
-    try {
-      const res = await fetch("/api/v1/admin/telemetry", {
-        method: "PATCH",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ telemetryEnabled: next }),
-      });
-      if (!res.ok) {
-        notify(t("admin.systemTelemetryFailedToast"), "error");
-        return;
-      }
-      setTelemetryEnabled(next);
-      notify(
-        next ? t("admin.systemTelemetryEnabledToast") : t("admin.systemTelemetryDisabledToast"),
-        "info",
-      );
-    } finally {
-      setSavingTelemetry(false);
-    }
-  };
 
   const handleChangeDefaultLocale = async (next: SupportedLocale) => {
     setSavingDefaultLocale(true);
@@ -158,6 +144,32 @@ export function AdminPage() {
       notify(t("admin.defaultLocaleSavedToast"), "success");
     } finally {
       setSavingDefaultLocale(false);
+    }
+  };
+
+  const handleToggleSeasonalDecorations = async (next: boolean) => {
+    setSavingSeasonal(true);
+    try {
+      const res = await fetch("/api/v1/admin/seasonal-decorations", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: next }),
+      });
+      if (!res.ok) {
+        notify(t("admin.seasonalDecorationsFailedToast"), "error");
+        return;
+      }
+      setInstanceEnabled(next);
+      void refreshAuth({ silent: true });
+      notify(
+        next
+          ? t("admin.seasonalDecorationsEnabledToast")
+          : t("admin.seasonalDecorationsDisabledToast"),
+        "success",
+      );
+    } finally {
+      setSavingSeasonal(false);
     }
   };
 
@@ -346,54 +358,60 @@ export function AdminPage() {
                       }
                       className="w-32 shrink-0"
                     >
-                      {SUPPORTED_LOCALES.map((loc) => (
+                      {availableLocales.map((loc) => (
                         <option key={loc.code} value={loc.code}>
                           {loc.label}
                         </option>
                       ))}
                     </Select>
                   </div>
-                  <div className="space-y-2 rounded-lg bg-canvas-subtle px-3 py-2.5 sm:col-span-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="font-medium text-ink">
-                          {t("admin.systemTelemetryTitle")}
-                        </span>
-                        <p className="mt-0.5 text-[11px] text-ink-muted">
-                          {t("admin.systemTelemetryDesc")}
-                        </p>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant={telemetryEnabled ? "secondary" : "ghost"}
-                        disabled={savingTelemetry}
-                        onClick={() => void handleToggleTelemetry()}
-                      >
-                        {telemetryEnabled
-                          ? t("admin.systemTelemetryEnabledOptOut")
-                          : t("admin.systemDisabled")}
-                      </Button>
-                    </div>
-                    <div className="grid gap-2 border-t border-ink/[0.08] pt-2 text-[11px] sm:grid-cols-2">
-                      <div>
-                        <span className="font-medium text-ink-subtle">
-                          {t("admin.systemTelemetryMayInclude")}
-                        </span>{" "}
-                        <span className="text-ink-muted">
-                          {t("admin.systemTelemetryMayIncludeBody")}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="font-medium text-ink-subtle">
-                          {t("admin.systemTelemetryNever")}
-                        </span>{" "}
-                        <span className="text-ink-muted">
-                          {t("admin.systemTelemetryNeverBody")}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
                 </div>
+                <label
+                  htmlFor="admin-seasonal-decorations"
+                  className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-canvas-subtle px-3 py-2.5 text-xs text-ink-secondary"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-ink">
+                      {t("admin.seasonalDecorationsTitle")}
+                    </div>
+                    <p className="text-[11px] text-ink-muted">
+                      {t("admin.seasonalDecorationsDesc")}
+                    </p>
+                  </div>
+                  <Checkbox
+                    id="admin-seasonal-decorations"
+                    checked={instanceEnabled}
+                    disabled={savingSeasonal}
+                    onChange={(e) => void handleToggleSeasonalDecorations(e.target.checked)}
+                    aria-label={t("admin.seasonalDecorationsTitle")}
+                  />
+                </label>
+                {instanceEnabled && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-canvas-subtle px-3 py-2 text-xs text-ink-secondary">
+                    <div className="min-w-0">
+                      <div className="font-medium text-ink">{t("admin.seasonalPreviewTitle")}</div>
+                      <p className="text-[11px] text-ink-muted">{t("admin.seasonalPreviewDesc")}</p>
+                    </div>
+                    <Select
+                      aria-label={t("admin.seasonalPreviewTitle")}
+                      value={previewSeason ?? "auto"}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPreviewSeason(val === "auto" ? null : (val as PreviewableSeason));
+                      }}
+                      className="w-44 shrink-0"
+                    >
+                      <option value="auto">{t("admin.seasonalPreviewAuto")}</option>
+                      <option value="christmas">{t("admin.seasonalPreviewChristmas")}</option>
+                      <option value="new_year">{t("admin.seasonalPreviewNewYear")}</option>
+                      <option value="valentines">{t("admin.seasonalPreviewValentines")}</option>
+                      <option value="spring">{t("admin.seasonalPreviewSpring")}</option>
+                      <option value="summer">{t("admin.seasonalPreviewSummer")}</option>
+                      <option value="autumn">{t("admin.seasonalPreviewAutumn")}</option>
+                      <option value="halloween">{t("admin.seasonalPreviewHalloween")}</option>
+                    </Select>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}
@@ -418,6 +436,44 @@ export function AdminPage() {
       {activeSection === "moderation" && <AdminModerationSection />}
 
       {activeSection === "logs" && <AdminLogsSection />}
+
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+            <span className="text-sm font-semibold text-ink">Oryven</span>
+            {systemInfo?.version && (
+              <Badge variant="neutral">
+                {/^\d/.test(systemInfo.version) ? `v${systemInfo.version}` : systemInfo.version}
+              </Badge>
+            )}
+            <span aria-hidden="true">·</span>
+            <span>
+              {t("admin.footerCreatedBy")}{" "}
+              <a
+                href="https://nloreee.it"
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-ink-secondary transition-colors hover:text-accent"
+              >
+                @nloreee
+              </a>
+            </span>
+          </div>
+          <a
+            href="https://github.com/nloreee/oryven"
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({
+              variant: "secondary",
+              size: "sm",
+              className: "gap-1.5",
+            })}
+          >
+            <span>{t("admin.footerGithubRepo")}</span>
+            <ExternalLink className="h-3.5 w-3.5 opacity-80" />
+          </a>
+        </CardContent>
+      </Card>
     </div>
   );
 }

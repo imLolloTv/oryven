@@ -2,6 +2,7 @@ import type {
   StatisticsComparison,
   StatisticsRange,
   StatisticsTimeOfDayBucket,
+  StatisticsUnknownDateBucket,
 } from "@oryven/shared";
 
 const DAY_MS = 86_400_000;
@@ -71,8 +72,57 @@ export interface AnalyticsActivityEvent {
   isEpisode: boolean;
 }
 
+export function resolveSafeTimeZone(raw?: string | null): string {
+  const candidate = raw?.trim();
+  if (!candidate) return "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: candidate });
+    return candidate;
+  } catch {
+    return "UTC";
+  }
+}
+
+export function formatDateKeyInTimeZone(date: Date, timeZone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === "year")?.value;
+    const m = parts.find((p) => p.type === "month")?.value;
+    const d = parts.find((p) => p.type === "day")?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fall back to UTC
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+export function formatMonthKeyInTimeZone(date: Date, timeZone: string): string {
+  return formatDateKeyInTimeZone(date, timeZone).slice(0, 7);
+}
+
+export function getHourInTimeZone(date: Date, timeZone: string): number {
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      hour: "2-digit",
+      hour12: false,
+    }).formatToParts(date);
+    const h = Number.parseInt(parts.find((p) => p.type === "hour")?.value ?? "", 10);
+    if (Number.isFinite(h)) return h === 24 ? 0 : h;
+  } catch {
+    // Fall back to UTC
+  }
+  return date.getUTCHours();
+}
+
 export function computeTimeOfDayDistribution(
   events: readonly AnalyticsActivityEvent[],
+  timeZone = "UTC",
 ): StatisticsTimeOfDayBucket[] {
   const buckets: StatisticsTimeOfDayBucket[] = [
     { bucket: "night", label: "Night", hourRange: "00:00–05:59", watches: 0, minutes: 0 },
@@ -83,7 +133,7 @@ export function computeTimeOfDayDistribution(
 
   for (const ev of events) {
     if (!ev.watchedAt) continue;
-    const hour = ev.watchedAt.getUTCHours();
+    const hour = getHourInTimeZone(ev.watchedAt, timeZone);
     const idx = hour < 6 ? 0 : hour < 12 ? 1 : hour < 18 ? 2 : 3;
     const bucket = buckets[idx];
     if (bucket) {
@@ -140,6 +190,48 @@ export function computePeriodComparison(params: {
     rewatches: prevRewatches,
     deltaWatchesPct: computeDeltaPct(currentWatches, prevWatches),
     deltaMinutesPct: computeDeltaPct(currentMinutes, prevMinutes),
+  };
+}
+
+export function partitionActivitiesByWindow<T extends { watchedAt: Date | null }>(
+  activities: readonly T[],
+  window: Pick<StatisticsWindow, "from" | "to">,
+): { scoped: T[]; unknownDate: T[] } {
+  const unknownDate = activities.filter((row) => row.watchedAt === null);
+  const { from, to } = window;
+  const scoped =
+    from && to
+      ? activities.filter(
+          (row) => row.watchedAt !== null && row.watchedAt >= from && row.watchedAt <= to,
+        )
+      : [...activities];
+  return { scoped, unknownDate };
+}
+
+export function computeUnknownDateBucket(
+  unknownEvents: readonly Pick<AnalyticsActivityEvent, "isEpisode" | "isRewatch" | "minutes">[],
+): StatisticsUnknownDateBucket {
+  let movieWatches = 0;
+  let episodeWatches = 0;
+  let rewatches = 0;
+  let minutes = 0;
+
+  for (const ev of unknownEvents) {
+    minutes += ev.minutes;
+    if (ev.isRewatch) rewatches += 1;
+    if (ev.isEpisode) {
+      episodeWatches += 1;
+    } else {
+      movieWatches += 1;
+    }
+  }
+
+  return {
+    watches: unknownEvents.length,
+    movieWatches,
+    episodeWatches,
+    rewatches,
+    minutes,
   };
 }
 

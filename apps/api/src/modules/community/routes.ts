@@ -45,7 +45,9 @@ import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
+import { createUserNotification } from "../notifications/inbox.ts";
 import {
+  batchRelationAndPrivacy,
   canViewSection,
   getBlockedUserIds,
   getMutedUserIds,
@@ -330,14 +332,23 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     tags: ["Community"],
     summary: "Search non-blocked instance members whose profile is visible to the caller",
     request: {
-      query: z.object({ q: z.string().trim().max(100).optional() }),
+      query: z.object({
+        q: z.string().trim().max(100).optional(),
+        page: z.coerce.number().int().min(1).default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(50),
+      }),
     },
     responses: {
       200: {
         description: "Visible community members",
         content: {
           "application/json": {
-            schema: z.object({ items: z.array(communityMemberSummarySchema) }),
+            schema: z.object({
+              items: z.array(communityMemberSummarySchema),
+              page: z.number().int().min(1).optional(),
+              pageSize: z.number().int().min(1).optional(),
+              hasMore: z.boolean().optional(),
+            }),
           },
         },
       },
@@ -346,8 +357,9 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
 
   app.openapi(listMembersRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { q } = c.req.valid("query");
+    const { q, page, pageSize } = c.req.valid("query");
     const blocked = await getBlockedUserIds(deps.db, auth.user.id);
+    const offset = (page - 1) * pageSize;
 
     const rows = await deps.db
       .select({
@@ -364,29 +376,41 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         ),
       )
       .orderBy(asc(users.username))
-      .limit(50);
+      .limit(pageSize + 1)
+      .offset(offset);
+
+    const hasMore = rows.length > pageSize;
+    const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+    const nonBlockedRows = pageRows.filter((row) => !blocked.has(row.user.id));
+    const batchCtx = await batchRelationAndPrivacy(
+      deps.db,
+      auth.user.id,
+      nonBlockedRows.map((r) => r.user.id),
+    );
 
     const items = [];
-    for (const row of rows) {
-      if (blocked.has(row.user.id)) continue;
-      const relation = await getRelationContext(deps.db, auth.user.id, row.user.id);
+    for (const row of nonBlockedRows) {
+      const relation = batchCtx.getRelation(row.user.id);
       const profileVis = normalizeVisibility(row.privacy?.profileVisibility ?? "community");
-      if (!canViewSection(profileVis, relation)) continue;
+      if (profileVis === "private" && !relation.isSelf) continue;
+      const canSeeProfile = canViewSection(profileVis, relation);
       items.push({
         id: row.user.id,
         username: row.user.username,
         displayName: row.user.displayName,
         avatarUrl: row.user.avatarUrl,
-        bio: row.privacy?.bio ?? null,
+        role: row.user.role,
+        bio: canSeeProfile ? (row.privacy?.bio ?? null) : null,
         isFollowing: relation.isFollowing,
         followPending: relation.followPending,
         isFriend: relation.isFriend,
         friendRequestPending: relation.friendRequestPending,
+        friendRequestDirection: relation.friendRequestDirection,
         isMuted: relation.isMuted,
       });
     }
 
-    return c.json({ items }, 200);
+    return c.json({ items, page, pageSize, hasMore }, 200);
   });
 
   const getProfileRoute = createRoute({
@@ -439,7 +463,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       getPrivacySettings(deps.db, target.id),
     ]);
 
-    if (relation.isBlocked || !canViewSection(privacy.profileVisibility, relation)) {
+    if (relation.isBlocked || (!relation.isSelf && privacy.profileVisibility === "private")) {
       return c.json(
         {
           error: {
@@ -452,10 +476,11 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       );
     }
 
-    const canSeeLibrary = canViewSection(privacy.libraryVisibility, relation);
-    const canSeeActivity = canViewSection(privacy.activityVisibility, relation);
-    const canSeeReviews = canViewSection(privacy.reviewsVisibility, relation);
-    const canSeeLists = canViewSection(privacy.listsVisibility, relation);
+    const canSeeProfile = canViewSection(privacy.profileVisibility, relation);
+    const canSeeLibrary = canSeeProfile && canViewSection(privacy.libraryVisibility, relation);
+    const canSeeActivity = canSeeProfile && canViewSection(privacy.activityVisibility, relation);
+    const canSeeReviews = canSeeProfile && canViewSection(privacy.reviewsVisibility, relation);
+    const canSeeLists = canSeeProfile && canViewSection(privacy.listsVisibility, relation);
 
     const [
       followersRows,
@@ -597,7 +622,8 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           username: target.username,
           displayName: target.displayName,
           avatarUrl: target.avatarUrl,
-          bio: privacy.bio,
+          role: target.role,
+          bio: canSeeProfile ? privacy.bio : null,
           isFollowing: relation.isFollowing,
           followPending: relation.followPending,
           isFriend: relation.isFriend,
@@ -679,6 +705,12 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       return c.json({ error: { code: "FORBIDDEN", message: "Action blocked between users" } }, 403);
     }
     const privacy = await getPrivacySettings(deps.db, targetId);
+    if (privacy.profileVisibility === "private") {
+      return c.json(
+        { error: { code: "FORBIDDEN", message: "This user's profile is private" } },
+        403,
+      );
+    }
     const status = privacy.requireFollowApproval ? "pending" : "accepted";
     const [row] = await deps.db
       .insert(userFollows)
@@ -690,7 +722,18 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         },
       })
       .returning();
-    return c.json({ id: row?.id, status: row?.status ?? status }, 200);
+    const finalStatus = row?.status ?? status;
+    void createUserNotification(deps.db, {
+      userId: targetId,
+      actorId: auth.user.id,
+      type: finalStatus === "pending" ? "follow_request" : "follow",
+      targetType: "user",
+      targetId: auth.user.id,
+      titleParams: { actor: `@${auth.user.username}` },
+      linkPath:
+        finalStatus === "pending" ? "/community" : `/u/${encodeURIComponent(auth.user.username)}`,
+    });
+    return c.json({ id: row?.id, status: finalStatus }, 200);
   });
 
   app.delete("/api/v1/community/users/:userId/follow", async (c) => {
@@ -709,11 +752,182 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       .update(userFollows)
       .set({ status: "accepted" })
       .where(and(eq(userFollows.id, followId), eq(userFollows.followingId, auth.user.id)))
-      .returning({ id: userFollows.id });
+      .returning({ id: userFollows.id, followerId: userFollows.followerId });
     if (updated.length === 0) {
       return c.json({ error: { code: "NOT_FOUND", message: "Follow request not found" } }, 404);
     }
+    if (updated[0]?.followerId) {
+      void createUserNotification(deps.db, {
+        userId: updated[0].followerId,
+        actorId: auth.user.id,
+        type: "follow_accepted",
+        targetType: "user",
+        targetId: auth.user.id,
+        titleParams: { actor: `@${auth.user.username}` },
+        linkPath: `/u/${encodeURIComponent(auth.user.username)}`,
+      });
+    }
     return c.json({ status: "accepted" }, 200);
+  });
+
+  app.delete("/api/v1/community/follows/:followId", async (c) => {
+    const auth = getAuthContext(c);
+    const followId = c.req.param("followId");
+    const deleted = await deps.db
+      .delete(userFollows)
+      .where(
+        and(
+          eq(userFollows.id, followId),
+          or(eq(userFollows.followingId, auth.user.id), eq(userFollows.followerId, auth.user.id)),
+        ),
+      )
+      .returning({ id: userFollows.id });
+    if (deleted.length === 0) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Follow request not found" } }, 404);
+    }
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/v1/community/followers/:followerId", async (c) => {
+    const auth = getAuthContext(c);
+    const followerId = c.req.param("followerId");
+    await deps.db
+      .delete(userFollows)
+      .where(
+        and(eq(userFollows.followerId, followerId), eq(userFollows.followingId, auth.user.id)),
+      );
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/v1/community/users/:userId/friend", async (c) => {
+    const auth = getAuthContext(c);
+    const targetId = c.req.param("userId");
+    await deps.db
+      .delete(userFriendships)
+      .where(
+        or(
+          and(
+            eq(userFriendships.requesterId, auth.user.id),
+            eq(userFriendships.addresseeId, targetId),
+          ),
+          and(
+            eq(userFriendships.requesterId, targetId),
+            eq(userFriendships.addresseeId, auth.user.id),
+          ),
+        ),
+      );
+    return c.body(null, 204);
+  });
+
+  app.get("/api/v1/community/profiles/:username/:relationList", async (c) => {
+    const auth = getAuthContext(c);
+    const username = c.req.param("username");
+    const relationList = c.req.param("relationList");
+    if (
+      relationList !== "followers" &&
+      relationList !== "following" &&
+      relationList !== "friends"
+    ) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Not found" } }, 404);
+    }
+    const page = Math.max(1, Number.parseInt(c.req.query("page") ?? "1", 10) || 1);
+    const pageSize = Math.min(
+      100,
+      Math.max(1, Number.parseInt(c.req.query("pageSize") ?? "50", 10) || 50),
+    );
+    const offset = (page - 1) * pageSize;
+
+    const [target] = await deps.db
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(sql`LOWER(${users.username}) = ${username.toLowerCase()}`, eq(users.isActive, true)),
+      )
+      .limit(1);
+    if (!target) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Profile not found" } }, 404);
+    }
+
+    const [viewerRel, targetPrivacy, blocked] = await Promise.all([
+      getRelationContext(deps.db, auth.user.id, target.id),
+      getPrivacySettings(deps.db, target.id),
+      getBlockedUserIds(deps.db, auth.user.id),
+    ]);
+    if (viewerRel.isBlocked || !canViewSection(targetPrivacy.profileVisibility, viewerRel)) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Profile not found" } }, 404);
+    }
+
+    let userIds: string[] = [];
+    if (relationList === "followers") {
+      const rows = await deps.db
+        .select({ uid: userFollows.followerId })
+        .from(userFollows)
+        .where(and(eq(userFollows.followingId, target.id), eq(userFollows.status, "accepted")));
+      userIds = rows.map((r) => r.uid);
+    } else if (relationList === "following") {
+      const rows = await deps.db
+        .select({ uid: userFollows.followingId })
+        .from(userFollows)
+        .where(and(eq(userFollows.followerId, target.id), eq(userFollows.status, "accepted")));
+      userIds = rows.map((r) => r.uid);
+    } else {
+      const rows = await deps.db
+        .select({
+          requesterId: userFriendships.requesterId,
+          addresseeId: userFriendships.addresseeId,
+        })
+        .from(userFriendships)
+        .where(
+          and(
+            eq(userFriendships.status, "accepted"),
+            or(
+              eq(userFriendships.requesterId, target.id),
+              eq(userFriendships.addresseeId, target.id),
+            ),
+          ),
+        );
+      userIds = rows.map((r) => (r.requesterId === target.id ? r.addresseeId : r.requesterId));
+    }
+
+    const filteredIds = userIds.filter((uid) => !blocked.has(uid));
+    const slicedIds = filteredIds.slice(offset, offset + pageSize + 1);
+    const hasMore = slicedIds.length > pageSize;
+    const pageIds = hasMore ? slicedIds.slice(0, pageSize) : slicedIds;
+
+    if (pageIds.length === 0) {
+      return c.json({ items: [], page, pageSize, hasMore: false }, 200);
+    }
+
+    const [memberRows, batchCtx] = await Promise.all([
+      deps.db
+        .select({ user: users, privacy: userPrivacySettings })
+        .from(users)
+        .leftJoin(userPrivacySettings, eq(users.id, userPrivacySettings.userId))
+        .where(and(inArray(users.id, pageIds), eq(users.isActive, true))),
+      batchRelationAndPrivacy(deps.db, auth.user.id, pageIds),
+    ]);
+
+    const items = memberRows.map((row) => {
+      const rel = batchCtx.getRelation(row.user.id);
+      const profileVis = normalizeVisibility(row.privacy?.profileVisibility ?? "community");
+      const canSeeBio = canViewSection(profileVis, rel);
+      return {
+        id: row.user.id,
+        username: row.user.username,
+        displayName: row.user.displayName,
+        avatarUrl: row.user.avatarUrl,
+        role: row.user.role,
+        bio: canSeeBio ? (row.privacy?.bio ?? null) : null,
+        isFollowing: rel.isFollowing,
+        followPending: rel.followPending,
+        isFriend: rel.isFriend,
+        friendRequestPending: rel.friendRequestPending,
+        friendRequestDirection: rel.friendRequestDirection,
+        isMuted: rel.isMuted,
+      };
+    });
+
+    return c.json({ items, page, pageSize, hasMore }, 200);
   });
 
   app.post("/api/v1/community/users/:userId/friend", async (c) => {
@@ -731,37 +945,75 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     if (await isBlockedBetween(deps.db, auth.user.id, targetId)) {
       return c.json({ error: { code: "FORBIDDEN", message: "Action blocked between users" } }, 403);
     }
-    // Check if target already sent a request -> accept immediately
-    const [reverse] = await deps.db
-      .select()
-      .from(userFriendships)
-      .where(
-        and(
-          eq(userFriendships.requesterId, targetId),
-          eq(userFriendships.addresseeId, auth.user.id),
-        ),
-      )
-      .limit(1);
-    if (reverse) {
-      await deps.db
-        .update(userFriendships)
-        .set({ status: "accepted", updatedAt: new Date() })
-        .where(eq(userFriendships.id, reverse.id));
-      return c.json({ id: reverse.id, status: "accepted" }, 200);
+    const privacy = await getPrivacySettings(deps.db, targetId);
+    if (privacy.profileVisibility === "private") {
+      return c.json(
+        { error: { code: "FORBIDDEN", message: "This user's profile is private" } },
+        403,
+      );
     }
 
-    const [row] = await deps.db
-      .insert(userFriendships)
-      .values({ requesterId: auth.user.id, addresseeId: targetId, status: "pending" })
-      .onConflictDoUpdate({
-        target: [userFriendships.requesterId, userFriendships.addresseeId],
-        set: {
-          status: sql`CASE WHEN ${userFriendships.status} = 'accepted' THEN 'accepted' ELSE 'pending' END`,
-          updatedAt: new Date(),
-        },
-      })
-      .returning();
-    return c.json({ id: row?.id, status: row?.status ?? "pending" }, 200);
+    const [pairA, pairB] =
+      auth.user.id < targetId ? [auth.user.id, targetId] : [targetId, auth.user.id];
+
+    const result = await deps.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${`friendship:${pairA}:${pairB}`}))`,
+      );
+
+      // Check if target already sent a request -> accept immediately
+      const [reverse] = await tx
+        .select()
+        .from(userFriendships)
+        .where(
+          and(
+            eq(userFriendships.requesterId, targetId),
+            eq(userFriendships.addresseeId, auth.user.id),
+          ),
+        )
+        .limit(1);
+      if (reverse) {
+        await tx
+          .update(userFriendships)
+          .set({ status: "accepted", updatedAt: new Date() })
+          .where(eq(userFriendships.id, reverse.id));
+        await tx
+          .delete(userFriendships)
+          .where(
+            and(
+              eq(userFriendships.requesterId, auth.user.id),
+              eq(userFriendships.addresseeId, targetId),
+            ),
+          );
+        return { id: reverse.id, status: "accepted" as const };
+      }
+
+      const [row] = await tx
+        .insert(userFriendships)
+        .values({ requesterId: auth.user.id, addresseeId: targetId, status: "pending" })
+        .onConflictDoUpdate({
+          target: [userFriendships.requesterId, userFriendships.addresseeId],
+          set: {
+            status: sql`CASE WHEN ${userFriendships.status} = 'accepted' THEN 'accepted' ELSE 'pending' END`,
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
+      return { id: row?.id, status: row?.status ?? "pending" };
+    });
+    void createUserNotification(deps.db, {
+      userId: targetId,
+      actorId: auth.user.id,
+      type: result.status === "accepted" ? "friend_accepted" : "friend_request",
+      targetType: "user",
+      targetId: auth.user.id,
+      titleParams: { actor: `@${auth.user.username}` },
+      linkPath:
+        result.status === "accepted"
+          ? `/u/${encodeURIComponent(auth.user.username)}`
+          : "/community",
+    });
+    return c.json(result, 200);
   });
 
   app.post("/api/v1/community/friendships/:friendshipId/accept", async (c) => {
@@ -1024,20 +1276,34 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     tags: ["Community"],
     summary: "List visible community reviews (optionally filtered by mediaItemId)",
     request: {
-      query: z.object({ mediaItemId: z.string().uuid().optional() }),
+      query: z.object({
+        mediaItemId: z.string().uuid().optional(),
+        page: z.coerce.number().int().min(1).default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(50),
+      }),
     },
     responses: {
       200: {
         description: "Visible reviews",
-        content: { "application/json": { schema: z.object({ items: z.array(reviewItemSchema) }) } },
+        content: {
+          "application/json": {
+            schema: z.object({
+              items: z.array(reviewItemSchema),
+              page: z.number().int().min(1).optional(),
+              pageSize: z.number().int().min(1).optional(),
+              hasMore: z.boolean().optional(),
+            }),
+          },
+        },
       },
     },
   });
 
   app.openapi(listReviewsRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { mediaItemId } = c.req.valid("query");
+    const { mediaItemId, page, pageSize } = c.req.valid("query");
     const blocked = await getBlockedUserIds(deps.db, auth.user.id);
+    const offset = (page - 1) * pageSize;
 
     const rows = await deps.db
       .select({
@@ -1066,14 +1332,23 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         ),
       )
       .orderBy(desc(reviews.updatedAt))
-      .limit(50);
+      .limit(pageSize + 1)
+      .offset(offset);
+
+    const hasMore = rows.length > pageSize;
+    const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+    const nonBlockedRows = pageRows.filter((row) => !blocked.has(row.review.userId));
+    const batchCtx = await batchRelationAndPrivacy(
+      deps.db,
+      auth.user.id,
+      nonBlockedRows.map((r) => r.review.userId),
+    );
 
     const visibleRows = [];
-    for (const row of rows) {
-      if (blocked.has(row.review.userId)) continue;
+    for (const row of nonBlockedRows) {
       if (row.review.userId !== auth.user.id) {
-        const relation = await getRelationContext(deps.db, auth.user.id, row.review.userId);
-        const authorPrivacy = await getPrivacySettings(deps.db, row.review.userId);
+        const relation = batchCtx.getRelation(row.review.userId);
+        const authorPrivacy = batchCtx.getPrivacy(row.review.userId);
         if (
           !canViewSection(authorPrivacy.reviewsVisibility, relation) ||
           !canViewSection(normalizeVisibility(row.review.visibility), relation)
@@ -1137,7 +1412,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       };
     });
 
-    return c.json({ items }, 200);
+    return c.json({ items, page, pageSize, hasMore }, 200);
   });
 
   const upsertReviewRoute = createRoute({
@@ -1227,6 +1502,99 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     return c.json({ id: saved?.id ?? crypto.randomUUID() }, 200);
   });
 
+  const patchReviewSchema = z
+    .object({
+      rating: z.number().min(0).max(10).nullable().optional(),
+      body: z.string().trim().max(4000).nullable().optional(),
+      containsSpoilers: z.boolean().optional(),
+      visibility: z.enum(["private", "friends", "followers", "community"]).optional(),
+    })
+    .strict();
+
+  app.patch("/api/v1/community/reviews/:reviewId", async (c) => {
+    const auth = getAuthContext(c);
+    const reviewId = c.req.param("reviewId");
+    if (!z.string().uuid().safeParse(reviewId).success) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid review ID",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const parsed = patchReviewSchema.safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid review update payload",
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    const patch = parsed.data;
+    const updateSet: Record<string, unknown> = { updatedAt: new Date() };
+    if (patch.rating !== undefined) {
+      updateSet.rating = patch.rating !== null ? patch.rating.toFixed(1) : null;
+    }
+    if (patch.body !== undefined) {
+      updateSet.body = patch.body;
+    }
+    if (patch.containsSpoilers !== undefined) {
+      updateSet.containsSpoilers = patch.containsSpoilers;
+    }
+    if (patch.visibility !== undefined) {
+      updateSet.visibility = patch.visibility;
+    }
+
+    const [updated] = await deps.db
+      .update(reviews)
+      .set(updateSet)
+      .where(and(eq(reviews.id, reviewId), eq(reviews.userId, auth.user.id)))
+      .returning({
+        id: reviews.id,
+        rating: reviews.rating,
+        body: reviews.body,
+        containsSpoilers: reviews.containsSpoilers,
+        visibility: reviews.visibility,
+        updatedAt: reviews.updatedAt,
+      });
+
+    if (!updated) {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            message: "Review not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    return c.json(
+      {
+        id: updated.id,
+        rating: updated.rating !== null ? Number(updated.rating) : null,
+        body: updated.body,
+        containsSpoilers: updated.containsSpoilers,
+        visibility: updated.visibility,
+        updatedAt: updated.updatedAt.toISOString(),
+      },
+      200,
+    );
+  });
+
   app.delete("/api/v1/community/reviews/:reviewId", async (c) => {
     const auth = getAuthContext(c);
     const reviewId = c.req.param("reviewId");
@@ -1249,13 +1617,22 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       query: z.object({
         targetType: z.enum(["review", "collection", "poll"]),
         targetId: z.string().uuid(),
+        page: z.coerce.number().int().min(1).default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(50),
       }),
     },
     responses: {
       200: {
         description: "Comments",
         content: {
-          "application/json": { schema: z.object({ items: z.array(socialCommentSchema) }) },
+          "application/json": {
+            schema: z.object({
+              items: z.array(socialCommentSchema),
+              page: z.number().int().min(1).optional(),
+              pageSize: z.number().int().min(1).optional(),
+              hasMore: z.boolean().optional(),
+            }),
+          },
         },
       },
       404: {
@@ -1267,7 +1644,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
 
   app.openapi(listCommentsRoute, async (c) => {
     const auth = getAuthContext(c);
-    const { targetType, targetId } = c.req.valid("query");
+    const { targetType, targetId, page, pageSize } = c.req.valid("query");
     const visible = await isCommunityTargetVisible(deps.db, auth.user.id, targetType, targetId);
     if (!visible) {
       return c.json(
@@ -1282,6 +1659,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       );
     }
     const blocked = await getBlockedUserIds(deps.db, auth.user.id);
+    const offset = (page - 1) * pageSize;
 
     const rows = await deps.db
       .select({
@@ -1302,11 +1680,16 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           eq(socialComments.isHidden, false),
         ),
       )
-      .orderBy(asc(socialComments.createdAt));
+      .orderBy(asc(socialComments.createdAt))
+      .limit(pageSize + 1)
+      .offset(offset);
+
+    const hasMore = rows.length > pageSize;
+    const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
 
     return c.json(
       {
-        items: rows
+        items: pageRows
           .filter((r) => !blocked.has(r.comment.userId))
           .map((r) => ({
             id: r.comment.id,
@@ -1316,6 +1699,9 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
             body: r.comment.body,
             createdAt: r.comment.createdAt.toISOString(),
           })),
+        page,
+        pageSize,
+        hasMore,
       },
       200,
     );
@@ -1379,6 +1765,26 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
 
     if (!created) throw new Error("Failed to create comment");
 
+    if (body.targetType === "review") {
+      const [reviewOwner] = await deps.db
+        .select({ userId: reviews.userId })
+        .from(reviews)
+        .where(eq(reviews.id, body.targetId))
+        .limit(1);
+      if (reviewOwner) {
+        void createUserNotification(deps.db, {
+          userId: reviewOwner.userId,
+          actorId: auth.user.id,
+          type: "review_comment",
+          targetType: "review",
+          targetId: body.targetId,
+          titleParams: { actor: `@${auth.user.username}` },
+          body: body.body.slice(0, 140),
+          linkPath: "/community",
+        });
+      }
+    }
+
     return c.json(
       {
         id: created.id,
@@ -1395,6 +1801,41 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       },
       201,
     );
+  });
+
+  app.patch("/api/v1/community/comments/:commentId", async (c) => {
+    const auth = getAuthContext(c);
+    const commentId = c.req.param("commentId");
+    const raw = (await c.req.json().catch(() => ({}))) as { body?: string };
+    const nextBody = raw.body?.trim() ?? "";
+    if (!nextBody || nextBody.length > 2000) {
+      return c.json(
+        { error: { code: "VALIDATION_ERROR", message: "Comment body must be 1-2000 characters" } },
+        400,
+      );
+    }
+    const [updated] = await deps.db
+      .update(socialComments)
+      .set({ body: nextBody })
+      .where(and(eq(socialComments.id, commentId), eq(socialComments.userId, auth.user.id)))
+      .returning({ id: socialComments.id, body: socialComments.body });
+    if (!updated) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Comment not found" } }, 404);
+    }
+    return c.json(updated, 200);
+  });
+
+  app.delete("/api/v1/community/comments/:commentId", async (c) => {
+    const auth = getAuthContext(c);
+    const commentId = c.req.param("commentId");
+    const deleted = await deps.db
+      .delete(socialComments)
+      .where(and(eq(socialComments.id, commentId), eq(socialComments.userId, auth.user.id)))
+      .returning({ id: socialComments.id });
+    if (deleted.length === 0) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Comment not found" } }, 404);
+    }
+    return c.body(null, 204);
   });
 
   const toggleReactionRoute = createRoute({
@@ -1465,6 +1906,24 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       targetId: body.targetId,
       reaction: body.reaction,
     });
+    if (body.targetType === "review") {
+      const [reviewOwner] = await deps.db
+        .select({ userId: reviews.userId })
+        .from(reviews)
+        .where(eq(reviews.id, body.targetId))
+        .limit(1);
+      if (reviewOwner) {
+        void createUserNotification(deps.db, {
+          userId: reviewOwner.userId,
+          actorId: auth.user.id,
+          type: "review_reaction",
+          targetType: "review",
+          targetId: body.targetId,
+          titleParams: { actor: `@${auth.user.username}` },
+          linkPath: "/community",
+        });
+      }
+    }
     return c.json({ active: true }, 200);
   });
 
@@ -1532,35 +1991,57 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
 
     const feedItems: Array<CommunityFeedItem & { _score: number }> = [];
 
-    // 1. Reviews
-    const reviewRows = await deps.db
-      .select({
-        review: reviews,
-        author: {
-          id: users.id,
-          username: users.username,
-          displayName: users.displayName,
-          avatarUrl: users.avatarUrl,
-        },
-        media: {
-          id: mediaItems.id,
-          mediaType: mediaItems.mediaType,
-          title: mediaItems.title,
-          posterUrl: mediaItems.posterUrl,
-        },
-      })
-      .from(reviews)
-      .innerJoin(users, eq(reviews.userId, users.id))
-      .innerJoin(mediaItems, eq(reviews.mediaItemId, mediaItems.id))
-      .where(and(eq(reviews.isHidden, false), eq(users.isActive, true)))
-      .orderBy(desc(reviews.createdAt))
-      .limit(30);
+    // 1. Reviews (filter by allowed authors in SQL before limit when scope=following, #223)
+    const followingAuthorIds =
+      scope === "following"
+        ? Array.from(new Set([auth.user.id, ...followingSet, ...friendSet])).filter(
+            (uid) => !blocked.has(uid) && !muted.has(uid),
+          )
+        : null;
+
+    const reviewRows =
+      followingAuthorIds && followingAuthorIds.length === 0
+        ? []
+        : await deps.db
+            .select({
+              review: reviews,
+              author: {
+                id: users.id,
+                username: users.username,
+                displayName: users.displayName,
+                avatarUrl: users.avatarUrl,
+              },
+              media: {
+                id: mediaItems.id,
+                mediaType: mediaItems.mediaType,
+                title: mediaItems.title,
+                posterUrl: mediaItems.posterUrl,
+              },
+            })
+            .from(reviews)
+            .innerJoin(users, eq(reviews.userId, users.id))
+            .innerJoin(mediaItems, eq(reviews.mediaItemId, mediaItems.id))
+            .where(
+              and(
+                eq(reviews.isHidden, false),
+                eq(users.isActive, true),
+                ...(followingAuthorIds ? [inArray(reviews.userId, followingAuthorIds)] : []),
+              ),
+            )
+            .orderBy(desc(reviews.createdAt))
+            .limit(30);
+
+    const reviewAuthorBatch = await batchRelationAndPrivacy(
+      deps.db,
+      auth.user.id,
+      reviewRows.filter((r) => canIncludeAuthor(r.review.userId)).map((r) => r.review.userId),
+    );
 
     for (const row of reviewRows) {
       if (!canIncludeAuthor(row.review.userId)) continue;
       if (row.review.userId !== auth.user.id) {
-        const rel = await getRelationContext(deps.db, auth.user.id, row.review.userId);
-        const priv = await getPrivacySettings(deps.db, row.review.userId);
+        const rel = reviewAuthorBatch.getRelation(row.review.userId);
+        const priv = reviewAuthorBatch.getPrivacy(row.review.userId);
         if (
           !canViewSection(priv.reviewsVisibility, rel) ||
           !canViewSection(normalizeVisibility(row.review.visibility), rel)
@@ -1640,9 +2121,16 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           .limit(20),
       );
 
+      const actBatch = await batchRelationAndPrivacy(
+        deps.db,
+        auth.user.id,
+        actRows.map((r) => r.activity.userId),
+      );
+      const settingByUser = new Map(optedInSettings.map((s) => [s.userId, s]));
+
       for (const row of actRows) {
-        const setting = optedInSettings.find((s) => s.userId === row.activity.userId);
-        const rel = await getRelationContext(deps.db, auth.user.id, row.activity.userId);
+        const setting = settingByUser.get(row.activity.userId);
+        const rel = actBatch.getRelation(row.activity.userId);
         if (!canViewSection(normalizeVisibility(setting?.activityVisibility), rel)) continue;
         const activityTime = row.activity.watchedAt ?? row.activity.createdAt;
         const hoursOld = Math.max(1, (Date.now() - activityTime.getTime()) / 3_600_000);
@@ -1662,6 +2150,50 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           commentCount: 0,
           _score: score,
         });
+      }
+    }
+
+    // Populate real reactionCount & commentCount on feed review items (#213)
+    const feedReviewIds = feedItems
+      .filter((item) => item.kind === "review")
+      .map((item) => item.targetId);
+    if (feedReviewIds.length > 0) {
+      const [feedReactions, feedComments] = await Promise.all([
+        deps.db
+          .select({ targetId: socialReactions.targetId, userId: socialReactions.userId })
+          .from(socialReactions)
+          .where(
+            and(
+              eq(socialReactions.targetType, "review"),
+              inArray(socialReactions.targetId, feedReviewIds),
+            ),
+          ),
+        deps.db
+          .select({ targetId: socialComments.targetId, userId: socialComments.userId })
+          .from(socialComments)
+          .where(
+            and(
+              eq(socialComments.targetType, "review"),
+              eq(socialComments.isHidden, false),
+              inArray(socialComments.targetId, feedReviewIds),
+            ),
+          ),
+      ]);
+      const reactionCounts = new Map<string, number>();
+      for (const r of feedReactions) {
+        if (blocked.has(r.userId)) continue;
+        reactionCounts.set(r.targetId, (reactionCounts.get(r.targetId) ?? 0) + 1);
+      }
+      const commentCounts = new Map<string, number>();
+      for (const cm of feedComments) {
+        if (blocked.has(cm.userId)) continue;
+        commentCounts.set(cm.targetId, (commentCounts.get(cm.targetId) ?? 0) + 1);
+      }
+      for (const item of feedItems) {
+        if (item.kind === "review") {
+          item.reactionCount = reactionCounts.get(item.targetId) ?? 0;
+          item.commentCount = commentCounts.get(item.targetId) ?? 0;
+        }
       }
     }
 
@@ -1732,15 +2264,27 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
   app.get("/api/v1/collections/:collectionId/collaborators", async (c) => {
     const auth = getAuthContext(c);
     const collectionId = c.req.param("collectionId");
-    const owned = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const [row] = await tx
+    const canViewCollaborators = await withSystemBypassRls(deps.db, async (tx) => {
+      const [owned] = await tx
         .select({ id: collections.id })
         .from(collections)
         .where(and(eq(collections.id, collectionId), eq(collections.userId, auth.user.id)))
         .limit(1);
-      return Boolean(row);
+      if (owned) return true;
+      const [collab] = await tx
+        .select({ id: collectionCollaborators.id })
+        .from(collectionCollaborators)
+        .where(
+          and(
+            eq(collectionCollaborators.collectionId, collectionId),
+            eq(collectionCollaborators.userId, auth.user.id),
+            eq(collectionCollaborators.status, "accepted"),
+          ),
+        )
+        .limit(1);
+      return Boolean(collab);
     });
-    if (!owned) {
+    if (!canViewCollaborators) {
       return c.json({ error: { code: "NOT_FOUND", message: "Collection not found" } }, 404);
     }
 
@@ -1771,6 +2315,27 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       },
       200,
     );
+  });
+
+  app.delete("/api/v1/collections/:collectionId/collaborators/self", async (c) => {
+    const auth = getAuthContext(c);
+    const collectionId = c.req.param("collectionId");
+    const deleted = await deps.db
+      .delete(collectionCollaborators)
+      .where(
+        and(
+          eq(collectionCollaborators.collectionId, collectionId),
+          eq(collectionCollaborators.userId, auth.user.id),
+        ),
+      )
+      .returning({ id: collectionCollaborators.id });
+    if (deleted.length === 0) {
+      return c.json(
+        { error: { code: "NOT_FOUND", message: "Collaborator membership not found" } },
+        404,
+      );
+    }
+    return c.body(null, 204);
   });
 
   app.delete("/api/v1/collections/:collectionId/collaborators/:userId", async (c) => {
@@ -2044,6 +2609,88 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
     });
 
     return c.json({ actionId }, 200);
+  });
+
+  // User-facing moderation self-service endpoints (#214)
+  app.get("/api/v1/moderation/my-actions", async (c) => {
+    const auth = getAuthContext(c);
+    const [ownReviewIds, ownCommentIds, appeals] = await Promise.all([
+      deps.db.select({ id: reviews.id }).from(reviews).where(eq(reviews.userId, auth.user.id)),
+      deps.db
+        .select({ id: socialComments.id })
+        .from(socialComments)
+        .where(eq(socialComments.userId, auth.user.id)),
+      deps.db
+        .select()
+        .from(moderationAppeals)
+        .where(eq(moderationAppeals.userId, auth.user.id))
+        .orderBy(desc(moderationAppeals.createdAt))
+        .limit(50),
+    ]);
+
+    const targetIds = [
+      auth.user.id,
+      ...ownReviewIds.map((r) => r.id),
+      ...ownCommentIds.map((cm) => cm.id),
+    ];
+
+    const actions = await deps.db
+      .select()
+      .from(moderationActions)
+      .where(inArray(moderationActions.targetId, targetIds))
+      .orderBy(desc(moderationActions.createdAt))
+      .limit(50);
+
+    const appealByAction = new Map(appeals.map((a) => [a.actionId, a]));
+    return c.json(
+      {
+        items: actions.map((a) => {
+          const existingAppeal = appealByAction.get(a.id);
+          return {
+            id: a.id,
+            actionType: a.action,
+            targetType: a.targetType,
+            targetId: a.targetId,
+            reason: a.reason,
+            createdAt: a.createdAt.toISOString(),
+            appeal: existingAppeal
+              ? {
+                  id: existingAppeal.id,
+                  status: existingAppeal.status,
+                  resolutionNotes: existingAppeal.decisionNote,
+                  createdAt: existingAppeal.createdAt.toISOString(),
+                }
+              : null,
+          };
+        }),
+      },
+      200,
+    );
+  });
+
+  app.get("/api/v1/moderation/my-reports", async (c) => {
+    const auth = getAuthContext(c);
+    const rows = await deps.db
+      .select()
+      .from(moderationReports)
+      .where(eq(moderationReports.reporterId, auth.user.id))
+      .orderBy(desc(moderationReports.createdAt))
+      .limit(50);
+    return c.json(
+      {
+        items: rows.map((r) => ({
+          id: r.id,
+          targetType: r.targetType,
+          targetId: r.targetId,
+          reason: r.reason,
+          status: r.status,
+          resolutionNotes: r.resolutionNote,
+          createdAt: r.createdAt.toISOString(),
+          resolvedAt: r.status !== "open" ? r.updatedAt.toISOString() : null,
+        })),
+      },
+      200,
+    );
   });
 
   app.get("/api/v1/moderation/actions", requireRole("ADMIN"), async (c) => {

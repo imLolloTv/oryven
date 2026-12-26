@@ -4,13 +4,20 @@ import type { Logger } from "@oryven/config";
 import {
   authActionTokens,
   type InstanceEmailSettingsRow,
+  installedPlugins,
   instanceEmailSettings,
   instanceState,
   type OryvenDatabase,
 } from "@oryven/database";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
+import { loadActiveLanguagePackDictionary } from "../plugins/language-packs.ts";
 import { ORYVEN_LOGO_CID, ORYVEN_LOGO_PNG_BASE64 } from "./logo-asset.ts";
+import {
+  type EmailTemplatePayload,
+  type RenderedEmail,
+  renderLocalizedEmail as renderLocalizedEmailSync,
+} from "./templates.ts";
 
 export {
   type EmailTemplatePayload,
@@ -18,6 +25,19 @@ export {
   type RenderedEmail,
   renderLocalizedEmail,
 } from "./templates.ts";
+
+/**
+ * Renders a localized email using built-in dictionaries (`en`, `it`) and any active
+ * plugin language pack matching `locale`, falling back to `en`.
+ */
+export async function renderLocalizedEmailWithPacks(
+  db: OryvenDatabase,
+  template: EmailTemplatePayload,
+  locale?: string | null,
+): Promise<RenderedEmail> {
+  const packDictionary = await loadActiveLanguagePackDictionary(db, locale);
+  return renderLocalizedEmailSync(template, locale, packDictionary);
+}
 
 export type EmailTemplateLocale = "en" | "it";
 
@@ -40,14 +60,35 @@ export function parseSupportedLocale(raw?: string | null): EmailTemplateLocale |
   return null;
 }
 
-export async function getInstanceDefaultLocale(db: OryvenDatabase): Promise<EmailTemplateLocale> {
+export async function getInstanceDefaultLocale(db: OryvenDatabase): Promise<string> {
   try {
     const rows = await db
       .select({ defaultLocale: instanceState.defaultLocale })
       .from(instanceState)
       .where(eq(instanceState.id, 1))
       .limit(1);
-    return parseSupportedLocale(rows[0]?.defaultLocale) ?? "en";
+    const raw = rows[0]?.defaultLocale?.trim().toLowerCase();
+    if (!raw) return "en";
+    if (raw === "en" || raw === "it") return raw;
+    if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(raw)) return "en";
+
+    // Allow active plugin language packs as instance default locale (#254)
+    const activePlugins = await db
+      .select({ manifestJson: installedPlugins.manifestJson })
+      .from(installedPlugins)
+      .where(eq(installedPlugins.status, "active"));
+    for (const plugin of activePlugins) {
+      const manifest = plugin.manifestJson as {
+        languagePacks?: Array<{ code?: string }>;
+      } | null;
+      if (
+        Array.isArray(manifest?.languagePacks) &&
+        manifest.languagePacks.some((p) => p.code?.trim().toLowerCase() === raw)
+      ) {
+        return raw;
+      }
+    }
+    return "en";
   } catch {
     return "en";
   }
@@ -57,12 +98,16 @@ export async function resolveEffectiveLocale(
   db: OryvenDatabase,
   preferred?: string | null,
   acceptLanguage?: string | null,
-): Promise<EmailTemplateLocale> {
-  return (
-    parseSupportedLocale(preferred) ??
-    parseSupportedLocale(acceptLanguage) ??
-    (await getInstanceDefaultLocale(db))
-  );
+): Promise<string> {
+  const cleanPreferred = preferred?.trim().toLowerCase();
+  if (cleanPreferred && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(cleanPreferred)) {
+    if (parseSupportedLocale(cleanPreferred)) {
+      return parseSupportedLocale(cleanPreferred) ?? "en";
+    }
+    const pack = await loadActiveLanguagePackDictionary(db, cleanPreferred);
+    if (pack) return cleanPreferred;
+  }
+  return parseSupportedLocale(acceptLanguage) ?? (await getInstanceDefaultLocale(db)) ?? "en";
 }
 
 export interface EmailMessage {

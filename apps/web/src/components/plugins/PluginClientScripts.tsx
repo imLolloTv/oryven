@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useAuth } from "../../contexts/AuthContext.tsx";
 
 interface ClientScriptItem {
   pluginId: string;
@@ -21,7 +22,10 @@ declare global {
  * can protect all routes including standalone PWA sessions.
  */
 export function PluginClientScripts() {
+  const { user } = useAuth();
+
   useEffect(() => {
+    if (!user) return;
     let cancelled = false;
 
     async function loadScripts() {
@@ -76,7 +80,7 @@ export function PluginClientScripts() {
       cancelled = true;
       window.removeEventListener("message", onMessage);
     };
-  }, []);
+  }, [user]);
 
   return null;
 }

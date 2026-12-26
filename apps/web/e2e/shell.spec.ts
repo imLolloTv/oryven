@@ -4,6 +4,7 @@ const BASE_USER = {
   id: "11111111-1111-4111-8111-111111111111",
   username: "cinephile",
   usernameConfirmed: true,
+  termsAcceptedVersion: "2026-12-24",
   displayName: "Ada Cinephile",
   email: "ada@example.test",
   avatarUrl: null,
@@ -68,6 +69,17 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
+      if (url.pathname === "/api/v1/i18n/packs") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -102,6 +114,17 @@ test.describe("Oryven Complete UI/UX Flows", () => {
         return route.fulfill({
           status: 401,
           json: { error: { code: "UNAUTHORIZED", message: "Not signed in" } },
+        });
+      }
+      if (url.pathname === "/api/v1/i18n/packs") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
         });
       }
       return route.fulfill({ status: 404, json: {} });
@@ -155,6 +178,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           username: body.username ?? currentUser.username,
           displayName: body.displayName ?? currentUser.displayName,
           usernameConfirmed: true,
+          termsAcceptedVersion: "2026-12-24",
         };
         return route.fulfill({ json: currentUser });
       }
@@ -175,6 +199,17 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
+      if (url.pathname === "/api/v1/i18n/packs") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -188,6 +223,7 @@ test.describe("Oryven Complete UI/UX Flows", () => {
     await page.getByLabel(/Choose your username/i).fill("cinema_ada");
     await expect(page.getByText(/@cinema_ada is available/i)).toBeVisible();
 
+    await page.getByLabel(/I agree to the/i).check();
     await page.getByRole("button", { name: /Continue to Oryven/i }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByText("@cinema_ada").first()).toBeVisible();
@@ -295,7 +331,6 @@ test.describe("Oryven Complete UI/UX Flows", () => {
             pluginSdkVersion: "0.1.0",
             environment: "test",
             publicRegistrationEnabled: true,
-            telemetryEnabled: true,
             activeMediaTypes: ["movie"],
             plannedMediaTypes: ["tv_show"],
             modules: [{ name: "movies", milestone: "Milestone 2", status: "implemented" }],
@@ -617,6 +652,24 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/auth/sessions" && method === "GET") {
         return route.fulfill({ json: { sessions: [SAMPLE_SESSION] } });
       }
+      if (
+        url.pathname === "/api/v1/community/reviews" ||
+        url.pathname === "/api/v1/moderation/my-actions" ||
+        url.pathname === "/api/v1/moderation/my-reports"
+      ) {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/i18n/packs") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -764,6 +817,17 @@ test.describe("Oryven Complete UI/UX Flows", () => {
             pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
             attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
           },
+        });
+      }
+      if (url.pathname === "/api/v1/i18n/packs") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
         });
       }
       return route.fulfill({ status: 404, json: {} });
@@ -1300,6 +1364,25 @@ test.describe("Oryven Complete UI/UX Flows", () => {
           },
         });
       }
+      if (
+        url.pathname === "/api/v1/community/reviews" ||
+        url.pathname === "/api/v1/moderation/my-actions" ||
+        url.pathname === "/api/v1/moderation/my-reports" ||
+        url.pathname.endsWith("/collaborators")
+      ) {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/i18n/packs") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -1521,6 +1604,17 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       ) {
         return route.fulfill({ json: { items: [] } });
       }
+      if (url.pathname === "/api/v1/i18n/packs") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
@@ -1594,7 +1688,6 @@ test.describe("Oryven Complete UI/UX Flows", () => {
             pluginSdkVersion: "0.1.0",
             environment: "test",
             publicRegistrationEnabled: false,
-            telemetryEnabled: true,
             activeMediaTypes: ["movie", "tv_show"],
             plannedMediaTypes: ["anime"],
             modules: [],
@@ -1672,6 +1765,17 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       }
       if (url.pathname === "/api/v1/admin/notifications/channels") {
         return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/i18n/packs") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
       }
       return route.fulfill({ status: 404, json: {} });
     });
@@ -1758,8 +1862,29 @@ test.describe("Oryven Complete UI/UX Flows", () => {
               friendRequestPending: false,
               isMuted: false,
             },
-            stats: { followersCount: 4, followingCount: 3, friendsCount: 2, reviewsCount: 1 },
+            stats: {
+              followersCount: 4,
+              followingCount: 3,
+              friendsCount: 2,
+              reviewsCount: 1,
+              libraryCount: 7,
+              watchesCount: 7,
+            },
             visibleSections: { library: true, activity: true, reviews: true, lists: true },
+            featuredLibrary: [
+              {
+                id: "lib-1",
+                mediaItemId: "media-1",
+                mediaType: "movie",
+                title: "Inception",
+                posterUrl: null,
+                status: "completed",
+                rating: 9.5,
+              },
+            ],
+            recentActivity: [],
+            reviews: [],
+            collections: [],
           },
         });
       }
@@ -1875,20 +2000,32 @@ test.describe("Oryven Complete UI/UX Flows", () => {
       if (url.pathname === "/api/v1/community/reviews") {
         return route.fulfill({ json: { items: [] } });
       }
+      if (url.pathname === "/api/v1/i18n/packs") {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (url.pathname === "/api/v1/notifications/unread-count") {
+        return route.fulfill({ json: { unreadCount: 0 } });
+      }
+      if (url.pathname === "/api/v1/notifications/inbox") {
+        return route.fulfill({
+          json: { items: [], unreadCount: 0, page: 1, pageSize: 20, hasMore: false },
+        });
+      }
       return route.fulfill({ status: 404, json: {} });
     });
 
     await page.goto("/profile");
+    await expect(page).toHaveURL(/\/u\/cinephile$/);
     await expect(page.getByRole("heading", { name: "Ada Cinephile" })).toBeVisible();
     await expect(page.getByText("Sci-fi and cinema enthusiast.")).toBeVisible();
-    await expect(page.getByText("7h")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Edit profile" })).toBeVisible();
     await expect(page.getByText("Inception")).toBeVisible();
 
     await page.goto("/u/bob_cinema");
     await expect(page.getByRole("heading", { name: "Bob Cinema" })).toBeVisible();
     await expect(page.getByText("Classic noir fan.")).toBeVisible();
     await page.getByRole("button", { name: /^Follow$/i }).click();
-    await expect(page.getByRole("button", { name: /Following/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Following$/i })).toBeVisible();
 
     await page.goto("/u/hidden_user");
     await expect(page.getByText(/Profile unavailable/i)).toBeVisible();

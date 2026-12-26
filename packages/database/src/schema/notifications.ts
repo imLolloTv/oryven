@@ -1,5 +1,15 @@
-import { boolean, index, jsonb, pgTable, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
-import { mediaItems } from "./catalog.ts";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { mediaItems, tvEpisodes } from "./catalog.ts";
 import { users } from "./users.ts";
 
 export const notificationChannels = pgTable(
@@ -37,11 +47,18 @@ export const mediaReminders = pgTable(
     mediaItemId: uuid("media_item_id")
       .notNull()
       .references(() => mediaItems.id, { onDelete: "cascade" }),
+    scope: varchar("scope", { length: 16 }).notNull().default("media"),
+    seasonNumber: integer("season_number"),
+    tvEpisodeId: uuid("tv_episode_id").references(() => tvEpisodes.id, {
+      onDelete: "cascade",
+    }),
     channelId: uuid("channel_id").references(() => notificationChannels.id, {
       onDelete: "set null",
     }),
     remindAt: timestamp("remind_at", { withTimezone: true }),
-    status: varchar("status", { length: 32 }).notNull().default("needs_scheduling"),
+    offsetDays: integer("offset_days").notNull().default(0),
+    notifyTime: varchar("notify_time", { length: 5 }).notNull().default("09:00"),
+    status: varchar("status", { length: 32 }).notNull().default("upcoming"),
     note: varchar("note", { length: 500 }),
     sentAt: timestamp("sent_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -51,11 +68,36 @@ export const mediaReminders = pgTable(
     index("media_reminders_user_id_idx").on(table.userId),
     index("media_reminders_status_remind_at_idx").on(table.status, table.remindAt),
     index("media_reminders_media_item_id_idx").on(table.mediaItemId),
+    index("media_reminders_tv_episode_id_idx").on(table.tvEpisodeId),
   ],
 );
 
 export type MediaReminderRow = typeof mediaReminders.$inferSelect;
 export type NewMediaReminderRow = typeof mediaReminders.$inferInsert;
+
+/**
+ * Deduplication log for release-driven media reminders (tracks which movie or
+ * TV episodes have already triggered a notification for a given reminder).
+ */
+export const mediaReminderDeliveries = pgTable(
+  "media_reminder_deliveries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    reminderId: uuid("reminder_id")
+      .notNull()
+      .references(() => mediaReminders.id, { onDelete: "cascade" }),
+    tvEpisodeId: uuid("tv_episode_id").references(() => tvEpisodes.id, {
+      onDelete: "cascade",
+    }),
+    deliveryKey: varchar("delivery_key", { length: 64 }).notNull(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("media_reminder_deliveries_unique_idx").on(table.reminderId, table.deliveryKey),
+  ],
+);
+
+export type MediaReminderDeliveryRow = typeof mediaReminderDeliveries.$inferSelect;
 
 /**
  * Instance-level notification channels managed exclusively by admins (#77).
@@ -116,6 +158,33 @@ export const userNotificationPreferences = pgTable("user_notification_preference
   notifySystem: boolean("notify_system").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Per-user in-app notifications inbox (#210) protected by PostgreSQL RLS.
+ */
+export const userNotifications = pgTable(
+  "user_notifications",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    type: varchar("type", { length: 64 }).notNull(),
+    targetType: varchar("target_type", { length: 64 }),
+    targetId: uuid("target_id"),
+    title: varchar("title", { length: 255 }).notNull().default(""),
+    titleParams: jsonb("title_params").$type<Record<string, string | number>>(),
+    body: varchar("body", { length: 500 }),
+    linkPath: varchar("link_path", { length: 512 }),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("user_notifications_user_created_idx").on(table.userId, table.createdAt)],
+);
+
+export type UserNotificationRow = typeof userNotifications.$inferSelect;
+export type NewUserNotificationRow = typeof userNotifications.$inferInsert;
 
 export type InstanceNotificationChannelRow = typeof instanceNotificationChannels.$inferSelect;
 export type UserPushSubscriptionRow = typeof userPushSubscriptions.$inferSelect;

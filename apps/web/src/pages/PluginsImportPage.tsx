@@ -43,11 +43,9 @@ export function PluginsImportPage() {
   const { extensions, loading: loadingExtensions } = usePluginUiExtensions();
 
   const [jobs, setJobs] = useState<ImportJobItem[]>([]);
-  const [loadingJobs, setLoadingJobs] = useState(true);
   const [jobsError, setJobsError] = useState<string | null>(null);
 
   const loadJobs = useCallback(async () => {
-    setLoadingJobs(true);
     setJobsError(null);
     try {
       const jobsRes = await fetch("/api/v1/imports/jobs", { credentials: "include" });
@@ -59,8 +57,6 @@ export function PluginsImportPage() {
       }
     } catch {
       setJobsError(t("errors.SERVICE_UNAVAILABLE"));
-    } finally {
-      setLoadingJobs(false);
     }
   }, [t]);
 
@@ -149,75 +145,86 @@ export function PluginsImportPage() {
         </CardContent>
       </Card>
 
-      {/* Import History */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <History aria-hidden="true" className="h-4 w-4 text-ink-secondary" />
-            {t("plugins.importHistoryTitle")}
-          </CardTitle>
-          <CardDescription>{t("plugins.importHistoryDesc")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {jobsError ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
-            >
-              <div className="flex items-center gap-2">
-                <AlertCircle
-                  aria-hidden="true"
-                  className="h-4 w-4 shrink-0 text-state-crimson-soft"
-                />
-                <span>{jobsError}</span>
-              </div>
-              <Button size="sm" variant="secondary" onClick={() => void loadJobs()}>
-                {t("common.retry")}
-              </Button>
-            </div>
-          ) : loadingJobs ? (
-            <Skeleton className="h-24 w-full rounded-xl" />
-          ) : jobs.length === 0 ? (
-            <p className="text-xs text-ink-muted">{t("plugins.importHistoryEmpty")}</p>
-          ) : (
-            <div className="space-y-2">
-              {jobs.map((job) => (
-                <div
-                  key={job.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-xs"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="neutral">{job.source}</Badge>
-                    <Badge variant={statusBadgeVariant(job.status)}>{job.status}</Badge>
-                    {job.dryRun && <Badge variant="warning">{t("plugins.dryRun")}</Badge>}
-                    <span className="text-ink-subtle tabular-nums">
-                      {t("plugins.importedCount", { count: job.importedItems })} ·{" "}
-                      {t("plugins.skippedCount", { count: job.skippedItems })}
-                      {job.failedItems > 0 ? (
-                        <span className="font-medium text-state-crimson-soft">
-                          {" "}
-                          · {t("plugins.failedCount", { count: job.failedItems })}
-                        </span>
-                      ) : (
-                        <span> · {t("plugins.failedCount", { count: 0 })}</span>
-                      )}
-                    </span>
-                  </div>
-                  <span className="text-ink-muted tabular-nums">
-                    {formatDate(job.createdAt, {
-                      year: "numeric",
-                      month: "short",
-                      day: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
+      {/* Import History — hidden if user has never run an import */}
+      {(jobsError || jobs.length > 0) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <History aria-hidden="true" className="h-4 w-4 text-ink-secondary" />
+              {t("plugins.importHistoryTitle")}
+            </CardTitle>
+            <CardDescription>{t("plugins.importHistoryDesc")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {jobsError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-3.5 text-xs text-state-crimson-pale"
+              >
+                <div className="flex items-center gap-2">
+                  <AlertCircle
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0 text-state-crimson-soft"
+                  />
+                  <span>{jobsError}</span>
                 </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                <Button size="sm" variant="secondary" onClick={() => void loadJobs()}>
+                  {t("common.retry")}
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {jobs.map((job) => {
+                  const statusLower = job.status.toLowerCase();
+                  const statusLabel =
+                    statusLower === "completed" || statusLower === "succeeded"
+                      ? t("plugins.jobStatusCompleted")
+                      : statusLower === "failed" || statusLower === "error"
+                        ? t("plugins.jobStatusFailed")
+                        : statusLower === "running" || statusLower === "processing"
+                          ? t("plugins.jobStatusRunning")
+                          : statusLower === "pending"
+                            ? t("plugins.jobStatusPending")
+                            : job.status;
+                  return (
+                    <div
+                      key={job.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-4 py-3 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="neutral">{job.source}</Badge>
+                        <Badge variant={statusBadgeVariant(job.status)}>{statusLabel}</Badge>
+                        {job.dryRun && <Badge variant="warning">{t("plugins.dryRun")}</Badge>}
+                        <span className="text-ink-subtle tabular-nums">
+                          {t("plugins.importedCount", { count: job.importedItems })} ·{" "}
+                          {t("plugins.skippedCount", { count: job.skippedItems })}
+                          {job.failedItems > 0 ? (
+                            <span className="font-medium text-state-crimson-soft">
+                              {" "}
+                              · {t("plugins.failedCount", { count: job.failedItems })}
+                            </span>
+                          ) : (
+                            <span> · {t("plugins.failedCount", { count: 0 })}</span>
+                          )}
+                        </span>
+                      </div>
+                      <span className="text-ink-muted tabular-nums">
+                        {formatDate(job.createdAt, {
+                          year: "numeric",
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

@@ -65,7 +65,6 @@ describe("Auth & RBAC enhancements (#32, #47, #48)", () => {
       appUrl: "https://oryven.example.com",
       corsOrigin: "https://oryven.example.com",
       publicRegistrationEnabled: false,
-      telemetryEnabled: false,
       rateLimitMax: 1000,
       rateLimitWindowMs: 60_000,
       checkDatabase: async () => ({ ok: true, latencyMs: 1 }),

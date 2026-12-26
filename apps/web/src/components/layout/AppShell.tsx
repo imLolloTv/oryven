@@ -29,15 +29,17 @@ import {
   Users,
 } from "lucide-react";
 import * as m from "motion/react-m";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { usePluginUiExtensions } from "../../hooks/usePluginUiExtensions.ts";
 import type { TranslationKey } from "../../i18n/I18nContext.tsx";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 import { useRealtimeRefresh } from "../../realtime/RealtimeContext.tsx";
 import { QuickAddModal } from "../media/QuickAddModal.tsx";
+import { SeasonalBrandAccent } from "../seasonal/SeasonalBrandAccent.tsx";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { MobileNavigation } from "./MobileNavigation.tsx";
+import { NotificationBell } from "./NotificationBell.tsx";
 
 const SIDEBAR_STORAGE_KEY = "oryven.sidebar.collapsed";
 
@@ -50,15 +52,14 @@ interface NavItem {
 
 interface NavSection {
   id: string;
-  titleKey?: TranslationKey;
-  titleFallback?: { en: string; it: string };
+  titleKey: TranslationKey;
   items: readonly NavItem[];
 }
 
 const DESKTOP_SECTIONS: readonly NavSection[] = [
   {
     id: "core",
-    titleFallback: { en: "Tracking", it: "Principale" },
+    titleKey: "nav.trackingSection",
     items: [
       {
         to: "/",
@@ -83,7 +84,7 @@ const DESKTOP_SECTIONS: readonly NavSection[] = [
   },
   {
     id: "archive",
-    titleFallback: { en: "Archive & Insights", it: "Archivio e Dati" },
+    titleKey: "nav.exploreSection",
     items: [
       {
         to: "/collections",
@@ -113,7 +114,7 @@ const DESKTOP_SECTIONS: readonly NavSection[] = [
   },
   {
     id: "social-ext",
-    titleFallback: { en: "Social & Tools", it: "Community e Strumenti" },
+    titleKey: "nav.socialToolsSection",
     items: [
       {
         to: "/community",
@@ -201,7 +202,10 @@ function OryvenBrand({ collapsed = false }: { collapsed?: boolean }) {
         collapsed && "justify-center",
       )}
     >
-      <img src="/favicon.svg?v=3" alt="" width={28} height={28} className="h-7 w-7 shrink-0" />
+      <span className="relative inline-flex shrink-0">
+        <img src="/favicon.svg?v=3" alt="" width={28} height={28} className="h-7 w-7 shrink-0" />
+        <SeasonalBrandAccent />
+      </span>
       {!collapsed && (
         <span className="text-[15px] font-semibold tracking-tight text-ink">{t("app.name")}</span>
       )}
@@ -212,7 +216,7 @@ function OryvenBrand({ collapsed = false }: { collapsed?: boolean }) {
 export function AppShell({ children, user, onLogout }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { notify } = useToast();
   const { extensions: pluginExtensions } = usePluginUiExtensions(Boolean(user));
   const pluginNavItems = pluginExtensions.filter(
@@ -267,18 +271,13 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
           const summary = newlyDetected
             .map((p) => `${p.name} (${p.version} → ${p.update?.latestVersion ?? "new"})`)
             .join(", ");
-          notify(
-            locale === "it"
-              ? `Aggiornamenti plugin disponibili: ${summary}. Vai in Admin → Plugin.`
-              : `Plugin updates available: ${summary}. Open Admin → Plugins.`,
-            "info",
-          );
+          notify(t("nav.pluginUpdatesAvailableToast", { summary }), "info");
         }
       }
     } catch {
       // non-fatal
     }
-  }, [isAdmin, locale, notify]);
+  }, [isAdmin, notify, t]);
 
   useEffect(() => {
     void checkAdminPluginUpdates();
@@ -319,202 +318,264 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const [activePillRect, setActivePillRect] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [pillAnimated, setPillAnimated] = useState(false);
+
+  const measureActiveDesktopNav = useCallback(() => {
+    const navEl = desktopNavRef.current;
+    if (!navEl) return;
+    const activeEl = navEl.querySelector<HTMLElement>('[data-desktop-nav-active="true"]');
+    if (!activeEl) {
+      setActivePillRect(null);
+      setPillAnimated(false);
+      return;
+    }
+    const navRect = navEl.getBoundingClientRect();
+    const itemRect = activeEl.getBoundingClientRect();
+    if (itemRect.width === 0 || itemRect.height === 0) {
+      return;
+    }
+    const nextRect = {
+      top: itemRect.top - navRect.top + navEl.scrollTop,
+      left: itemRect.left - navRect.left + navEl.scrollLeft,
+      width: itemRect.width,
+      height: itemRect.height,
+    };
+    setActivePillRect((prev) => {
+      if (prev) {
+        setPillAnimated(true);
+      }
+      return nextRect;
+    });
+  }, []);
+
+  const desktopNavLayoutKey = `${location.pathname}|${collapsed ? "1" : "0"}|${pluginNavItems.length}`;
+
+  useLayoutEffect(() => {
+    if (!desktopNavLayoutKey) return;
+    measureActiveDesktopNav();
+  }, [desktopNavLayoutKey, measureActiveDesktopNav]);
+
+  useEffect(() => {
+    const navEl = desktopNavRef.current;
+    if (!navEl || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      measureActiveDesktopNav();
+    });
+    observer.observe(navEl);
+    return () => observer.disconnect();
+  }, [measureActiveDesktopNav]);
+
   const renderDesktopNav = (isCompact: boolean) => (
     <nav
-      aria-label="Main navigation"
-      className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-2.5 py-3"
+      ref={desktopNavRef}
+      aria-label={t("nav.mainNavAria")}
+      className="relative flex-1 overflow-x-hidden overflow-y-auto px-2.5 py-3"
     >
-      {DESKTOP_SECTIONS.map((section) => (
-        <div key={section.id} className="space-y-1">
-          {!isCompact ? (
-            <div className="px-2.5 pb-1 text-[11px] font-medium text-ink-muted">
-              {section.titleKey
-                ? t(section.titleKey)
-                : locale === "it"
-                  ? section.titleFallback?.it
-                  : section.titleFallback?.en}
-            </div>
-          ) : (
-            <div className="mx-auto my-2 h-px w-6 bg-ink/[0.08]" aria-hidden="true" />
-          )}
-          <div className="space-y-0.5">
-            {section.items.map((item) => {
-              const Icon = item.icon;
-              const isActive = item.match(location.pathname);
-              const label = t(item.labelKey);
+      {activePillRect && (
+        <m.span
+          aria-hidden="true"
+          initial={false}
+          animate={{
+            x: activePillRect.left,
+            y: activePillRect.top,
+            width: activePillRect.width,
+            height: activePillRect.height,
+          }}
+          transition={
+            pillAnimated
+              ? { type: "spring", stiffness: 240, damping: 24, mass: 0.95 }
+              : { duration: 0 }
+          }
+          className="pointer-events-none absolute top-0 left-0 z-0 rounded-lg bg-accent/16 ring-1 ring-inset ring-accent/35"
+        />
+      )}
+      <div className="relative z-10 space-y-5">
+        {DESKTOP_SECTIONS.map((section) => (
+          <div key={section.id} className="space-y-1">
+            {!isCompact ? (
+              <div className="px-2.5 pb-1 text-[11px] font-medium text-ink-muted">
+                {t(section.titleKey)}
+              </div>
+            ) : (
+              <div className="mx-auto my-2 h-px w-6 bg-ink/[0.08]" aria-hidden="true" />
+            )}
+            <div className="space-y-0.5">
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = item.match(location.pathname);
+                const label = t(item.labelKey);
 
-              const linkEl = (
+                const linkEl = (
+                  <Link
+                    to={item.to}
+                    aria-current={isActive ? "page" : undefined}
+                    data-desktop-nav-active={isActive ? "true" : undefined}
+                    className={cn(
+                      "group relative flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                      isCompact && "mx-auto h-9 w-9 justify-center p-0",
+                      isActive
+                        ? "text-accent-hover"
+                        : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
+                    )}
+                  >
+                    <Icon
+                      className={cn(
+                        "relative z-10 h-[18px] w-[18px] shrink-0 transition-[transform,color] duration-150",
+                        isActive
+                          ? "scale-105 text-accent-hover"
+                          : "text-ink-muted group-hover:text-ink-subtle",
+                      )}
+                    />
+                    {!isCompact && <span className="relative z-10 truncate">{label}</span>}
+                  </Link>
+                );
+
+                if (isCompact) {
+                  return (
+                    <Tooltip
+                      key={item.to}
+                      label={label}
+                      side="right"
+                      className="flex w-full justify-center"
+                    >
+                      {linkEl}
+                    </Tooltip>
+                  );
+                }
+                return <div key={item.to}>{linkEl}</div>;
+              })}
+            </div>
+          </div>
+        ))}
+
+        {pluginNavItems.length > 0 && (
+          <div className="space-y-1 border-t border-ink/[0.08] pt-4">
+            {!isCompact && (
+              <div className="px-2.5 pb-1 text-[11px] font-medium text-ink-muted">
+                {t("nav.pluginPages")}
+              </div>
+            )}
+            {pluginNavItems.map((ext) => {
+              const targetPath = `/plugins/${encodeURIComponent(ext.pluginId)}/${encodeURIComponent(ext.id)}`;
+              const isExtActive = location.pathname === targetPath;
+              const extLink = (
                 <Link
-                  to={item.to}
-                  aria-current={isActive ? "page" : undefined}
+                  to={targetPath}
+                  aria-current={isExtActive ? "page" : undefined}
+                  data-desktop-nav-active={isExtActive ? "true" : undefined}
                   className={cn(
                     "group relative flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                     isCompact && "mx-auto h-9 w-9 justify-center p-0",
-                    isActive
+                    isExtActive
                       ? "text-accent-hover"
                       : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
                   )}
                 >
-                  {isActive && (
-                    <m.span
-                      layoutId="desktop-nav-active"
-                      transition={{ type: "spring", stiffness: 240, damping: 24, mass: 0.95 }}
-                      aria-hidden="true"
-                      className="absolute inset-0 rounded-lg bg-accent/16 ring-1 ring-inset ring-accent/35"
-                    />
-                  )}
-                  <Icon
+                  <Puzzle
                     className={cn(
-                      "relative z-10 h-[18px] w-[18px] shrink-0 transition-[transform,color] duration-150",
-                      isActive
-                        ? "scale-105 text-accent-hover"
+                      "h-[18px] w-[18px] shrink-0 transition-colors",
+                      isExtActive
+                        ? "text-accent-hover"
                         : "text-ink-muted group-hover:text-ink-subtle",
                     )}
                   />
-                  {!isCompact && <span className="relative z-10 truncate">{label}</span>}
+                  {!isCompact && <span className="truncate">{ext.title}</span>}
+                </Link>
+              );
+              if (isCompact) {
+                return (
+                  <Tooltip
+                    key={`${ext.pluginId}:${ext.id}`}
+                    label={ext.title}
+                    side="right"
+                    className="flex w-full justify-center"
+                  >
+                    {extLink}
+                  </Tooltip>
+                );
+              }
+              return <div key={`${ext.pluginId}:${ext.id}`}>{extLink}</div>;
+            })}
+          </div>
+        )}
+
+        {isAdminRole(user?.role) && (
+          <div className="space-y-1 border-t border-ink/[0.08] pt-4">
+            {(() => {
+              const isAdminActive = location.pathname.startsWith("/admin");
+              const label = t("nav.admin");
+              const updateTooltip =
+                pluginUpdateCount === 1
+                  ? t("nav.pluginUpdateAvailableOne")
+                  : t("nav.pluginUpdatesAvailableMany", { count: pluginUpdateCount });
+              const adminLink = (
+                <Link
+                  to="/admin"
+                  aria-current={isAdminActive ? "page" : undefined}
+                  data-desktop-nav-active={isAdminActive ? "true" : undefined}
+                  className={cn(
+                    "group relative flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                    isCompact && "mx-auto h-9 w-9 justify-center p-0",
+                    isAdminActive
+                      ? "text-accent-hover"
+                      : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
+                  )}
+                >
+                  <Shield
+                    className={cn(
+                      "h-[18px] w-[18px] shrink-0 transition-colors",
+                      isAdminActive
+                        ? "text-accent-hover"
+                        : "text-ink-muted group-hover:text-ink-subtle",
+                    )}
+                  />
+                  {isCompact && pluginUpdateCount > 0 && (
+                    <span
+                      title={updateTooltip}
+                      className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-solid px-1 text-[10px] font-bold leading-none tabular-nums text-accent-ink ring-2 ring-canvas-subtle"
+                    >
+                      {pluginUpdateCount > 9 ? "9+" : pluginUpdateCount}
+                    </span>
+                  )}
+                  {!isCompact && (
+                    <span className="flex flex-1 items-center justify-between gap-2 truncate">
+                      <span className="truncate">{label}</span>
+                      {pluginUpdateCount > 0 && (
+                        <span
+                          title={updateTooltip}
+                          className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-ink"
+                        >
+                          {pluginUpdateCount}
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </Link>
               );
 
               if (isCompact) {
                 return (
                   <Tooltip
-                    key={item.to}
-                    label={label}
+                    label={pluginUpdateCount > 0 ? `${label} — ${updateTooltip}` : label}
                     side="right"
                     className="flex w-full justify-center"
                   >
-                    {linkEl}
+                    {adminLink}
                   </Tooltip>
                 );
               }
-              return <div key={item.to}>{linkEl}</div>;
-            })}
+              return adminLink;
+            })()}
           </div>
-        </div>
-      ))}
-
-      {pluginNavItems.length > 0 && (
-        <div className="space-y-1 border-t border-ink/[0.08] pt-4">
-          {!isCompact && (
-            <div className="px-2.5 pb-1 text-[11px] font-medium text-ink-muted">
-              {t("nav.pluginPages")}
-            </div>
-          )}
-          {pluginNavItems.map((ext) => {
-            const targetPath = `/plugins/${encodeURIComponent(ext.pluginId)}/${encodeURIComponent(ext.id)}`;
-            const isExtActive = location.pathname === targetPath;
-            const extLink = (
-              <Link
-                to={targetPath}
-                aria-current={isExtActive ? "page" : undefined}
-                className={cn(
-                  "group flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                  isCompact && "mx-auto h-9 w-9 justify-center p-0",
-                  isExtActive
-                    ? "bg-accent/16 text-accent-hover ring-1 ring-inset ring-accent/30"
-                    : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
-                )}
-              >
-                <Puzzle
-                  className={cn(
-                    "h-[18px] w-[18px] shrink-0 transition-colors",
-                    isExtActive
-                      ? "text-accent-hover"
-                      : "text-ink-muted group-hover:text-ink-subtle",
-                  )}
-                />
-                {!isCompact && <span className="truncate">{ext.title}</span>}
-              </Link>
-            );
-            if (isCompact) {
-              return (
-                <Tooltip
-                  key={`${ext.pluginId}:${ext.id}`}
-                  label={ext.title}
-                  side="right"
-                  className="flex w-full justify-center"
-                >
-                  {extLink}
-                </Tooltip>
-              );
-            }
-            return <div key={`${ext.pluginId}:${ext.id}`}>{extLink}</div>;
-          })}
-        </div>
-      )}
-
-      {isAdminRole(user?.role) && (
-        <div className="space-y-1 border-t border-ink/[0.08] pt-4">
-          {(() => {
-            const isAdminActive = location.pathname.startsWith("/admin");
-            const label = t("nav.admin");
-            const updateTooltip =
-              locale === "it"
-                ? pluginUpdateCount === 1
-                  ? "1 aggiornamento plugin disponibile"
-                  : `${pluginUpdateCount} aggiornamenti plugin disponibili`
-                : pluginUpdateCount === 1
-                  ? "1 plugin update available"
-                  : `${pluginUpdateCount} plugin updates available`;
-            const adminLink = (
-              <Link
-                to="/admin"
-                aria-current={isAdminActive ? "page" : undefined}
-                className={cn(
-                  "group relative flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                  isCompact && "mx-auto h-9 w-9 justify-center p-0",
-                  isAdminActive
-                    ? "bg-accent/16 text-accent-hover ring-1 ring-inset ring-accent/30"
-                    : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
-                )}
-              >
-                <Shield
-                  className={cn(
-                    "h-[18px] w-[18px] shrink-0 transition-colors",
-                    isAdminActive
-                      ? "text-accent-hover"
-                      : "text-ink-muted group-hover:text-ink-subtle",
-                  )}
-                />
-                {isCompact && pluginUpdateCount > 0 && (
-                  <span
-                    title={updateTooltip}
-                    className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-solid px-1 text-[10px] font-bold leading-none tabular-nums text-accent-ink ring-2 ring-canvas-subtle"
-                  >
-                    {pluginUpdateCount > 9 ? "9+" : pluginUpdateCount}
-                  </span>
-                )}
-                {!isCompact && (
-                  <span className="flex flex-1 items-center justify-between gap-2 truncate">
-                    <span className="truncate">{label}</span>
-                    {pluginUpdateCount > 0 && (
-                      <span
-                        title={updateTooltip}
-                        className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-ink"
-                      >
-                        {pluginUpdateCount}
-                      </span>
-                    )}
-                  </span>
-                )}
-              </Link>
-            );
-
-            if (isCompact) {
-              return (
-                <Tooltip
-                  label={pluginUpdateCount > 0 ? `${label} — ${updateTooltip}` : label}
-                  side="right"
-                  className="flex w-full justify-center"
-                >
-                  {adminLink}
-                </Tooltip>
-              );
-            }
-            return adminLink;
-          })()}
-        </div>
-      )}
+        )}
+      </div>
     </nav>
   );
 
@@ -538,7 +599,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={open}
-                aria-label="Account menu"
+                aria-label={t("nav.accountMenuAria")}
                 onClick={toggle}
                 className={cn(
                   "flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
@@ -575,7 +636,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
                 icon={<User className="h-3.5 w-3.5" />}
                 onClick={() => {
                   close();
-                  navigate("/profile");
+                  navigate(`/u/${encodeURIComponent(user.username)}`);
                 }}
               >
                 {t("nav.profile")}
@@ -770,6 +831,7 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
               <Plus className="h-3.5 w-3.5" />
               <span>{t("quickAdd.button")}</span>
             </button>
+            <NotificationBell />
           </div>
         </header>
 
@@ -779,6 +841,14 @@ export function AppShell({ children, user, onLogout }: AppShellProps) {
         >
           {children}
         </div>
+        <footer className="mx-auto w-full max-w-[1600px] px-4 pb-5 text-xs text-ink-muted sm:px-6 lg:px-10">
+          <Link
+            to="/legal"
+            className="underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {t("legal.title")}
+          </Link>
+        </footer>
       </main>
 
       <MobileNavigation

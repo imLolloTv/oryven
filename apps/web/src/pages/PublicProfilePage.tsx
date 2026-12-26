@@ -19,6 +19,7 @@ import {
   ArrowLeft,
   Ban,
   Clock,
+  Crown,
   EyeOff,
   Flag,
   FolderHeart,
@@ -27,6 +28,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   Settings,
+  ShieldCheck,
   Star,
   UserCheck,
   UserPlus,
@@ -36,19 +38,23 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import {
+  RelationListDialog,
+  type RelationListType,
+} from "../components/community/RelationListDialog.tsx";
 import { ReportDialog } from "../components/community/ReportDialog.tsx";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { useI18n } from "../i18n/I18nContext.tsx";
 import { apiClient } from "../lib/api.ts";
-import { formatDisplayDate, mediaDetailPath } from "../lib/media.ts";
+import { formatDisplayDate, LIBRARY_STATUS_I18N_KEY, mediaDetailPath } from "../lib/media.ts";
 
 type PublicProfileTab = "library" | "activity" | "reviews" | "collections";
 
 export function PublicProfilePage() {
   const { username } = useParams<{ username: string }>();
   const { user, markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [profile, setProfile] = useState<CommunityProfileResponse | null>(null);
@@ -66,6 +72,7 @@ export function PublicProfilePage() {
   const [reportOpen, setReportOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<PublicProfileTab>("library");
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<string, boolean>>({});
+  const [relationListType, setRelationListType] = useState<RelationListType | null>(null);
 
   const loadProfile = useCallback(async () => {
     if (!username) return;
@@ -86,11 +93,11 @@ export function PublicProfilePage() {
           return;
         }
       }
-      setError(err instanceof Error ? err.message : "Failed to load member profile.");
+      setError(formatApiError(err, t("profile.loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [username, markSessionExpired]);
+  }, [username, markSessionExpired, t, formatApiError]);
 
   useEffect(() => {
     void loadProfile();
@@ -103,7 +110,7 @@ export function PublicProfilePage() {
       notify(message, "success");
       await loadProfile();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Action failed.", "error");
+      notify(formatApiError(err, t("profile.actionFailed")), "error");
     } finally {
       setBusyAction(false);
     }
@@ -123,12 +130,12 @@ export function PublicProfilePage() {
       <div className="mx-auto max-w-3xl py-8">
         <EmptyState
           icon={<Lock className="h-5 w-5" />}
-          title="Profile unavailable"
-          description="This member profile does not exist, is set to private, or is restricted by privacy controls."
+          title={t("profile.unavailableTitle")}
+          description={t("profile.unavailableDesc")}
           action={
             <Link to="/community" className={buttonVariants({ variant: "secondary", size: "sm" })}>
               <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Community
+              {t("profile.backToCommunity")}
             </Link>
           }
         />
@@ -143,7 +150,7 @@ export function PublicProfilePage() {
           role="alert"
           className="rounded-xl border border-state-crimson/35 bg-state-crimson/10 p-4 text-sm text-state-crimson-pale"
         >
-          {error ?? "Unable to display this profile."}
+          {error ?? t("profile.unableToDisplay")}
         </div>
         <Link to="/community" className={buttonVariants({ variant: "secondary", size: "sm" })}>
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -155,32 +162,103 @@ export function PublicProfilePage() {
 
   const { member, stats, visibleSections } = profile;
   const isSelf = user?.id === member.id;
+  const memberRole = member.role ?? (isSelf ? user?.role : undefined);
   const displayName = member.displayName ?? member.username;
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div>
-        <Link
-          to="/community"
-          className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          {t("profile.backToCommunity")}
-        </Link>
-      </div>
+      {!isSelf && (
+        <div>
+          <Link
+            to="/community"
+            className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {t("profile.backToCommunity")}
+          </Link>
+        </div>
+      )}
 
       {/* Member Hero */}
-      <Card elevated>
-        <CardContent className="flex flex-col justify-between gap-6 pt-6 sm:flex-row sm:items-center">
+      <Card
+        elevated
+        className={
+          memberRole === "OWNER"
+            ? "relative overflow-hidden border-accent/25"
+            : memberRole === "ADMIN"
+              ? "relative overflow-hidden border-state-sky/25"
+              : undefined
+        }
+      >
+        {memberRole === "OWNER" && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-20 -left-16 h-56 w-56 rounded-full bg-accent/12 blur-3xl"
+          />
+        )}
+        {memberRole === "ADMIN" && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-20 -left-16 h-56 w-56 rounded-full bg-state-sky/12 blur-3xl"
+          />
+        )}
+        <CardContent className="relative flex flex-col justify-between gap-6 pt-6 sm:flex-row sm:items-center">
           <div className="flex items-start gap-4">
-            <Avatar src={member.avatarUrl} name={displayName} size="xl" />
+            <div className="relative shrink-0">
+              <Avatar
+                src={member.avatarUrl}
+                name={displayName}
+                size="xl"
+                className={
+                  memberRole === "OWNER"
+                    ? "ring-2 ring-accent/65 ring-offset-2 ring-offset-surface shadow-[0_0_24px_-4px_rgba(229,160,13,0.5)]"
+                    : memberRole === "ADMIN"
+                      ? "ring-2 ring-state-sky/60 ring-offset-2 ring-offset-surface shadow-[0_0_22px_-4px_rgba(123,167,217,0.45)]"
+                      : undefined
+                }
+              />
+              {memberRole === "OWNER" && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -bottom-1 flex h-6 w-6 items-center justify-center rounded-full border border-accent-hover/70 bg-gradient-to-br from-accent-hover via-accent to-accent-active text-accent-ink shadow-[0_2px_10px_rgba(229,160,13,0.55)]"
+                >
+                  <Crown className="h-3.5 w-3.5 stroke-[2.25]" />
+                </span>
+              )}
+              {memberRole === "ADMIN" && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -bottom-1 flex h-6 w-6 items-center justify-center rounded-full border border-state-sky-soft/70 bg-gradient-to-br from-state-sky-soft via-state-sky to-[#4d79ad] text-canvas shadow-[0_2px_10px_rgba(123,167,217,0.5)]"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 stroke-[2.25]" />
+                </span>
+              )}
+            </div>
             <div className="min-w-0 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
                   {displayName}
                 </h1>
-                {member.isFriend && <Badge variant="success">Friend</Badge>}
-                {member.isMuted && <Badge variant="warning">Muted</Badge>}
+                {memberRole === "OWNER" && (
+                  <span className="role-pill role-pill-owner inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-state-amber-soft">
+                    <Crown
+                      className="h-3 w-3 shrink-0 text-accent-hover drop-shadow-[0_0_6px_rgba(242,182,50,0.65)]"
+                      aria-hidden="true"
+                    />
+                    <span>{t("profile.ownerBadge")}</span>
+                  </span>
+                )}
+                {memberRole === "ADMIN" && (
+                  <span className="role-pill role-pill-admin inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-state-sky-soft">
+                    <ShieldCheck
+                      className="h-3 w-3 shrink-0 text-state-sky-soft drop-shadow-[0_0_6px_rgba(169,199,234,0.6)]"
+                      aria-hidden="true"
+                    />
+                    <span>{t("profile.adminBadge")}</span>
+                  </span>
+                )}
+                {member.isFriend && <Badge variant="success">{t("profile.friendBadge")}</Badge>}
+                {member.isMuted && <Badge variant="warning">{t("profile.mutedBadge")}</Badge>}
               </div>
               <p className="text-sm text-ink-secondary">@{member.username}</p>
               {member.bio && (
@@ -188,18 +266,30 @@ export function PublicProfilePage() {
               )}
 
               <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-ink-secondary tabular-nums">
-                <span>
+                <button
+                  type="button"
+                  onClick={() => setRelationListType("followers")}
+                  className="cursor-pointer transition-colors hover:text-ink hover:underline"
+                >
                   <strong className="text-ink">{stats.followersCount}</strong>{" "}
                   {t("profile.followersLabel")}
-                </span>
-                <span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRelationListType("following")}
+                  className="cursor-pointer transition-colors hover:text-ink hover:underline"
+                >
                   <strong className="text-ink">{stats.followingCount}</strong>{" "}
                   {t("profile.followingLabel")}
-                </span>
-                <span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRelationListType("friends")}
+                  className="cursor-pointer transition-colors hover:text-ink hover:underline"
+                >
                   <strong className="text-ink">{stats.friendsCount}</strong>{" "}
                   {t("profile.friendsLabel")}
-                </span>
+                </button>
                 {visibleSections.library && (
                   <span>
                     <strong className="text-ink">{stats.libraryCount}</strong>{" "}
@@ -224,18 +314,10 @@ export function PublicProfilePage() {
 
           <div className="flex flex-wrap items-center gap-2">
             {isSelf ? (
-              <>
-                <Link
-                  to="/profile"
-                  className={buttonVariants({ variant: "secondary", size: "sm" })}
-                >
-                  My full profile
-                </Link>
-                <Link to="/settings" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-                  <Settings className="h-3.5 w-3.5" />
-                  Settings
-                </Link>
-              </>
+              <Link to="/settings" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                <Settings className="h-3.5 w-3.5" />
+                {t("profile.editProfile")}
+              </Link>
             ) : (
               <>
                 <Button
@@ -295,7 +377,9 @@ export function PublicProfilePage() {
                       disabled={busyAction}
                       aria-haspopup="menu"
                       aria-expanded={open}
-                      aria-label={`More actions for ${member.username}`}
+                      aria-label={t("community.moreActionsForAria", {
+                        username: member.username,
+                      })}
                       onClick={toggle}
                     >
                       <MoreHorizontal className="h-4 w-4" />
@@ -305,9 +389,7 @@ export function PublicProfilePage() {
                   {(close) => (
                     <>
                       <div className="px-3 py-1.5 text-[11px] text-ink-secondary">
-                        {member.isMuted
-                          ? "Muted — their posts are hidden from your feed."
-                          : "Mute hides posts from your feed without blocking."}
+                        {member.isMuted ? t("community.mutedHint") : t("community.muteHint")}
                       </div>
                       <DropdownItem
                         icon={
@@ -325,12 +407,14 @@ export function PublicProfilePage() {
                                 ? apiClient.unmuteUser(member.id)
                                 : apiClient.muteUser(member.id),
                             member.isMuted
-                              ? `Unmuted @${member.username}.`
-                              : `Muted @${member.username}. Their posts are now hidden from your feed.`,
+                              ? t("community.unmutedToast", { username: member.username })
+                              : t("community.mutedToast", { username: member.username }),
                           );
                         }}
                       >
-                        {member.isMuted ? `Unmute @${member.username}` : `Mute @${member.username}`}
+                        {member.isMuted
+                          ? t("community.unmuteUserAction", { username: member.username })
+                          : t("community.muteUserAction", { username: member.username })}
                       </DropdownItem>
                       <DropdownSeparator />
                       <DropdownItem
@@ -340,11 +424,11 @@ export function PublicProfilePage() {
                           close();
                           void runRelationAction(
                             () => apiClient.blockUser(member.id),
-                            `Blocked @${member.username}. You can unblock them anytime in Settings → Privacy.`,
+                            t("community.blockedToast", { username: member.username }),
                           );
                         }}
                       >
-                        Block @{member.username}
+                        {t("community.blockUserAction", { username: member.username })}
                       </DropdownItem>
                       <DropdownItem
                         icon={<Flag className="h-3.5 w-3.5" />}
@@ -353,7 +437,7 @@ export function PublicProfilePage() {
                           setReportOpen(true);
                         }}
                       >
-                        Report @{member.username}
+                        {t("profile.reportUserAction", { username: member.username })}
                       </DropdownItem>
                     </>
                   )}
@@ -367,7 +451,7 @@ export function PublicProfilePage() {
       {/* Profile Content Showcase (Privacy-Honoring) */}
       <div className="space-y-4">
         <Tabs
-          ariaLabel="Public profile sections"
+          ariaLabel={t("profile.publicProfileSectionsAria")}
           value={activeTab}
           onChange={setActiveTab}
           items={[
@@ -428,14 +512,22 @@ export function PublicProfilePage() {
                       />
                     ) : (
                       <div className="flex h-full items-center justify-center text-xs text-ink-muted">
-                        No poster
+                        {t("profile.noPoster")}
                       </div>
                     )}
                   </div>
                   <div className="space-y-1 p-3">
                     <div className="truncate text-sm font-medium text-ink">{entry.title}</div>
                     <div className="flex items-center justify-between text-xs text-ink-secondary tabular-nums">
-                      <span className="capitalize">{entry.status.replace("_", " ")}</span>
+                      <span>
+                        {entry.status in LIBRARY_STATUS_I18N_KEY
+                          ? t(
+                              LIBRARY_STATUS_I18N_KEY[
+                                entry.status as keyof typeof LIBRARY_STATUS_I18N_KEY
+                              ],
+                            )
+                          : entry.status.replace("_", " ")}
+                      </span>
                       {entry.rating !== null && (
                         <span className="inline-flex items-center gap-1 text-ink">
                           <Star className="h-3 w-3 fill-current" />
@@ -489,13 +581,15 @@ export function PublicProfilePage() {
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant={act.isRewatch ? "info" : "neutral"}>
-                        {act.isRewatch ? "Rewatched" : "Watched"}
+                        {act.isRewatch ? t("profile.rewatchedLabel") : t("common.watched")}
                       </Badge>
                       <Badge variant="neutral">
-                        {act.mediaType === "tv_show" ? "TV Show" : "Movie"}
+                        {act.mediaType === "tv_show" ? t("common.tvShow") : t("common.movie")}
                       </Badge>
                       <span className="ml-auto text-[11px] text-ink-muted tabular-nums">
-                        {act.watchedAt ? formatDisplayDate(act.watchedAt) : "Date unknown"}
+                        {act.watchedAt
+                          ? formatDisplayDate(act.watchedAt)
+                          : t("history.dateUnknown")}
                       </span>
                     </div>
                     <Link
@@ -568,7 +662,7 @@ export function PublicProfilePage() {
                         {rev.body &&
                           (spoilerHidden ? (
                             <div className="flex items-center justify-between rounded-lg border border-state-amber/30 bg-state-amber/10 px-3 py-2 text-xs text-state-amber-soft">
-                              <span>This review contains spoilers.</span>
+                              <span>{t("profile.reviewContainsSpoilers")}</span>
                               <Button
                                 size="sm"
                                 variant="ghost"
@@ -576,7 +670,7 @@ export function PublicProfilePage() {
                                   setRevealedSpoilers((prev) => ({ ...prev, [rev.id]: true }))
                                 }
                               >
-                                Reveal
+                                {t("profile.revealBtn")}
                               </Button>
                             </div>
                           ) : (
@@ -622,7 +716,9 @@ export function PublicProfilePage() {
                         </p>
                       )}
                     </div>
-                    <Badge variant="neutral">{col.itemCount} items</Badge>
+                    <Badge variant="neutral">
+                      {t("collections.itemsCount", { count: col.itemCount })}
+                    </Badge>
                   </div>
                 </Link>
               ))}
@@ -635,6 +731,14 @@ export function PublicProfilePage() {
         targetType="user"
         targetId={member.id}
         targetLabel={`@${member.username}`}
+      />
+      <RelationListDialog
+        open={relationListType !== null}
+        onClose={() => setRelationListType(null)}
+        username={member.username}
+        listType={relationListType}
+        isOwnProfile={user?.id === member.id}
+        onChanged={() => void loadProfile()}
       />
     </div>
   );

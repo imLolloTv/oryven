@@ -25,10 +25,16 @@ import {
   reorderCollectionItemsSchema,
   updateCollectionSchema,
 } from "@oryven/shared";
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
+import {
+  canViewSection,
+  getPrivacySettings,
+  getRelationContext,
+  normalizeVisibility,
+} from "../community/privacy.ts";
 
 export interface CollectionsRoutesDeps {
   db: OryvenDatabase;
@@ -73,9 +79,11 @@ function toCollectionSummary(
 }
 
 async function resolveCollectionAccess(
+  db: OryvenDatabase,
   tx: Parameters<Parameters<OryvenDatabase["transaction"]>[0]>[0],
   collectionId: string,
   userId: string,
+  allowPublicRead = false,
 ): Promise<{ collection: CollectionRow; role: CollectionAccessRole } | null> {
   const [collectionRow] = await tx
     .select()
@@ -112,13 +120,26 @@ async function resolveCollectionAccess(
       ),
     )
     .limit(1);
-  if (!collab) {
-    return null;
+  if (collab) {
+    return {
+      collection: collectionRow,
+      role: collab.role === "editor" ? "editor" : "viewer",
+    };
   }
-  return {
-    collection: collectionRow,
-    role: collab.role === "editor" ? "editor" : "viewer",
-  };
+  // Allow read-only access for community/friends collections when owner privacy permits (#212)
+  if (allowPublicRead && collectionRow.visibility !== "private") {
+    const [relation, ownerPrivacy] = await Promise.all([
+      getRelationContext(db, userId, collectionRow.userId),
+      getPrivacySettings(db, collectionRow.userId),
+    ]);
+    if (
+      canViewSection(normalizeVisibility(collectionRow.visibility), relation) &&
+      canViewSection(ownerPrivacy.listsVisibility, relation)
+    ) {
+      return { collection: collectionRow, role: "viewer" };
+    }
+  }
+  return null;
 }
 
 function toCollectionItemDto(
@@ -182,28 +203,68 @@ async function buildCollectionSummaryStats(
     return stats;
   }
 
-  const rows = await tx
-    .select({
-      itemId: collectionItems.id,
-      collectionId: collectionItems.collectionId,
-      mediaItemId: collectionItems.mediaItemId,
-      posterUrl: mediaItems.posterUrl,
-    })
-    .from(collectionItems)
-    .innerJoin(mediaItems, eq(collectionItems.mediaItemId, mediaItems.id))
-    .where(inArray(collectionItems.collectionId, collectionIds))
-    .orderBy(asc(collectionItems.position), asc(collectionItems.addedAt));
+  const [countRows, previewRows, matchRows] = await Promise.all([
+    tx
+      .select({
+        collectionId: collectionItems.collectionId,
+        itemCount: sql<number>`count(*)::int`,
+      })
+      .from(collectionItems)
+      .where(inArray(collectionItems.collectionId, collectionIds))
+      .groupBy(collectionItems.collectionId),
+    tx.execute<{ collection_id: string; poster_url: string | null }>(sql`
+      SELECT ranked.collection_id, ranked.poster_url
+      FROM (
+        SELECT
+          ci.collection_id,
+          mi.poster_url,
+          ROW_NUMBER() OVER (
+            PARTITION BY ci.collection_id
+            ORDER BY ci.position ASC, ci.added_at ASC
+          ) AS rn
+        FROM collection_items ci
+        INNER JOIN media_items mi ON mi.id = ci.media_item_id
+        WHERE ci.collection_id IN (${sql.join(
+          collectionIds.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )})
+      ) ranked
+      WHERE ranked.rn <= 4
+      ORDER BY ranked.collection_id, ranked.rn ASC
+    `),
+    checkMediaItemId
+      ? tx
+          .select({
+            itemId: collectionItems.id,
+            collectionId: collectionItems.collectionId,
+          })
+          .from(collectionItems)
+          .where(
+            and(
+              inArray(collectionItems.collectionId, collectionIds),
+              eq(collectionItems.mediaItemId, checkMediaItemId),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
 
-  for (const row of rows) {
+  for (const row of countRows) {
     const entry = stats.get(row.collectionId);
-    if (!entry) {
-      continue;
+    if (entry) {
+      entry.itemCount = Number(row.itemCount ?? 0);
     }
-    entry.itemCount += 1;
-    if (entry.previewPosters.length < 4) {
-      entry.previewPosters.push(row.posterUrl);
+  }
+
+  for (const row of previewRows) {
+    const entry = stats.get(row.collection_id);
+    if (entry && entry.previewPosters.length < 4) {
+      entry.previewPosters.push(row.poster_url);
     }
-    if (checkMediaItemId && row.mediaItemId === checkMediaItemId) {
+  }
+
+  for (const row of matchRows) {
+    const entry = stats.get(row.collectionId);
+    if (entry) {
       entry.containsMediaItem = true;
       entry.matchingItemId = row.itemId;
     }
@@ -216,23 +277,37 @@ async function loadCollectionDetailTx(
   tx: Parameters<Parameters<OryvenDatabase["transaction"]>[0]>[0],
   collectionRow: CollectionRow,
   collaboratorRole?: CollectionAccessRole,
+  pagination?: { page?: number; pageSize?: number },
 ): Promise<CollectionDetailResponse> {
-  const rows = await tx
-    .select({
-      item: collectionItems,
-      media: {
-        id: mediaItems.id,
-        mediaType: mediaItems.mediaType,
-        title: mediaItems.title,
-        releaseDate: mediaItems.releaseDate,
-        posterUrl: mediaItems.posterUrl,
-      },
-    })
-    .from(collectionItems)
-    .innerJoin(mediaItems, eq(collectionItems.mediaItemId, mediaItems.id))
-    .where(eq(collectionItems.collectionId, collectionRow.id))
-    .orderBy(asc(collectionItems.position), asc(collectionItems.addedAt));
+  const page = pagination?.page ?? 1;
+  const pageSize = pagination?.pageSize ?? 200;
+  const offset = (page - 1) * pageSize;
 
+  const [countRows, rows] = await Promise.all([
+    tx
+      .select({ value: sql<number>`count(*)::int` })
+      .from(collectionItems)
+      .where(eq(collectionItems.collectionId, collectionRow.id)),
+    tx
+      .select({
+        item: collectionItems,
+        media: {
+          id: mediaItems.id,
+          mediaType: mediaItems.mediaType,
+          title: mediaItems.title,
+          releaseDate: mediaItems.releaseDate,
+          posterUrl: mediaItems.posterUrl,
+        },
+      })
+      .from(collectionItems)
+      .innerJoin(mediaItems, eq(collectionItems.mediaItemId, mediaItems.id))
+      .where(eq(collectionItems.collectionId, collectionRow.id))
+      .orderBy(asc(collectionItems.position), asc(collectionItems.addedAt))
+      .limit(pageSize)
+      .offset(offset),
+  ]);
+
+  const totalItems = Number(countRows[0]?.value ?? rows.length);
   const items = rows.map((entry) =>
     toCollectionItemDto(entry.item, {
       id: entry.media.id,
@@ -246,7 +321,7 @@ async function loadCollectionDetailTx(
   return {
     collection: toCollectionSummary(
       collectionRow,
-      items.length,
+      totalItems,
       items.slice(0, 4).map((item) => item.mediaItem.posterUrl),
       undefined,
       collaboratorRole,
@@ -425,6 +500,10 @@ export function registerCollectionsRoutes(
     summary: "Fetch a private collection and its ordered media items",
     request: {
       params: z.object({ collectionId: z.string().uuid() }),
+      query: z.object({
+        page: z.coerce.number().int().min(1).optional(),
+        pageSize: z.coerce.number().int().min(1).max(200).optional(),
+      }),
     },
     responses: {
       200: {
@@ -441,13 +520,14 @@ export function registerCollectionsRoutes(
   app.openapi(getCollectionRoute, async (c) => {
     const auth = getAuthContext(c);
     const { collectionId } = c.req.valid("param");
+    const { page, pageSize } = c.req.valid("query");
 
     const detail = await withSystemBypassRls(deps.db, async (tx) => {
-      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      const access = await resolveCollectionAccess(deps.db, tx, collectionId, auth.user.id, true);
       if (!access) {
         return null;
       }
-      return loadCollectionDetailTx(tx, access.collection, access.role);
+      return loadCollectionDetailTx(tx, access.collection, access.role, { page, pageSize });
     });
 
     if (!detail) {
@@ -548,6 +628,10 @@ export function registerCollectionsRoutes(
     summary: "Delete a private collection owned by the current user",
     request: {
       params: z.object({ collectionId: z.string().uuid() }),
+      query: z.object({
+        page: z.coerce.number().int().min(1).optional(),
+        pageSize: z.coerce.number().int().min(1).max(200).optional(),
+      }),
     },
     responses: {
       204: { description: "Collection deleted" },
@@ -624,7 +708,7 @@ export function registerCollectionsRoutes(
     const body = c.req.valid("json");
 
     const result = await withSystemBypassRls(deps.db, async (tx) => {
-      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      const access = await resolveCollectionAccess(deps.db, tx, collectionId, auth.user.id);
       if (!access) {
         return { kind: "not_found" as const, message: "Collection not found" };
       }
@@ -774,7 +858,7 @@ export function registerCollectionsRoutes(
     const { itemIds } = c.req.valid("json");
 
     const result = await withSystemBypassRls(deps.db, async (tx) => {
-      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      const access = await resolveCollectionAccess(deps.db, tx, collectionId, auth.user.id);
       if (!access) {
         return { kind: "not_found" as const };
       }
@@ -892,7 +976,7 @@ export function registerCollectionsRoutes(
     const { collectionId, itemId } = c.req.valid("param");
 
     const removed = await withSystemBypassRls(deps.db, async (tx) => {
-      const access = await resolveCollectionAccess(tx, collectionId, auth.user.id);
+      const access = await resolveCollectionAccess(deps.db, tx, collectionId, auth.user.id);
       if (!access) {
         return "not_found" as const;
       }

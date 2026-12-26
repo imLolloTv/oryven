@@ -46,7 +46,7 @@ export function MediaCard({
   onClick,
   className,
 }: MediaCardProps) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const effectiveRatingSource = ratingSource ?? (status ? "personal" : "catalog");
   const normalizedRating =
     rating !== null && rating !== undefined && rating > 0
@@ -79,7 +79,6 @@ export function MediaCard({
       onClick={onClick}
       className={cn(
         "group flex flex-col rounded-xl transition-transform duration-200 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
-        !priority && "media-card-cv",
         className,
       )}
     >
@@ -104,8 +103,8 @@ export function MediaCard({
           {inWatchlist && (
             <span
               role="img"
-              title="In your watchlist"
-              aria-label="In your watchlist"
+              title={t("common.watchlist")}
+              aria-label={t("common.watchlist")}
               className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-accent/45 bg-canvas/90 text-accent-hover"
             >
               <Bookmark aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
@@ -113,11 +112,11 @@ export function MediaCard({
           )}
           {isLocal && !inWatchlist && !status && (
             <span
-              title="Synced in instance catalog"
+              title={t("detail.syncedInCatalogTitle")}
               className="inline-flex items-center gap-1 rounded-md border border-ink/[0.16] bg-canvas/88 px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle"
             >
               <Database aria-hidden="true" className="h-2.5 w-2.5 text-ink-secondary" />
-              Catalog
+              {t("detail.catalogBadge")}
             </span>
           )}
         </div>
@@ -126,7 +125,9 @@ export function MediaCard({
           <div className={cn("absolute right-2", hasProgress ? "bottom-6" : "bottom-2")}>
             <span
               title={
-                effectiveRatingSource === "personal" ? "Your personal rating" : "Catalog rating"
+                effectiveRatingSource === "personal"
+                  ? t("detail.yourPersonalRatingTitle")
+                  : t("detail.catalogRatingTitle")
               }
               className={cn(
                 "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
@@ -144,14 +145,17 @@ export function MediaCard({
                     : "fill-ink-secondary/70 text-ink-secondary",
                 )}
               />
-              {normalizedRating.toFixed(1)}
+              {formatNumber(normalizedRating, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              })}
             </span>
           </div>
         )}
 
         {hasProgress && (
           <div className="absolute inset-x-2 bottom-2">
-            <ProgressBar value={progressPercent} label={`${title} progress`} />
+            <ProgressBar value={progressPercent} label={t("detail.mediaProgressAria", { title })} />
           </div>
         )}
       </div>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { userRoleSchema } from "./auth.ts";
 import { mediaTypeSchema } from "./media.ts";
 
 export const sectionVisibilitySchema = z.enum(["private", "friends", "followers", "community"]);
@@ -64,11 +65,13 @@ export const communityMemberSummarySchema = z.object({
   username: z.string(),
   displayName: z.string().nullable(),
   avatarUrl: z.string().nullable(),
+  role: userRoleSchema.optional(),
   bio: z.string().nullable(),
   isFollowing: z.boolean(),
   followPending: z.boolean(),
   isFriend: z.boolean(),
   friendRequestPending: z.boolean(),
+  friendRequestDirection: z.enum(["incoming", "outgoing"]).nullable().optional(),
   isMuted: z.boolean(),
 });
 export type CommunityMemberSummary = z.infer<typeof communityMemberSummarySchema>;

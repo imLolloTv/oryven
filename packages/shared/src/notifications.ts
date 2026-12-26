@@ -14,6 +14,9 @@ export type NotificationProvider = z.infer<typeof notificationProviderSchema>;
 export const reminderStatusSchema = z.enum(["upcoming", "needs_scheduling", "sent", "dismissed"]);
 export type ReminderStatus = z.infer<typeof reminderStatusSchema>;
 
+export const reminderScopeSchema = z.enum(["media", "season", "episode"]);
+export type ReminderScope = z.infer<typeof reminderScopeSchema>;
+
 export const createNotificationChannelSchema = z
   .object({
     name: z.string().trim().min(1).max(128),
@@ -46,10 +49,17 @@ export const notificationChannelDtoSchema = z.object({
 });
 export type NotificationChannelDto = z.infer<typeof notificationChannelDtoSchema>;
 
+const NOTIFY_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 export const createMediaReminderSchema = z
   .object({
     mediaItemId: z.string().uuid(),
+    scope: reminderScopeSchema.default("media"),
+    seasonNumber: z.number().int().min(0).nullable().optional(),
+    tvEpisodeId: z.string().uuid().nullable().optional(),
     channelId: z.string().uuid().nullable().optional(),
+    offsetDays: z.number().int().min(-30).max(30).default(0),
+    notifyTime: z.string().regex(NOTIFY_TIME_RE).default("09:00"),
     remindAt: z.string().datetime().nullable().optional(),
     note: z.string().trim().max(500).nullable().optional(),
   })
@@ -59,6 +69,8 @@ export type CreateMediaReminderInput = z.infer<typeof createMediaReminderSchema>
 export const updateMediaReminderSchema = z
   .object({
     channelId: z.string().uuid().nullable().optional(),
+    offsetDays: z.number().int().min(-30).max(30).optional(),
+    notifyTime: z.string().regex(NOTIFY_TIME_RE).optional(),
     remindAt: z.string().datetime().nullable().optional(),
     status: reminderStatusSchema.optional(),
     note: z.string().trim().max(500).nullable().optional(),
@@ -69,7 +81,12 @@ export type UpdateMediaReminderInput = z.infer<typeof updateMediaReminderSchema>
 export const mediaReminderDtoSchema = z.object({
   id: z.string().uuid(),
   mediaItemId: z.string().uuid(),
+  scope: reminderScopeSchema,
+  seasonNumber: z.number().int().nullable(),
+  tvEpisodeId: z.string().uuid().nullable(),
   channelId: z.string().uuid().nullable(),
+  offsetDays: z.number().int(),
+  notifyTime: z.string(),
   remindAt: z.string().nullable(),
   status: reminderStatusSchema,
   note: z.string().nullable(),
@@ -79,7 +96,18 @@ export const mediaReminderDtoSchema = z.object({
     title: z.string(),
     mediaType: z.string(),
     posterUrl: z.string().nullable(),
+    releaseDate: z.string().nullable().optional(),
   }),
+  episode: z
+    .object({
+      id: z.string().uuid(),
+      seasonNumber: z.number().int(),
+      episodeNumber: z.number().int(),
+      name: z.string(),
+      airDate: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
