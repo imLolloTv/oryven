@@ -861,7 +861,6 @@ export function MovieDetailPage() {
         mediaType="movie"
         title={movie.title}
         mediaItemId={detail?.item.id ?? mediaItemId ?? null}
-        defaultDateIso={movie.releaseDate ?? null}
         ensureLocalMediaItemId={async () => {
           const targetId = await ensureImportedLocalId();
           if (tmdbId && !mediaItemId) {

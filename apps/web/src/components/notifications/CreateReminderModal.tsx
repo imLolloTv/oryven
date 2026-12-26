@@ -1,7 +1,7 @@
 import type { NotificationChannelDto, ReminderScope } from "@oryven/shared";
-import { Button, DateTimePicker, Dialog, Input, useToast } from "@oryven/ui";
+import { Button, Dialog, Input, Select, TimePicker, useToast } from "@oryven/ui";
 import { Bell } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 
 export interface ReminderSeasonOption {
@@ -27,20 +27,19 @@ export interface CreateReminderModalProps {
   defaultScope?: ReminderScope;
   defaultSeasonNumber?: number | null;
   defaultEpisode?: ReminderEpisodeOption | null;
-  defaultDateIso?: string | null;
   seasons?: ReminderSeasonOption[];
   episodes?: ReminderEpisodeOption[];
+  loadSeasonEpisodes?: (seasonNumber: number) => Promise<ReminderEpisodeOption[]>;
   onCreated?: () => void;
 }
 
-function toDefaultLocalDateTime(isoDate?: string | null): string {
-  if (!isoDate) return "";
-  const clean = isoDate.slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return "";
-  const today = new Date().toISOString().slice(0, 10);
-  if (clean < today) return "";
-  return `${clean}T09:00`;
-}
+const OFFSET_OPTIONS = [
+  { value: 0, labelKey: "reminders.offsetOnRelease" as const },
+  { value: -1, labelKey: "reminders.offsetDayBefore" as const },
+  { value: -3, labelKey: "reminders.offsetThreeDaysBefore" as const },
+  { value: -7, labelKey: "reminders.offsetWeekBefore" as const },
+  { value: 1, labelKey: "reminders.offsetDayAfter" as const },
+];
 
 export function CreateReminderModal({
   open,
@@ -52,37 +51,63 @@ export function CreateReminderModal({
   defaultScope = "media",
   defaultSeasonNumber = null,
   defaultEpisode = null,
-  defaultDateIso = null,
   seasons = [],
   episodes = [],
+  loadSeasonEpisodes,
   onCreated,
 }: CreateReminderModalProps) {
   const { t, locale } = useI18n();
   const { notify } = useToast();
 
+  const wasOpenRef = useRef(false);
   const [scope, setScope] = useState<ReminderScope>(mediaType === "movie" ? "media" : defaultScope);
-  const [seasonNumber, setSeasonNumber] = useState<number | null>(
-    defaultSeasonNumber ?? defaultEpisode?.seasonNumber ?? seasons[0]?.seasonNumber ?? null,
-  );
-  const [episodeId, setEpisodeId] = useState<string>(defaultEpisode?.id ?? "");
-  const [remindAtLocal, setRemindAtLocal] = useState<string>("");
+  const [seasonNumber, setSeasonNumber] = useState<number | null>(null);
+  const [episodeId, setEpisodeId] = useState<string>("");
+  const [seasonEpisodesCache, setSeasonEpisodesCache] = useState<
+    Record<number, ReminderEpisodeOption[]>
+  >({});
+  const [loadingEpisodes, setLoadingEpisodes] = useState(false);
+  const [offsetDays, setOffsetDays] = useState<number>(0);
+  const [notifyTime, setNotifyTime] = useState<string>("09:00");
   const [channelId, setChannelId] = useState<string>("");
   const [note, setNote] = useState<string>("");
   const [channels, setChannels] = useState<NotificationChannelDto[]>([]);
   const [saving, setSaving] = useState(false);
 
+  // Initialize modal state ONLY when transitioning from closed -> open
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
     const initialScope: ReminderScope = mediaType === "movie" ? "media" : defaultScope;
     setScope(initialScope);
-    const initialSeason =
-      defaultEpisode?.seasonNumber ?? defaultSeasonNumber ?? seasons[0]?.seasonNumber ?? null;
+
+    const regularSeasons = seasons.filter((s) => s.seasonNumber > 0);
+    const latestRegular =
+      regularSeasons.length > 0
+        ? (regularSeasons[regularSeasons.length - 1]?.seasonNumber ?? null)
+        : (seasons[0]?.seasonNumber ?? null);
+    const initialSeason = defaultEpisode?.seasonNumber ?? defaultSeasonNumber ?? latestRegular;
     setSeasonNumber(initialSeason);
     setEpisodeId(defaultEpisode?.id ?? "");
-    const suggestedDate = defaultEpisode?.airDate ?? defaultDateIso;
-    setRemindAtLocal(toDefaultLocalDateTime(suggestedDate));
+    setOffsetDays(0);
+    setNotifyTime("09:00");
     setChannelId("");
     setNote("");
+
+    if (episodes.length > 0) {
+      const grouped: Record<number, ReminderEpisodeOption[]> = {};
+      for (const ep of episodes) {
+        const list = grouped[ep.seasonNumber] ?? [];
+        list.push(ep);
+        grouped[ep.seasonNumber] = list;
+      }
+      setSeasonEpisodesCache((prev) => ({ ...prev, ...grouped }));
+    }
 
     void (async () => {
       try {
@@ -95,7 +120,53 @@ export function CreateReminderModal({
         // Non-fatal: channel list is optional
       }
     })();
-  }, [open, mediaType, defaultScope, defaultSeasonNumber, defaultEpisode, defaultDateIso, seasons]);
+  }, [open, mediaType, defaultScope, defaultSeasonNumber, defaultEpisode, seasons, episodes]);
+
+  // Load episodes on demand when user selects a season in "Single episode" mode
+  useEffect(() => {
+    if (!open || mediaType !== "tv_show" || scope !== "episode" || seasonNumber === null) return;
+    if (seasonEpisodesCache[seasonNumber] && seasonEpisodesCache[seasonNumber].length > 0) {
+      const list = seasonEpisodesCache[seasonNumber];
+      if (!list.some((ep) => ep.id === episodeId)) {
+        const today = new Date().toISOString().slice(0, 10);
+        const firstUpcoming = list.find((ep) => !ep.airDate || ep.airDate >= today) ?? list[0];
+        setEpisodeId(firstUpcoming?.id ?? "");
+      }
+      return;
+    }
+    if (!loadSeasonEpisodes) return;
+
+    let cancelled = false;
+    setLoadingEpisodes(true);
+    void loadSeasonEpisodes(seasonNumber)
+      .then((loaded) => {
+        if (cancelled) return;
+        setSeasonEpisodesCache((prev) => ({ ...prev, [seasonNumber]: loaded }));
+        const today = new Date().toISOString().slice(0, 10);
+        const firstUpcoming = loaded.find((ep) => !ep.airDate || ep.airDate >= today) ?? loaded[0];
+        setEpisodeId((prev) =>
+          loaded.some((ep) => ep.id === prev) ? prev : (firstUpcoming?.id ?? ""),
+        );
+      })
+      .catch(() => {
+        // ignore load error
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingEpisodes(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, mediaType, scope, seasonNumber, seasonEpisodesCache, episodeId, loadSeasonEpisodes]);
+
+  const currentSeasonEpisodes =
+    seasonNumber !== null ? (seasonEpisodesCache[seasonNumber] ?? []) : [];
+  const episodeOptions =
+    defaultEpisode &&
+    defaultEpisode.seasonNumber === seasonNumber &&
+    !currentSeasonEpisodes.some((ep) => ep.id === defaultEpisode.id)
+      ? [defaultEpisode, ...currentSeasonEpisodes]
+      : currentSeasonEpisodes;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -111,7 +182,8 @@ export function CreateReminderModal({
         mediaItemId: targetMediaId,
         scope: mediaType === "movie" ? "media" : scope,
         channelId: channelId || null,
-        remindAt: remindAtLocal ? new Date(remindAtLocal).toISOString() : null,
+        offsetDays,
+        notifyTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(notifyTime) ? notifyTime : "09:00",
         note: note.trim() || null,
       };
 
@@ -150,12 +222,16 @@ export function CreateReminderModal({
     (mediaType === "movie" ||
       scope === "media" ||
       (scope === "season" && seasonNumber !== null) ||
-      (scope === "episode" && episodeId.length > 0));
+      (scope === "episode" && episodeId.length > 0 && !loadingEpisodes));
 
-  const episodeOptions =
-    defaultEpisode && !episodes.some((ep) => ep.id === defaultEpisode.id)
-      ? [defaultEpisode, ...episodes]
-      : episodes;
+  const scopeHint =
+    mediaType === "movie"
+      ? t("reminders.releaseDrivenHintMovie")
+      : scope === "season"
+        ? t("reminders.releaseDrivenHintSeason")
+        : scope === "episode"
+          ? t("reminders.releaseDrivenHintEpisode")
+          : t("reminders.releaseDrivenHintShow");
 
   return (
     <Dialog
@@ -182,7 +258,7 @@ export function CreateReminderModal({
                   {
                     id: "episode",
                     label: t("reminders.scopeEpisode"),
-                    disabled: episodeOptions.length === 0,
+                    disabled: seasons.length === 0 && episodeOptions.length === 0,
                   },
                 ] as const
               ).map((opt) => (
@@ -204,7 +280,7 @@ export function CreateReminderModal({
           </div>
         )}
 
-        {mediaType === "tv_show" && scope === "season" && (
+        {mediaType === "tv_show" && (scope === "season" || scope === "episode") && (
           <div className="space-y-1.5">
             <label
               htmlFor="reminder-season-select"
@@ -212,20 +288,19 @@ export function CreateReminderModal({
             >
               {t("reminders.seasonSelectLabel")}
             </label>
-            <select
+            <Select
               id="reminder-season-select"
-              value={seasonNumber ?? ""}
+              value={seasonNumber !== null ? String(seasonNumber) : ""}
               onChange={(e) => setSeasonNumber(Number(e.target.value))}
-              className="h-10 w-full rounded-xl border border-ink/[0.14] bg-canvas-subtle px-3 text-sm text-ink focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/25"
             >
               {seasons.map((s) => (
-                <option key={s.seasonNumber} value={s.seasonNumber}>
+                <option key={s.seasonNumber} value={String(s.seasonNumber)}>
                   {s.name
                     ? `${t("reminders.scopeSeasonLabel", { season: s.seasonNumber })} — ${s.name}`
                     : t("reminders.scopeSeasonLabel", { season: s.seasonNumber })}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
 
@@ -237,44 +312,73 @@ export function CreateReminderModal({
             >
               {t("reminders.episodeSelectLabel")}
             </label>
-            <select
-              id="reminder-episode-select"
-              value={episodeId}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                setEpisodeId(nextId);
-                const found = episodeOptions.find((ep) => ep.id === nextId);
-                if (found?.airDate) {
-                  const suggested = toDefaultLocalDateTime(found.airDate);
-                  if (suggested) setRemindAtLocal(suggested);
-                }
-              }}
-              className="h-10 w-full rounded-xl border border-ink/[0.14] bg-canvas-subtle px-3 text-sm text-ink focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/25"
-            >
-              {episodeOptions.map((ep) => {
-                const code = `S${String(ep.seasonNumber).padStart(2, "0")}E${String(ep.episodeNumber).padStart(2, "0")}`;
-                return (
-                  <option key={ep.id} value={ep.id}>
-                    {code} — {ep.name}
-                  </option>
-                );
-              })}
-            </select>
+            {loadingEpisodes ? (
+              <p className="rounded-xl border border-ink/[0.1] bg-canvas-subtle px-3 py-2.5 text-xs text-ink-muted">
+                {t("reminders.loadingEpisodes")}
+              </p>
+            ) : episodeOptions.length === 0 ? (
+              <p className="rounded-xl border border-ink/[0.1] bg-canvas-subtle px-3 py-2.5 text-xs text-ink-muted">
+                {t("reminders.noUpcomingEpisodesInSeason")}
+              </p>
+            ) : (
+              <Select
+                id="reminder-episode-select"
+                value={episodeId}
+                onChange={(e) => setEpisodeId(e.target.value)}
+              >
+                {episodeOptions.map((ep) => {
+                  const code = `S${String(ep.seasonNumber).padStart(2, "0")}E${String(ep.episodeNumber).padStart(2, "0")}`;
+                  const dateSuffix = ep.airDate ? ` (${ep.airDate})` : "";
+                  return (
+                    <option key={ep.id} value={ep.id}>
+                      {code} — {ep.name}
+                      {dateSuffix}
+                    </option>
+                  );
+                })}
+              </Select>
+            )}
           </div>
         )}
 
-        <div className="space-y-1.5">
-          <span className="block text-xs font-medium text-ink-secondary">
-            {t("reminders.dateTimeLabel")}
-          </span>
-          <DateTimePicker
-            value={remindAtLocal}
-            onChange={setRemindAtLocal}
-            locale={locale}
-            aria-label={t("reminders.dateTimeLabel")}
-          />
-          <p className="text-[11px] text-ink-muted">{t("reminders.dateTimeHint")}</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="reminder-offset-select"
+              className="block text-xs font-medium text-ink-secondary"
+            >
+              {t("reminders.offsetLabel")}
+            </label>
+            <Select
+              id="reminder-offset-select"
+              value={String(offsetDays)}
+              onChange={(e) => setOffsetDays(Number(e.target.value))}
+            >
+              {OFFSET_OPTIONS.map((opt) => (
+                <option key={opt.value} value={String(opt.value)}>
+                  {t(opt.labelKey)}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="block text-xs font-medium text-ink-secondary">
+              {t("reminders.notifyTimeLabel")}
+            </span>
+            <TimePicker
+              value={notifyTime}
+              onChange={(val) => setNotifyTime(val || "09:00")}
+              locale={locale}
+              clearable={false}
+              aria-label={t("reminders.notifyTimeLabel")}
+            />
+          </div>
         </div>
+
+        <p className="rounded-xl border border-accent/20 bg-accent/[0.06] px-3 py-2 text-xs text-ink-secondary">
+          {scopeHint}
+        </p>
 
         {channels.length > 0 && (
           <div className="space-y-1.5">
@@ -284,11 +388,10 @@ export function CreateReminderModal({
             >
               {t("reminders.channelLabel")}
             </label>
-            <select
+            <Select
               id="reminder-channel-select"
               value={channelId}
               onChange={(e) => setChannelId(e.target.value)}
-              className="h-10 w-full rounded-xl border border-ink/[0.14] bg-canvas-subtle px-3 text-sm text-ink focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/25"
             >
               <option value="">{t("reminders.channelAllEnabled")}</option>
               {channels.map((ch) => (
@@ -296,7 +399,7 @@ export function CreateReminderModal({
                   {ch.name} ({ch.provider})
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
 

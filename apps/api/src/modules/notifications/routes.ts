@@ -69,7 +69,13 @@ function toChannelDto(row: NotificationChannelRow) {
 
 function toReminderDto(
   row: MediaReminderRow,
-  media: { id: string; title: string; mediaType: string; posterUrl: string | null },
+  media: {
+    id: string;
+    title: string;
+    mediaType: string;
+    posterUrl: string | null;
+    releaseDate?: string | null;
+  },
   episode?: {
     id: string;
     seasonNumber: number;
@@ -87,6 +93,8 @@ function toReminderDto(
     seasonNumber: row.seasonNumber ?? null,
     tvEpisodeId: row.tvEpisodeId ?? null,
     channelId: row.channelId,
+    offsetDays: row.offsetDays ?? 0,
+    notifyTime: row.notifyTime ?? "09:00",
     remindAt: row.remindAt ? row.remindAt.toISOString() : null,
     status: row.status as ReminderStatus,
     note: row.note,
@@ -493,6 +501,7 @@ export function registerNotificationsRoutes(
             title: mediaItems.title,
             mediaType: mediaItems.mediaType,
             posterUrl: mediaItems.posterUrl,
+            releaseDate: mediaItems.releaseDate,
           },
           episode: {
             id: tvEpisodes.id,
@@ -541,8 +550,10 @@ export function registerNotificationsRoutes(
     }
 
     const remindAtDate = parsed.data.remindAt ? new Date(parsed.data.remindAt) : null;
-    const initialStatus: ReminderStatus = remindAtDate ? "upcoming" : "needs_scheduling";
+    const initialStatus: ReminderStatus = "upcoming";
     const requestedScope: ReminderScope = parsed.data.scope ?? "media";
+    const offsetDays = parsed.data.offsetDays ?? 0;
+    const notifyTime = parsed.data.notifyTime ?? "09:00";
 
     const outcome = await withUserContext(deps.db, auth.user.id, async (tx) => {
       const [media] = await tx
@@ -551,6 +562,7 @@ export function registerNotificationsRoutes(
           title: mediaItems.title,
           mediaType: mediaItems.mediaType,
           posterUrl: mediaItems.posterUrl,
+          releaseDate: mediaItems.releaseDate,
         })
         .from(mediaItems)
         .where(eq(mediaItems.id, parsed.data.mediaItemId))
@@ -625,6 +637,8 @@ export function registerNotificationsRoutes(
           seasonNumber: resolvedSeasonNumber,
           tvEpisodeId: resolvedEpisodeId,
           channelId: parsed.data.channelId ?? null,
+          offsetDays,
+          notifyTime,
           remindAt: remindAtDate,
           status: initialStatus,
           note: parsed.data.note ?? null,
@@ -715,6 +729,8 @@ export function registerNotificationsRoutes(
         .update(mediaReminders)
         .set({
           ...(parsed.data.channelId !== undefined ? { channelId: parsed.data.channelId } : {}),
+          ...(parsed.data.offsetDays !== undefined ? { offsetDays: parsed.data.offsetDays } : {}),
+          ...(parsed.data.notifyTime !== undefined ? { notifyTime: parsed.data.notifyTime } : {}),
           ...(nextRemindAt !== undefined ? { remindAt: nextRemindAt } : {}),
           ...(inferredStatus !== undefined ? { status: inferredStatus } : {}),
           ...(inferredStatus === "sent" ? { sentAt: new Date() } : {}),
@@ -732,6 +748,7 @@ export function registerNotificationsRoutes(
           title: mediaItems.title,
           mediaType: mediaItems.mediaType,
           posterUrl: mediaItems.posterUrl,
+          releaseDate: mediaItems.releaseDate,
         })
         .from(mediaItems)
         .where(eq(mediaItems.id, row.mediaItemId))
