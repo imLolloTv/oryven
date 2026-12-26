@@ -1,37 +1,38 @@
-# Oryven Upgrade Guide (`v0.1.x` → `v1.0.0-rc.1`)
+# Oryven Upgrade Guide (`v1.1.0` → `v1.2.0`)
 
-This guide explains how to upgrade an existing self-hosted Oryven Docker Compose deployment to **`v1.0.0-rc.1`** safely without losing data.
+This guide explains how to upgrade an existing self-hosted Oryven Docker Compose deployment to **`v1.2.0`** safely without losing data.
 
 ## 1. Before You Upgrade
 
-1. **Back up PostgreSQL first** using the built-in script or `pg_dump`:
+1. **Back up PostgreSQL first (mandatory before `v1.2.0`)** using the built-in script or `pg_dump`:
 
    ```sh
    ./infrastructure/scripts/backup-db.sh
    ```
 
+   > **Important (`0045_media_reminders_unique_active.sql`):** Upgrading to `v1.2.0` runs a forward-only deduplication migration that deletes older duplicate active reminders per `(user_id, media_item_id)` (keeping the most recently updated) before creating a partial unique index. Rollback to `v1.1.0` requires restoring from this backup.
+
    _(The script defaults to container `oryven_postgres`; override with `ORYVEN_POSTGRES_CONTAINER` if needed.)_
 2. **Never run `docker compose down -v`** during an upgrade, as `-v` deletes the `postgres-data` and `storage-data` volumes.
 3. **Preserve your `.env` file** (`OIDC_*`, `POSTGRES_*`, `TMDB_API_KEY`, `APP_URL`, `CORS_ORIGIN`, `ORYVEN_VERSION`).
 
-## 2. Database Migrations Included in `v1.0.0-rc.1`
+## 2. Database Migrations Included in `v1.2.0`
 
-Running `docker compose up -d --build` (or `docker compose -f docker-compose.prod.yml up -d`) automatically executes the `oryven_migrate` service before `oryven_api` and `oryven_worker` start. It applies all pending Drizzle SQL migrations (`0000` through `0016`), including:
+Running `docker compose up -d --build` (or `docker compose -f docker-compose.prod.yml up -d`) automatically executes the `oryven_migrate` service before `oryven_api` and `oryven_worker` start. It applies all pending Drizzle SQL migrations (`0034` through `0045` when upgrading from `v1.1.0`, or `0000` through `0045` on a fresh database), including:
 
-- `0008_common_gamora.sql` / `0009_collections_rls.sql` — TV shows (`tv_show_details`, `tv_seasons`, `tv_episodes`), episodic `media_activity.tv_episode_id`, private `collections` & `collection_items` with forced PostgreSQL RLS.
-- `0010_strange_sage.sql` / `0011_goals_and_invites_rls.sql` — `user_goals` (forced RLS), `registration_mode`, `registration_invites`, `users.approval_status`.
-- `0012_tan_patch.sql` / `0013_community_rls_and_grants.sql` — Local community tables, `user_privacy_settings`, strict reciprocal `user_blocks`, `user_mutes` (forced RLS), `polls`, `moderation_*`.
-- `0014_marvelous_the_call.sql` / `0015_plugins_and_imports_rls.sql` — `installed_plugins`, `plugin_audit_logs`, `import_jobs` & `import_errors` (forced RLS).
-- `0016_neat_doctor_octopus.sql` — Local password authentication (`users.password_hash`) alongside OIDC.
-
-All 9 personal tables (`user_sessions`, `user_media`, `media_activity`, `collections`, `collection_items`, `user_goals`, `user_mutes`, `import_jobs`, `import_errors`) automatically receive `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, and minimal DML grants for the non-superuser `oryven_app` role.
+- `0034`–`0037` — Legal terms acceptance history and telemetry removal.
+- `0038_hot_query_indexes.sql` — Performance indexes for library, history, reviews, and community feed.
+- `0039_user_notifications_inbox.sql` / `0042_user_notifications_title_params.sql` — Per-user RLS-isolated notifications inbox and structured `title_params` for read-time localization.
+- `0040_user_tv_ignores.sql` — Per-user ignored TV seasons and episodes.
+- `0041_seasonal_decorations.sql` — Instance and user seasonal theme toggles.
+- `0043_media_reminders_scope.sql` / `0044_media_reminders_release_driven.sql` / `0045_media_reminders_unique_active.sql` — Release-driven media reminders (`media` / `season` / `episode`), delivery deduplication (`media_reminder_deliveries`), and single-active-reminder partial unique index.
 
 ## 3. Upgrade Steps (Docker Compose)
 
 ### Pre-built GHCR images (`docker-compose.prod.yml` / Portainer)
 
 ```sh
-# Update ORYVEN_VERSION in .env (e.g., ORYVEN_VERSION=v1.0.0-rc.1)
+# Update ORYVEN_VERSION in .env (e.g., ORYVEN_VERSION=1.2.0)
 docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
 ```
@@ -56,7 +57,7 @@ Confirm that:
 
 - `oryven_migrate` exited with code `0`.
 - `oryven_postgres`, `oryven_api`, `oryven_worker`, and `oryven_web` are healthy.
-- `GET /api/v1/system` reports `"milestone": "v1.0.0-rc.1 — Release Candidate"`.
+- `GET /api/v1/system` reports `"version": "1.2.0"`.
 
 ## 4. Rollback
 

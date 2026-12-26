@@ -10,7 +10,8 @@ Major feature, community, i18n, performance, and UX polish release across Web, A
 
 - **End-to-End Media Reminders (`0043`–`0045`):** Programmable release-driven reminders for **movies**, **whole TV series**, **specific seasons**, and **individual episodes**, with user-selectable day offsets (on release day, 1/3/7 days before, 1 day after) and custom notification time.
 - **Automatic Worker Scheduler:** Background worker atomically evaluates due movie releases and newly aired TV episodes with delivery deduplication (`media_reminder_deliveries`), dispatching localized in-app bell notifications and external channel jobs (`Discord`, `Telegram`, `Gotify`, `ntfy`, `Apprise`, `Webhook`, `Email SMTP`).
-- **Single Active Reminder per Title:** Enforced via partial unique DB index, API upsert, and in-modal edit/remove controls.
+- **Single Active Reminder per Title:** Enforced via partial unique DB index (`0045_media_reminders_unique_active.sql`), API upsert, and in-modal edit/remove controls.
+  - **Upgrade note:** Migration `0045_media_reminders_unique_active.sql` is forward-only and automatically deduplicates any pre-existing multiple active (`upcoming`) reminders per `(user_id, media_item_id)` by marking older rows `dismissed` before creating the partial unique index. Take a full PostgreSQL backup before upgrading.
 - **In-App Notifications Inbox (`#210`, `0039`, `0042`):** Added per-user RLS-isolated notifications inbox, bell badge, mobile bottom-sheet notifications drawer, and structured `titleParams` persistence localized dynamically on read across built-in dictionaries and active language packs.
 
 ### TV Tracking, Statistics & Community

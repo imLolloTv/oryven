@@ -6,7 +6,7 @@ Oryven is an open-source, self-hosted platform for organizing and tracking films
 
 ## Screenshots
 
-These screenshots show the English interface planned for `v1.1.0`. `v1.0.0` is the current stable release. The screenshots use TMDB metadata and artwork.
+These screenshots show the Oryven interface (`v1.2.0` is the upcoming release; `v1.1.0` is the previous stable release). The screenshots use TMDB metadata and artwork.
 
 <p align="center">
   <img src="docs/assets/showcase/v1.1.0-preview/home-desktop.png" alt="Oryven home dashboard with Next Up and recent viewing activity" width="100%">

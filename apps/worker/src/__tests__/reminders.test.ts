@@ -4,6 +4,7 @@ import {
   computeReminderTriggerTimestamp,
   formatReminderNotificationContent,
   formatReminderTargetLabel,
+  resolveReminderTriggerTimestamp,
 } from "../reminders.ts";
 
 describe("Media reminders formatting & scope validation", () => {
@@ -94,5 +95,38 @@ describe("Media reminders formatting & scope validation", () => {
       "2027-01-16T18:00:00.000Z",
     );
     expect(computeReminderTriggerTimestamp(null, 0, "09:00")).toBeNull();
+  });
+
+  it("honors explicit remindAt over releaseDate for already-released movies (D1 regression)", () => {
+    const futureRemindAt = new Date("2027-06-01T18:00:00.000Z");
+    const resolvedFuture = resolveReminderTriggerTimestamp({
+      remindAt: futureRemindAt,
+      releaseDate: "2020-07-17",
+      offsetDays: 0,
+      notifyTime: "09:00",
+    });
+    expect(resolvedFuture?.toISOString()).toBe("2027-06-01T18:00:00.000Z");
+
+    const now = new Date("2026-12-26T12:00:00.000Z");
+    expect(resolvedFuture !== null && resolvedFuture <= now).toBe(false);
+
+    const pastRemindAt = new Date("2026-12-26T10:00:00.000Z");
+    const resolvedPast = resolveReminderTriggerTimestamp({
+      remindAt: pastRemindAt,
+      releaseDate: "2027-01-15",
+      offsetDays: 0,
+      notifyTime: "09:00",
+    });
+    expect(resolvedPast?.toISOString()).toBe("2026-12-26T10:00:00.000Z");
+    expect(resolvedPast !== null && resolvedPast <= now).toBe(true);
+
+    // Falls back to release-date calculation when remindAt is null
+    const resolvedReleaseDriven = resolveReminderTriggerTimestamp({
+      remindAt: null,
+      releaseDate: "2027-01-15",
+      offsetDays: -1,
+      notifyTime: "20:00",
+    });
+    expect(resolvedReleaseDriven?.toISOString()).toBe("2027-01-14T20:00:00.000Z");
   });
 });

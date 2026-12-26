@@ -2118,6 +2118,8 @@ export const it: TranslationDictionary = {
     ADMIN_CANNOT_DEMOTE_SELF: "Non puoi declassare o disabilitare il tuo account amministratore.",
     ADMIN_CANNOT_DELETE_SELF: "Non puoi eliminare il tuo account dal pannello di amministrazione.",
     ADMIN_INVITE_NOT_FOUND: "Invito non trovato.",
+    REMINDER_CHANNEL_NOT_FOUND: "Canale di notifica non trovato.",
+    REMINDER_ALREADY_ACTIVE: "Esiste già un promemoria attivo per questo titolo.",
   },
   emails: {
     fallbackLinkHint: "Se il pulsante non si apre, copia questo link nel browser:",
