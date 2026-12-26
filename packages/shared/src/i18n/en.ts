@@ -2091,6 +2091,8 @@ export const en = {
     ADMIN_CANNOT_DEMOTE_SELF: "You cannot demote or disable your own administrator account.",
     ADMIN_CANNOT_DELETE_SELF: "You cannot delete your own account from the admin panel.",
     ADMIN_INVITE_NOT_FOUND: "Invitation not found.",
+    REMINDER_CHANNEL_NOT_FOUND: "Notification channel not found.",
+    REMINDER_ALREADY_ACTIVE: "An active reminder already exists for this title.",
   },
   emails: {
     fallbackLinkHint: "If the button doesn't open, copy and paste this link into your browser:",

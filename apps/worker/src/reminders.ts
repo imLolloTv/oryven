@@ -50,6 +50,18 @@ export function computeReminderTriggerTimestamp(
   return Number.isNaN(dt.getTime()) ? null : dt;
 }
 
+export function resolveReminderTriggerTimestamp(params: {
+  remindAt?: Date | null;
+  releaseDate?: string | null;
+  offsetDays: number;
+  notifyTime: string;
+}): Date | null {
+  if (params.remindAt) {
+    return params.remindAt;
+  }
+  return computeReminderTriggerTimestamp(params.releaseDate, params.offsetDays, params.notifyTime);
+}
+
 export function formatReminderTargetLabel(input: ReminderFormatInput): string {
   const locale = input.locale?.trim() || "en";
   if (input.episode) {
@@ -294,6 +306,25 @@ export async function dispatchDueMediaReminders(
     for (const { reminder, media } of activeReminders) {
       const offsetDays = reminder.offsetDays ?? 0;
       const notifyTime = reminder.notifyTime ?? "09:00";
+
+      // 0. Explicit scheduled remindAt always takes precedence over release-date triggers
+      if (reminder.remindAt) {
+        if (reminder.remindAt <= now) {
+          const ep =
+            reminder.scope === "episode" && reminder.tvEpisodeId
+              ? ((episodesByShow.get(media.id) ?? []).find((e) => e.id === reminder.tvEpisodeId) ??
+                null)
+              : null;
+          await deliverOne({
+            reminder,
+            media,
+            deliveryKey: ep?.id ?? (media.mediaType === "movie" ? "movie" : "scheduled"),
+            episode: ep,
+            markReminderSent: true,
+          });
+        }
+        continue;
+      }
 
       // 1. Movie release reminder (one-shot on releaseDate + offsetDays @ notifyTime)
       if (media.mediaType === "movie") {

@@ -39,6 +39,12 @@ export interface NotificationsRoutesDeps {
 
 const SECRET_KEY_RE = /secret|token|password|auth|webhook/i;
 
+function isPgUniqueViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const rec = err as { code?: unknown; cause?: { code?: unknown } };
+  return rec.code === "23505" || rec.cause?.code === "23505";
+}
+
 function maskChannelConfig(config: Record<string, unknown>): Record<string, string> {
   const preview: Record<string, string> = {};
   for (const [key, value] of Object.entries(config)) {
@@ -555,137 +561,168 @@ export function registerNotificationsRoutes(
     const offsetDays = parsed.data.offsetDays ?? 0;
     const notifyTime = parsed.data.notifyTime ?? "09:00";
 
-    const outcome = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const [media] = await tx
-        .select({
-          id: mediaItems.id,
-          title: mediaItems.title,
-          mediaType: mediaItems.mediaType,
-          posterUrl: mediaItems.posterUrl,
-          releaseDate: mediaItems.releaseDate,
-        })
-        .from(mediaItems)
-        .where(eq(mediaItems.id, parsed.data.mediaItemId))
-        .limit(1);
+    let outcome:
+      | { kind: "media_not_found" }
+      | { kind: "channel_not_found" }
+      | { kind: "invalid_scope"; message: string }
+      | { kind: "conflict" }
+      | { kind: "created" | "updated"; dto: ReturnType<typeof toReminderDto> };
 
-      if (!media) {
-        return { kind: "media_not_found" as const };
-      }
-
-      if (requestedScope !== "media" && media.mediaType !== "tv_show") {
-        return {
-          kind: "invalid_scope" as const,
-          message: "Season and episode reminders are only supported for TV shows",
-        };
-      }
-
-      let resolvedSeasonNumber: number | null = null;
-      let resolvedEpisodeId: string | null = null;
-      let episodeMeta: {
-        id: string;
-        seasonNumber: number;
-        episodeNumber: number;
-        name: string;
-        airDate: string | null;
-      } | null = null;
-
-      if (requestedScope === "season") {
-        if (parsed.data.seasonNumber === undefined || parsed.data.seasonNumber === null) {
-          return {
-            kind: "invalid_scope" as const,
-            message: "seasonNumber is required for season reminders",
-          };
-        }
-        resolvedSeasonNumber = parsed.data.seasonNumber;
-      } else if (requestedScope === "episode") {
-        if (!parsed.data.tvEpisodeId) {
-          return {
-            kind: "invalid_scope" as const,
-            message: "tvEpisodeId is required for episode reminders",
-          };
-        }
-        const [ep] = await tx
+    try {
+      outcome = await withUserContext(deps.db, auth.user.id, async (tx) => {
+        const [media] = await tx
           .select({
-            id: tvEpisodes.id,
-            seasonNumber: tvEpisodes.seasonNumber,
-            episodeNumber: tvEpisodes.episodeNumber,
-            name: tvEpisodes.name,
-            airDate: tvEpisodes.airDate,
+            id: mediaItems.id,
+            title: mediaItems.title,
+            mediaType: mediaItems.mediaType,
+            posterUrl: mediaItems.posterUrl,
+            releaseDate: mediaItems.releaseDate,
           })
-          .from(tvEpisodes)
-          .where(
-            and(eq(tvEpisodes.id, parsed.data.tvEpisodeId), eq(tvEpisodes.mediaItemId, media.id)),
-          )
+          .from(mediaItems)
+          .where(eq(mediaItems.id, parsed.data.mediaItemId))
           .limit(1);
-        if (!ep) {
-          return {
-            kind: "invalid_scope" as const,
-            message: "Episode not found for this TV show",
-          };
+
+        if (!media) {
+          return { kind: "media_not_found" as const };
         }
-        resolvedEpisodeId = ep.id;
-        resolvedSeasonNumber = ep.seasonNumber;
-        episodeMeta = ep;
-      }
 
-      const [existingActive] = await tx
-        .select({ id: mediaReminders.id })
-        .from(mediaReminders)
-        .where(
-          and(
-            eq(mediaReminders.userId, auth.user.id),
-            eq(mediaReminders.mediaItemId, parsed.data.mediaItemId),
-            inArray(mediaReminders.status, ["upcoming", "needs_scheduling"]),
-          ),
-        )
-        .limit(1);
-
-      const [row] = existingActive
-        ? await tx
-            .update(mediaReminders)
-            .set({
-              scope: requestedScope,
-              seasonNumber: resolvedSeasonNumber,
-              tvEpisodeId: resolvedEpisodeId,
-              channelId: parsed.data.channelId ?? null,
-              offsetDays,
-              notifyTime,
-              remindAt: remindAtDate,
-              status: initialStatus,
-              note: parsed.data.note ?? null,
-              updatedAt: new Date(),
-            })
+        if (parsed.data.channelId) {
+          const [ownedChannel] = await tx
+            .select({ id: notificationChannels.id })
+            .from(notificationChannels)
             .where(
               and(
-                eq(mediaReminders.id, existingActive.id),
-                eq(mediaReminders.userId, auth.user.id),
+                eq(notificationChannels.id, parsed.data.channelId),
+                eq(notificationChannels.userId, auth.user.id),
               ),
             )
-            .returning()
-        : await tx
-            .insert(mediaReminders)
-            .values({
-              userId: auth.user.id,
-              mediaItemId: parsed.data.mediaItemId,
-              scope: requestedScope,
-              seasonNumber: resolvedSeasonNumber,
-              tvEpisodeId: resolvedEpisodeId,
-              channelId: parsed.data.channelId ?? null,
-              offsetDays,
-              notifyTime,
-              remindAt: remindAtDate,
-              status: initialStatus,
-              note: parsed.data.note ?? null,
-            })
-            .returning();
-
-      return row
-        ? {
-            kind: existingActive ? ("updated" as const) : ("created" as const),
-            dto: toReminderDto(row, media, episodeMeta),
+            .limit(1);
+          if (!ownedChannel) {
+            return { kind: "channel_not_found" as const };
           }
-        : { kind: "media_not_found" as const };
-    });
+        }
+
+        if (requestedScope !== "media" && media.mediaType !== "tv_show") {
+          return {
+            kind: "invalid_scope" as const,
+            message: "Season and episode reminders are only supported for TV shows",
+          };
+        }
+
+        let resolvedSeasonNumber: number | null = null;
+        let resolvedEpisodeId: string | null = null;
+        let episodeMeta: {
+          id: string;
+          seasonNumber: number;
+          episodeNumber: number;
+          name: string;
+          airDate: string | null;
+        } | null = null;
+
+        if (requestedScope === "season") {
+          if (parsed.data.seasonNumber === undefined || parsed.data.seasonNumber === null) {
+            return {
+              kind: "invalid_scope" as const,
+              message: "seasonNumber is required for season reminders",
+            };
+          }
+          resolvedSeasonNumber = parsed.data.seasonNumber;
+        } else if (requestedScope === "episode") {
+          if (!parsed.data.tvEpisodeId) {
+            return {
+              kind: "invalid_scope" as const,
+              message: "tvEpisodeId is required for episode reminders",
+            };
+          }
+          const [ep] = await tx
+            .select({
+              id: tvEpisodes.id,
+              seasonNumber: tvEpisodes.seasonNumber,
+              episodeNumber: tvEpisodes.episodeNumber,
+              name: tvEpisodes.name,
+              airDate: tvEpisodes.airDate,
+            })
+            .from(tvEpisodes)
+            .where(
+              and(eq(tvEpisodes.id, parsed.data.tvEpisodeId), eq(tvEpisodes.mediaItemId, media.id)),
+            )
+            .limit(1);
+          if (!ep) {
+            return {
+              kind: "invalid_scope" as const,
+              message: "Episode not found for this TV show",
+            };
+          }
+          resolvedEpisodeId = ep.id;
+          resolvedSeasonNumber = ep.seasonNumber;
+          episodeMeta = ep;
+        }
+
+        const [existingActive] = await tx
+          .select({ id: mediaReminders.id })
+          .from(mediaReminders)
+          .where(
+            and(
+              eq(mediaReminders.userId, auth.user.id),
+              eq(mediaReminders.mediaItemId, parsed.data.mediaItemId),
+              inArray(mediaReminders.status, ["upcoming", "needs_scheduling"]),
+            ),
+          )
+          .limit(1);
+
+        const [row] = existingActive
+          ? await tx
+              .update(mediaReminders)
+              .set({
+                scope: requestedScope,
+                seasonNumber: resolvedSeasonNumber,
+                tvEpisodeId: resolvedEpisodeId,
+                channelId: parsed.data.channelId ?? null,
+                offsetDays,
+                notifyTime,
+                remindAt: remindAtDate,
+                status: initialStatus,
+                note: parsed.data.note ?? null,
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(mediaReminders.id, existingActive.id),
+                  eq(mediaReminders.userId, auth.user.id),
+                ),
+              )
+              .returning()
+          : await tx
+              .insert(mediaReminders)
+              .values({
+                userId: auth.user.id,
+                mediaItemId: parsed.data.mediaItemId,
+                scope: requestedScope,
+                seasonNumber: resolvedSeasonNumber,
+                tvEpisodeId: resolvedEpisodeId,
+                channelId: parsed.data.channelId ?? null,
+                offsetDays,
+                notifyTime,
+                remindAt: remindAtDate,
+                status: initialStatus,
+                note: parsed.data.note ?? null,
+              })
+              .returning();
+
+        return row
+          ? {
+              kind: existingActive ? ("updated" as const) : ("created" as const),
+              dto: toReminderDto(row, media, episodeMeta),
+            }
+          : { kind: "media_not_found" as const };
+      });
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        outcome = { kind: "conflict" };
+      } else {
+        throw err;
+      }
+    }
 
     if (outcome.kind === "invalid_scope") {
       return c.json(
@@ -697,6 +734,34 @@ export function registerNotificationsRoutes(
           },
         },
         400,
+      );
+    }
+
+    if (outcome.kind === "channel_not_found") {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            messageCode: "REMINDER_CHANNEL_NOT_FOUND",
+            message: "Notification channel not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    if (outcome.kind === "conflict") {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT",
+            messageCode: "REMINDER_ALREADY_ACTIVE",
+            message: "An active reminder already exists for this title",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
       );
     }
 
@@ -746,69 +811,129 @@ export function registerNotificationsRoutes(
       );
     }
 
-    const updated = await withUserContext(deps.db, auth.user.id, async (tx) => {
-      const nextRemindAt =
-        parsed.data.remindAt === undefined
-          ? undefined
-          : parsed.data.remindAt
-            ? new Date(parsed.data.remindAt)
-            : null;
-      const inferredStatus =
-        parsed.data.status !== undefined
-          ? parsed.data.status
-          : nextRemindAt !== undefined
-            ? nextRemindAt
-              ? "upcoming"
-              : "needs_scheduling"
-            : undefined;
+    let patchOutcome:
+      | { kind: "ok"; dto: ReturnType<typeof toReminderDto> }
+      | { kind: "not_found" }
+      | { kind: "channel_not_found" }
+      | { kind: "conflict" };
 
-      const [row] = await tx
-        .update(mediaReminders)
-        .set({
-          ...(parsed.data.channelId !== undefined ? { channelId: parsed.data.channelId } : {}),
-          ...(parsed.data.offsetDays !== undefined ? { offsetDays: parsed.data.offsetDays } : {}),
-          ...(parsed.data.notifyTime !== undefined ? { notifyTime: parsed.data.notifyTime } : {}),
-          ...(nextRemindAt !== undefined ? { remindAt: nextRemindAt } : {}),
-          ...(inferredStatus !== undefined ? { status: inferredStatus } : {}),
-          ...(inferredStatus === "sent" ? { sentAt: new Date() } : {}),
-          ...(parsed.data.note !== undefined ? { note: parsed.data.note } : {}),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(mediaReminders.id, reminderId), eq(mediaReminders.userId, auth.user.id)))
-        .returning();
+    try {
+      patchOutcome = await withUserContext(deps.db, auth.user.id, async (tx) => {
+        if (parsed.data.channelId) {
+          const [ownedChannel] = await tx
+            .select({ id: notificationChannels.id })
+            .from(notificationChannels)
+            .where(
+              and(
+                eq(notificationChannels.id, parsed.data.channelId),
+                eq(notificationChannels.userId, auth.user.id),
+              ),
+            )
+            .limit(1);
+          if (!ownedChannel) {
+            return { kind: "channel_not_found" as const };
+          }
+        }
 
-      if (!row) return null;
+        const nextRemindAt =
+          parsed.data.remindAt === undefined
+            ? undefined
+            : parsed.data.remindAt
+              ? new Date(parsed.data.remindAt)
+              : null;
+        const inferredStatus =
+          parsed.data.status !== undefined
+            ? parsed.data.status
+            : nextRemindAt !== undefined
+              ? nextRemindAt
+                ? "upcoming"
+                : "needs_scheduling"
+              : undefined;
 
-      const [media] = await tx
-        .select({
-          id: mediaItems.id,
-          title: mediaItems.title,
-          mediaType: mediaItems.mediaType,
-          posterUrl: mediaItems.posterUrl,
-          releaseDate: mediaItems.releaseDate,
-        })
-        .from(mediaItems)
-        .where(eq(mediaItems.id, row.mediaItemId))
-        .limit(1);
+        const [row] = await tx
+          .update(mediaReminders)
+          .set({
+            ...(parsed.data.channelId !== undefined ? { channelId: parsed.data.channelId } : {}),
+            ...(parsed.data.offsetDays !== undefined ? { offsetDays: parsed.data.offsetDays } : {}),
+            ...(parsed.data.notifyTime !== undefined ? { notifyTime: parsed.data.notifyTime } : {}),
+            ...(nextRemindAt !== undefined ? { remindAt: nextRemindAt } : {}),
+            ...(inferredStatus !== undefined ? { status: inferredStatus } : {}),
+            ...(inferredStatus === "sent" ? { sentAt: new Date() } : {}),
+            ...(parsed.data.note !== undefined ? { note: parsed.data.note } : {}),
+            updatedAt: new Date(),
+          })
+          .where(and(eq(mediaReminders.id, reminderId), eq(mediaReminders.userId, auth.user.id)))
+          .returning();
 
-      const [episode] = row.tvEpisodeId
-        ? await tx
-            .select({
-              id: tvEpisodes.id,
-              seasonNumber: tvEpisodes.seasonNumber,
-              episodeNumber: tvEpisodes.episodeNumber,
-              name: tvEpisodes.name,
-              airDate: tvEpisodes.airDate,
-            })
-            .from(tvEpisodes)
-            .where(eq(tvEpisodes.id, row.tvEpisodeId))
-            .limit(1)
-        : [null];
+        if (!row) return { kind: "not_found" as const };
 
-      return media ? toReminderDto(row, media, episode) : null;
-    });
+        const [media] = await tx
+          .select({
+            id: mediaItems.id,
+            title: mediaItems.title,
+            mediaType: mediaItems.mediaType,
+            posterUrl: mediaItems.posterUrl,
+            releaseDate: mediaItems.releaseDate,
+          })
+          .from(mediaItems)
+          .where(eq(mediaItems.id, row.mediaItemId))
+          .limit(1);
 
-    if (!updated) {
+        const [episode] = row.tvEpisodeId
+          ? await tx
+              .select({
+                id: tvEpisodes.id,
+                seasonNumber: tvEpisodes.seasonNumber,
+                episodeNumber: tvEpisodes.episodeNumber,
+                name: tvEpisodes.name,
+                airDate: tvEpisodes.airDate,
+              })
+              .from(tvEpisodes)
+              .where(eq(tvEpisodes.id, row.tvEpisodeId))
+              .limit(1)
+          : [null];
+
+        return media
+          ? { kind: "ok" as const, dto: toReminderDto(row, media, episode) }
+          : { kind: "not_found" as const };
+      });
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        patchOutcome = { kind: "conflict" };
+      } else {
+        throw err;
+      }
+    }
+
+    if (patchOutcome.kind === "channel_not_found") {
+      return c.json(
+        {
+          error: {
+            code: "NOT_FOUND",
+            messageCode: "REMINDER_CHANNEL_NOT_FOUND",
+            message: "Notification channel not found",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+
+    if (patchOutcome.kind === "conflict") {
+      return c.json(
+        {
+          error: {
+            code: "CONFLICT",
+            messageCode: "REMINDER_ALREADY_ACTIVE",
+            message: "An active reminder already exists for this title",
+            requestId: c.get("requestId"),
+          },
+        },
+        409,
+      );
+    }
+
+    if (patchOutcome.kind === "not_found") {
       return c.json(
         {
           error: {
@@ -821,7 +946,7 @@ export function registerNotificationsRoutes(
       );
     }
 
-    return c.json(updated, 200);
+    return c.json(patchOutcome.dto, 200);
   });
 
   app.delete("/api/v1/reminders/:reminderId", async (c) => {

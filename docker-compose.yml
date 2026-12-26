@@ -29,7 +29,7 @@ services:
         max-file: "5"
 
   oryven_migrate:
-    image: ghcr.io/nloreee/oryven-api:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    image: ghcr.io/nloreee/oryven-api:${ORYVEN_VERSION:-1.2.0}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.api
@@ -53,7 +53,7 @@ services:
         max-file: "5"
 
   oryven_api:
-    image: ghcr.io/nloreee/oryven-api:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    image: ghcr.io/nloreee/oryven-api:${ORYVEN_VERSION:-1.2.0}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.api
@@ -67,7 +67,7 @@ services:
     environment:
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      APP_VERSION: ${ORYVEN_VERSION:-v1.0.0-rc.1}
+      APP_VERSION: ${ORYVEN_VERSION:-1.2.0}
       LEGAL_CONTROLLER_NAME: ${LEGAL_CONTROLLER_NAME:-}
       LEGAL_CONTACT_EMAIL: ${LEGAL_CONTACT_EMAIL:-}
       AUDIT_LOG_RETENTION_DAYS: ${AUDIT_LOG_RETENTION_DAYS:-90}
@@ -118,7 +118,7 @@ services:
         max-file: "5"
 
   oryven_worker:
-    image: ghcr.io/nloreee/oryven-worker:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    image: ghcr.io/nloreee/oryven-worker:${ORYVEN_VERSION:-1.2.0}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.worker
@@ -162,7 +162,7 @@ services:
         max-file: "5"
 
   oryven_web:
-    image: ghcr.io/nloreee/oryven-web:${ORYVEN_VERSION:-v1.0.0-rc.1}
+    image: ghcr.io/nloreee/oryven-web:${ORYVEN_VERSION:-1.2.0}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.web
