@@ -126,7 +126,7 @@ interface GitHubRepoItem {
 }
 
 export function AdminPluginsSection() {
-  const { t, formatDate, formatApiError } = useI18n();
+  const { t, formatDate, formatApiError, formatPlural } = useI18n();
   const { notify } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -412,7 +412,10 @@ export function AdminPluginsSection() {
       const data = (await res.json()) as { updatesAvailable: number };
       notify(
         data.updatesAvailable > 0
-          ? t("admin.pluginsUpdatesFoundToast", { count: data.updatesAvailable })
+          ? formatPlural(data.updatesAvailable, {
+              one: t("admin.pluginsUpdatesFoundToastOne", { count: data.updatesAvailable }),
+              other: t("admin.pluginsUpdatesFoundToastOther", { count: data.updatesAvailable }),
+            })
           : t("admin.pluginsAllUpToDateToast"),
         data.updatesAvailable > 0 ? "info" : "success",
       );

@@ -269,7 +269,8 @@ export const it: TranslationDictionary = {
     removeConfirmDesc:
       'Rimuovere "{{title}}" dalla tua libreria personale? La cronologia delle visioni rimarrà intatta.',
     thisTitle: "questo titolo",
-    batchRemoveConfirmTitle: "Rimuovere {{count}} titoli dalla libreria?",
+    batchRemoveConfirmTitleOne: "Rimuovere {{count}} titolo dalla libreria?",
+    batchRemoveConfirmTitleOther: "Rimuovere {{count}} titoli dalla libreria?",
     batchRemoveConfirmDesc:
       "I titoli selezionati saranno rimossi dalla tua libreria personale. La cronologia delle visioni rimarrà intatta.",
     removeSelectedBtn: "Rimuovi selezionati",
@@ -290,9 +291,12 @@ export const it: TranslationDictionary = {
     colWatchlist: "Watchlist",
     selectTitleAria: "Seleziona {{title}}",
     removedTitleToast: 'Rimosso "{{title}}" dalla libreria.',
-    batchUpdatedStatusToast: 'Aggiornati {{count}} elementi a "{{status}}".',
-    batchAddedCollectionToast: "Aggiunti {{count}} elementi alla collezione.",
-    batchRemovedLibraryToast: "Rimossi {{count}} elementi dalla libreria.",
+    batchUpdatedStatusToastOne: 'Aggiornato {{count}} elemento a "{{status}}".',
+    batchUpdatedStatusToastOther: 'Aggiornati {{count}} elementi a "{{status}}".',
+    batchAddedCollectionToastOne: "Aggiunto {{count}} elemento alla collezione.",
+    batchAddedCollectionToastOther: "Aggiunti {{count}} elementi alla collezione.",
+    batchRemovedLibraryToastOne: "Rimosso {{count}} elemento dalla libreria.",
+    batchRemovedLibraryToastOther: "Rimossi {{count}} elementi dalla libreria.",
   },
   detail: {
     addToLibrary: "Aggiungi alla libreria",
@@ -719,8 +723,10 @@ export const it: TranslationDictionary = {
     contributingTitle: "Visioni incluse nel calcolo",
     contributingDesc: 'Eventi di visione inclusi in "{{range}}" (ultimi 100).',
     contributingEmpty: "Nessuna visione nel periodo selezionato.",
-    missingRuntimeNote:
-      "Nota: {{count}} visione/i registrata/e non hanno metadati sulla durata da TMDB e hanno contribuito 0m al tempo totale.",
+    missingRuntimeNoteOne:
+      "Nota: {{count}} visione registrata non ha metadati sulla durata da TMDB e ha contribuito 0m al tempo totale.",
+    missingRuntimeNoteOther:
+      "Nota: {{count}} visioni registrate non hanno metadati sulla durata da TMDB e hanno contribuito 0m al tempo totale.",
     viewMissingRuntimeBtn: "Vedi quali sono",
     filterAllRecords: "Tutte ({{count}})",
     filterMissingRuntime: "Senza durata ({{count}})",
@@ -1639,7 +1645,8 @@ export const it: TranslationDictionary = {
     pluginsRepositoryLink: "Repository sorgente",
     pluginsLastChecked: "Ultimo controllo {{date}}",
     pluginsNeverChecked: "Mai controllato",
-    pluginsUpdatesFoundToast: "{{count}} aggiornamento/i plugin disponibile/i.",
+    pluginsUpdatesFoundToastOne: "{{count}} aggiornamento plugin disponibile.",
+    pluginsUpdatesFoundToastOther: "{{count}} aggiornamenti plugin disponibili.",
     pluginsAllUpToDateToast: "Tutti i plugin GitHub sono aggiornati.",
     pluginsUpdatedToast: "{{name}} aggiornato alla v{{version}}.",
     pluginsUpdatedReapprovalToast:
@@ -1808,7 +1815,8 @@ export const it: TranslationDictionary = {
     apiKeyLastUsed: "Ultimo utilizzo {{date}}",
     apiKeyNeverUsed: "Mai usata",
     apiKeyRevokedOn: "Revocata il {{date}}",
-    apiKeyShowOlderRevoked: "Mostra {{count}} chiavi revocate archiviate",
+    apiKeyShowOlderRevokedOne: "Mostra {{count}} chiave revocata archiviata",
+    apiKeyShowOlderRevokedOther: "Mostra {{count}} chiavi revocate archiviate",
     apiKeyHideOlderRevoked: "Nascondi chiavi revocate archiviate",
     apiKeyAutoHideHint: "Le chiavi revocate vengono nascoste automaticamente dopo 24 ore.",
     apiKeyCopiedToast: "Chiave API copiata negli appunti.",

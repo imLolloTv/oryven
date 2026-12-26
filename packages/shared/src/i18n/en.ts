@@ -262,7 +262,8 @@ export const en = {
     removeConfirmDesc:
       'Remove "{{title}}" from your personal library? Your watch history logs will remain intact.',
     thisTitle: "this title",
-    batchRemoveConfirmTitle: "Remove {{count}} title(s) from library?",
+    batchRemoveConfirmTitleOne: "Remove {{count}} title from library?",
+    batchRemoveConfirmTitleOther: "Remove {{count}} titles from library?",
     batchRemoveConfirmDesc:
       "Selected titles will be removed from your personal library. Watch history logs will remain intact.",
     removeSelectedBtn: "Remove selected",
@@ -283,9 +284,12 @@ export const en = {
     colWatchlist: "Watchlist",
     selectTitleAria: "Select {{title}}",
     removedTitleToast: 'Removed "{{title}}" from library.',
-    batchUpdatedStatusToast: 'Updated {{count}} item(s) to "{{status}}".',
-    batchAddedCollectionToast: "Added {{count}} item(s) to collection.",
-    batchRemovedLibraryToast: "Removed {{count}} item(s) from library.",
+    batchUpdatedStatusToastOne: 'Updated {{count}} item to "{{status}}".',
+    batchUpdatedStatusToastOther: 'Updated {{count}} items to "{{status}}".',
+    batchAddedCollectionToastOne: "Added {{count}} item to collection.",
+    batchAddedCollectionToastOther: "Added {{count}} items to collection.",
+    batchRemovedLibraryToastOne: "Removed {{count}} item from library.",
+    batchRemovedLibraryToastOther: "Removed {{count}} items from library.",
   },
   detail: {
     addToLibrary: "Add to Library",
@@ -709,8 +713,10 @@ export const en = {
     contributingTitle: "Contributing Watch Records",
     contributingDesc: 'Underlying watch events contributing to "{{range}}" (latest 100).',
     contributingEmpty: "No watch records contributed to the selected period.",
-    missingRuntimeNote:
-      "Note: {{count}} logged watch event(s) had no TMDB runtime metadata and contributed 0m to watch time.",
+    missingRuntimeNoteOne:
+      "Note: {{count}} logged watch event had no TMDB runtime metadata and contributed 0m to watch time.",
+    missingRuntimeNoteOther:
+      "Note: {{count}} logged watch events had no TMDB runtime metadata and contributed 0m to watch time.",
     viewMissingRuntimeBtn: "View affected events",
     filterAllRecords: "All ({{count}})",
     filterMissingRuntime: "Missing runtime ({{count}})",
@@ -1619,7 +1625,8 @@ export const en = {
     pluginsRepositoryLink: "Repository",
     pluginsLastChecked: "Last checked {{date}}",
     pluginsNeverChecked: "Not checked yet",
-    pluginsUpdatesFoundToast: "{{count}} plugin update(s) available.",
+    pluginsUpdatesFoundToastOne: "{{count}} plugin update available.",
+    pluginsUpdatesFoundToastOther: "{{count}} plugin updates available.",
     pluginsAllUpToDateToast: "All GitHub plugins are up to date.",
     pluginsUpdatedToast: "Updated {{name}} to v{{version}}.",
     pluginsUpdatedReapprovalToast:
@@ -1787,7 +1794,8 @@ export const en = {
     apiKeyLastUsed: "Last used {{date}}",
     apiKeyNeverUsed: "Never used",
     apiKeyRevokedOn: "Revoked {{date}}",
-    apiKeyShowOlderRevoked: "Show {{count}} archived revoked key(s)",
+    apiKeyShowOlderRevokedOne: "Show {{count}} archived revoked key",
+    apiKeyShowOlderRevokedOther: "Show {{count}} archived revoked keys",
     apiKeyHideOlderRevoked: "Hide archived revoked keys",
     apiKeyAutoHideHint: "Revoked keys are automatically hidden after 24 hours.",
     apiKeyCopiedToast: "API key copied to clipboard.",

@@ -169,7 +169,7 @@ function parseStatisticsYear(raw: string | null): string {
 
 export function StatisticsPage() {
   const { markSessionExpired } = useAuth();
-  const { t, locale, formatNumber } = useI18n();
+  const { t, locale, formatNumber, formatPlural } = useI18n();
   const { notify } = useToast();
   const currentYear = new Date().getFullYear();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1118,8 +1118,13 @@ export function StatisticsPage() {
           {data.watchTime.missingRuntimeEvents > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs text-ink-muted tabular-nums">
               <span>
-                {t("statistics.missingRuntimeNote", {
-                  count: data.watchTime.missingRuntimeEvents,
+                {formatPlural(data.watchTime.missingRuntimeEvents, {
+                  one: t("statistics.missingRuntimeNoteOne", {
+                    count: data.watchTime.missingRuntimeEvents,
+                  }),
+                  other: t("statistics.missingRuntimeNoteOther", {
+                    count: data.watchTime.missingRuntimeEvents,
+                  }),
                 })}
               </span>
               <Button

@@ -81,7 +81,7 @@ function isArchivedRevokedKey(item: PersonalApiKeyItem): boolean {
 export function SettingsPage() {
   const { user, setUserProfile, markSessionExpired, logoutAll } = useAuth();
   const { instanceEnabled } = useSeasonal();
-  const { locale, availableLocales, setLocale, t, formatApiError } = useI18n();
+  const { locale, availableLocales, setLocale, t, formatApiError, formatPlural } = useI18n();
   const { notify } = useToast();
   const [savingSeasonal, setSavingSeasonal] = useState(false);
 
@@ -1452,8 +1452,13 @@ export function SettingsPage() {
                               >
                                 {showArchivedRevokedKeys
                                   ? t("settings.apiKeyHideOlderRevoked")
-                                  : t("settings.apiKeyShowOlderRevoked", {
-                                      count: archivedRevoked.length,
+                                  : formatPlural(archivedRevoked.length, {
+                                      one: t("settings.apiKeyShowOlderRevokedOne", {
+                                        count: archivedRevoked.length,
+                                      }),
+                                      other: t("settings.apiKeyShowOlderRevokedOther", {
+                                        count: archivedRevoked.length,
+                                      }),
                                     })}
                               </Button>
                             </div>
