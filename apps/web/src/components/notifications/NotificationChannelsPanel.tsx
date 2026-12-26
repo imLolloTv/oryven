@@ -92,7 +92,7 @@ function ToggleSwitch({
 
 export function NotificationChannelsPanel() {
   const { notify } = useToast();
-  const { t, locale } = useI18n();
+  const { t, locale, formatApiError } = useI18n();
 
   const [loading, setLoading] = useState(true);
   const [savingPrefs, setSavingPrefs] = useState(false);
@@ -163,7 +163,7 @@ export function NotificationChannelsPanel() {
       notify(t("notifications.savedToast"), "success");
     } catch (err) {
       setPrefs(prev);
-      notify(err instanceof Error ? err.message : t("notifications.saveFailed"), "error");
+      notify(formatApiError(err, t("notifications.saveFailed")), "error");
     } finally {
       setSavingPrefs(false);
     }
@@ -211,7 +211,7 @@ export function NotificationChannelsPanel() {
       notify(t("notifications.enabledToast"), "success");
       await loadAll();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("notifications.enableFailed"), "error");
+      notify(formatApiError(err, t("notifications.enableFailed")), "error");
     } finally {
       setSubscribingPush(false);
     }

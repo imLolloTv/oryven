@@ -234,12 +234,12 @@ export function TvShowDetailPage() {
           markSessionExpired();
           return;
         }
-        setSeasonError(err instanceof Error ? err.message : t("detail.loadEpisodesFailed"));
+        setSeasonError(formatApiError(err, t("detail.loadEpisodesFailed")));
       } finally {
         setLoadingSeason(false);
       }
     },
-    [seasonCache, markSessionExpired, t],
+    [seasonCache, markSessionExpired, t, formatApiError],
   );
 
   useEffect(() => {
@@ -383,7 +383,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.importTvShowFailed");
+      const message = formatApiError(err, t("detail.importTvShowFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -481,7 +481,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.updateStatusFailed");
+      const message = formatApiError(err, t("detail.updateStatusFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -522,7 +522,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.saveRatingFailed");
+      const message = formatApiError(err, t("detail.saveRatingFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -557,7 +557,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.saveNotesFailed");
+      const message = formatApiError(err, t("detail.saveNotesFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -599,7 +599,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.updateWatchlistFailed");
+      const message = formatApiError(err, t("detail.updateWatchlistFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -622,7 +622,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.removeLibraryFailed");
+      const message = formatApiError(err, t("detail.removeLibraryFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -664,7 +664,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.logEpisodeFailed");
+      const message = formatApiError(err, t("detail.logEpisodeFailed"));
       setSeasonError(message);
       notify(message, "error");
     } finally {
@@ -725,7 +725,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.markSeasonWatchedFailed");
+      const message = formatApiError(err, t("detail.markSeasonWatchedFailed"));
       setSeasonError(message);
       notify(message, "error");
     } finally {
@@ -760,7 +760,7 @@ export function TvShowDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.markSeriesWatchedFailed");
+      const message = formatApiError(err, t("detail.markSeriesWatchedFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -1024,10 +1024,7 @@ export function TvShowDetailPage() {
                             markSessionExpired();
                             return;
                           }
-                          notify(
-                            err instanceof Error ? err.message : t("detail.logEpisodeFailed"),
-                            "error",
-                          );
+                          notify(formatApiError(err, t("detail.logEpisodeFailed")), "error");
                         } finally {
                           setLoggingEpisodeId(null);
                         }
@@ -1160,10 +1157,7 @@ export function TvShowDetailPage() {
                       markSessionExpired();
                       return;
                     }
-                    notify(
-                      err instanceof Error ? err.message : t("detail.loadActivityFailed"),
-                      "error",
-                    );
+                    notify(formatApiError(err, t("detail.loadActivityFailed")), "error");
                   })
                   .finally(() => setLoadingActivities(false));
               }

@@ -52,7 +52,7 @@ export const apiEnvSchema = baseEnvSchema.extend({
     .union([z.literal(""), z.string().trim().email()])
     .optional()
     .transform((value) => (value ? value : undefined)),
-  APP_VERSION: z.string().min(1).default("1.1.0"),
+  APP_VERSION: z.string().min(1).default("1.2.0"),
   PUBLIC_REGISTRATION_ENABLED: booleanStringSchema.prefault("false"),
   OIDC_ISSUER_URL: optionalUrlSchema,
   OIDC_CLIENT_ID: optionalNonEmptyStringSchema,

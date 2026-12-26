@@ -269,7 +269,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.updateStatusFailed");
+      const message = formatApiError(err, t("detail.updateStatusFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -310,7 +310,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.saveRatingFailed");
+      const message = formatApiError(err, t("detail.saveRatingFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -345,7 +345,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.saveNotesFailed");
+      const message = formatApiError(err, t("detail.saveNotesFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -387,7 +387,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.updateWatchlistFailed");
+      const message = formatApiError(err, t("detail.updateWatchlistFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -410,7 +410,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.removeLibraryFailed");
+      const message = formatApiError(err, t("detail.removeLibraryFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -433,7 +433,7 @@ export function MovieDetailPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.deleteWatchLogFailed");
+      const message = formatApiError(err, t("detail.deleteWatchLogFailed"));
       setError(message);
       notify(message, "error");
     } finally {

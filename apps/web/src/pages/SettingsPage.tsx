@@ -268,11 +268,11 @@ export function SettingsPage() {
         markSessionExpired();
         return;
       }
-      setSessionsError(err instanceof Error ? err.message : t("settings.sessionsLoadFailed"));
+      setSessionsError(formatApiError(err, t("settings.sessionsLoadFailed")));
     } finally {
       setLoadingSessions(false);
     }
-  }, [markSessionExpired, t]);
+  }, [markSessionExpired, t, formatApiError]);
 
   useEffect(() => {
     void loadSessions();
@@ -318,7 +318,7 @@ export function SettingsPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("settings.profileUpdateFailed");
+      const message = formatApiError(err, t("settings.profileUpdateFailed"));
       setProfileError(message);
       notify(message, "error");
     } finally {
@@ -385,7 +385,7 @@ export function SettingsPage() {
         markSessionExpired();
         return;
       }
-      setSessionsError(err instanceof Error ? err.message : t("settings.sessionRevokeFailed"));
+      setSessionsError(formatApiError(err, t("settings.sessionRevokeFailed")));
     } finally {
       setRevokingId(null);
     }
@@ -396,7 +396,7 @@ export function SettingsPage() {
     try {
       await logoutAll();
     } catch (err) {
-      setSessionsError(err instanceof Error ? err.message : t("settings.sessionsRevokeAllFailed"));
+      setSessionsError(formatApiError(err, t("settings.sessionsRevokeAllFailed")));
       setLoggingOutAll(false);
     }
   };
@@ -442,7 +442,7 @@ export function SettingsPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("settings.exportFailed"), "error");
+      notify(formatApiError(err, t("settings.exportFailed")), "error");
     } finally {
       setExportingData(false);
     }
@@ -474,7 +474,7 @@ export function SettingsPage() {
       });
     } catch (err) {
       setRestorePreview(null);
-      notify(err instanceof Error ? err.message : t("settings.backupInspectFailed"), "error");
+      notify(formatApiError(err, t("settings.backupInspectFailed")), "error");
     } finally {
       setRestoringData(false);
     }
@@ -506,7 +506,7 @@ export function SettingsPage() {
       );
       setRestorePreview(null);
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("settings.backupRestoreFailed"), "error");
+      notify(formatApiError(err, t("settings.backupRestoreFailed")), "error");
     } finally {
       setRestoringData(false);
     }
@@ -748,10 +748,7 @@ export function SettingsPage() {
                           setPendingAvatarFile(null);
                           notify(t("settings.avatarUpdatedToast"), "success");
                         } catch (err) {
-                          notify(
-                            err instanceof Error ? err.message : t("settings.avatarUploadFailed"),
-                            "error",
-                          );
+                          notify(formatApiError(err, t("settings.avatarUploadFailed")), "error");
                         } finally {
                           setUploadingAvatar(false);
                         }

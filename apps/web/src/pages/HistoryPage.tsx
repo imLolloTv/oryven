@@ -73,7 +73,7 @@ function groupByMonth(
 export function HistoryPage() {
   const { markSessionExpired } = useAuth();
   const navigate = useNavigate();
-  const { t, locale } = useI18n();
+  const { t, locale, formatApiError } = useI18n();
   const { notify } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -117,12 +117,12 @@ export function HistoryPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : t("history.loadFailed"));
+        setError(formatApiError(err, t("history.loadFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [page, markSessionExpired, t],
+    [page, markSessionExpired, t, formatApiError],
   );
 
   useEffect(() => {
@@ -173,7 +173,7 @@ export function HistoryPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("history.updateFailed");
+      const message = formatApiError(err, t("history.updateFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -193,7 +193,7 @@ export function HistoryPage() {
         markSessionExpired();
         return;
       }
-      const message = err instanceof Error ? err.message : t("history.removeFailed");
+      const message = formatApiError(err, t("history.removeFailed"));
       setError(message);
       notify(message, "error");
     } finally {

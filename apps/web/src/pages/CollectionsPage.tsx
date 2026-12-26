@@ -25,7 +25,7 @@ import { useRealtimeRefresh } from "../realtime/RealtimeContext.tsx";
 
 export function CollectionsPage() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
 
@@ -53,12 +53,12 @@ export function CollectionsPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : t("detail.loadCollectionsFailed"));
+        setError(formatApiError(err, t("detail.loadCollectionsFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [markSessionExpired, t],
+    [markSessionExpired, t, formatApiError],
   );
 
   useEffect(() => {
@@ -93,7 +93,7 @@ export function CollectionsPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("detail.createCollectionFailed"), "error");
+      notify(formatApiError(err, t("detail.createCollectionFailed")), "error");
     } finally {
       setCreating(false);
     }

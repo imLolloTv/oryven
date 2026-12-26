@@ -73,7 +73,7 @@ function formatDayHeading(iso: string, locale: string, todayLabel: string): stri
 
 export function CalendarPage() {
   const { markSessionExpired } = useAuth();
-  const { t, locale, formatNumber, formatPlural } = useI18n();
+  const { t, locale, formatNumber, formatPlural, formatApiError } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const now = useMemo(() => new Date(), []);
 
@@ -137,13 +137,13 @@ export function CalendarPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : t("calendar.loadFailed"));
+        setError(formatApiError(err, t("calendar.loadFailed")));
       } finally {
         setLoading(false);
         setHasLoadedOnce(true);
       }
     },
-    [range, markSessionExpired, t],
+    [range, markSessionExpired, t, formatApiError],
   );
 
   useEffect(() => {

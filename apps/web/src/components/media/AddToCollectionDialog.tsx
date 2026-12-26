@@ -25,7 +25,7 @@ export function AddToCollectionDialog({
   onUnauthorized,
 }: AddToCollectionDialogProps) {
   const { notify } = useToast();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,12 +55,12 @@ export function AddToCollectionDialog({
           onUnauthorized();
           return;
         }
-        setError(err instanceof Error ? err.message : t("detail.loadCollectionsFailed"));
+        setError(formatApiError(err, t("detail.loadCollectionsFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [onUnauthorized, t],
+    [onUnauthorized, t, formatApiError],
   );
 
   useEffect(() => {
@@ -91,7 +91,7 @@ export function AddToCollectionDialog({
         await loadCollections();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.addToCollectionFailed");
+      const message = formatApiError(err, t("detail.addToCollectionFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -117,7 +117,7 @@ export function AddToCollectionDialog({
         onUnauthorized();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.removeFromCollectionFailed");
+      const message = formatApiError(err, t("detail.removeFromCollectionFailed"));
       setError(message);
       notify(message, "error");
     } finally {
@@ -146,7 +146,7 @@ export function AddToCollectionDialog({
         onUnauthorized();
         return;
       }
-      const message = err instanceof Error ? err.message : t("detail.createCollectionFailed");
+      const message = formatApiError(err, t("detail.createCollectionFailed"));
       setError(message);
       notify(message, "error");
     } finally {

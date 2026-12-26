@@ -49,7 +49,7 @@ export function CollectionDetailPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
   const navigate = useNavigate();
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [detail, setDetail] = useState<CollectionDetailResponse | null>(null);
@@ -128,12 +128,12 @@ export function CollectionDetailPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : t("collections.loadCollectionFailed"));
+        setError(formatApiError(err, t("collections.loadCollectionFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [collectionId, markSessionExpired, t],
+    [collectionId, markSessionExpired, t, formatApiError],
   );
 
   useEffect(() => {
@@ -201,7 +201,7 @@ export function CollectionDetailPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("collections.updateFailed"), "error");
+      notify(formatApiError(err, t("collections.updateFailed")), "error");
     } finally {
       setSavingEdit(false);
     }
@@ -219,7 +219,7 @@ export function CollectionDetailPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("collections.deleteFailed"), "error");
+      notify(formatApiError(err, t("collections.deleteFailed")), "error");
     } finally {
       setDeletingCollection(false);
     }
@@ -246,7 +246,7 @@ export function CollectionDetailPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("collections.reorderFailed"), "error");
+      notify(formatApiError(err, t("collections.reorderFailed")), "error");
     } finally {
       setReordering(false);
     }
@@ -264,7 +264,7 @@ export function CollectionDetailPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("collections.itemRemoveFailed"), "error");
+      notify(formatApiError(err, t("collections.itemRemoveFailed")), "error");
     } finally {
       setRemovingItemId(null);
     }

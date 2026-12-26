@@ -23,16 +23,30 @@ export function MediaRemindersPanel() {
   const { t, locale } = useI18n();
   const [bucket, setBucket] = useState<ReminderBucket>("upcoming");
   const [reminders, setReminders] = useState<MediaReminderDto[]>([]);
+  const [hasUnscheduledLegacy, setHasUnscheduledLegacy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [scheduleInputs, setScheduleInputs] = useState<Record<string, string>>({});
 
   const loadReminders = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/reminders?bucket=${bucket}`, { credentials: "include" });
+      const [res, legacyRes] = await Promise.all([
+        fetch(`/api/v1/reminders?bucket=${bucket}`, { credentials: "include" }),
+        bucket === "needs_scheduling"
+          ? Promise.resolve(null)
+          : fetch("/api/v1/reminders?bucket=needs_scheduling", { credentials: "include" }),
+      ]);
       if (res.ok) {
         const data = (await res.json()) as { items?: MediaReminderDto[] };
-        setReminders(data.items ?? []);
+        const items = data.items ?? [];
+        setReminders(items);
+        if (bucket === "needs_scheduling") {
+          setHasUnscheduledLegacy(items.length > 0);
+        }
+      }
+      if (legacyRes?.ok) {
+        const legacyData = (await legacyRes.json()) as { items?: MediaReminderDto[] };
+        setHasUnscheduledLegacy((legacyData.items ?? []).length > 0);
       }
     } finally {
       setLoading(false);
@@ -106,7 +120,9 @@ export function MediaRemindersPanel() {
             {(
               [
                 { id: "upcoming", label: t("reminders.tabUpcoming") },
-                { id: "needs_scheduling", label: t("reminders.tabNeedsScheduling") },
+                ...(hasUnscheduledLegacy || bucket === "needs_scheduling"
+                  ? [{ id: "needs_scheduling" as const, label: t("reminders.tabNeedsScheduling") }]
+                  : []),
                 { id: "history", label: t("reminders.tabHistory") },
               ] as const
             ).map((tab) => (

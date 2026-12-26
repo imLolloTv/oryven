@@ -71,7 +71,7 @@ export function PlaybackProgressControl({
   initialProgress,
   onChanged,
 }: PlaybackProgressControlProps) {
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [progress, setProgress] = useState<PlaybackProgressEntry | null>(initialProgress ?? null);
@@ -217,7 +217,7 @@ export function PlaybackProgressControl({
         "success",
       );
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("errors.INTERNAL_ERROR"), "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     } finally {
       setSaving(false);
     }
@@ -232,7 +232,7 @@ export function PlaybackProgressControl({
       onChanged?.(null);
       notify(t("detail.playbackClearedToast"), "info");
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("errors.INTERNAL_ERROR"), "error");
+      notify(formatApiError(err, t("errors.INTERNAL_ERROR")), "error");
     } finally {
       setSaving(false);
     }
