@@ -1,5 +1,14 @@
-import { boolean, index, jsonb, pgTable, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
-import { mediaItems } from "./catalog.ts";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  timestamp,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { mediaItems, tvEpisodes } from "./catalog.ts";
 import { users } from "./users.ts";
 
 export const notificationChannels = pgTable(
@@ -37,6 +46,11 @@ export const mediaReminders = pgTable(
     mediaItemId: uuid("media_item_id")
       .notNull()
       .references(() => mediaItems.id, { onDelete: "cascade" }),
+    scope: varchar("scope", { length: 16 }).notNull().default("media"),
+    seasonNumber: integer("season_number"),
+    tvEpisodeId: uuid("tv_episode_id").references(() => tvEpisodes.id, {
+      onDelete: "cascade",
+    }),
     channelId: uuid("channel_id").references(() => notificationChannels.id, {
       onDelete: "set null",
     }),
@@ -51,6 +65,7 @@ export const mediaReminders = pgTable(
     index("media_reminders_user_id_idx").on(table.userId),
     index("media_reminders_status_remind_at_idx").on(table.status, table.remindAt),
     index("media_reminders_media_item_id_idx").on(table.mediaItemId),
+    index("media_reminders_tv_episode_id_idx").on(table.tvEpisodeId),
   ],
 );
 

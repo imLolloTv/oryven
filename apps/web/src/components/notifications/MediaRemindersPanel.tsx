@@ -157,6 +157,18 @@ export function MediaRemindersPanel() {
                     >
                       {rem.mediaItem.title}
                     </Link>
+                    {rem.scope === "episode" && rem.episode && (
+                      <Badge variant="neutral">
+                        S{String(rem.episode.seasonNumber).padStart(2, "0")}E
+                        {String(rem.episode.episodeNumber).padStart(2, "0")}
+                        {rem.episode.name ? ` · ${rem.episode.name}` : ""}
+                      </Badge>
+                    )}
+                    {rem.scope === "season" && rem.seasonNumber !== null && (
+                      <Badge variant="neutral">
+                        {t("reminders.scopeSeasonLabel", { season: rem.seasonNumber })}
+                      </Badge>
+                    )}
                     <Badge
                       variant={
                         rem.status === "upcoming"

@@ -2,6 +2,7 @@ import { OryvenApiError } from "@oryven/api-client";
 import {
   type ActivityEntry,
   type LibraryStatus,
+  type ReminderScope,
   TMDB_ATTRIBUTION_TEXT,
   type TmdbTvShowPreview,
   type TvEpisode,
@@ -28,6 +29,7 @@ import {
 import {
   AlertCircle,
   ArrowLeft,
+  Bell,
   Bookmark,
   Calendar,
   Check,
@@ -58,6 +60,10 @@ import {
   formatPlaybackTimestamp,
   PlaybackProgressControl,
 } from "../components/media/PlaybackProgressControl.tsx";
+import {
+  CreateReminderModal,
+  type ReminderEpisodeOption,
+} from "../components/notifications/CreateReminderModal.tsx";
 import {
   PluginMediaDetailActions,
   PluginMediaDetailSections,
@@ -111,6 +117,12 @@ export function TvShowDetailPage() {
   const [savingLibrary, setSavingLibrary] = useState(false);
   const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
   const [logModalOpen, setLogModalOpen] = useState(false);
+  const [reminderModalState, setReminderModalState] = useState<{
+    open: boolean;
+    scope: ReminderScope;
+    seasonNumber: number | null;
+    episode: ReminderEpisodeOption | null;
+  }>({ open: false, scope: "media", seasonNumber: null, episode: null });
   const [logModalEpisodeId, setLogModalEpisodeId] = useState<string | null>(null);
   const [inspectedEpisode, setInspectedEpisode] = useState<TvEpisode | null>(null);
   const [detailTab, setDetailTab] = useState<"overview" | "activity">("overview");
@@ -1102,6 +1114,21 @@ export function TvShowDetailPage() {
               <FolderPlus className="h-4 w-4" />
               {t("detail.addToCollection")}
             </Button>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                setReminderModalState({
+                  open: true,
+                  scope: "media",
+                  seasonNumber:
+                    activeSeason?.season.seasonNumber ?? detail?.seasons[0]?.seasonNumber ?? null,
+                  episode: null,
+                })
+              }
+            >
+              <Bell className="h-4 w-4" />
+              {t("reminders.setReminderBtn")}
+            </Button>
             <PluginMediaDetailActions
               mediaType="tv"
               tmdbId={
@@ -1452,6 +1479,21 @@ export function TvShowDetailPage() {
                                   </Button>
                                 );
                               })()}
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() =>
+                                setReminderModalState({
+                                  open: true,
+                                  scope: "season",
+                                  seasonNumber: activeSeason.season.seasonNumber,
+                                  episode: null,
+                                })
+                              }
+                            >
+                              <Bell className="h-4 w-4" />
+                              {t("reminders.setSeasonReminderBtn")}
+                            </Button>
                           </div>
                         </div>
                       </CardHeader>
@@ -1710,6 +1752,28 @@ export function TvShowDetailPage() {
                                       ) : (
                                         <EyeOff className="h-3.5 w-3.5" />
                                       )}
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      aria-label={t("reminders.setEpisodeReminderAria", { code })}
+                                      title={t("reminders.setReminderBtn")}
+                                      onClick={() =>
+                                        setReminderModalState({
+                                          open: true,
+                                          scope: "episode",
+                                          seasonNumber: episode.seasonNumber,
+                                          episode: {
+                                            id: episode.id,
+                                            seasonNumber: episode.seasonNumber,
+                                            episodeNumber: episode.episodeNumber,
+                                            name: episode.name,
+                                            airDate: episode.airDate,
+                                          },
+                                        })
+                                      }
+                                    >
+                                      <Bell className="h-3.5 w-3.5" />
                                     </Button>
                                     <Button
                                       variant="ghost"
@@ -2030,6 +2094,36 @@ export function TvShowDetailPage() {
           return targetId;
         }}
         onUnauthorized={markSessionExpired}
+      />
+
+      <CreateReminderModal
+        open={reminderModalState.open}
+        onClose={() => setReminderModalState((prev) => ({ ...prev, open: false }))}
+        mediaType="tv_show"
+        title={showTitle}
+        mediaItemId={detail?.item.id ?? mediaItemId ?? null}
+        defaultScope={reminderModalState.scope}
+        defaultSeasonNumber={reminderModalState.seasonNumber}
+        defaultEpisode={reminderModalState.episode}
+        seasons={(detail?.seasons ?? []).map((s) => ({
+          seasonNumber: s.seasonNumber,
+          name: s.name,
+        }))}
+        episodes={(activeSeason?.episodes ?? []).map((ep) => ({
+          id: ep.id,
+          seasonNumber: ep.seasonNumber,
+          episodeNumber: ep.episodeNumber,
+          name: ep.name,
+          airDate: ep.airDate,
+        }))}
+        ensureLocalMediaItemId={async () => {
+          const targetId = await ensureImportedLocalId();
+          if (tmdbId && !mediaItemId) {
+            skipNextLoadForIdRef.current = targetId;
+            navigate(`/tv/${targetId}`, { replace: true });
+          }
+          return targetId;
+        }}
       />
     </div>
   );

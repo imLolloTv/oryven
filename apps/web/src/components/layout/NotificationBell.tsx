@@ -183,6 +183,12 @@ export function NotificationBell({ variant = "default", onNavigate }: Notificati
         return t("notificationsInbox.typeModerationAction");
       case "appeal_resolved":
         return t("notificationsInbox.typeAppealResolved");
+      case "media_reminder": {
+        const titleParam = item.titleParams?.title;
+        return titleParam
+          ? t("notificationsInbox.typeMediaReminder", { title: String(titleParam) })
+          : item.title;
+      }
       default:
         return item.title;
     }

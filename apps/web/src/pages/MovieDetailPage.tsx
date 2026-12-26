@@ -21,6 +21,7 @@ import {
 import {
   AlertCircle,
   ArrowLeft,
+  Bell,
   Bookmark,
   Clock,
   Film,
@@ -42,6 +43,7 @@ import {
   QuickStatusMenu,
 } from "../components/media/PersonalTrackingControls.tsx";
 import { PlaybackProgressControl } from "../components/media/PlaybackProgressControl.tsx";
+import { CreateReminderModal } from "../components/notifications/CreateReminderModal.tsx";
 import {
   PluginMediaDetailActions,
   PluginMediaDetailSections,
@@ -89,6 +91,7 @@ export function MovieDetailPage() {
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [detailTab, setDetailTab] = useState<"overview" | "activity">("overview");
   const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
+  const [reminderModalOpen, setReminderModalOpen] = useState(false);
   const [deletingActivityId, setDeletingActivityId] = useState<string | null>(null);
 
   const syncFormFromDetail = useCallback((loaded: MovieDetailResponse) => {
@@ -611,6 +614,10 @@ export function MovieDetailPage() {
               <FolderPlus className="h-4 w-4" />
               {t("detail.addToCollection")}
             </Button>
+            <Button variant="secondary" onClick={() => setReminderModalOpen(true)}>
+              <Bell className="h-4 w-4" />
+              {t("reminders.setReminderBtn")}
+            </Button>
             <PluginMediaDetailActions
               mediaType="movie"
               tmdbId={
@@ -846,6 +853,23 @@ export function MovieDetailPage() {
           return targetId;
         }}
         onUnauthorized={markSessionExpired}
+      />
+
+      <CreateReminderModal
+        open={reminderModalOpen}
+        onClose={() => setReminderModalOpen(false)}
+        mediaType="movie"
+        title={movie.title}
+        mediaItemId={detail?.item.id ?? mediaItemId ?? null}
+        defaultDateIso={movie.releaseDate ?? null}
+        ensureLocalMediaItemId={async () => {
+          const targetId = await ensureImportedLocalId();
+          if (tmdbId && !mediaItemId) {
+            skipNextLoadForIdRef.current = targetId;
+            navigate(`/movies/${targetId}`, { replace: true });
+          }
+          return targetId;
+        }}
       />
     </div>
   );
