@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { selectNextAndUpcomingEpisodes } from "../../tv/service.ts";
 import { isStatusEligibleForNextUp, NEXT_UP_ELIGIBLE_STATUSES } from "../next-up.ts";
 
-describe("Next Up eligibility after watch deletion (Phase 1.4)", () => {
+describe("Next Up eligibility (in_progress only)", () => {
   const episodes = [
     {
       id: "s1e1",
@@ -38,28 +38,19 @@ describe("Next Up eligibility after watch deletion (Phase 1.4)", () => {
     },
   ];
 
-  it("keeps a TV show in Next Up with S1E1 after deleting its only watch (status -> planned)", () => {
+  it("includes only in_progress TV shows in Next Up and excludes planned/dropped/paused/completed", () => {
     const today = "2026-12-26";
 
-    // 1. User watches S1E1 -> status is in_progress, Next Up is S1E2
-    const afterWatch = selectNextAndUpcomingEpisodes(episodes, new Set(["s1e1"]), today);
+    expect(NEXT_UP_ELIGIBLE_STATUSES).toEqual(["in_progress"]);
     expect(isStatusEligibleForNextUp("in_progress")).toBe(true);
-    expect(afterWatch.nextEpisode?.id).toBe("s1e2");
-
-    // 2. User deletes S1E1 -> status downgrades to planned, watchedSet is empty
-    const afterDelete = selectNextAndUpcomingEpisodes(episodes, new Set(), today);
-    expect(NEXT_UP_ELIGIBLE_STATUSES).toContain("planned");
-    expect(isStatusEligibleForNextUp("planned")).toBe(true);
-    expect(afterDelete.nextEpisode?.id).toBe("s1e1");
-
-    // 3. Equivalent never-started planned show proposes the exact same episode
-    const neverStarted = selectNextAndUpcomingEpisodes(episodes, new Set(), today);
-    expect(afterDelete.nextEpisode).toEqual(neverStarted.nextEpisode);
-
-    // 4. Dropped, paused, and completed shows remain excluded from Next Up
+    expect(isStatusEligibleForNextUp("planned")).toBe(false);
     expect(isStatusEligibleForNextUp("dropped")).toBe(false);
     expect(isStatusEligibleForNextUp("paused")).toBe(false);
     expect(isStatusEligibleForNextUp("completed")).toBe(false);
+
+    // Deleting S1E2 when S1E1 is still watched keeps status in_progress and proposes S1E2
+    const afterDeletingLatest = selectNextAndUpcomingEpisodes(episodes, new Set(["s1e1"]), today);
+    expect(afterDeletingLatest.nextEpisode?.id).toBe("s1e2");
   });
 
   it("preserves S10E1 -> S10E2 progression anchor (#255)", () => {
