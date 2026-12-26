@@ -22,7 +22,7 @@ Each backend domain inside `apps/api/src/modules/` owns its routes, Zod schemas,
 | `integrations`  | Post-M2                     | Provider configuration & synchronization state                                                         |
 | `imports`       | Post-M2 (Plugin)            | Import API contracts; external library migrations delivered as dedicated plugins (`PD-042`)            |
 | `exports`       | Post-M2                     | Portable user data exports                                                                             |
-| `plugins`       | Post-M2                     | Out-of-process plugin host, manifest validation, permission grants & outbox dispatch                   |
+| `plugins`       | Post-M2 _(Implemented)_     | In-process admin-approved route & event handlers, manifest validation, permission grants & scoped-token out-of-process API (`/api/v1/plugins/self/*`); full out-of-process handler isolation is a future target |
 
 ## Future Media Categories
 
