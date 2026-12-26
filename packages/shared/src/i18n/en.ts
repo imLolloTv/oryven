@@ -679,6 +679,12 @@ export const en = {
     emptyTitle: "No viewing statistics yet",
     emptyDesc:
       "Log your first movie or episode to unlock watch time, genre breakdowns, streaks, and personal goals.",
+    unknownDateBucketTitle: "Unknown watch date",
+    unknownDateBucketYearDesc:
+      "{{count}} watches ({{duration}}) have no watch date and are excluded from year/range totals.",
+    unknownDateBucketAllTimeDesc:
+      "Includes {{count}} watches ({{duration}}) recorded without a watch date.",
+    viewAllTime: "View All Time",
     keyMetricsAria: "Key metrics",
     loggedWatches: "Logged Watches",
     watchStreak: "Watch Streak",

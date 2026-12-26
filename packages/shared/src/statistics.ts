@@ -144,6 +144,15 @@ export const statisticsContributingRecordSchema = z.object({
   episodeNumber: z.number().int().nullable(),
 });
 
+export const statisticsUnknownDateBucketSchema = z.object({
+  watches: z.number().int().nonnegative(),
+  movieWatches: z.number().int().nonnegative(),
+  episodeWatches: z.number().int().nonnegative(),
+  rewatches: z.number().int().nonnegative(),
+  minutes: z.number().int().nonnegative(),
+});
+export type StatisticsUnknownDateBucket = z.infer<typeof statisticsUnknownDateBucketSchema>;
+
 export const statisticsOverviewResponseSchema = z.object({
   year: z.number().int().nullable(),
   period: z
@@ -154,6 +163,7 @@ export const statisticsOverviewResponseSchema = z.object({
     })
     .optional(),
   comparison: statisticsComparisonSchema.nullable().optional(),
+  unknownDate: statisticsUnknownDateBucketSchema.optional(),
   watchTime: z.object({
     totalMinutes: z.number().int().nonnegative(),
     movieMinutes: z.number().int().nonnegative(),

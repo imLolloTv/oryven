@@ -689,6 +689,12 @@ export const it: TranslationDictionary = {
     emptyTitle: "Nessuna statistica di visione",
     emptyDesc:
       "Registra il tuo primo film o episodio per sbloccare tempo di visione, generi, serie consecutive e obiettivi personali.",
+    unknownDateBucketTitle: "Data di visione sconosciuta",
+    unknownDateBucketYearDesc:
+      "{{count}} visioni ({{duration}}) non hanno una data di visione e non sono conteggiate nei totali dell'anno/intervallo.",
+    unknownDateBucketAllTimeDesc:
+      "Include {{count}} visioni ({{duration}}) registrate senza data di visione.",
+    viewAllTime: "Mostra tutto il periodo",
     keyMetricsAria: "Metriche principali",
     loggedWatches: "Visioni registrate",
     watchStreak: "Serie consecutiva",
