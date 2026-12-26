@@ -38,6 +38,14 @@ describe("Oryven API Milestone 0", () => {
     const degradedApp = makeTestApp(false);
     const resDown = await degradedApp.request("/health");
     expect(resDown.status).toBe(503);
+    const bodyDown = (await resDown.json()) as { status: string };
+    expect(bodyDown.status).toBe("degraded");
+
+    // /api/v1/health is a pure process liveness probe and stays 200 even when DB is down
+    const resV1Down = await degradedApp.request("/api/v1/health");
+    expect(resV1Down.status).toBe(200);
+    const bodyV1Down = (await resV1Down.json()) as { status: string };
+    expect(bodyV1Down.status).toBe("ok");
   });
 
   it("returns 200 on GET /ready when database is up and 503 when database is down", async () => {
