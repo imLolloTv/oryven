@@ -2065,4 +2065,139 @@ export const it: TranslationDictionary = {
     ADMIN_CANNOT_DELETE_SELF: "Non puoi eliminare il tuo account dal pannello di amministrazione.",
     ADMIN_INVITE_NOT_FOUND: "Invito non trovato.",
   },
+  emails: {
+    fallbackLinkHint: "Se il pulsante non si apre, copia questo link nel browser:",
+    instanceLabel: "Istanza",
+    passwordResetSubject: "Reimposta la tua password Oryven",
+    passwordResetHeading: "Reimposta la tua password",
+    passwordResetIntro:
+      "Abbiamo ricevuto una richiesta di recupero password per il tuo account Oryven.",
+    passwordResetTextIntro:
+      "Abbiamo ricevuto una richiesta per reimpostare la password del tuo account Oryven.",
+    passwordResetTextAction:
+      "Apri questo link entro {{expiresMinutes}} minuti per scegliere una nuova password:",
+    passwordResetHtmlAction:
+      "Usa il pulsante qui sotto per scegliere una nuova password. Il link resta valido per {{expiresMinutes}} minuti ed è utilizzabile una sola volta.",
+    passwordResetCta: "Reimposta password",
+    passwordResetPreheader:
+      "Link valido per {{expiresMinutes}} minuti per reimpostare la tua password su Oryven.",
+    passwordResetFooter:
+      "Se non hai richiesto tu il reset della password, ignora questa email: la tua password attuale resterà invariata.",
+    passwordResetTextFooter:
+      "Se non hai richiesto tu questa operazione, puoi ignorare questa email: la tua password attuale resterà invariata.",
+    magicLoginSubject: "Il tuo link di accesso a Oryven",
+    magicLoginPill: "Accesso senza password",
+    magicLoginHeading: "Accedi al tuo account Oryven",
+    magicLoginTextIntro:
+      "Usa questo link monouso per accedere al tuo account Oryven senza password:",
+    magicLoginHtmlIntro:
+      "Abbiamo ricevuto una richiesta di accesso rapido via email per il tuo account.",
+    magicLoginTextExpires:
+      "Il link scade tra {{expiresMinutes}} minuti ed è utilizzabile una sola volta.",
+    magicLoginHtmlAction:
+      "Clicca il pulsante qui sotto per accedere subito. Il link scade tra {{expiresMinutes}} minuti ed è monouso.",
+    magicLoginCta: "Accedi a Oryven",
+    magicLoginPreheader: "Link monouso valido per {{expiresMinutes}} minuti per accedere a Oryven.",
+    magicLoginFooter:
+      "Se non hai richiesto questo accesso, puoi ignorare questa email in tutta sicurezza.",
+    emailChangeConfirmSubject: "Conferma il tuo nuovo indirizzo email su Oryven",
+    emailChangeConfirmPill: "Conferma email",
+    emailChangeConfirmHeading: "Conferma la tua nuova email",
+    emailChangeConfirmTextIntro:
+      "Hai richiesto di cambiare l'indirizzo email del tuo account Oryven in {{newEmail}}.",
+    emailChangeConfirmTextAction:
+      "Clicca il link qui sotto per confermare il nuovo indirizzo email:",
+    emailChangeConfirmTextExpires:
+      "Il link scade tra {{expiresMinutes}} minuti ed è utilizzabile una sola volta.",
+    emailChangeConfirmTextIgnore: "Se non hai richiesto tu questa modifica, ignora questa email.",
+    emailChangeConfirmHtmlIntro:
+      "Hai richiesto di associare questo indirizzo email al tuo account Oryven.",
+    emailChangeConfirmNewEmailLabel: "Nuova email",
+    emailChangeConfirmHtmlAction:
+      "Clicca il pulsante qui sotto per completare il cambio. Il link resta valido per {{expiresMinutes}} minuti.",
+    emailChangeConfirmCta: "Conferma nuova email",
+    emailChangeConfirmPreheader: "Conferma {{newEmail}} come nuova email del tuo account Oryven.",
+    emailChangeConfirmFooter:
+      "Se non hai richiesto tu il cambio email, ignora questa email: il tuo account non verrà modificato.",
+    emailChangeNoticeSubject: "Richiesta di cambio email sul tuo account Oryven",
+    emailChangeNoticePill: "Avviso di sicurezza",
+    emailChangeNoticeHeading: "Richiesta di cambio email",
+    emailChangeNoticeTextIntro:
+      "È stata avviata una richiesta per cambiare l'indirizzo email del tuo account Oryven in {{newEmail}}.",
+    emailChangeNoticeTextPending:
+      "Il cambio diventerà effettivo solo dopo la conferma del link inviato al nuovo indirizzo.",
+    emailChangeNoticeTextWarning:
+      "Se non sei stato tu, accedi subito alle impostazioni del tuo account per cambiare la password e revocare le sessioni attive:",
+    emailChangeNoticeHtmlIntro:
+      "Qualcuno ha richiesto di cambiare l'indirizzo email associato al tuo account Oryven.",
+    emailChangeNoticeRequestedEmailLabel: "Nuovo indirizzo richiesto",
+    emailChangeNoticeHtmlWarning:
+      "La tua email attuale resterà attiva finché il nuovo indirizzo non verrà confermato. Se non sei stato tu, cambia subito la password e revoca le altre sessioni.",
+    emailChangeNoticeCta: "Apri impostazioni sicurezza",
+    emailChangeNoticePreheader: "Richiesto cambio email verso {{newEmail}} sul tuo account Oryven.",
+    emailChangeNoticeFooter:
+      "Se hai avviato tu questa modifica, non devi fare nulla su questa casella: conferma il link nella nuova email.",
+    inviteSubject: "Sei stato invitato su Oryven",
+    invitePill: "Invito personale",
+    inviteHeading: "Sei stato invitato su Oryven",
+    inviteTextIntro: "Sei stato invitato a creare un account su Oryven{{labelSuffix}}.",
+    inviteTextAction: "Usa il tuo link personale per completare la registrazione:",
+    inviteTextIgnore: "Se non ti aspettavi questo invito, puoi ignorare questa email.",
+    inviteLabelField: "Invito",
+    inviteHtmlIntro:
+      "Un amministratore ti ha invitato a unirti a questa istanza Oryven per tracciare film, serie TV, collezioni e valutazioni.",
+    inviteHtmlAction: "Usa il pulsante qui sotto per creare il tuo account personale.",
+    inviteCta: "Accetta invito",
+    invitePreheader: "Usa il tuo link di invito personale per creare un account su Oryven.",
+    inviteFooter: "Se non ti aspettavi questo invito, puoi ignorare tranquillamente questa email.",
+    approvalApprovedSubject: "Il tuo account Oryven è stato approvato",
+    approvalApprovedTextIntro: "Il tuo account Oryven è stato approvato da un amministratore.",
+    approvalApprovedTextAction: "Puoi ora accedere qui:",
+    approvalApprovedPill: "Account approvato",
+    approvalApprovedHeading: "Il tuo account è pronto",
+    approvalApprovedHtmlIntro:
+      "Un amministratore ha approvato la tua registrazione su Oryven. Puoi accedere subito e iniziare a costruire la tua libreria.",
+    approvalApprovedCta: "Accedi a Oryven",
+    approvalApprovedPreheader: "Il tuo account Oryven è stato approvato. Accedi ora.",
+    approvalRejectedSubject: "Aggiornamento sulla tua richiesta di registrazione Oryven",
+    approvalRejectedTextIntro:
+      "La tua richiesta di registrazione su questa istanza Oryven non è stata approvata.",
+    approvalRejectedTextHelp:
+      "Se ritieni si tratti di un errore, contatta l'amministratore dell'istanza.",
+    approvalRejectedPill: "Richiesta non approvata",
+    approvalRejectedHeading: "Aggiornamento sulla registrazione",
+    approvalRejectedHtmlIntro:
+      "La tua richiesta di registrazione su questa istanza Oryven non è stata approvata.",
+    approvalRejectedHtmlHelp:
+      "Se ritieni si tratti di un errore, contatta direttamente l'amministratore dell'istanza.",
+    approvalRejectedPreheader:
+      "Aggiornamento sullo stato della tua richiesta di registrazione su Oryven.",
+    approvalFooter:
+      "Notifica automatica sullo stato dell'account inviata dalla tua istanza Oryven.",
+    welcomeSubject: "Benvenuto su Oryven!",
+    welcomeHeading: "Benvenuto su Oryven",
+    welcomeTextGreeting: "Ciao @{{username}},",
+    welcomeTextIntro:
+      "Il tuo account Oryven è attivo. Inizia subito a tracciare film, serie TV, valutazioni e collezioni:",
+    welcomeHtmlGreetingPrefix: "Ciao",
+    welcomeHtmlIntroSuffix:
+      ", il tuo account Oryven è pronto. La tua libreria, watchlist, valutazioni e cronologia restano sempre private nel tuo account.",
+    welcomeUsernameLabel: "Nome utente",
+    welcomeCta: "Apri Oryven",
+    welcomePreheader: "Ciao @{{username}}, il tuo account Oryven è pronto.",
+    welcomeFooter:
+      "Hai ricevuto questa email perché è stato creato un account con questo indirizzo su Oryven.",
+    testSubject: "Configurazione email verificata — Oryven",
+    testTextIntro:
+      "La configurazione email della tua istanza Oryven ({{appUrl}}) funziona correttamente.",
+    testTextVerifiedAt: "Verifica eseguita il {{timestamp}} UTC.",
+    testPill: "Consegna verificata",
+    testHeading: "Servizio email configurato correttamente",
+    testHtmlIntro:
+      "La tua istanza Oryven comunica correttamente con il provider email ed è pronta per inviare reset password, inviti e notifiche di approvazione.",
+    testVerifiedAtLabel: "Verificato il",
+    testCta: "Apri Amministrazione",
+    testPreheader: "La configurazione email della tua istanza Oryven è attiva.",
+    testFooter: "Email di verifica inviata dal pannello di amministrazione di Oryven.",
+  },
 };

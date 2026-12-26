@@ -11,7 +11,13 @@ import {
 } from "@oryven/database";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { generateRandomToken, sha256Hex } from "../auth/crypto.ts";
+import { loadActiveLanguagePackDictionary } from "../plugins/language-packs.ts";
 import { ORYVEN_LOGO_CID, ORYVEN_LOGO_PNG_BASE64 } from "./logo-asset.ts";
+import {
+  type EmailTemplatePayload,
+  type RenderedEmail,
+  renderLocalizedEmail as renderLocalizedEmailSync,
+} from "./templates.ts";
 
 export {
   type EmailTemplatePayload,
@@ -19,6 +25,19 @@ export {
   type RenderedEmail,
   renderLocalizedEmail,
 } from "./templates.ts";
+
+/**
+ * Renders a localized email using built-in dictionaries (`en`, `it`) and any active
+ * plugin language pack matching `locale`, falling back to `en`.
+ */
+export async function renderLocalizedEmailWithPacks(
+  db: OryvenDatabase,
+  template: EmailTemplatePayload,
+  locale?: string | null,
+): Promise<RenderedEmail> {
+  const packDictionary = await loadActiveLanguagePackDictionary(db, locale);
+  return renderLocalizedEmailSync(template, locale, packDictionary);
+}
 
 export type EmailTemplateLocale = "en" | "it";
 
@@ -79,13 +98,16 @@ export async function resolveEffectiveLocale(
   db: OryvenDatabase,
   preferred?: string | null,
   acceptLanguage?: string | null,
-): Promise<EmailTemplateLocale> {
-  return (
-    parseSupportedLocale(preferred) ??
-    parseSupportedLocale(acceptLanguage) ??
-    parseSupportedLocale(await getInstanceDefaultLocale(db)) ??
-    "en"
-  );
+): Promise<string> {
+  const cleanPreferred = preferred?.trim().toLowerCase();
+  if (cleanPreferred && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(cleanPreferred)) {
+    if (parseSupportedLocale(cleanPreferred)) {
+      return parseSupportedLocale(cleanPreferred) ?? "en";
+    }
+    const pack = await loadActiveLanguagePackDictionary(db, cleanPreferred);
+    if (pack) return cleanPreferred;
+  }
+  return parseSupportedLocale(acceptLanguage) ?? (await getInstanceDefaultLocale(db)) ?? "en";
 }
 
 export interface EmailMessage {

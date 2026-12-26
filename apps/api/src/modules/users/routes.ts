@@ -44,7 +44,7 @@ import {
   invalidateUserAuthActionTokens,
   isInstanceEmailEnabled,
   parseSupportedLocale,
-  renderLocalizedEmail,
+  renderLocalizedEmailWithPacks,
   resolveEffectiveLocale,
   sendInstanceEmail,
 } from "../email/service.ts";
@@ -637,7 +637,8 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       );
 
       if (deps.logger) {
-        const confirmMail = renderLocalizedEmail(
+        const confirmMail = await renderLocalizedEmailWithPacks(
+          deps.db,
           {
             kind: "email_change_confirm",
             confirmUrl,
@@ -653,7 +654,8 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         }).catch(() => undefined);
 
         if (currentEmailLower) {
-          const noticeMail = renderLocalizedEmail(
+          const noticeMail = await renderLocalizedEmailWithPacks(
+            deps.db,
             {
               kind: "email_change_notice",
               newEmail: normalizedEmail,
@@ -1074,7 +1076,8 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     if (input.approvalStatus !== undefined && outcome.user.email && deps.logger && deps.appUrl) {
       const loginUrl = `${deps.appUrl.replace(/\/+$/, "")}/login`;
       const effectiveLocale = await resolveEffectiveLocale(deps.db, outcome.user.locale);
-      const rendered = renderLocalizedEmail(
+      const rendered = await renderLocalizedEmailWithPacks(
+        deps.db,
         { kind: "approval", approved: input.approvalStatus === "approved", loginUrl },
         effectiveLocale,
       );

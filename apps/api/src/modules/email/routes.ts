@@ -19,7 +19,7 @@ import {
   consumeAuthActionToken,
   createAuthActionToken,
   invalidateUserAuthActionTokens,
-  renderLocalizedEmail,
+  renderLocalizedEmailWithPacks,
   resolveEffectiveLocale,
   sendInstanceEmail,
 } from "./service.ts";
@@ -219,7 +219,11 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       c.get("auth")?.user.locale,
       c.req.header("accept-language"),
     );
-    const rendered = renderLocalizedEmail({ kind: "test", appUrl: deps.appUrl }, effectiveLocale);
+    const rendered = await renderLocalizedEmailWithPacks(
+      deps.db,
+      { kind: "test", appUrl: deps.appUrl },
+      effectiveLocale,
+    );
     const result = await sendInstanceEmail(deps.db, deps.logger, {
       to: targetEmail,
       ...rendered,
@@ -281,7 +285,8 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       raw.locale,
       c.req.header("accept-language"),
     );
-    const rendered = renderLocalizedEmail(
+    const rendered = await renderLocalizedEmailWithPacks(
+      deps.db,
       { kind: "invite", inviteUrl, label: raw.label ?? null },
       effectiveLocale,
     );
@@ -360,7 +365,8 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
       }
 
       const effectiveLocale = await resolveEffectiveLocale(deps.db, target.locale);
-      const rendered = renderLocalizedEmail(
+      const rendered = await renderLocalizedEmailWithPacks(
+        deps.db,
         { kind: "password_reset", resetUrl, expiresMinutes: 30 },
         effectiveLocale,
       );
@@ -417,7 +423,8 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
           user.locale,
           raw.locale ?? c.req.header("accept-language"),
         );
-        const rendered = renderLocalizedEmail(
+        const rendered = await renderLocalizedEmailWithPacks(
+          deps.db,
           { kind: "password_reset", resetUrl, expiresMinutes: 30 },
           effectiveLocale,
         );
@@ -527,7 +534,8 @@ export function registerEmailRoutes(app: OpenAPIHono<AppEnv>, deps: EmailRoutesD
           user.locale,
           raw.locale ?? c.req.header("accept-language"),
         );
-        const rendered = renderLocalizedEmail(
+        const rendered = await renderLocalizedEmailWithPacks(
+          deps.db,
           { kind: "magic_login", loginUrl, expiresMinutes: 15, appUrl: deps.appUrl },
           effectiveLocale,
         );
