@@ -128,6 +128,11 @@ export class RealtimeHub {
       const targetIds = this.userClients.get(input.userId);
       if (targetIds) {
         for (const clientId of targetIds) {
+          const client = this.clients.get(clientId);
+          if (!client) continue;
+          if (isAdminOnly && client.role !== "ADMIN" && client.role !== "OWNER") {
+            continue;
+          }
           this.safeSend(clientId, serialized);
         }
       }
