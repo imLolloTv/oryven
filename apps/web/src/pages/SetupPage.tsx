@@ -59,7 +59,13 @@ export function SetupPage() {
         await refreshAuth();
         return;
       }
-      setError(formatApiError(err, t("setup.oidcBootstrapFailed")));
+      setError(
+        err instanceof OryvenApiError
+          ? err.messageCode
+            ? formatApiError(err, t("setup.oidcBootstrapFailed"))
+            : err.message
+          : t("setup.oidcBootstrapFailed"),
+      );
       setSubmitting(false);
     }
   };
@@ -92,7 +98,13 @@ export function SetupPage() {
       if (err instanceof OryvenApiError && err.status === 409) {
         await refreshAuth();
       }
-      setError(formatApiError(err, t("setup.localBootstrapFailed")));
+      setError(
+        err instanceof OryvenApiError
+          ? err.messageCode
+            ? formatApiError(err, t("setup.localBootstrapFailed"))
+            : err.message
+          : t("setup.localBootstrapFailed"),
+      );
       setSubmitting(false);
     }
   };
