@@ -4,13 +4,13 @@ All application API endpoints are versioned under `/api/v1` and documented with 
 
 ## Operational & System Endpoints (Public)
 
-| Method | Path                   | Description                                                         |
-| ------ | ---------------------- | ------------------------------------------------------------------- |
-| `GET`  | `/health`              | Process liveness probe (`200 OK`)                                   |
-| `GET`  | `/ready`               | Readiness probe verifying PostgreSQL connectivity (`200` or `503`)  |
-| `GET`  | `/api/v1/health`       | Versioned liveness check                                            |
-| `GET`  | `/api/v1/system`       | Platform metadata, active/planned media types, and module readiness |
-| `GET`  | `/api/v1/openapi.json` | Machine-readable OpenAPI 3.1 specification                          |
+| Method | Path                   | Description                                                                            |
+| ------ | ---------------------- | -------------------------------------------------------------------------------------- |
+| `GET`  | `/health`              | Health check including PostgreSQL status (`200 ok` or `503 degraded`)                  |
+| `GET`  | `/ready`               | Readiness probe verifying PostgreSQL connectivity (`200 ready` or `503 not_ready`)     |
+| `GET`  | `/api/v1/health`       | Pure process liveness check (`200 ok`, does not query PostgreSQL; use `/ready` for DB) |
+| `GET`  | `/api/v1/system`       | Platform metadata, active/planned media types, and module readiness                    |
+| `GET`  | `/api/v1/openapi.json` | Machine-readable OpenAPI 3.1 specification                                             |
 
 ## Bootstrap & Authentication (`/api/v1/bootstrap/*`, `/api/v1/auth/*`)
 

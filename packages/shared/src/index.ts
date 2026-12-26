@@ -8,6 +8,8 @@ export * from "./collections.ts";
 export * from "./community.ts";
 export * from "./discover.ts";
 export * from "./i18n/en.ts";
+export * from "./i18n/it.ts";
+export * from "./i18n/translate.ts";
 export * from "./i18n/validate-pack.ts";
 export * from "./library.ts";
 export * from "./media.ts";

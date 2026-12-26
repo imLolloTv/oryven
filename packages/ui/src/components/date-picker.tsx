@@ -220,19 +220,32 @@ export function DatePicker({
   }, [open]);
 
   const monthNames = useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(isItalian ? "it-IT" : "en-US", { month: "long" });
+    let fmt: Intl.DateTimeFormat;
+    try {
+      fmt = new Intl.DateTimeFormat(locale, { month: "long" });
+    } catch {
+      fmt = new Intl.DateTimeFormat("en-US", { month: "long" });
+    }
     return Array.from({ length: 12 }, (_, m) => {
       const label = fmt.format(new Date(Date.UTC(2026, m, 1)));
       return label.charAt(0).toUpperCase() + label.slice(1);
     });
-  }, [isItalian]);
+  }, [locale]);
 
   const weekdayLabels = useMemo(() => {
-    const base = isItalian
-      ? ["Lu", "Ma", "Me", "Gi", "Ve", "Sa", "Do"]
-      : ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-    return base;
-  }, [isItalian]);
+    let fmt: Intl.DateTimeFormat;
+    try {
+      fmt = new Intl.DateTimeFormat(locale, { weekday: "short" });
+    } catch {
+      fmt = new Intl.DateTimeFormat("en-US", { weekday: "short" });
+    }
+    // 2026-01-04 is Sunday, 2026-01-05 is Monday
+    const startDay = mondayFirst ? 5 : 4;
+    return Array.from({ length: 7 }, (_, i) => {
+      const raw = fmt.format(new Date(Date.UTC(2026, 0, startDay + i))).replace(/\.$/, "");
+      return raw.charAt(0).toUpperCase() + raw.slice(1, 2);
+    });
+  }, [locale, mondayFirst]);
 
   const yearOptions = useMemo(() => {
     const minY = min && parseIsoDate(min) ? (parseIsoDate(min)?.year ?? 1950) : 1950;

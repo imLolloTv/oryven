@@ -36,6 +36,7 @@ import {
 } from "../movies/localization.ts";
 import type { TmdbAdapterClient } from "../movies/tmdb.ts";
 import { computeUserTvProgressBatch, syncTvLibraryStatusAfterWatch } from "../tv/service.ts";
+import { NEXT_UP_ELIGIBLE_STATUSES } from "./next-up.ts";
 
 function toPlaybackProgressDto(row: UserPlaybackProgressRow) {
   return {
@@ -252,10 +253,13 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
               and(
                 eq(userMedia.userId, auth.user.id),
                 eq(mediaItems.mediaType, "tv_show"),
-                eq(userMedia.status, "in_progress"),
+                inArray(userMedia.status, [...NEXT_UP_ELIGIBLE_STATUSES]),
               ),
             )
-            .orderBy(desc(userMedia.updatedAt))
+            .orderBy(
+              sql`CASE WHEN ${userMedia.status} = 'in_progress' THEN 0 ELSE 1 END`,
+              desc(userMedia.updatedAt),
+            )
             .limit(limit + 1);
 
           const hasMoreShows = fetchedShowRows.length > limit;

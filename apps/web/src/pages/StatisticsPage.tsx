@@ -169,7 +169,7 @@ function parseStatisticsYear(raw: string | null): string {
 
 export function StatisticsPage() {
   const { markSessionExpired } = useAuth();
-  const { t, locale, formatNumber } = useI18n();
+  const { t, locale, formatNumber, formatPlural } = useI18n();
   const { notify } = useToast();
   const currentYear = new Date().getFullYear();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -571,6 +571,46 @@ export function StatisticsPage() {
           <Button variant="secondary" size="sm" onClick={() => void loadStats()}>
             {t("common.retry")}
           </Button>
+        </div>
+      )}
+
+      {data && (data.unknownDate?.watches ?? data.counts.unknownDateWatches ?? 0) > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/[0.1] bg-surface-elevated/70 px-4 py-3 text-xs text-ink-secondary">
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 shrink-0 text-ink-muted" />
+            <div>
+              <span className="font-semibold text-ink">
+                {t("statistics.unknownDateBucketTitle")}:
+              </span>{" "}
+              {selectedRange !== "all" || selectedYear !== "all"
+                ? t("statistics.unknownDateBucketYearDesc", {
+                    count: formatNumber(
+                      data.unknownDate?.watches ?? data.counts.unknownDateWatches ?? 0,
+                    ),
+                    duration: fmtDuration(
+                      data.unknownDate?.minutes ?? data.watchTime.unknownDateMinutes ?? 0,
+                    ),
+                  })
+                : t("statistics.unknownDateBucketAllTimeDesc", {
+                    count: formatNumber(
+                      data.unknownDate?.watches ?? data.counts.unknownDateWatches ?? 0,
+                    ),
+                    duration: fmtDuration(
+                      data.unknownDate?.minutes ?? data.watchTime.unknownDateMinutes ?? 0,
+                    ),
+                  })}
+            </div>
+          </div>
+          {(selectedRange !== "all" || selectedYear !== "all") && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => updateFilterParams({ range: "all", year: "all", compare: false })}
+            >
+              {t("statistics.viewAllTime")}
+            </Button>
+          )}
         </div>
       )}
 
@@ -1078,8 +1118,13 @@ export function StatisticsPage() {
           {data.watchTime.missingRuntimeEvents > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/[0.08] bg-canvas-subtle px-3.5 py-2.5 text-xs text-ink-muted tabular-nums">
               <span>
-                {t("statistics.missingRuntimeNote", {
-                  count: data.watchTime.missingRuntimeEvents,
+                {formatPlural(data.watchTime.missingRuntimeEvents, {
+                  one: t("statistics.missingRuntimeNoteOne", {
+                    count: data.watchTime.missingRuntimeEvents,
+                  }),
+                  other: t("statistics.missingRuntimeNoteOther", {
+                    count: data.watchTime.missingRuntimeEvents,
+                  }),
                 })}
               </span>
               <Button

@@ -39,7 +39,7 @@ import { apiClient } from "../../lib/api.ts";
 
 export function AdminUsersSection() {
   const { user, markSessionExpired } = useAuth();
-  const { t, locale } = useI18n();
+  const { t, locale, formatApiError } = useI18n();
   const { notify } = useToast();
 
   // Users table state
@@ -96,12 +96,22 @@ export function AdminUsersSection() {
           markSessionExpired();
           return;
         }
-        notify(err instanceof Error ? err.message : t("admin.usersLoadFailed"), "error");
+        notify(formatApiError(err, t("admin.usersLoadFailed")), "error");
       } finally {
         setLoadingUsers(false);
       }
     },
-    [page, searchQuery, roleFilter, statusFilter, sortBy, markSessionExpired, notify, t],
+    [
+      page,
+      searchQuery,
+      roleFilter,
+      statusFilter,
+      sortBy,
+      markSessionExpired,
+      notify,
+      t,
+      formatApiError,
+    ],
   );
 
   const loadRegistration = useCallback(async () => {
@@ -140,7 +150,7 @@ export function AdminUsersSection() {
       notify(successMsg, "success");
       await loadUsers(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.usersUpdateFailed"), "error");
+      notify(formatApiError(err, t("admin.usersUpdateFailed")), "error");
     } finally {
       setUpdatingUserId(null);
     }
@@ -158,7 +168,7 @@ export function AdminUsersSection() {
       setDeleteTarget(null);
       await loadUsers(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.usersDeleteFailed"), "error");
+      notify(formatApiError(err, t("admin.usersDeleteFailed")), "error");
     } finally {
       setDeleting(false);
     }
@@ -179,7 +189,7 @@ export function AdminUsersSection() {
               : updated.registrationMode;
       notify(t("admin.usersPolicyUpdatedToast", { mode: modeLabel }), "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.usersPolicyUpdateFailed"), "error");
+      notify(formatApiError(err, t("admin.usersPolicyUpdateFailed")), "error");
     } finally {
       setSavingRegMode(false);
     }
@@ -215,7 +225,7 @@ export function AdminUsersSection() {
         notify(t("admin.resetPasswordLinkCreatedToast", { username: target.username }), "info");
       }
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.resetPasswordFailed"), "error");
+      notify(formatApiError(err, t("admin.resetPasswordFailed")), "error");
     } finally {
       setUpdatingUserId(null);
     }
@@ -259,7 +269,7 @@ export function AdminUsersSection() {
       setInviteEmail("");
       await loadRegistration();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.usersInviteCreateFailed"), "error");
+      notify(formatApiError(err, t("admin.usersInviteCreateFailed")), "error");
     } finally {
       setCreatingInvite(false);
     }
@@ -271,7 +281,7 @@ export function AdminUsersSection() {
       notify(t("admin.inviteRevokedToast"), "info");
       await loadRegistration();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.usersInviteRevokeFailed"), "error");
+      notify(formatApiError(err, t("admin.usersInviteRevokeFailed")), "error");
     }
   };
 
@@ -284,7 +294,7 @@ export function AdminUsersSection() {
       setDeleteInviteTarget(null);
       await loadRegistration();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("admin.usersInviteDeleteFailed"), "error");
+      notify(formatApiError(err, t("admin.usersInviteDeleteFailed")), "error");
     } finally {
       setDeletingInvite(false);
     }

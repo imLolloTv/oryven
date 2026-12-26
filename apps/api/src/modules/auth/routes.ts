@@ -100,7 +100,7 @@ import { instanceEmailSettings, instanceState, type OryvenDatabase } from "@oryv
 import { eq } from "drizzle-orm";
 import {
   getInstanceDefaultLocale,
-  renderLocalizedEmail,
+  renderLocalizedEmailWithPacks,
   resolveEffectiveLocale,
   sendInstanceEmail,
 } from "../email/service.ts";
@@ -394,7 +394,8 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AuthRoutesDep
 
     if (!result.pendingApproval && result.user.email && deps.db && deps.logger) {
       const effectiveLocale = await resolveEffectiveLocale(deps.db, result.user.locale);
-      const rendered = renderLocalizedEmail(
+      const rendered = await renderLocalizedEmailWithPacks(
+        deps.db,
         { kind: "welcome", username: result.user.username, appUrl: deps.appUrl },
         effectiveLocale,
       );

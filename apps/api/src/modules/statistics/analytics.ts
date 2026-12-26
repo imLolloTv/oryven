@@ -2,6 +2,7 @@ import type {
   StatisticsComparison,
   StatisticsRange,
   StatisticsTimeOfDayBucket,
+  StatisticsUnknownDateBucket,
 } from "@oryven/shared";
 
 const DAY_MS = 86_400_000;
@@ -189,6 +190,48 @@ export function computePeriodComparison(params: {
     rewatches: prevRewatches,
     deltaWatchesPct: computeDeltaPct(currentWatches, prevWatches),
     deltaMinutesPct: computeDeltaPct(currentMinutes, prevMinutes),
+  };
+}
+
+export function partitionActivitiesByWindow<T extends { watchedAt: Date | null }>(
+  activities: readonly T[],
+  window: Pick<StatisticsWindow, "from" | "to">,
+): { scoped: T[]; unknownDate: T[] } {
+  const unknownDate = activities.filter((row) => row.watchedAt === null);
+  const { from, to } = window;
+  const scoped =
+    from && to
+      ? activities.filter(
+          (row) => row.watchedAt !== null && row.watchedAt >= from && row.watchedAt <= to,
+        )
+      : [...activities];
+  return { scoped, unknownDate };
+}
+
+export function computeUnknownDateBucket(
+  unknownEvents: readonly Pick<AnalyticsActivityEvent, "isEpisode" | "isRewatch" | "minutes">[],
+): StatisticsUnknownDateBucket {
+  let movieWatches = 0;
+  let episodeWatches = 0;
+  let rewatches = 0;
+  let minutes = 0;
+
+  for (const ev of unknownEvents) {
+    minutes += ev.minutes;
+    if (ev.isRewatch) rewatches += 1;
+    if (ev.isEpisode) {
+      episodeWatches += 1;
+    } else {
+      movieWatches += 1;
+    }
+  }
+
+  return {
+    watches: unknownEvents.length,
+    movieWatches,
+    episodeWatches,
+    rewatches,
+    minutes,
   };
 }
 

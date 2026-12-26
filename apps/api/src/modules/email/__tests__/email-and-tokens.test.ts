@@ -175,4 +175,33 @@ describe("Instance Email Service & Templates (#78)", () => {
     expect(invite.html).not.toContain("<script>");
     expect(invite.html).toContain("&lt;script&gt;");
   });
+
+  it("renders emails across EN, IT, and a plugin language pack with EN fallback (Phase 2.2)", () => {
+    const esPack = {
+      emails: {
+        passwordResetSubject: "Restablece tu contraseña de Oryven",
+        passwordResetHeading: "Restablece tu contraseña",
+        passwordResetCta: "Restablecer contraseña",
+      },
+    };
+
+    const payload = {
+      kind: "password_reset" as const,
+      resetUrl: "https://oryven.example/login?resetToken=pack123",
+      expiresMinutes: 30,
+    };
+
+    const enMail = renderLocalizedEmail(payload, "en");
+    const itMail = renderLocalizedEmail(payload, "it");
+    const esMail = renderLocalizedEmail(payload, "es", esPack);
+
+    expect(enMail.subject).toBe("Reset your Oryven password");
+    expect(itMail.subject).toBe("Reimposta la tua password Oryven");
+    expect(esMail.subject).toBe("Restablece tu contraseña de Oryven");
+    expect(esMail.html).toContain('lang="es"');
+    expect(esMail.html).toContain("Restablece tu contraseña");
+    expect(esMail.html).toContain("Restablecer contraseña");
+    // Omitted keys in partial language pack fall back cleanly to EN
+    expect(esMail.text).toContain("30 minutes");
+  });
 });

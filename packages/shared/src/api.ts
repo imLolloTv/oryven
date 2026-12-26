@@ -18,10 +18,15 @@ export const errorCodeSchema = z.enum([
 ]);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;
 
+export const apiErrorParamsSchema = z.record(z.string(), z.union([z.string(), z.number()]));
+export type ApiErrorParams = z.infer<typeof apiErrorParamsSchema>;
+
 export const apiErrorSchema = z.object({
   error: z.object({
     code: errorCodeSchema,
     message: z.string(),
+    messageCode: z.string().optional(),
+    params: apiErrorParamsSchema.optional(),
     requestId: z.string().optional(),
     details: z.unknown().optional(),
   }),

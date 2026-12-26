@@ -13,6 +13,7 @@ interface InboxNotification {
   id: string;
   type: string;
   title: string;
+  titleParams?: Record<string, string | number>;
   body: string | null;
   linkPath: string | null;
   readAt: string | null;
@@ -154,7 +155,13 @@ export function NotificationBell({ variant = "default", onNavigate }: Notificati
   };
 
   const renderNotificationTitle = (item: InboxNotification): string => {
-    const actor = item.actor ? `@${item.actor.username}` : "";
+    const actorParam = item.titleParams?.actor;
+    const actor =
+      actorParam !== undefined && String(actorParam).trim().length > 0
+        ? String(actorParam)
+        : item.actor
+          ? `@${item.actor.username}`
+          : "";
     switch (item.type) {
       case "follow":
         return actor ? t("notificationsInbox.typeFollow", { actor }) : item.title;

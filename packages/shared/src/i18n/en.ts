@@ -262,7 +262,8 @@ export const en = {
     removeConfirmDesc:
       'Remove "{{title}}" from your personal library? Your watch history logs will remain intact.',
     thisTitle: "this title",
-    batchRemoveConfirmTitle: "Remove {{count}} title(s) from library?",
+    batchRemoveConfirmTitleOne: "Remove {{count}} title from library?",
+    batchRemoveConfirmTitleOther: "Remove {{count}} titles from library?",
     batchRemoveConfirmDesc:
       "Selected titles will be removed from your personal library. Watch history logs will remain intact.",
     removeSelectedBtn: "Remove selected",
@@ -283,9 +284,12 @@ export const en = {
     colWatchlist: "Watchlist",
     selectTitleAria: "Select {{title}}",
     removedTitleToast: 'Removed "{{title}}" from library.',
-    batchUpdatedStatusToast: 'Updated {{count}} item(s) to "{{status}}".',
-    batchAddedCollectionToast: "Added {{count}} item(s) to collection.",
-    batchRemovedLibraryToast: "Removed {{count}} item(s) from library.",
+    batchUpdatedStatusToastOne: 'Updated {{count}} item to "{{status}}".',
+    batchUpdatedStatusToastOther: 'Updated {{count}} items to "{{status}}".',
+    batchAddedCollectionToastOne: "Added {{count}} item to collection.",
+    batchAddedCollectionToastOther: "Added {{count}} items to collection.",
+    batchRemovedLibraryToastOne: "Removed {{count}} item from library.",
+    batchRemovedLibraryToastOther: "Removed {{count}} items from library.",
   },
   detail: {
     addToLibrary: "Add to Library",
@@ -679,6 +683,12 @@ export const en = {
     emptyTitle: "No viewing statistics yet",
     emptyDesc:
       "Log your first movie or episode to unlock watch time, genre breakdowns, streaks, and personal goals.",
+    unknownDateBucketTitle: "Unknown watch date",
+    unknownDateBucketYearDesc:
+      "{{count}} watches ({{duration}}) have no watch date and are excluded from year/range totals.",
+    unknownDateBucketAllTimeDesc:
+      "Includes {{count}} watches ({{duration}}) recorded without a watch date.",
+    viewAllTime: "View All Time",
     keyMetricsAria: "Key metrics",
     loggedWatches: "Logged Watches",
     watchStreak: "Watch Streak",
@@ -703,8 +713,10 @@ export const en = {
     contributingTitle: "Contributing Watch Records",
     contributingDesc: 'Underlying watch events contributing to "{{range}}" (latest 100).',
     contributingEmpty: "No watch records contributed to the selected period.",
-    missingRuntimeNote:
-      "Note: {{count}} logged watch event(s) had no TMDB runtime metadata and contributed 0m to watch time.",
+    missingRuntimeNoteOne:
+      "Note: {{count}} logged watch event had no TMDB runtime metadata and contributed 0m to watch time.",
+    missingRuntimeNoteOther:
+      "Note: {{count}} logged watch events had no TMDB runtime metadata and contributed 0m to watch time.",
     viewMissingRuntimeBtn: "View affected events",
     filterAllRecords: "All ({{count}})",
     filterMissingRuntime: "Missing runtime ({{count}})",
@@ -1613,7 +1625,8 @@ export const en = {
     pluginsRepositoryLink: "Repository",
     pluginsLastChecked: "Last checked {{date}}",
     pluginsNeverChecked: "Not checked yet",
-    pluginsUpdatesFoundToast: "{{count}} plugin update(s) available.",
+    pluginsUpdatesFoundToastOne: "{{count}} plugin update available.",
+    pluginsUpdatesFoundToastOther: "{{count}} plugin updates available.",
     pluginsAllUpToDateToast: "All GitHub plugins are up to date.",
     pluginsUpdatedToast: "Updated {{name}} to v{{version}}.",
     pluginsUpdatedReapprovalToast:
@@ -1781,7 +1794,8 @@ export const en = {
     apiKeyLastUsed: "Last used {{date}}",
     apiKeyNeverUsed: "Never used",
     apiKeyRevokedOn: "Revoked {{date}}",
-    apiKeyShowOlderRevoked: "Show {{count}} archived revoked key(s)",
+    apiKeyShowOlderRevokedOne: "Show {{count}} archived revoked key",
+    apiKeyShowOlderRevokedOther: "Show {{count}} archived revoked keys",
     apiKeyHideOlderRevoked: "Hide archived revoked keys",
     apiKeyAutoHideHint: "Revoked keys are automatically hidden after 24 hours.",
     apiKeyCopiedToast: "API key copied to clipboard.",
@@ -2010,6 +2024,158 @@ export const en = {
     BAD_GATEWAY: "Received an invalid response from an upstream service. Please try again.",
     SERVICE_UNAVAILABLE: "The service is temporarily unavailable. Please try again shortly.",
     INTERNAL_ERROR: "An unexpected server error occurred. Please try again.",
+    AUTH_INVALID_CREDENTIALS: "Invalid email/username or password.",
+    AUTH_ACCOUNT_PENDING: "Your account is pending administrator approval.",
+    AUTH_ACCOUNT_DISABLED: "Your account is disabled. Contact an administrator.",
+    AUTH_REGISTRATION_DISABLED: "Public registration is disabled on this instance.",
+    AUTH_INVITE_INVALID: "This invitation link is invalid, expired, or already used.",
+    AUTH_USERNAME_TAKEN: 'Username "{{username}}" is already taken.',
+    AUTH_EMAIL_TAKEN: "This email address is already associated with an account.",
+    AUTH_PASSWORD_INCORRECT: "Current password is incorrect.",
+    AUTH_SESSION_NOT_FOUND: "Session not found.",
+    LIBRARY_MEDIA_NOT_FOUND: "Media item not found in the catalog.",
+    LIBRARY_ALREADY_TRACKED: "This title is already in your library.",
+    LIBRARY_ENTRY_NOT_FOUND: "Library entry not found.",
+    PLUGIN_NOT_FOUND: 'Plugin "{{pluginId}}" was not found.',
+    PLUGIN_INVALID_LANGUAGE_PACK: "The language pack dictionary is invalid.",
+    PLUGIN_LANGUAGE_PACK_NOT_FOUND: 'Language pack "{{code}}" was not found.',
+    PLUGIN_INVALID_LOCALE_CODE: 'Invalid locale code "{{code}}".',
+    PLUGIN_PERMISSION_DENIED: 'Plugin "{{pluginId}}" does not have permission for this action.',
+    ADMIN_USER_NOT_FOUND: "User not found.",
+    ADMIN_OWNER_PROTECTED: "Only the instance owner can modify an owner account.",
+    ADMIN_CANNOT_DEMOTE_SELF: "You cannot demote or disable your own administrator account.",
+    ADMIN_CANNOT_DELETE_SELF: "You cannot delete your own account from the admin panel.",
+    ADMIN_INVITE_NOT_FOUND: "Invitation not found.",
+  },
+  emails: {
+    fallbackLinkHint: "If the button doesn't open, copy and paste this link into your browser:",
+    instanceLabel: "Instance",
+    passwordResetSubject: "Reset your Oryven password",
+    passwordResetHeading: "Reset your password",
+    passwordResetIntro: "We received a password reset request for your Oryven account.",
+    passwordResetTextIntro: "We received a request to reset the password for your Oryven account.",
+    passwordResetTextAction:
+      "Open this link within {{expiresMinutes}} minutes to choose a new password:",
+    passwordResetHtmlAction:
+      "Use the button below to choose a new password. This link stays valid for {{expiresMinutes}} minutes and can only be used once.",
+    passwordResetCta: "Reset password",
+    passwordResetPreheader:
+      "One-time link valid for {{expiresMinutes}} minutes to reset your Oryven password.",
+    passwordResetFooter:
+      "If you did not request a password reset, you can safely ignore this email — your current password will remain unchanged.",
+    passwordResetTextFooter:
+      "If you did not request this, you can safely ignore this email — your current password will remain unchanged.",
+    magicLoginSubject: "Your Oryven sign-in link",
+    magicLoginPill: "Passwordless sign-in",
+    magicLoginHeading: "Sign in to your Oryven account",
+    magicLoginTextIntro:
+      "Use this one-time link to sign in to your Oryven account without a password:",
+    magicLoginHtmlIntro:
+      "We received a request to sign in to your account with a one-time magic link.",
+    magicLoginTextExpires:
+      "This link expires in {{expiresMinutes}} minutes and can only be used once.",
+    magicLoginHtmlAction:
+      "Click the button below to sign in immediately. This link expires in {{expiresMinutes}} minutes and can only be used once.",
+    magicLoginCta: "Sign in to Oryven",
+    magicLoginPreheader: "One-time sign-in link valid for {{expiresMinutes}} minutes.",
+    magicLoginFooter: "If you did not request this sign-in link, you can safely ignore this email.",
+    emailChangeConfirmSubject: "Confirm your new Oryven email address",
+    emailChangeConfirmPill: "Email confirmation",
+    emailChangeConfirmHeading: "Confirm your new email",
+    emailChangeConfirmTextIntro:
+      "You requested to change your Oryven account email address to {{newEmail}}.",
+    emailChangeConfirmTextAction: "Click the link below to confirm your new email address:",
+    emailChangeConfirmTextExpires:
+      "This link expires in {{expiresMinutes}} minutes and can only be used once.",
+    emailChangeConfirmTextIgnore:
+      "If you did not request this change, you can safely ignore this email.",
+    emailChangeConfirmHtmlIntro:
+      "You requested to associate this email address with your Oryven account.",
+    emailChangeConfirmNewEmailLabel: "New email",
+    emailChangeConfirmHtmlAction:
+      "Click the button below to complete the change. This link stays valid for {{expiresMinutes}} minutes.",
+    emailChangeConfirmCta: "Confirm new email",
+    emailChangeConfirmPreheader: "Confirm {{newEmail}} as your new Oryven account email.",
+    emailChangeConfirmFooter:
+      "If you did not request an email change, you can safely ignore this email.",
+    emailChangeNoticeSubject: "Email change requested on your Oryven account",
+    emailChangeNoticePill: "Security notice",
+    emailChangeNoticeHeading: "Email change requested",
+    emailChangeNoticeTextIntro:
+      "A request was started to change your Oryven account email address to {{newEmail}}.",
+    emailChangeNoticeTextPending:
+      "The change will only take effect after the confirmation link sent to the new address is clicked.",
+    emailChangeNoticeTextWarning:
+      "If this was not you, open your account settings right away to change your password and revoke active sessions:",
+    emailChangeNoticeHtmlIntro:
+      "Someone requested to change the email address associated with your Oryven account.",
+    emailChangeNoticeRequestedEmailLabel: "Requested new email",
+    emailChangeNoticeHtmlWarning:
+      "Your current email will remain active until the new address is confirmed. If this was not you, change your password and revoke other sessions immediately.",
+    emailChangeNoticeCta: "Review account security",
+    emailChangeNoticePreheader: "Email change to {{newEmail}} requested on your Oryven account.",
+    emailChangeNoticeFooter:
+      "If you initiated this change, no action is needed here — just confirm the link in your new inbox.",
+    inviteSubject: "You have been invited to Oryven",
+    invitePill: "Personal invitation",
+    inviteHeading: "You have been invited to Oryven",
+    inviteTextIntro: "You have been invited to create an account on Oryven{{labelSuffix}}.",
+    inviteTextAction: "Use your personal link to complete registration:",
+    inviteTextIgnore:
+      "If you were not expecting this invitation, you can safely ignore this email.",
+    inviteLabelField: "Invitation",
+    inviteHtmlIntro:
+      "An administrator has invited you to join this Oryven instance to track your movies, TV shows, collections, and ratings.",
+    inviteHtmlAction: "Use the button below to create your personal account.",
+    inviteCta: "Accept invitation",
+    invitePreheader: "Use your personal invite link to create your Oryven account.",
+    inviteFooter: "If you were not expecting this invitation, you can safely ignore this email.",
+    approvalApprovedSubject: "Your Oryven account has been approved",
+    approvalApprovedTextIntro: "Your Oryven account has been approved by an administrator.",
+    approvalApprovedTextAction: "You can now sign in here:",
+    approvalApprovedPill: "Account approved",
+    approvalApprovedHeading: "Your account is ready",
+    approvalApprovedHtmlIntro:
+      "An administrator has approved your registration on Oryven. You can sign in now and start building your library.",
+    approvalApprovedCta: "Sign in to Oryven",
+    approvalApprovedPreheader: "Your Oryven account has been approved. Sign in now.",
+    approvalRejectedSubject: "Update on your Oryven registration request",
+    approvalRejectedTextIntro:
+      "Your registration request on this Oryven instance was not approved.",
+    approvalRejectedTextHelp:
+      "If you believe this was a mistake, please contact the instance administrator.",
+    approvalRejectedPill: "Request not approved",
+    approvalRejectedHeading: "Registration update",
+    approvalRejectedHtmlIntro:
+      "Your registration request on this Oryven instance was not approved.",
+    approvalRejectedHtmlHelp:
+      "If you believe this was a mistake, please reach out to the instance administrator directly.",
+    approvalRejectedPreheader: "An update on your Oryven registration request.",
+    approvalFooter: "Automated account status notification sent by your Oryven instance.",
+    welcomeSubject: "Welcome to Oryven!",
+    welcomeHeading: "Welcome to Oryven",
+    welcomeTextGreeting: "Hi @{{username}},",
+    welcomeTextIntro:
+      "Your Oryven account is active. Start tracking your movies, TV shows, ratings, and collections:",
+    welcomeHtmlGreetingPrefix: "Hi",
+    welcomeHtmlIntroSuffix:
+      ", your Oryven account is ready. Your library, watchlist, ratings, and watch history stay private to your account.",
+    welcomeUsernameLabel: "Username",
+    welcomeCta: "Open Oryven",
+    welcomePreheader: "Hi @{{username}}, your Oryven account is ready.",
+    welcomeFooter:
+      "You received this email because an Oryven account was created with this address.",
+    testSubject: "Email configuration verified — Oryven",
+    testTextIntro: "Your Oryven instance ({{appUrl}}) email configuration is working properly.",
+    testTextVerifiedAt: "Verified at {{timestamp}} UTC.",
+    testPill: "Delivery verified",
+    testHeading: "Email delivery verified",
+    testHtmlIntro:
+      "Your Oryven instance is communicating properly with the email provider and is ready to send password resets, invitations, and approval notifications.",
+    testVerifiedAtLabel: "Verified at",
+    testCta: "Open Administration",
+    testPreheader: "Your Oryven instance email configuration is active.",
+    testFooter: "Verification email sent from the Oryven administration panel.",
   },
 } as const;
 

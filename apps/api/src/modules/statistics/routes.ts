@@ -25,7 +25,7 @@ import {
   statisticsQuerySchema,
   updateGoalSchema,
 } from "@oryven/shared";
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext } from "../authorization/middleware.ts";
@@ -34,8 +34,10 @@ import {
   computeMostWatchedRankings,
   computePeriodComparison,
   computeTimeOfDayDistribution,
+  computeUnknownDateBucket,
   formatDateKeyInTimeZone,
   formatMonthKeyInTimeZone,
+  partitionActivitiesByWindow,
   resolveSafeTimeZone,
   resolveStatisticsWindow,
 } from "./analytics.ts";
@@ -185,12 +187,23 @@ async function fetchUserActivityStatRows(
 ): Promise<ActivityStatRow[]> {
   const filters = [eq(mediaActivity.userId, userId)];
   if (bounds?.from && bounds?.to) {
-    filters.push(gte(mediaActivity.watchedAt, bounds.from));
-    filters.push(lte(mediaActivity.watchedAt, bounds.to));
+    const datedOrUnknown = or(
+      isNull(mediaActivity.watchedAt),
+      and(gte(mediaActivity.watchedAt, bounds.from), lte(mediaActivity.watchedAt, bounds.to)),
+    );
+    if (datedOrUnknown) filters.push(datedOrUnknown);
   } else if (bounds?.from) {
-    filters.push(gte(mediaActivity.watchedAt, bounds.from));
+    const datedOrUnknown = or(
+      isNull(mediaActivity.watchedAt),
+      gte(mediaActivity.watchedAt, bounds.from),
+    );
+    if (datedOrUnknown) filters.push(datedOrUnknown);
   } else if (bounds?.to) {
-    filters.push(lte(mediaActivity.watchedAt, bounds.to));
+    const datedOrUnknown = or(
+      isNull(mediaActivity.watchedAt),
+      lte(mediaActivity.watchedAt, bounds.to),
+    );
+    if (datedOrUnknown) filters.push(datedOrUnknown);
   }
   return tx
     .select({
@@ -302,12 +315,8 @@ export function registerStatisticsRoutes(
         auth.user.id,
         sqlFrom && sqlTo ? { from: sqlFrom, to: sqlTo } : undefined,
       );
-      const scopedActivities =
-        winFrom && winTo
-          ? allActivities.filter(
-              (row) => row.watchedAt !== null && row.watchedAt >= winFrom && row.watchedAt <= winTo,
-            )
-          : allActivities;
+      const { scoped: scopedActivities, unknownDate: unknownDateActivities } =
+        partitionActivitiesByWindow(allActivities, window);
 
       const toAnalyticsEvent = (row: ActivityStatRow): AnalyticsActivityEvent => ({
         mediaItemId: row.mediaItemId,
@@ -321,6 +330,9 @@ export function registerStatisticsRoutes(
       });
 
       const scopedAnalyticsEvents = scopedActivities.map(toAnalyticsEvent);
+      const unknownDateBucket = computeUnknownDateBucket(
+        unknownDateActivities.map(toAnalyticsEvent),
+      );
       const comparison =
         compare && previousFrom && previousTo
           ? computePeriodComparison({
@@ -341,8 +353,8 @@ export function registerStatisticsRoutes(
       let movieMinutes = 0;
       let tvMinutes = 0;
       let missingRuntimeEvents = 0;
-      let unknownDateWatches = 0;
-      let unknownDateMinutes = 0;
+      const unknownDateWatches = unknownDateBucket.watches;
+      const unknownDateMinutes = unknownDateBucket.minutes;
       let movieWatches = 0;
       let episodeWatches = 0;
       let rewatches = 0;
@@ -365,10 +377,6 @@ export function registerStatisticsRoutes(
         const { minutes, missing } = resolveActivityMinutes(row);
         if (missing) missingRuntimeEvents += 1;
         if (row.isRewatch) rewatches += 1;
-        if (!row.watchedAt) {
-          unknownDateWatches += 1;
-          unknownDateMinutes += minutes;
-        }
 
         const monthKey = row.watchedAt ? formatMonthKeyInTimeZone(row.watchedAt, timeZone) : null;
         const monthBucket = monthKey
@@ -577,6 +585,7 @@ export function registerStatisticsRoutes(
           to: window.to ? window.to.toISOString().slice(0, 10) : null,
         },
         comparison,
+        unknownDate: unknownDateBucket,
         watchTime: {
           totalMinutes: movieMinutes + tvMinutes,
           movieMinutes,

@@ -84,7 +84,11 @@ interface I18nContextValue {
     count: number,
     forms: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string },
   ) => string;
-  translateApiError: (code?: string | null, fallback?: string) => string;
+  translateApiError: (
+    code?: string | null,
+    fallback?: string,
+    params?: TranslationParams,
+  ) => string;
   formatApiError: (err: unknown, fallback?: string) => string;
 }
 
@@ -287,12 +291,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   );
 
   const translateApiError = useCallback(
-    (code?: string | null, fallback?: string) => {
+    (code?: string | null, fallback?: string, params?: TranslationParams) => {
       if (code) {
         const localized =
           resolveKey(activeDict, `errors.${code}`) ?? resolveKey(en, `errors.${code}`);
         if (localized) {
-          return localized;
+          return interpolate(localized, params);
         }
       }
       return fallback ?? resolveKey(activeDict, "errors.INTERNAL_ERROR") ?? "Error";
@@ -303,11 +307,19 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const formatApiError = useCallback(
     (err: unknown, fallback?: string) => {
       if (err instanceof OryvenApiError) {
-        return translateApiError(err.code, fallback ?? err.message);
+        if (err.messageCode) {
+          const specific =
+            resolveKey(activeDict, `errors.${err.messageCode}`) ??
+            resolveKey(en, `errors.${err.messageCode}`);
+          if (specific) {
+            return interpolate(specific, err.params);
+          }
+        }
+        return translateApiError(err.code, fallback ?? err.message, err.params);
       }
       return fallback ?? translateApiError(null);
     },
-    [translateApiError],
+    [activeDict, translateApiError],
   );
 
   const value = useMemo<I18nContextValue>(
@@ -363,11 +375,16 @@ export function useI18n(): I18nContextValue {
           new Intl.NumberFormat("en").format(count),
         );
       },
-      translateApiError: (code, fallback) =>
-        (code ? resolveKey(en, `errors.${code}`) : null) ?? fallback ?? en.errors.INTERNAL_ERROR,
+      translateApiError: (code, fallback, params) => {
+        const tmpl = code ? resolveKey(en, `errors.${code}`) : null;
+        return tmpl ? interpolate(tmpl, params) : (fallback ?? en.errors.INTERNAL_ERROR);
+      },
       formatApiError: (err, fallback) => {
         if (err instanceof OryvenApiError) {
-          return resolveKey(en, `errors.${err.code}`) ?? fallback ?? err.message;
+          const specific = err.messageCode ? resolveKey(en, `errors.${err.messageCode}`) : null;
+          if (specific) return interpolate(specific, err.params);
+          const generic = resolveKey(en, `errors.${err.code}`);
+          return generic ? interpolate(generic, err.params) : (fallback ?? err.message);
         }
         return fallback ?? en.errors.INTERNAL_ERROR;
       },

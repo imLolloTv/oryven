@@ -44,7 +44,7 @@ import {
   invalidateUserAuthActionTokens,
   isInstanceEmailEnabled,
   parseSupportedLocale,
-  renderLocalizedEmail,
+  renderLocalizedEmailWithPacks,
   resolveEffectiveLocale,
   sendInstanceEmail,
 } from "../email/service.ts";
@@ -637,7 +637,8 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
       );
 
       if (deps.logger) {
-        const confirmMail = renderLocalizedEmail(
+        const confirmMail = await renderLocalizedEmailWithPacks(
+          deps.db,
           {
             kind: "email_change_confirm",
             confirmUrl,
@@ -653,7 +654,8 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         }).catch(() => undefined);
 
         if (currentEmailLower) {
-          const noticeMail = renderLocalizedEmail(
+          const noticeMail = await renderLocalizedEmailWithPacks(
+            deps.db,
             {
               kind: "email_change_notice",
               newEmail: normalizedEmail,
@@ -1008,6 +1010,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "ADMIN_USER_NOT_FOUND",
             message: "User not found",
             requestId: c.get("requestId"),
           },
@@ -1021,6 +1024,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "FORBIDDEN" as const,
+            messageCode: "ADMIN_OWNER_PROTECTED",
             message: "The instance OWNER account cannot be demoted, suspended, or rejected",
             requestId: c.get("requestId"),
           },
@@ -1072,7 +1076,8 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
     if (input.approvalStatus !== undefined && outcome.user.email && deps.logger && deps.appUrl) {
       const loginUrl = `${deps.appUrl.replace(/\/+$/, "")}/login`;
       const effectiveLocale = await resolveEffectiveLocale(deps.db, outcome.user.locale);
-      const rendered = renderLocalizedEmail(
+      const rendered = await renderLocalizedEmailWithPacks(
+        deps.db,
         { kind: "approval", approved: input.approvalStatus === "approved", loginUrl },
         effectiveLocale,
       );
@@ -1137,6 +1142,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "FORBIDDEN" as const,
+            messageCode: "ADMIN_CANNOT_DELETE_SELF",
             message: "You cannot delete your own account from the admin panel",
             requestId: c.get("requestId"),
           },
@@ -1167,6 +1173,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "NOT_FOUND" as const,
+            messageCode: "ADMIN_USER_NOT_FOUND",
             message: "User not found",
             requestId: c.get("requestId"),
           },
@@ -1179,6 +1186,7 @@ export function registerUsersRoutes(app: OpenAPIHono<AppEnv>, deps: UsersRoutesD
         {
           error: {
             code: "FORBIDDEN" as const,
+            messageCode: "ADMIN_OWNER_PROTECTED",
             message: "The instance OWNER account cannot be deleted",
             requestId: c.get("requestId"),
           },

@@ -106,7 +106,7 @@ function parseStatus(raw: string | null): LibraryStatus | "all" {
 
 export function LibraryPage() {
   const { markSessionExpired } = useAuth();
-  const { t, formatApiError } = useI18n();
+  const { t, formatApiError, formatPlural } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -424,10 +424,17 @@ export function LibraryPage() {
       await Promise.all(
         Array.from(selectedIds).map((id) => apiClient.updateLibraryEntry(id, { status })),
       );
+      const statusLabel = t(LIBRARY_STATUS_I18N_KEY[status]);
       notify(
-        t("library.batchUpdatedStatusToast", {
-          count: selectedIds.size,
-          status: t(LIBRARY_STATUS_I18N_KEY[status]),
+        formatPlural(selectedIds.size, {
+          one: t("library.batchUpdatedStatusToastOne", {
+            count: selectedIds.size,
+            status: statusLabel,
+          }),
+          other: t("library.batchUpdatedStatusToastOther", {
+            count: selectedIds.size,
+            status: statusLabel,
+          }),
         }),
         "success",
       );
@@ -450,7 +457,13 @@ export function LibraryPage() {
           apiClient.addCollectionItem(collectionId, { mediaItemId: item.mediaItemId }),
         ),
       );
-      notify(t("library.batchAddedCollectionToast", { count: targets.length }), "success");
+      notify(
+        formatPlural(targets.length, {
+          one: t("library.batchAddedCollectionToastOne", { count: targets.length }),
+          other: t("library.batchAddedCollectionToastOther", { count: targets.length }),
+        }),
+        "success",
+      );
       setBatchCollectionId("");
       clearSelection();
     } catch (err) {
@@ -465,7 +478,13 @@ export function LibraryPage() {
     setBatchBusy(true);
     try {
       await Promise.all(Array.from(selectedIds).map((id) => apiClient.deleteLibraryEntry(id)));
-      notify(t("library.batchRemovedLibraryToast", { count: selectedIds.size }), "info");
+      notify(
+        formatPlural(selectedIds.size, {
+          one: t("library.batchRemovedLibraryToastOne", { count: selectedIds.size }),
+          other: t("library.batchRemovedLibraryToastOther", { count: selectedIds.size }),
+        }),
+        "info",
+      );
       clearSelection();
       await fetchLibrary(true);
     } catch (err) {
@@ -1301,7 +1320,10 @@ export function LibraryPage() {
           setConfirmBatchRemoveOpen(false);
           await handleBatchRemove();
         }}
-        title={t("library.batchRemoveConfirmTitle", { count: selectedIds.size })}
+        title={formatPlural(selectedIds.size, {
+          one: t("library.batchRemoveConfirmTitleOne", { count: selectedIds.size }),
+          other: t("library.batchRemoveConfirmTitleOther", { count: selectedIds.size }),
+        })}
         description={t("library.batchRemoveConfirmDesc")}
         confirmLabel={t("library.removeSelectedBtn")}
         cancelLabel={t("common.cancel")}
