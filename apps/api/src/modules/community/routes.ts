@@ -729,10 +729,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       type: finalStatus === "pending" ? "follow_request" : "follow",
       targetType: "user",
       targetId: auth.user.id,
-      title:
-        finalStatus === "pending"
-          ? `@${auth.user.username} requested to follow you`
-          : `@${auth.user.username} started following you`,
+      titleParams: { actor: `@${auth.user.username}` },
       linkPath:
         finalStatus === "pending" ? "/community" : `/u/${encodeURIComponent(auth.user.username)}`,
     });
@@ -766,7 +763,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
         type: "follow_accepted",
         targetType: "user",
         targetId: auth.user.id,
-        title: `@${auth.user.username} accepted your follow request`,
+        titleParams: { actor: `@${auth.user.username}` },
         linkPath: `/u/${encodeURIComponent(auth.user.username)}`,
       });
     }
@@ -1010,10 +1007,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
       type: result.status === "accepted" ? "friend_accepted" : "friend_request",
       targetType: "user",
       targetId: auth.user.id,
-      title:
-        result.status === "accepted"
-          ? `You and @${auth.user.username} are now friends`
-          : `@${auth.user.username} sent you a friend request`,
+      titleParams: { actor: `@${auth.user.username}` },
       linkPath:
         result.status === "accepted"
           ? `/u/${encodeURIComponent(auth.user.username)}`
@@ -1784,7 +1778,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           type: "review_comment",
           targetType: "review",
           targetId: body.targetId,
-          title: `@${auth.user.username} commented on your review`,
+          titleParams: { actor: `@${auth.user.username}` },
           body: body.body.slice(0, 140),
           linkPath: "/community",
         });
@@ -1925,7 +1919,7 @@ export function registerCommunityRoutes(app: OpenAPIHono<AppEnv>, deps: Communit
           type: "review_reaction",
           targetType: "review",
           targetId: body.targetId,
-          title: `@${auth.user.username} reacted to your review`,
+          titleParams: { actor: `@${auth.user.username}` },
           linkPath: "/community",
         });
       }

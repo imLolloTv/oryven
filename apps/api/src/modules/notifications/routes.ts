@@ -27,6 +27,7 @@ import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
 import { resolveRequestLocale } from "../movies/localization.ts";
+import { loadActiveLanguagePackDictionary } from "../plugins/language-packs.ts";
 import { renderLocalizedNotificationTitle } from "./inbox.ts";
 
 export interface NotificationsRoutesDeps {
@@ -99,6 +100,7 @@ export function registerNotificationsRoutes(
     const auth = getAuthContext(c);
     const requestLocale =
       c.req.query("locale")?.trim() || auth.user.locale || resolveRequestLocale(c);
+    const packDictionary = await loadActiveLanguagePackDictionary(deps.db, requestLocale);
     const page = Math.max(1, Number.parseInt(c.req.query("page") ?? "1", 10) || 1);
     const pageSize = Math.min(
       50,
@@ -132,24 +134,39 @@ export function registerNotificationsRoutes(
       const hasMore = rows.length > pageSize;
       const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
       return {
-        items: pageRows.map((r) => ({
-          id: r.notification.id,
-          type: r.notification.type,
-          targetType: r.notification.targetType,
-          targetId: r.notification.targetId,
-          title: renderLocalizedNotificationTitle(
-            r.notification.type,
-            r.actor?.username,
-            r.notification.title,
-            requestLocale,
-          ),
-          titleParams: r.actor?.username ? { actor: `@${r.actor.username}` } : {},
-          body: r.notification.body,
-          linkPath: r.notification.linkPath,
-          readAt: r.notification.readAt ? r.notification.readAt.toISOString() : null,
-          createdAt: r.notification.createdAt.toISOString(),
-          actor: r.actor?.id ? r.actor : null,
-        })),
+        items: pageRows.map((r) => {
+          const storedParams = r.notification.titleParams;
+          const effectiveParams: Record<string, string | number> | null =
+            storedParams !== null && storedParams !== undefined
+              ? {
+                  ...storedParams,
+                  ...(storedParams.actor === undefined && r.actor?.username
+                    ? { actor: `@${r.actor.username}` }
+                    : {}),
+                }
+              : r.actor?.username
+                ? { actor: `@${r.actor.username}` }
+                : null;
+          return {
+            id: r.notification.id,
+            type: r.notification.type,
+            targetType: r.notification.targetType,
+            targetId: r.notification.targetId,
+            title: renderLocalizedNotificationTitle(
+              r.notification.type,
+              effectiveParams,
+              r.notification.title,
+              requestLocale,
+              packDictionary,
+            ),
+            titleParams: effectiveParams ?? {},
+            body: r.notification.body,
+            linkPath: r.notification.linkPath,
+            readAt: r.notification.readAt ? r.notification.readAt.toISOString() : null,
+            createdAt: r.notification.createdAt.toISOString(),
+            actor: r.actor?.id ? r.actor : null,
+          };
+        }),
         unreadCount: Number(unreadRows[0]?.count ?? 0),
         page,
         pageSize,
