@@ -256,10 +256,7 @@ export function registerActivityRoutes(app: OpenAPIHono<AppEnv>, deps: ActivityR
                 inArray(userMedia.status, [...NEXT_UP_ELIGIBLE_STATUSES]),
               ),
             )
-            .orderBy(
-              sql`CASE WHEN ${userMedia.status} = 'in_progress' THEN 0 ELSE 1 END`,
-              desc(userMedia.updatedAt),
-            )
+            .orderBy(desc(userMedia.updatedAt))
             .limit(limit + 1);
 
           const hasMoreShows = fetchedShowRows.length > limit;

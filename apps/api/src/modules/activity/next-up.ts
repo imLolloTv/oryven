@@ -1,10 +1,9 @@
 /**
  * Library statuses eligible to appear in the Next Up queue:
- * - `in_progress`: actively watched TV shows (prioritized first)
- * - `planned`: unstarted or reset-to-planned TV shows (e.g. after deleting the only logged watch)
- * Excluded: `completed`, `paused`, `dropped`.
+ * Only `in_progress` TV shows belong in Next Up ("continue watching").
+ * Excluded: `planned` (never started / reset to 0 watches), `completed`, `paused`, `dropped`.
  */
-export const NEXT_UP_ELIGIBLE_STATUSES = ["in_progress", "planned"] as const;
+export const NEXT_UP_ELIGIBLE_STATUSES = ["in_progress"] as const;
 
 export type NextUpEligibleStatus = (typeof NEXT_UP_ELIGIBLE_STATUSES)[number];
 
