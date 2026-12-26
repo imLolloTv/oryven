@@ -1,6 +1,6 @@
-import type { NotificationChannelDto, ReminderScope } from "@oryven/shared";
+import type { MediaReminderDto, NotificationChannelDto, ReminderScope } from "@oryven/shared";
 import { Button, Dialog, Input, Select, TimePicker, useToast } from "@oryven/ui";
-import { Bell } from "lucide-react";
+import { Bell, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext.tsx";
 
@@ -72,6 +72,7 @@ export function CreateReminderModal({
   const [channelId, setChannelId] = useState<string>("");
   const [note, setNote] = useState<string>("");
   const [channels, setChannels] = useState<NotificationChannelDto[]>([]);
+  const [existingReminderId, setExistingReminderId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Initialize modal state ONLY when transitioning from closed -> open
@@ -98,6 +99,7 @@ export function CreateReminderModal({
     setNotifyTime("09:00");
     setChannelId("");
     setNote("");
+    setExistingReminderId(null);
 
     if (episodes.length > 0) {
       const grouped: Record<number, ReminderEpisodeOption[]> = {};
@@ -111,16 +113,50 @@ export function CreateReminderModal({
 
     void (async () => {
       try {
-        const res = await fetch("/api/v1/notifications/channels", { credentials: "include" });
-        if (res.ok) {
-          const data = (await res.json()) as { items?: NotificationChannelDto[] };
+        const [chRes, remRes] = await Promise.all([
+          fetch("/api/v1/notifications/channels", { credentials: "include" }),
+          mediaItemId
+            ? fetch(
+                `/api/v1/reminders?mediaItemId=${encodeURIComponent(mediaItemId)}&bucket=upcoming`,
+                { credentials: "include" },
+              )
+            : Promise.resolve(null),
+        ]);
+        if (chRes.ok) {
+          const data = (await chRes.json()) as { items?: NotificationChannelDto[] };
           setChannels((data.items ?? []).filter((ch) => ch.enabled));
         }
+        if (remRes?.ok) {
+          const remData = (await remRes.json()) as { items?: MediaReminderDto[] };
+          const existing = remData.items?.[0];
+          if (existing) {
+            setExistingReminderId(existing.id);
+            setOffsetDays(existing.offsetDays ?? 0);
+            setNotifyTime(existing.notifyTime ?? "09:00");
+            setChannelId(existing.channelId ?? "");
+            setNote(existing.note ?? "");
+            // Only override scope/season/episode when opened from the generic header button
+            if (defaultScope === "media" && !defaultEpisode && defaultSeasonNumber === null) {
+              setScope(existing.scope);
+              if (existing.seasonNumber !== null) setSeasonNumber(existing.seasonNumber);
+              if (existing.tvEpisodeId) setEpisodeId(existing.tvEpisodeId);
+            }
+          }
+        }
       } catch {
-        // Non-fatal: channel list is optional
+        // Non-fatal
       }
     })();
-  }, [open, mediaType, defaultScope, defaultSeasonNumber, defaultEpisode, seasons, episodes]);
+  }, [
+    open,
+    mediaItemId,
+    mediaType,
+    defaultScope,
+    defaultSeasonNumber,
+    defaultEpisode,
+    seasons,
+    episodes,
+  ]);
 
   // Load episodes on demand when user selects a season in "Single episode" mode
   useEffect(() => {
@@ -207,11 +243,35 @@ export function CreateReminderModal({
         return;
       }
 
-      notify(t("reminders.createdToast"), "success");
+      notify(
+        existingReminderId || res.status === 200
+          ? t("reminders.updatedToast")
+          : t("reminders.createdToast"),
+        "success",
+      );
       onCreated?.();
       onClose();
     } catch {
       notify(t("reminders.createFailed"), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemoveExisting = async () => {
+    if (!existingReminderId) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/v1/reminders/${encodeURIComponent(existingReminderId)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (res.ok) {
+        notify(t("reminders.deletedToast"), "info");
+        setExistingReminderId(null);
+        onCreated?.();
+        onClose();
+      }
     } finally {
       setSaving(false);
     }
@@ -241,6 +301,11 @@ export function CreateReminderModal({
       description={`${title} — ${t("reminders.createModalDesc")}`}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        {existingReminderId && (
+          <p className="rounded-xl border border-accent/25 bg-accent/10 px-3 py-2 text-xs text-ink">
+            {t("reminders.existingActiveNotice")}
+          </p>
+        )}
         {mediaType === "tv_show" && (
           <div className="space-y-1.5">
             <span className="block text-xs font-medium text-ink-secondary">
@@ -419,14 +484,34 @@ export function CreateReminderModal({
           />
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="submit" disabled={!canSubmit}>
-            <Bell className="h-4 w-4" />
-            {saving ? t("common.saving") : t("reminders.saveBtn")}
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div>
+            {existingReminderId && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-state-crimson-soft"
+                disabled={saving}
+                onClick={() => void handleRemoveExisting()}
+              >
+                <Trash2 className="h-4 w-4" />
+                {t("reminders.removeBtn")}
+              </Button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" disabled={!canSubmit}>
+              <Bell className="h-4 w-4" />
+              {saving
+                ? t("common.saving")
+                : existingReminderId
+                  ? t("reminders.updateBtn")
+                  : t("reminders.saveBtn")}
+            </Button>
+          </div>
         </div>
       </form>
     </Dialog>

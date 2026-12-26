@@ -24,7 +24,7 @@ import {
   updateMediaReminderSchema,
   updateNotificationChannelSchema,
 } from "@oryven/shared";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../../types.ts";
 import { getAuthContext, requireRole } from "../authorization/middleware.ts";
@@ -628,25 +628,62 @@ export function registerNotificationsRoutes(
         episodeMeta = ep;
       }
 
-      const [row] = await tx
-        .insert(mediaReminders)
-        .values({
-          userId: auth.user.id,
-          mediaItemId: parsed.data.mediaItemId,
-          scope: requestedScope,
-          seasonNumber: resolvedSeasonNumber,
-          tvEpisodeId: resolvedEpisodeId,
-          channelId: parsed.data.channelId ?? null,
-          offsetDays,
-          notifyTime,
-          remindAt: remindAtDate,
-          status: initialStatus,
-          note: parsed.data.note ?? null,
-        })
-        .returning();
+      const [existingActive] = await tx
+        .select({ id: mediaReminders.id })
+        .from(mediaReminders)
+        .where(
+          and(
+            eq(mediaReminders.userId, auth.user.id),
+            eq(mediaReminders.mediaItemId, parsed.data.mediaItemId),
+            inArray(mediaReminders.status, ["upcoming", "needs_scheduling"]),
+          ),
+        )
+        .limit(1);
+
+      const [row] = existingActive
+        ? await tx
+            .update(mediaReminders)
+            .set({
+              scope: requestedScope,
+              seasonNumber: resolvedSeasonNumber,
+              tvEpisodeId: resolvedEpisodeId,
+              channelId: parsed.data.channelId ?? null,
+              offsetDays,
+              notifyTime,
+              remindAt: remindAtDate,
+              status: initialStatus,
+              note: parsed.data.note ?? null,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(mediaReminders.id, existingActive.id),
+                eq(mediaReminders.userId, auth.user.id),
+              ),
+            )
+            .returning()
+        : await tx
+            .insert(mediaReminders)
+            .values({
+              userId: auth.user.id,
+              mediaItemId: parsed.data.mediaItemId,
+              scope: requestedScope,
+              seasonNumber: resolvedSeasonNumber,
+              tvEpisodeId: resolvedEpisodeId,
+              channelId: parsed.data.channelId ?? null,
+              offsetDays,
+              notifyTime,
+              remindAt: remindAtDate,
+              status: initialStatus,
+              note: parsed.data.note ?? null,
+            })
+            .returning();
 
       return row
-        ? { kind: "created" as const, dto: toReminderDto(row, media, episodeMeta) }
+        ? {
+            kind: existingActive ? ("updated" as const) : ("created" as const),
+            dto: toReminderDto(row, media, episodeMeta),
+          }
         : { kind: "media_not_found" as const };
     });
 
@@ -676,7 +713,7 @@ export function registerNotificationsRoutes(
       );
     }
 
-    return c.json(outcome.dto, 201);
+    return c.json(outcome.dto, outcome.kind === "updated" ? 200 : 201);
   });
 
   app.patch("/api/v1/reminders/:reminderId", async (c) => {

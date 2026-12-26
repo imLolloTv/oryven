@@ -1973,7 +1973,12 @@ export const en = {
     noteLabel: "Note (optional)",
     notePlaceholder: "e.g. Watch with friends, new season premiere…",
     saveBtn: "Save reminder",
+    updateBtn: "Update reminder",
+    removeBtn: "Remove reminder",
+    existingActiveNotice:
+      "You already have an active reminder for this title. Saving will update it.",
     createdToast: "Reminder created.",
+    updatedToast: "Reminder updated.",
     createFailed: "Failed to create reminder.",
     notificationDefaultBody: "Scheduled reminder for {{title}}.",
   },
