@@ -8,6 +8,7 @@ import {
   type NotificationChannelRow,
   notificationChannels,
   type OryvenDatabase,
+  tvEpisodes,
   userNotificationPreferences,
   userNotifications,
   userPushSubscriptions,
@@ -18,6 +19,7 @@ import {
   createMediaReminderSchema,
   createNotificationChannelSchema,
   type NotificationProvider,
+  type ReminderScope,
   type ReminderStatus,
   updateMediaReminderSchema,
   updateNotificationChannelSchema,
@@ -68,16 +70,29 @@ function toChannelDto(row: NotificationChannelRow) {
 function toReminderDto(
   row: MediaReminderRow,
   media: { id: string; title: string; mediaType: string; posterUrl: string | null },
+  episode?: {
+    id: string;
+    seasonNumber: number;
+    episodeNumber: number;
+    name: string;
+    airDate: string | null;
+  } | null,
 ) {
   return {
     id: row.id,
     mediaItemId: row.mediaItemId,
+    scope: (row.scope === "season" || row.scope === "episode"
+      ? row.scope
+      : "media") as ReminderScope,
+    seasonNumber: row.seasonNumber ?? null,
+    tvEpisodeId: row.tvEpisodeId ?? null,
     channelId: row.channelId,
     remindAt: row.remindAt ? row.remindAt.toISOString() : null,
     status: row.status as ReminderStatus,
     note: row.note,
     sentAt: row.sentAt ? row.sentAt.toISOString() : null,
     mediaItem: media,
+    episode: episode?.id ? episode : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -479,9 +494,17 @@ export function registerNotificationsRoutes(
             mediaType: mediaItems.mediaType,
             posterUrl: mediaItems.posterUrl,
           },
+          episode: {
+            id: tvEpisodes.id,
+            seasonNumber: tvEpisodes.seasonNumber,
+            episodeNumber: tvEpisodes.episodeNumber,
+            name: tvEpisodes.name,
+            airDate: tvEpisodes.airDate,
+          },
         })
         .from(mediaReminders)
         .innerJoin(mediaItems, eq(mediaReminders.mediaItemId, mediaItems.id))
+        .leftJoin(tvEpisodes, eq(mediaReminders.tvEpisodeId, tvEpisodes.id))
         .where(and(...filters))
         .orderBy(asc(mediaReminders.remindAt), desc(mediaReminders.createdAt));
 
@@ -494,7 +517,7 @@ export function registerNotificationsRoutes(
         return true;
       });
 
-      return filtered.map((entry) => toReminderDto(entry.reminder, entry.media));
+      return filtered.map((entry) => toReminderDto(entry.reminder, entry.media, entry.episode));
     });
 
     return c.json({ items }, 200);
@@ -519,8 +542,9 @@ export function registerNotificationsRoutes(
 
     const remindAtDate = parsed.data.remindAt ? new Date(parsed.data.remindAt) : null;
     const initialStatus: ReminderStatus = remindAtDate ? "upcoming" : "needs_scheduling";
+    const requestedScope: ReminderScope = parsed.data.scope ?? "media";
 
-    const created = await withUserContext(deps.db, auth.user.id, async (tx) => {
+    const outcome = await withUserContext(deps.db, auth.user.id, async (tx) => {
       const [media] = await tx
         .select({
           id: mediaItems.id,
@@ -533,7 +557,63 @@ export function registerNotificationsRoutes(
         .limit(1);
 
       if (!media) {
-        return null;
+        return { kind: "media_not_found" as const };
+      }
+
+      if (requestedScope !== "media" && media.mediaType !== "tv_show") {
+        return {
+          kind: "invalid_scope" as const,
+          message: "Season and episode reminders are only supported for TV shows",
+        };
+      }
+
+      let resolvedSeasonNumber: number | null = null;
+      let resolvedEpisodeId: string | null = null;
+      let episodeMeta: {
+        id: string;
+        seasonNumber: number;
+        episodeNumber: number;
+        name: string;
+        airDate: string | null;
+      } | null = null;
+
+      if (requestedScope === "season") {
+        if (parsed.data.seasonNumber === undefined || parsed.data.seasonNumber === null) {
+          return {
+            kind: "invalid_scope" as const,
+            message: "seasonNumber is required for season reminders",
+          };
+        }
+        resolvedSeasonNumber = parsed.data.seasonNumber;
+      } else if (requestedScope === "episode") {
+        if (!parsed.data.tvEpisodeId) {
+          return {
+            kind: "invalid_scope" as const,
+            message: "tvEpisodeId is required for episode reminders",
+          };
+        }
+        const [ep] = await tx
+          .select({
+            id: tvEpisodes.id,
+            seasonNumber: tvEpisodes.seasonNumber,
+            episodeNumber: tvEpisodes.episodeNumber,
+            name: tvEpisodes.name,
+            airDate: tvEpisodes.airDate,
+          })
+          .from(tvEpisodes)
+          .where(
+            and(eq(tvEpisodes.id, parsed.data.tvEpisodeId), eq(tvEpisodes.mediaItemId, media.id)),
+          )
+          .limit(1);
+        if (!ep) {
+          return {
+            kind: "invalid_scope" as const,
+            message: "Episode not found for this TV show",
+          };
+        }
+        resolvedEpisodeId = ep.id;
+        resolvedSeasonNumber = ep.seasonNumber;
+        episodeMeta = ep;
       }
 
       const [row] = await tx
@@ -541,6 +621,9 @@ export function registerNotificationsRoutes(
         .values({
           userId: auth.user.id,
           mediaItemId: parsed.data.mediaItemId,
+          scope: requestedScope,
+          seasonNumber: resolvedSeasonNumber,
+          tvEpisodeId: resolvedEpisodeId,
           channelId: parsed.data.channelId ?? null,
           remindAt: remindAtDate,
           status: initialStatus,
@@ -548,10 +631,25 @@ export function registerNotificationsRoutes(
         })
         .returning();
 
-      return row ? toReminderDto(row, media) : null;
+      return row
+        ? { kind: "created" as const, dto: toReminderDto(row, media, episodeMeta) }
+        : { kind: "media_not_found" as const };
     });
 
-    if (!created) {
+    if (outcome.kind === "invalid_scope") {
+      return c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: outcome.message,
+            requestId: c.get("requestId"),
+          },
+        },
+        400,
+      );
+    }
+
+    if (outcome.kind === "media_not_found") {
       return c.json(
         {
           error: {
@@ -564,7 +662,7 @@ export function registerNotificationsRoutes(
       );
     }
 
-    return c.json(created, 201);
+    return c.json(outcome.dto, 201);
   });
 
   app.patch("/api/v1/reminders/:reminderId", async (c) => {
@@ -639,7 +737,21 @@ export function registerNotificationsRoutes(
         .where(eq(mediaItems.id, row.mediaItemId))
         .limit(1);
 
-      return media ? toReminderDto(row, media) : null;
+      const [episode] = row.tvEpisodeId
+        ? await tx
+            .select({
+              id: tvEpisodes.id,
+              seasonNumber: tvEpisodes.seasonNumber,
+              episodeNumber: tvEpisodes.episodeNumber,
+              name: tvEpisodes.name,
+              airDate: tvEpisodes.airDate,
+            })
+            .from(tvEpisodes)
+            .where(eq(tvEpisodes.id, row.tvEpisodeId))
+            .limit(1)
+        : [null];
+
+      return media ? toReminderDto(row, media, episode) : null;
     });
 
     if (!updated) {

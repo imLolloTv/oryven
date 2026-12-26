@@ -19,7 +19,8 @@ export type NotificationType =
   | "review_reaction"
   | "collaborator_added"
   | "moderation_action"
-  | "appeal_resolved";
+  | "appeal_resolved"
+  | "media_reminder";
 
 export interface CreateUserNotificationInput {
   userId: string;
@@ -49,6 +50,7 @@ const NOTIFICATION_TYPE_TO_I18N_KEY: Record<
   collaborator_added: { key: "notificationsInbox.typeCollaboratorAdded", requiresActor: true },
   moderation_action: { key: "notificationsInbox.typeModerationAction", requiresActor: false },
   appeal_resolved: { key: "notificationsInbox.typeAppealResolved", requiresActor: false },
+  media_reminder: { key: "notificationsInbox.typeMediaReminder", requiresActor: false },
 };
 
 /**

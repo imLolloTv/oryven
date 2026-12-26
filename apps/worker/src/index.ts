@@ -2,6 +2,7 @@ import { createLogger, parseWorkerEnv } from "@oryven/config";
 import { createDatabase } from "@oryven/database";
 import { createDefaultHandlers } from "./handlers.ts";
 import { PostgresJobRepository } from "./queue.ts";
+import { dispatchDueMediaReminders } from "./reminders.ts";
 import { OryvenWorker } from "./worker.ts";
 
 const env = parseWorkerEnv();
@@ -21,6 +22,10 @@ const worker = new OryvenWorker({
   repository,
   handlers,
   logger,
+  onTick: async () => {
+    await dispatchDueMediaReminders(database.db, logger);
+  },
+  onTickIntervalMs: 15_000,
 });
 
 worker.start();
