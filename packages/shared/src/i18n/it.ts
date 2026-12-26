@@ -1996,7 +1996,12 @@ export const it: TranslationDictionary = {
     noteLabel: "Nota (facoltativa)",
     notePlaceholder: "es. Guardare con amici, uscita nuova stagione…",
     saveBtn: "Salva promemoria",
+    updateBtn: "Aggiorna promemoria",
+    removeBtn: "Rimuovi promemoria",
+    existingActiveNotice:
+      "Hai già un promemoria attivo per questo titolo. Salvando verrà aggiornato.",
     createdToast: "Promemoria creato.",
+    updatedToast: "Promemoria aggiornato.",
     createFailed: "Impossibile creare il promemoria.",
     notificationDefaultBody: "Promemoria programmato per {{title}}.",
   },
