@@ -1,6 +1,10 @@
 import { createMediaReminderSchema } from "@oryven/shared";
 import { describe, expect, it } from "vitest";
-import { formatReminderNotificationContent, formatReminderTargetLabel } from "../reminders.ts";
+import {
+  computeReminderTriggerTimestamp,
+  formatReminderNotificationContent,
+  formatReminderTargetLabel,
+} from "../reminders.ts";
 
 describe("Media reminders formatting & scope validation", () => {
   it("formats movie, whole series, season, and single episode reminder labels in EN and IT", () => {
@@ -72,8 +76,23 @@ describe("Media reminders formatting & scope validation", () => {
         mediaItemId: mediaId,
         scope: "episode",
         tvEpisodeId: epId,
+        offsetDays: -1,
+        notifyTime: "20:30",
         note: "Don't miss finale",
       }),
-    ).toMatchObject({ scope: "episode", tvEpisodeId: epId });
+    ).toMatchObject({ scope: "episode", tvEpisodeId: epId, offsetDays: -1, notifyTime: "20:30" });
+  });
+
+  it("computes release-driven trigger timestamps with day offsets and custom notification time", () => {
+    expect(computeReminderTriggerTimestamp("2027-01-15", 0, "09:00")?.toISOString()).toBe(
+      "2027-01-15T09:00:00.000Z",
+    );
+    expect(computeReminderTriggerTimestamp("2027-01-15", -1, "20:30")?.toISOString()).toBe(
+      "2027-01-14T20:30:00.000Z",
+    );
+    expect(computeReminderTriggerTimestamp("2027-01-15", 1, "18:00")?.toISOString()).toBe(
+      "2027-01-16T18:00:00.000Z",
+    );
+    expect(computeReminderTriggerTimestamp(null, 0, "09:00")).toBeNull();
   });
 });

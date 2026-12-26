@@ -1120,8 +1120,7 @@ export function TvShowDetailPage() {
                 setReminderModalState({
                   open: true,
                   scope: "media",
-                  seasonNumber:
-                    activeSeason?.season.seasonNumber ?? detail?.seasons[0]?.seasonNumber ?? null,
+                  seasonNumber: null,
                   episode: null,
                 })
               }
@@ -2116,6 +2115,17 @@ export function TvShowDetailPage() {
           name: ep.name,
           airDate: ep.airDate,
         }))}
+        loadSeasonEpisodes={async (seasonNum) => {
+          const targetId = detail?.item.id ?? mediaItemId ?? (await ensureImportedLocalId());
+          const seasonData = await apiClient.getTvSeasonDetails(targetId, seasonNum);
+          return seasonData.episodes.map((ep) => ({
+            id: ep.id,
+            seasonNumber: ep.seasonNumber,
+            episodeNumber: ep.episodeNumber,
+            name: ep.name,
+            airDate: ep.airDate,
+          }));
+        }}
         ensureLocalMediaItemId={async () => {
           const targetId = await ensureImportedLocalId();
           if (tmdbId && !mediaItemId) {

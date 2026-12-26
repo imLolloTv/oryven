@@ -169,6 +169,9 @@ export function MediaRemindersPanel() {
                         {t("reminders.scopeSeasonLabel", { season: rem.seasonNumber })}
                       </Badge>
                     )}
+                    {rem.scope === "media" && rem.mediaItem.mediaType === "tv_show" && (
+                      <Badge variant="neutral">{t("reminders.scopeWholeSeriesBadge")}</Badge>
+                    )}
                     <Badge
                       variant={
                         rem.status === "upcoming"
@@ -186,6 +189,21 @@ export function MediaRemindersPanel() {
                     </Badge>
                   </div>
                   {rem.note && <p className="text-ink-subtle">{rem.note}</p>}
+                  <p className="text-ink-muted tabular-nums">
+                    {t("reminders.triggerSummary", {
+                      offset:
+                        rem.offsetDays === -1
+                          ? t("reminders.offsetDayBefore")
+                          : rem.offsetDays === -3
+                            ? t("reminders.offsetThreeDaysBefore")
+                            : rem.offsetDays === -7
+                              ? t("reminders.offsetWeekBefore")
+                              : rem.offsetDays === 1
+                                ? t("reminders.offsetDayAfter")
+                                : t("reminders.offsetOnRelease"),
+                      time: rem.notifyTime ?? "09:00",
+                    })}
+                  </p>
                   {rem.remindAt && (
                     <p className="text-ink-muted tabular-nums">
                       {t("reminders.scheduledAt", {

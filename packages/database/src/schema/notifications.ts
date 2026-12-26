@@ -5,6 +5,7 @@ import {
   jsonb,
   pgTable,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -55,7 +56,9 @@ export const mediaReminders = pgTable(
       onDelete: "set null",
     }),
     remindAt: timestamp("remind_at", { withTimezone: true }),
-    status: varchar("status", { length: 32 }).notNull().default("needs_scheduling"),
+    offsetDays: integer("offset_days").notNull().default(0),
+    notifyTime: varchar("notify_time", { length: 5 }).notNull().default("09:00"),
+    status: varchar("status", { length: 32 }).notNull().default("upcoming"),
     note: varchar("note", { length: 500 }),
     sentAt: timestamp("sent_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -71,6 +74,30 @@ export const mediaReminders = pgTable(
 
 export type MediaReminderRow = typeof mediaReminders.$inferSelect;
 export type NewMediaReminderRow = typeof mediaReminders.$inferInsert;
+
+/**
+ * Deduplication log for release-driven media reminders (tracks which movie or
+ * TV episodes have already triggered a notification for a given reminder).
+ */
+export const mediaReminderDeliveries = pgTable(
+  "media_reminder_deliveries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    reminderId: uuid("reminder_id")
+      .notNull()
+      .references(() => mediaReminders.id, { onDelete: "cascade" }),
+    tvEpisodeId: uuid("tv_episode_id").references(() => tvEpisodes.id, {
+      onDelete: "cascade",
+    }),
+    deliveryKey: varchar("delivery_key", { length: 64 }).notNull(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("media_reminder_deliveries_unique_idx").on(table.reminderId, table.deliveryKey),
+  ],
+);
+
+export type MediaReminderDeliveryRow = typeof mediaReminderDeliveries.$inferSelect;
 
 /**
  * Instance-level notification channels managed exclusively by admins (#77).
