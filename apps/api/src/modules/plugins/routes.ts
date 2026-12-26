@@ -1575,7 +1575,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
     if (compareSemverVersions(manifest.sdkVersion, PLUGIN_SDK_VERSION) > 0) {
       return "incompatible_version";
     }
-    const currentOryvenVersion = process.env.ORYVEN_VERSION?.trim() || "1.1.0";
+    const currentOryvenVersion = process.env.ORYVEN_VERSION?.trim() || "1.2.0";
     if (
       manifest.oryvenVersion?.min &&
       compareSemverVersions(currentOryvenVersion, manifest.oryvenVersion.min) < 0
@@ -2065,7 +2065,7 @@ export function registerPluginsRoutes(app: OpenAPIHono<AppEnv>, deps: PluginsRou
       );
     }
 
-    const currentOryvenVersion = process.env.ORYVEN_VERSION?.trim() || "1.1.0";
+    const currentOryvenVersion = process.env.ORYVEN_VERSION?.trim() || "1.2.0";
     if (
       compareSemverVersions(bundle.manifest.sdkVersion, PLUGIN_SDK_VERSION) > 0 ||
       (bundle.manifest.oryvenVersion?.min &&

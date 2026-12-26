@@ -54,7 +54,7 @@ type PublicProfileTab = "library" | "activity" | "reviews" | "collections";
 export function PublicProfilePage() {
   const { username } = useParams<{ username: string }>();
   const { user, markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [profile, setProfile] = useState<CommunityProfileResponse | null>(null);
@@ -93,11 +93,11 @@ export function PublicProfilePage() {
           return;
         }
       }
-      setError(err instanceof Error ? err.message : t("profile.loadFailed"));
+      setError(formatApiError(err, t("profile.loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [username, markSessionExpired, t]);
+  }, [username, markSessionExpired, t, formatApiError]);
 
   useEffect(() => {
     void loadProfile();
@@ -110,7 +110,7 @@ export function PublicProfilePage() {
       notify(message, "success");
       await loadProfile();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("profile.actionFailed"), "error");
+      notify(formatApiError(err, t("profile.actionFailed")), "error");
     } finally {
       setBusyAction(false);
     }

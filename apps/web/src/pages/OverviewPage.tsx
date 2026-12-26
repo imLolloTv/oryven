@@ -104,7 +104,7 @@ function ProgrammeSectionHeader({
 
 export function OverviewPage() {
   const { user, markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const navigate = useNavigate();
   const { notify } = useToast();
 
@@ -181,12 +181,12 @@ export function OverviewPage() {
           markSessionExpired();
           return;
         }
-        setHomeError(err instanceof Error ? err.message : t("home.dashboardLoadFailed"));
+        setHomeError(formatApiError(err, t("home.dashboardLoadFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [markSessionExpired, t],
+    [markSessionExpired, t, formatApiError],
   );
 
   const loadTrending = useCallback(async () => {
@@ -351,7 +351,7 @@ export function OverviewPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("detail.logEpisodeFailed"), "error");
+      notify(formatApiError(err, t("detail.logEpisodeFailed")), "error");
     } finally {
       setLoggingNextUpId(null);
     }

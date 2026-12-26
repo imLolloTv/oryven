@@ -58,7 +58,7 @@ const SECTION_FIELDS = [
 
 export function PrivacySettingsPanel() {
   const { markSessionExpired } = useAuth();
-  const { t } = useI18n();
+  const { t, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -130,11 +130,11 @@ export function PrivacySettingsPanel() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("privacy.loadFailed"), "error");
+      notify(formatApiError(err, t("privacy.loadFailed")), "error");
     } finally {
       setLoading(false);
     }
-  }, [markSessionExpired, notify, t]);
+  }, [markSessionExpired, notify, t, formatApiError]);
 
   useEffect(() => {
     void loadPrivacy();
@@ -158,7 +158,7 @@ export function PrivacySettingsPanel() {
       setPrivacy(updated);
       notify(t("privacy.savedToast"), "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("privacy.saveFailed"), "error");
+      notify(formatApiError(err, t("privacy.saveFailed")), "error");
     } finally {
       setSaving(false);
     }
@@ -187,7 +187,7 @@ export function PrivacySettingsPanel() {
       notify(t("privacy.appealSubmittedToast"), "success");
       void loadModerationSelfService();
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("privacy.appealFailed"), "error");
+      notify(formatApiError(err, t("privacy.appealFailed")), "error");
     } finally {
       setSubmittingAppeal(false);
     }

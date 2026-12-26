@@ -56,7 +56,7 @@ type CommunityTab = "feed" | "members";
 
 export function CommunityPage() {
   const { markSessionExpired } = useAuth();
-  const { t, formatNumber } = useI18n();
+  const { t, formatNumber, formatApiError } = useI18n();
   const { notify } = useToast();
 
   const [activeTab, setActiveTab] = useState<CommunityTab>("feed");
@@ -131,11 +131,11 @@ export function CommunityPage() {
         markSessionExpired();
         return;
       }
-      setError(err instanceof Error ? err.message : t("community.loadFailed"));
+      setError(formatApiError(err, t("community.loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [activeTab, feedMode, feedScope, memberQuery, markSessionExpired, t]);
+  }, [activeTab, feedMode, feedScope, memberQuery, markSessionExpired, t, formatApiError]);
 
   useEffect(() => {
     void loadData();
@@ -170,7 +170,7 @@ export function CommunityPage() {
       setCommentsByTarget((prev) => ({ ...prev, [item.targetId]: res.items }));
       notify(t("community.commentPostedToast"), "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("community.commentPostFailed"), "error");
+      notify(formatApiError(err, t("community.commentPostFailed")), "error");
     }
   };
 

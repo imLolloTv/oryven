@@ -82,7 +82,7 @@ function parseMediaType(raw: string | null): DiscoverTabFilter {
 
 export function DiscoverPage() {
   const { markSessionExpired } = useAuth();
-  const { t, formatNumber } = useI18n();
+  const { t, formatNumber, formatApiError } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -175,12 +175,12 @@ export function DiscoverPage() {
         }
         setResults(null);
         setAnimeResults(null);
-        setError(err instanceof Error ? err.message : t("discover.queryCatalogFailed"));
+        setError(formatApiError(err, t("discover.queryCatalogFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [markSessionExpired, pageSize, t],
+    [markSessionExpired, pageSize, t, formatApiError],
   );
 
   const handleQuickAddDiscoverItem = async (
@@ -226,7 +226,7 @@ export function DiscoverPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("discover.quickAddFailedToast"), "error");
+      notify(formatApiError(err, t("discover.quickAddFailedToast")), "error");
     } finally {
       setBusyTmdbKey(null);
     }

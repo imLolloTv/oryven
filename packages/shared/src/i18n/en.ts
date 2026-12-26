@@ -2222,6 +2222,23 @@ export const en = {
     testPreheader: "Your Oryven instance email configuration is active.",
     testFooter: "Verification email sent from the Oryven administration panel.",
   },
+  datePicker: {
+    clearDate: "Clear date",
+    openCalendar: "Open calendar",
+    datePicker: "Date picker",
+    previousMonth: "Previous month",
+    nextMonth: "Next month",
+    month: "Month",
+    year: "Year",
+    today: "Today",
+    close: "Close",
+    clearTime: "Clear time",
+    pickTime: "Pick time",
+    timePicker: "Time picker",
+    hour: "Hour",
+    minute: "Min",
+    now: "Now",
+  },
 } as const;
 
 type DeepStringify<T> = {

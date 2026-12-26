@@ -169,7 +169,7 @@ function parseStatisticsYear(raw: string | null): string {
 
 export function StatisticsPage() {
   const { markSessionExpired } = useAuth();
-  const { t, locale, formatNumber, formatPlural } = useI18n();
+  const { t, locale, formatNumber, formatPlural, formatApiError } = useI18n();
   const { notify } = useToast();
   const currentYear = new Date().getFullYear();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -286,12 +286,21 @@ export function StatisticsPage() {
           markSessionExpired();
           return;
         }
-        setError(err instanceof Error ? err.message : t("statistics.loadFailed"));
+        setError(formatApiError(err, t("statistics.loadFailed")));
       } finally {
         setLoading(false);
       }
     },
-    [selectedRange, selectedYear, customFrom, customTo, compareEnabled, markSessionExpired, t],
+    [
+      selectedRange,
+      selectedYear,
+      customFrom,
+      customTo,
+      compareEnabled,
+      markSessionExpired,
+      t,
+      formatApiError,
+    ],
   );
 
   useEffect(() => {
@@ -331,7 +340,7 @@ export function StatisticsPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("statistics.goalCreateFailed"), "error");
+      notify(formatApiError(err, t("statistics.goalCreateFailed")), "error");
     } finally {
       setSavingGoal(false);
     }
@@ -348,7 +357,7 @@ export function StatisticsPage() {
         markSessionExpired();
         return;
       }
-      notify(err instanceof Error ? err.message : t("statistics.goalDeleteFailed"), "error");
+      notify(formatApiError(err, t("statistics.goalDeleteFailed")), "error");
     } finally {
       setDeletingGoalId(null);
     }

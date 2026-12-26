@@ -53,8 +53,13 @@ describe("Next Up eligibility (in_progress only)", () => {
     expect(afterDeletingLatest.nextEpisode?.id).toBe("s1e2");
   });
 
-  it("preserves S10E1 -> S10E2 progression anchor (#255)", () => {
+  it("preserves S10E1 -> S10E2 progression anchor (#255) and returns null when caught up at latest episode", () => {
     const res = selectNextAndUpcomingEpisodes(episodes, new Set(["s10e1"]), "2026-12-26");
     expect(res.nextEpisode?.id).toBe("s10e2");
+
+    // Pre-anchor case (#255): watched only the latest episode (S10E2) after earlier gaps -> caught up (next=null)
+    const caughtUp = selectNextAndUpcomingEpisodes(episodes, new Set(["s10e2"]), "2026-12-26");
+    expect(caughtUp.nextEpisode).toBeNull();
+    expect(caughtUp.upcomingEpisode).toBeNull();
   });
 });
